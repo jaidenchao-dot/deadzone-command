@@ -72,12 +72,18 @@ defineGameMethods({
             ent.autoRepairScan = (ent.autoRepairScan || 0) - dt;
             if (ent.autoRepairScan <= 0) {
                 ent.autoRepairScan = 1.0;
-                const job = this.findRepairJob(ent.x, ent.y, 260);
+                // Update 10.1 fix: with a repair zone set, the mechanic services everything inside the zone (any distance)
+                // and otherwise walks back to it; without one it keeps the V4 260 px auto-repair radius
+                const job = ent.zone ? this.findRepairJob(ent.x, ent.y, 1e9, ent.zone) : this.findRepairJob(ent.x, ent.y, 260);
                 if (job) {
                     ent.state = 'repair';
                     ent.targetId = job.id;
                     ent.targetPos = null;
                 }
+            }
+            if (ent.state === 'idle' && ent.zone && !(ent.orders && ent.orders.length) && !this.inZone(ent.zone, ent.x, ent.y)) {
+                this.moveEntityToward(ent, (ent.zone.x1 + ent.zone.x2) / 2, (ent.zone.y1 + ent.zone.y2) / 2, dt);
+                return;
             }
         }
 
@@ -155,13 +161,19 @@ defineGameMethods({
 
         if (ent.state === 'board' && ent.targetId) {
             const veh = this.entities.find(e => e.id === ent.targetId && e.category === 'vehicle');
-            if (!veh || veh.passengers.length >= veh.capacity || (veh.canFly && !veh.landed)) {
+            if (!veh || this.passengerLoad(veh) + this.passengerSlots(ent) > veh.capacity || (veh.canFly && !veh.landed) ||
+                (ent.category === 'vehicle' && !this.isTransportVehicle(veh))) {
                 ent.state = 'idle';
                 ent.targetId = null;
                 return;
             }
             const dist = Math.hypot(veh.x - ent.x, veh.y - ent.y);
-            if (dist <= veh.radius + ent.radius + 12) {
+            // Update 10.1 fix: a landed airframe has a wide rotor footprint and several boarders jostle around it, so
+            // the hand-over reach is wider there (and for vehicles driving aboard a transport)
+            const reach = veh.radius + ent.radius + (veh.canFly ? 28 : (ent.category === 'vehicle' ? 24 : 12));
+            if (dist <= reach) {
+                // Update 10.1 fix: a vehicle driving aboard stops dead and drops any stale movement / knockback
+                if (ent.category === 'vehicle') { ent.vx = 0; ent.vy = 0; ent._fs = 0; ent.kbx = 0; ent.kby = 0; ent._kbIn = false; if (ent.nav) ent.nav.path = null; }
                 veh.passengers.push(ent);
                 this.selectedIds.delete(ent.id);
                 const idx = this.entities.indexOf(ent);

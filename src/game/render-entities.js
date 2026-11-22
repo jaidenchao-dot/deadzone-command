@@ -1,6 +1,40 @@
 'use strict';
 // Per-entity drawing, health bars, logistics & infection markers, sprite keys
+// Update 10.1: sprite-local track bands / tyre positions used for the rolling animation (facing +X)
+const VEHICLE_TRACK_ART = {
+    abrams: { x: 3, w: 48, yTop: 1, yBot: 27, th: 6 }, bradley: { x: 3, w: 42, yTop: 1, yBot: 26, th: 5 },
+    flameapc: { x: 3, w: 38, yTop: 1, yBot: 26, th: 5 }, trackedsupply: { x: 2, w: 42, yTop: 1, yBot: 24, th: 5 }
+};
+const VEHICLE_WHEEL_ART = {
+    humvee: { xs: [7, 25], yTop: 1, yBot: 23, h: 4 }, mrap: { xs: [7, 18, 29], yTop: 1, yBot: 25, h: 4 }, stryker: { xs: [6, 15, 26, 35], yTop: 1, yBot: 25, h: 4 },
+    rockettruck: { xs: [6, 16, 36], yTop: 1, yBot: 25, h: 4 }, supplytruck: { xs: [6, 17, 28], yTop: 1, yBot: 21, h: 4 }, heavysupply: { xs: [6, 22, 40], yTop: 1, yBot: 25, h: 4 },
+    civ_sedan: { xs: [6, 24], yTop: 1, yBot: 17, h: 4 }, civ_pickup: { xs: [7, 27], yTop: 1, yBot: 19, h: 4 }, civ_van: { xs: [8, 31], yTop: 1, yBot: 21, h: 4 }
+};
+// Update 10.1: visual gun recoil (render-only, no effect on the simulation). After each shot the gun slides back fast
+// ("kick", eased out so it decelerates into the buffer) and then returns at the slower counter-recoil rate ("ret",
+// smoothstep — no snap at either end). dist = travel in px; clipX = sprite-local x of the mount's face on the gun layer
+// (whatever slides behind it disappears into the mantlet / cradle). Timing runs on the sim clock, so it pauses with it.
+const RECOIL_PROFILES = {
+    abrams:    { dist: 5,   kick: 0.05, ret: 0.45, clipX: 39 },   // 120mm smoothbore: long throw, slow hydraulic return
+    bradley:   { dist: 3,   kick: 0.03, ret: 0.20, clipX: 28 },   // 25mm Bushmaster
+    humvee:    { dist: 1.5, kick: 0.02, ret: 0.09, clipX: 22 },   // M2 .50 cal on the ring mount
+    mrap:      { dist: 1.5, kick: 0.02, ret: 0.09, clipX: 16 },   // RWS gun
+    stryker:   { dist: 1.5, kick: 0.02, ret: 0.09, clipX: 18 },   // RWS gun
+    turret:    { dist: 2,   kick: 0.02, ret: 0.10 },              // 7.62 defence turret (ground or wall-mounted, procedural barrel)
+    artillery: { dist: 7,   kick: 0.09, ret: 1.00 },              // 155mm howitzer: barrel runs back through the shield, creeps forward again
+    tower:     { dist: 1.5, kick: 0.02, ret: 0.09 }               // bandit watchtower LMG
+};
 defineGameMethods({
+    // Rearward displacement (px, >= 0) of a gun `prof` for the time since `ent` last fired (ent.recoilAt, sim clock)
+    recoilOffset(ent, prof) {
+        if (!prof || ent.recoilAt === undefined || ent.recoilAt === null) return 0;
+        const t = this.elapsedTime - ent.recoilAt;
+        if (!(t >= 0) || t >= prof.kick + prof.ret) return 0;
+        if (t < prof.kick) return prof.dist * Math.sin((t / prof.kick) * Math.PI / 2);
+        const u = (t - prof.kick) / prof.ret;
+        return prof.dist * (1 - u * u * (3 - 2 * u));
+    },
+
     renderEntity(ctx, ent) {
         const isSelected = this.selectedIds.has(ent.id);
 
@@ -58,12 +92,13 @@ defineGameMethods({
                 ctx.save();
                 ctx.translate(ent.x, ent.y);
                 ctx.rotate(ent.angle);
+                const trec = this.recoilOffset(ent, RECOIL_PROFILES.tower);   // Update 10.1: LMG recoil
                 ctx.fillStyle = '#161b22';
-                ctx.fillRect(0, -2, 18, 4);
+                ctx.fillRect(-trec, -2, 18, 4);
                 if (ent.muzzleFlash > 0) {
                     ctx.fillStyle = '#ffd166';
                     ctx.beginPath();
-                    ctx.arc(20, 0, 4, 0, Math.PI * 2);
+                    ctx.arc(20 - trec, 0, 4, 0, Math.PI * 2);
                     ctx.fill();
                 }
                 ctx.restore();
@@ -81,17 +116,10 @@ defineGameMethods({
         }
 
         if (ent.category === 'merc' || ent.category === 'survivor') {
-            const spr = SpriteBank[ent.category === 'merc' ? 'merc_' + ent.type : this.getSurvivorSpriteKey(ent)];
             ctx.save();
             ctx.translate(ent.x, ent.y);
             ctx.rotate(ent.angle);
-            if (spr) ctx.drawImage(spr, -12, -12);
-            if (ent.muzzleFlash > 0) {
-                ctx.fillStyle = '#ffd166';
-                ctx.beginPath();
-                ctx.arc(14, 2, 4, 0, Math.PI * 2);
-                ctx.fill();
-            }
+            this.drawInfantry(ctx, ent, ent.category === 'merc' ? 'merc_' + ent.type : this.getSurvivorSpriteKey(ent));   // Update 10.1: animated
             ctx.restore();
 
             if (ent.category === 'survivor' && ent.state !== 'follow') {
@@ -132,40 +160,52 @@ defineGameMethods({
             const pxSize = ent.size * TILE_SIZE;
             const mounted = ent.type === 'turret' && ent.mountedOn;   // Update 10: wall-mounted turret sits above its wall
             const lift = mounted ? 9 : 0;
-            if (ent.underConstruction) ctx.globalAlpha = 0.45 + 0.4 * (ent.buildProgress / ent.buildTime);
-            if (ent.type === 'gate') {
-                ctx.save();
-                ctx.translate(ent.x, ent.y);
-                ctx.rotate((ent.rotation || 0) * (Math.PI / 2));
-                const gSpr = ent.isOpen ? SpriteBank.bld_gate_open : SpriteBank.bld_gate_closed;
-                ctx.drawImage(gSpr, -16, -16);
-                ctx.restore();
-            } else if (ent.type === 'wall') {
-                // Update 10: connected wall pieces (corners / junctions / ladders follow the neighbour mask)
-                const m = this.wallMask(ent);
-                const spr = m === 0 ? (this.wallOrientation(ent) === 'v' ? SpriteBank.wall_lone_v : SpriteBank.wall_lone_h) : SpriteBank.wall_mask[m];
-                ctx.drawImage(spr, ent.x - 16, ent.y - 16);
-            } else if (ent.type === 'watchtower') {
-                const spr = SpriteBank.bld_watchtower;
-                ctx.drawImage(spr, ent.x - 16, ent.y - 32);
-            } else {
-                const spr = SpriteBank['bld_' + ent.type];
-                if (spr) {
+            // Update 10.1: the structure's art is drawn by one closure so a blueprint can show it as a ghost that
+            // fills in from the ground up as engineers work (see drawBlueprint)
+            const drawBody = () => {
+                if (ent.type === 'gate') {
                     ctx.save();
-                    ctx.translate(ent.x, ent.y - lift);
-                    if (mounted) {
-                        // steel firing platform bolted onto the wall top
-                        ctx.fillStyle = '#30363d';
-                        ctx.fillRect(-13, -13 + lift, 26, 26);
-                        ctx.fillStyle = '#484f58';
-                        ctx.fillRect(-11, -11 + lift, 22, 22);
-                    }
-                    if (ent.rotation && ent.type !== 'turret' && ent.type !== 'artillery') {
-                        ctx.rotate(ent.rotation * (Math.PI / 2));
-                    }
-                    ctx.drawImage(spr, -pxSize / 2, -pxSize / 2, pxSize, pxSize);
+                    ctx.translate(ent.x, ent.y);
+                    ctx.rotate((ent.rotation || 0) * (Math.PI / 2));
+                    const gSpr = ent.isOpen ? SpriteBank.bld_gate_open : SpriteBank.bld_gate_closed;
+                    ctx.drawImage(gSpr, -16, -16);
                     ctx.restore();
+                } else if (ent.type === 'wall') {
+                    // Update 10: connected wall pieces (corners / junctions / ladders follow the neighbour mask)
+                    const m = this.wallMask(ent);
+                    const spr = m === 0 ? (this.wallOrientation(ent) === 'v' ? SpriteBank.wall_lone_v : SpriteBank.wall_lone_h) : SpriteBank.wall_mask[m];
+                    ctx.drawImage(spr, ent.x - 16, ent.y - 16);
+                } else if (ent.type === 'watchtower') {
+                    const spr = SpriteBank.bld_watchtower;
+                    ctx.drawImage(spr, ent.x - 16, ent.y - 32);
+                } else {
+                    const spr = SpriteBank['bld_' + ent.type];
+                    if (spr) {
+                        ctx.save();
+                        ctx.translate(ent.x, ent.y - lift);
+                        if (mounted) {
+                            // steel firing platform bolted onto the wall top
+                            ctx.fillStyle = '#30363d';
+                            ctx.fillRect(-13, -13 + lift, 26, 26);
+                            ctx.fillStyle = '#484f58';
+                            ctx.fillRect(-11, -11 + lift, 22, 22);
+                        }
+                        if (ent.rotation && ent.type !== 'turret' && ent.type !== 'artillery') {
+                            ctx.rotate(ent.rotation * (Math.PI / 2));
+                        }
+                        ctx.drawImage(spr, -pxSize / 2, -pxSize / 2, pxSize, pxSize);
+                        ctx.restore();
+                    }
                 }
+            };
+            if (ent.underConstruction) this.drawBlueprint(ctx, ent, pxSize, drawBody);
+            else drawBody();
+            // Update 10.1: the launcher shows an empty tube while the next cruise missile is being armed
+            if (ent.type === 'silo' && !ent.underConstruction && ent.missileCooldown > 0) {
+                ctx.fillStyle = '#161b22';
+                ctx.fillRect(ent.x - 32 + 18, ent.y - 32 + 22, 28, 3);
+                ctx.fillStyle = (Math.floor(performance.now() / 400) % 2) ? '#f85149' : '#5a1e1e';
+                ctx.fillRect(ent.x - 32 + 11, ent.y - 32 + 49, 2, 2);
             }
 
             if (ent.type === 'airbase' && !ent.underConstruction) this.renderAirbaseStorage(ctx, ent);
@@ -204,12 +244,31 @@ defineGameMethods({
                 ctx.save();
                 ctx.translate(ent.x, ent.y - lift);
                 ctx.rotate(ent.angle);
-                ctx.fillStyle = '#161b22';
-                ctx.fillRect(0, ent.type === 'artillery' ? -4 : -2, ent.type === 'artillery' ? 28 : 16, ent.type === 'artillery' ? 8 : 4);
+                if (ent.underConstruction) ctx.globalAlpha = 0.35;
+                // Update 10.1: detailed guns with smooth recoil (fast kick back, slow counter-recoil — RECOIL_PROFILES)
+                const arty = ent.type === 'artillery';
+                const rec = -this.recoilOffset(ent, RECOIL_PROFILES[ent.type]);
+                if (arty) {
+                    ctx.fillStyle = '#3a3f46'; ctx.fillRect(-6, -9, 10, 18);            // gun shield
+                    ctx.fillStyle = '#4a525c'; ctx.fillRect(-5, -8, 8, 1);
+                    ctx.fillStyle = '#161b22'; ctx.fillRect(rec, -4, 28, 8);            // 155mm barrel
+                    ctx.fillStyle = '#2d333b'; ctx.fillRect(rec, -4, 28, 2);
+                    ctx.fillStyle = '#1c2128'; ctx.fillRect(rec + 22, -5, 6, 10);       // muzzle brake
+                    ctx.fillStyle = '#30363d'; ctx.fillRect(rec + 23, -4, 4, 8);
+                } else {
+                    ctx.fillStyle = '#30363d'; ctx.fillRect(-4, -4, 8, 8);              // cradle
+                    ctx.fillStyle = '#161b22'; ctx.fillRect(rec, -2, 16, 4);            // 7.62mm barrel
+                    ctx.fillStyle = '#3a414a'; ctx.fillRect(rec, -2, 16, 1);
+                    ctx.fillStyle = '#1c2128'; ctx.fillRect(rec + 13, -3, 3, 6);        // flash hider
+                }
                 if (ent.muzzleFlash > 0) {
                     ctx.fillStyle = '#ffd166';
                     ctx.beginPath();
-                    ctx.arc(ent.type === 'artillery' ? 30 : 18, 0, ent.type === 'artillery' ? 6 : 4, 0, Math.PI * 2);
+                    ctx.arc((arty ? 30 : 18) + rec, 0, arty ? 6 : 4, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#fff3c4';
+                    ctx.beginPath();
+                    ctx.arc((arty ? 30 : 18) + rec, 0, arty ? 3 : 2, 0, Math.PI * 2);
                     ctx.fill();
                 }
                 ctx.restore();
@@ -336,14 +395,7 @@ defineGameMethods({
             ctx.save();
             ctx.translate(ent.x, ent.y - lift);
             ctx.rotate(ent.angle);
-            const uSpr = SpriteBank[this.getUnitSpriteKey(ent)] || SpriteBank['unit_' + ent.type];
-            if (uSpr) ctx.drawImage(uSpr, -12, -12);
-            if (ent.muzzleFlash > 0) {
-                ctx.fillStyle = '#ffd166';
-                ctx.beginPath();
-                ctx.arc(14, 2, 4, 0, Math.PI * 2);
-                ctx.fill();
-            }
+            this.drawInfantry(ctx, ent, SpriteBank[this.getUnitSpriteKey(ent)] ? this.getUnitSpriteKey(ent) : 'unit_' + ent.type);   // Update 10.1: walking / reloading / recoil animation
             ctx.restore();
 
             // Update 10: engineer at work — sparks toward the site
@@ -440,6 +492,7 @@ defineGameMethods({
             }
             const spr = SpriteBank['veh_' + ent.type];
             ctx.drawImage(spr, -spr.width / 2, -spr.height / 2);
+            this.drawVehicleMotion(ctx, ent, spr);   // Update 10.1: tracks / tyres roll while driving
             // Update 10: independent turret layer (tanks, IFV, roof guns, flame turret, rocket launcher)
             const tSpr = SpriteBank['veh_' + ent.type + '_turret'];
             if (tSpr && ent.turretAngle !== undefined && ent.turretAngle !== null) {
@@ -447,35 +500,36 @@ defineGameMethods({
                 ctx.save();
                 ctx.translate(piv.dx, piv.dy);
                 ctx.rotate(ent.turretAngle - ent.angle);
-                ctx.drawImage(tSpr, -tSpr.width / 2, -tSpr.height / 2);
+                // Update 10.1: gun recoil — the mount stays put while the gun layer slides back into it (clipped at the
+                // mantlet face) and eases forward again; at rest the complete turret sprite is drawn as before
+                const prof = RECOIL_PROFILES[ent.type], gunSpr = SpriteBank['veh_' + ent.type + '_gun'];
+                const rec = prof && gunSpr ? this.recoilOffset(ent, prof) : 0;
+                if (rec > 0.01) {
+                    ctx.drawImage(SpriteBank['veh_' + ent.type + '_turretBody'], -tSpr.width / 2, -tSpr.height / 2);
+                    ctx.save();
+                    ctx.beginPath(); ctx.rect(prof.clipX - tSpr.width / 2, -tSpr.height / 2, tSpr.width, tSpr.height); ctx.clip();
+                    ctx.drawImage(gunSpr, -tSpr.width / 2 - rec, -tSpr.height / 2);
+                    ctx.restore();
+                } else {
+                    ctx.drawImage(tSpr, -tSpr.width / 2, -tSpr.height / 2);
+                }
                 if (ent.muzzleFlash > 0) {
                     const ml = (VEHICLE_DEFS[ent.type] && VEHICLE_DEFS[ent.type].muzzle) || 14;
                     ctx.fillStyle = '#ffd166';
                     ctx.beginPath();
-                    ctx.arc(ml + 2, 0, ent.weapon === 'cannon' ? 6 : 4, 0, Math.PI * 2);
+                    ctx.arc(ml + 2 - rec, 0, ent.weapon === 'cannon' ? 6 : 4, 0, Math.PI * 2);
                     ctx.fill();
                 }
                 ctx.restore();
             }
 
-            if (ent.hasRotor) {
-                const offs = ent.twinRotor ? [-18, 18] : [0];
-                for (const o of offs) {
-                    ctx.save();
-                    ctx.translate(o, 0);
-                    ctx.rotate(alt > 0.02 ? ent.rotorAngle : 0.6);
-                    ctx.fillStyle = alt > 0.02 ? 'rgba(230, 237, 243, 0.5)' : 'rgba(139, 148, 158, 0.75)';
-                    ctx.fillRect(-26, -1.5, 52, 3);
-                    ctx.fillRect(-1.5, -26, 3, 52);
-                    ctx.restore();
-                }
-            }
+            if (ent.hasRotor) this.drawRotor(ctx, ent, alt);   // Update 10.1: blurred rotor disc + blades
             ctx.restore();
 
             if (ent.capacity > 0 && (ent.passengers.length > 0 || isSelected)) {
                 ctx.font = 'bold 13px VT323, monospace';
                 ctx.fillStyle = '#f2cc60';
-                ctx.fillText(`${ent.passengers.length}/${ent.capacity}`, ent.x - 10, ent.y - ent.radius - 11);
+                ctx.fillText(`${this.passengerLoad(ent)}/${ent.capacity}`, ent.x - 10, ent.y - ent.radius - 11);   // Update 10.1 fix: seats, same as the panel
             }
 
             if (ent.hp < ent.maxHp || isSelected) {
@@ -510,8 +564,7 @@ defineGameMethods({
             ctx.save();
             ctx.translate(ent.x, ent.y);
             ctx.rotate(ent.angle);
-            const spr = SpriteBank['zombie_' + ent.type];
-            ctx.drawImage(spr, -spr.width / 2, -spr.height / 2);
+            this.drawZombie(ctx, ent);   // Update 10.1: palette variants, shambling legs, sway & attack lunge
             ctx.restore();
 
             if (ent.hp < ent.maxHp || isSelected) {
@@ -557,6 +610,162 @@ defineGameMethods({
     getUnitSpriteKey(ent) {
         if (ent.type === 'surv_civilian') return 'unit_surv_civilian' + (ent.variant || 0);
         return 'unit_' + ent.type;
+    },
+
+    // ===================================================================================================
+    // Update 10.1: animation helpers (render-only — nothing here touches simulation state)
+    // ===================================================================================================
+    animPhase(ent) {
+        return performance.now() * (0.004 + (ent.speed || 90) * 0.00005) + (ent.id || 0) * 0.7;
+    },
+
+    isAnimMoving(ent) {
+        if (this.paused) return false;
+        if (ent.category === 'zombie') return ent._mvFrame === this.frameStamp;
+        return (ent._fs || 0) > 4 || Math.hypot(ent.kbx || 0, ent.kby || 0) > 20;
+    },
+
+    // Soldier / bandit / survivor in sprite space (origin = body centre, facing +X): walking boots under a
+    // leg-less body, a small stride bob, recoil when firing and a magazine swap while reloading.
+    drawInfantry(ctx, ent, key) {
+        const full = SpriteBank[key], body = SpriteBank[key + '_body'];
+        const anim = (this.cam.zoom || 1) >= 0.7;
+        const moving = anim && this.isAnimMoving(ent);
+        const recoil = ent.muzzleFlash > 0 ? -1.5 * Math.min(1, ent.muzzleFlash / 0.06) : 0;
+        if (moving && body) {
+            const ph = this.animPhase(ent);
+            const sw = Math.sin(ph) * 3.5;
+            ctx.fillStyle = SOLDIER_BOOT.color;
+            ctx.fillRect(-12 + SOLDIER_BOOT.x + sw, -12 + SOLDIER_BOOT.y1, 3, 3);
+            ctx.fillRect(-12 + SOLDIER_BOOT.x - sw, -12 + SOLDIER_BOOT.y2, 3, 3);
+            ctx.save();
+            ctx.translate(Math.sin(ph * 2) * 0.6 + recoil, 0);
+            ctx.drawImage(body, -12, -12);
+            ctx.restore();
+        } else if (full) {
+            if (recoil) { ctx.save(); ctx.translate(recoil, 0); ctx.drawImage(full, -12, -12); ctx.restore(); }
+            else ctx.drawImage(full, -12, -12);
+        }
+        if (anim && ent.reloading > 0 && ent.reloadTime) {
+            const k = 1 - ent.reloading / ent.reloadTime;
+            const off = Math.sin(k * Math.PI) * 4;
+            ctx.fillStyle = '#1c2128';
+            ctx.fillRect(2, 4 + off, 2, 3);          // magazine drops out and goes back in
+        }
+        if (ent.muzzleFlash > 0) {
+            ctx.fillStyle = '#ffd166';
+            ctx.beginPath(); ctx.arc(14, 2, 4, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#fff3c4';
+            ctx.beginPath(); ctx.arc(14, 2, 2, 0, Math.PI * 2); ctx.fill();
+        }
+    },
+
+    // Zombie in sprite space: palette variant, uneven shambling feet, body sway and a short lunge on each attack
+    drawZombie(ctx, ent) {
+        const vs = SpriteBank.zombieVariants && SpriteBank.zombieVariants[ent.type];
+        const v = vs ? vs[(ent.variant || 0) % vs.length] : null;
+        const full = v ? v.full : SpriteBank['zombie_' + ent.type];
+        if (!full) return;
+        const body = v ? v.body : null;
+        const w = full.width, h = full.height;
+        const anim = (this.cam.zoom || 1) >= 0.7;
+        const moving = anim && this.isAnimMoving(ent);
+        const feet = SpriteBank.zombieFeet && SpriteBank.zombieFeet[ent.type];
+        const lunge = ent.attackT > 0 ? Math.sin(Math.min(1, ent.attackT / 0.22) * Math.PI) * 4 : 0;
+        if (moving && body && feet) {
+            const ph = this.animPhase(ent);
+            const s1 = Math.sin(ph) * 3, s2 = Math.sin(ph + 2.4) * 2.6;    // uneven shamble
+            const fs = feet.big ? 5 : 3;
+            ctx.fillStyle = feet.color;
+            ctx.fillRect(-w / 2 + feet.x + s1, -h / 2 + feet.y1, fs, fs);
+            ctx.fillRect(-w / 2 + feet.x - s2, -h / 2 + feet.y2, fs, fs);
+            ctx.save();
+            ctx.rotate(Math.sin(ph) * 0.07);
+            ctx.translate(lunge + Math.sin(ph * 2) * 0.5, 0);
+            ctx.drawImage(body, -w / 2, -h / 2);
+            ctx.restore();
+        } else if (lunge) {
+            ctx.save(); ctx.translate(lunge, 0); ctx.drawImage(full, -w / 2, -h / 2); ctx.restore();
+        } else {
+            ctx.drawImage(full, -w / 2, -h / 2);
+        }
+    },
+
+    // Rolling tread blocks over the track bands / tyres while the vehicle drives (odometer-driven, so it matches speed)
+    drawVehicleMotion(ctx, ent, spr) {
+        if ((this.cam.zoom || 1) < 0.7 || this.paused || !((ent._fs || 0) > 3)) return;
+        const off = 3 - Math.floor((ent._odo || 0) % 4);
+        const x0 = -spr.width / 2, y0 = -spr.height / 2;
+        ctx.fillStyle = 'rgba(8, 10, 14, 0.6)';
+        const t = VEHICLE_TRACK_ART[ent.type];
+        if (t) {
+            for (const y of [t.yTop, t.yBot]) for (let x = t.x + 2 + off; x < t.x + t.w - 2; x += 4) ctx.fillRect(x0 + x, y0 + y + 1, 1, t.th - 2);
+            return;
+        }
+        const wh = VEHICLE_WHEEL_ART[ent.type];
+        if (wh) for (const wx of wh.xs) { ctx.fillRect(x0 + wx + 1 + (off % 4), y0 + wh.yTop + 1, 1, wh.h - 2); ctx.fillRect(x0 + wx + 1 + (off % 4), y0 + wh.yBot + 1, 1, wh.h - 2); }
+    },
+
+    // Helicopter rotors: a blurred disc with spinning blades in flight, four static blades when landed
+    drawRotor(ctx, ent, alt) {
+        const offs = ent.twinRotor ? [-18, 18] : [0];
+        const flying = alt > 0.02;
+        const R = ent.twinRotor ? 22 : 26;
+        for (const o of offs) {
+            ctx.save();
+            ctx.translate(o, 0);
+            if (flying) {
+                ctx.fillStyle = 'rgba(230, 237, 243, 0.09)';
+                ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = 'rgba(230, 237, 243, 0.16)'; ctx.lineWidth = 1;
+                ctx.beginPath(); ctx.arc(0, 0, R - 1, 0, Math.PI * 2); ctx.stroke();
+                ctx.rotate(ent.rotorAngle);
+                ctx.fillStyle = 'rgba(230, 237, 243, 0.42)';
+                for (let b = 0; b < 4; b++) { ctx.rotate(Math.PI / 2); ctx.fillRect(0, -1.5, R, 3); }
+                ctx.rotate(ent.rotorAngle * 0.37);
+                ctx.fillStyle = 'rgba(230, 237, 243, 0.18)';
+                for (let b = 0; b < 4; b++) { ctx.rotate(Math.PI / 2); ctx.fillRect(0, -1, R, 2); }
+            } else {
+                ctx.rotate(0.6);
+                ctx.fillStyle = 'rgba(139, 148, 158, 0.85)';
+                ctx.fillRect(-R, -1.5, R * 2, 3); ctx.fillRect(-1.5, -R, 3, R * 2);
+                ctx.fillStyle = '#c9d1d9';
+                ctx.fillRect(-R, -1.5, 4, 3); ctx.fillRect(R - 4, -1.5, 4, 3); ctx.fillRect(-1.5, -R, 3, 4); ctx.fillRect(-1.5, R - 4, 3, 4);
+            }
+            ctx.rotate(0);
+            ctx.fillStyle = '#1c2128'; ctx.beginPath(); ctx.arc(0, 0, 3, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#484f58'; ctx.beginPath(); ctx.arc(0, 0, 1.5, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+        }
+    },
+
+    // Blueprint stages: a cyan-tinted ghost of the finished structure that fills in from the ground up as
+    // construction progresses, with scaffold poles & braces while work is under way.
+    drawBlueprint(ctx, ent, pxSize, drawBody) {
+        const pct = Math.max(0, Math.min(1, ent.buildTime ? ent.buildProgress / ent.buildTime : 1));
+        const half = pxSize / 2;
+        const tall = ent.type === 'watchtower';
+        const top = tall ? ent.y - 32 : ent.y - half, hgt = tall ? 48 : pxSize;
+        ctx.save(); ctx.globalAlpha = 0.3; drawBody(); ctx.restore();
+        ctx.fillStyle = 'rgba(86, 212, 221, 0.10)';
+        ctx.fillRect(ent.x - half, ent.y - half, pxSize, pxSize);
+        if (pct > 0) {
+            ctx.save();
+            ctx.beginPath(); ctx.rect(ent.x - half - 6, top + hgt * (1 - pct), pxSize + 12, hgt * pct + 2); ctx.clip();
+            drawBody();
+            ctx.restore();
+            ctx.fillStyle = 'rgba(210, 153, 34, 0.8)';
+            ctx.fillRect(ent.x - half, Math.round(top + hgt * (1 - pct)), pxSize, 1);
+        }
+        if (pct > 0 && pct < 1) {
+            ctx.strokeStyle = 'rgba(139, 148, 158, 0.7)'; ctx.lineWidth = 1;
+            const n = Math.max(2, Math.round(pxSize / 32) + 1);
+            ctx.beginPath();
+            for (let i = 0; i < n; i++) { const px = Math.round(ent.x - half + 3 + (pxSize - 6) * i / (n - 1)) + 0.5; ctx.moveTo(px, top + 2); ctx.lineTo(px, top + hgt - 2); }
+            ctx.moveTo(ent.x - half + 3, top + 2); ctx.lineTo(ent.x + half - 3, top + hgt - 2);
+            ctx.moveTo(ent.x + half - 3, top + 2); ctx.lineTo(ent.x - half + 3, top + hgt - 2);
+            ctx.stroke();
+        }
     },
 
     // Update 3: pulsing green biohazard ring + countdown bar on infected humans

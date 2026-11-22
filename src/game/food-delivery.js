@@ -6,16 +6,25 @@
 // most FOOD_DELIVERY.maxRecipients at a time, one hand-over at a time. Food is never created: every ration is
 // debited from its source. Several runners coordinate through short claims on recipients.
 defineGameMethods({
+    // Units that work an operating zone: the ration runner (delivery zone) and, Update 10.1 fix, the mechanic (repair zone)
+    hasZoneDuty(u) { return !!u && (u.type === 'fooddelivery' || u.type === 'mechanic'); },
+
     setDeliveryZone(u, zone, quiet) {
-        if (!u || u.type !== 'fooddelivery' || !zone) return;
+        if (!u || !this.hasZoneDuty(u) || !zone) return;
         const x1 = Math.min(zone.x1, zone.x2), x2 = Math.max(zone.x1, zone.x2);
         const y1 = Math.min(zone.y1, zone.y2), y2 = Math.max(zone.y1, zone.y2);
         u.zone = { x1: Math.round(x1), y1: Math.round(y1), x2: Math.round(Math.max(x1 + 64, x2)), y2: Math.round(Math.max(y1 + 64, y2)) };
+        const tiles = `${Math.round((u.zone.x2 - u.zone.x1) / TILE_SIZE)}x${Math.round((u.zone.y2 - u.zone.y1) / TILE_SIZE)} TILES`;
+        if (u.type === 'mechanic') {
+            u.autoRepairScan = 0;
+            if (!quiet) { sfx.playRadioAck('confirm'); this.showRadio(`🔧 ${u.name.toUpperCase()}: REPAIR ZONE SET (${tiles}) — REPAIRS EVERYTHING INSIDE IT.`); }
+            return;
+        }
         u.fd = { job: null, status: 'WAITING', scan: 0 };
         if (u.foodCargo === undefined) u.foodCargo = 0;
         if (!quiet) {
             sfx.playRadioAck('confirm');
-            this.showRadio(`🍖 ${u.name.toUpperCase()}: DELIVERY ZONE SET (${Math.round((u.zone.x2 - u.zone.x1) / TILE_SIZE)}x${Math.round((u.zone.y2 - u.zone.y1) / TILE_SIZE)} TILES).`);
+            this.showRadio(`🍖 ${u.name.toUpperCase()}: DELIVERY ZONE SET (${tiles}).`);
         }
     },
 
@@ -99,16 +108,17 @@ defineGameMethods({
         }
 
         if (fd.job === 'deliver') {
-            // drop recipients that left, were fed, or are no longer reachable
-            fd.rec = (fd.rec || []).filter(id => { const e = this.getEntityById(id); return e && this.fdNeedsFood(e) && !e.onWall; });
+            // drop recipients that left or were fed (Update 10.1 fix: soldiers on walls are served from the ground beside the wall)
+            fd.rec = (fd.rec || []).filter(id => { const e = this.getEntityById(id); return e && this.fdNeedsFood(e); });
             if (fd.rec.length === 0 || u.foodCargo <= 0) { this.fdReleaseClaims(u); fd.job = null; fd.status = u.foodCargo <= 0 ? 'OUT OF RATIONS' : 'WAITING'; return true; }
             const recs = fd.rec.map(id => this.getEntityById(id));
-            const near = recs.filter(e => Math.hypot(e.x - u.x, e.y - u.y) <= FOOD_DELIVERY.reach + e.radius);
+            const near = recs.filter(e => Math.hypot(e.x - u.x, e.y - u.y) <= FOOD_DELIVERY.reach + e.radius + (e.onWall ? 12 : 0));
             if (near.length === 0) {
                 fd.handT = 0;
                 recs.sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y));
                 fd.status = 'DELIVERING';
-                this.moveEntityToward(u, recs[0].x, recs[0].y, dt);
+                const ap = this.fdApproachPoint(u, recs[0]);
+                this.moveEntityToward(u, ap.x, ap.y, dt);
                 return true;
             }
             // hand-over takes a moment per recipient batch
@@ -160,6 +170,22 @@ defineGameMethods({
         return true;
     },
 
+    // Where the runner walks to reach a recipient: the recipient itself, or — for a soldier on top of a wall — the
+    // nearest open ground tile next to that wall section (the wall tile is solid, so it can't be the goal)
+    fdApproachPoint(u, e) {
+        if (!e.onWall) return { x: e.x, y: e.y };
+        const tc = Math.floor(e.x / TILE_SIZE), tr = Math.floor(e.y / TILE_SIZE);
+        let best = null, bd = Infinity;
+        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+            if (!dr && !dc) continue;
+            const px = (tc + dc) * TILE_SIZE + 16, py = (tr + dr) * TILE_SIZE + 16;
+            if (this.isWorldTileBlockedFor(u, px, py)) continue;
+            const d = Math.hypot(px - u.x, py - u.y) + (dr && dc ? 8 : 0);
+            if (d < bd) { bd = d; best = { x: px, y: py }; }
+        }
+        return best || { x: e.x, y: e.y };
+    },
+
     fdStatusText(u) {
         if (!u.zone) return 'NO DELIVERY ZONE — SET ONE [Z]';
         const fd = u.fd || {};
@@ -171,11 +197,11 @@ defineGameMethods({
         const z = this.zoneDrag;
         this.zoneDrag = null;
         if (!z) return;
-        const runners = this.getSelectedMobileForces().filter(u => u.type === 'fooddelivery');
+        const runners = this.getSelectedMobileForces().filter(u => this.hasZoneDuty(u));
         if (runners.length === 0) return;
         if (Math.abs(z.x2 - z.x1) < 24 && Math.abs(z.y2 - z.y1) < 24) {
             sfx.playRadioAck('alert');
-            this.showRadio('🍖 DRAG A RECTANGLE TO SET THE DELIVERY ZONE (RIGHT-CLICK TO CANCEL).');
+            this.showRadio('DRAG A RECTANGLE TO SET THE ZONE (RIGHT-CLICK TO CANCEL).');
             return;
         }
         if (queue) this.issueOrders(runners, () => ({ kind: 'setzone', zone: Object.assign({}, z) }), true);

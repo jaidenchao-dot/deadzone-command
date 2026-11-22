@@ -26,6 +26,13 @@ class DeadzoneRTSGame {
         this.decals = [];
         this.pings = [];
         this.missiles = [];
+        // Update 10.1: bodies, wrecks, knockback bookkeeping, camera shake & developer cheats
+        this.corpses = [];
+        this.wrecks = [];
+        this.corpseActive = [];
+        this.kbList = [];
+        this.shake = { mag: 0, t: 0, dur: 0.35 };
+        this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false };
 
         this.selectedIds = new Set();
         this.controlGroups = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
@@ -85,7 +92,11 @@ class DeadzoneRTSGame {
         this.resetFactionState();
 
         initSprites();
+        initSpritesHD();          // Update 10.1: high-detail pass over every sprite (same keys / sizes / pivots)
         this.bindEvents();
+        this.applyVersionLabels();
+        this.initPanelToggles();
+        this.syncCheatUI();
         this.resizeCanvas();
         this.renderControlGroupsBar();
         this.updateCommandGrid();
@@ -185,6 +196,8 @@ class DeadzoneRTSGame {
         this.decals = [];
         this.pings = [];
         this.missiles = [];
+        this.corpses = []; this.wrecks = []; this.corpseActive = []; this.kbList = [];
+        this.shake = { mag: 0, t: 0, dur: 0.35 };
         this.selectedIds.clear();
         this.controlGroups = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
 
@@ -197,6 +210,8 @@ class DeadzoneRTSGame {
         }
         this.syncInfiniteUI();
         this.applyInfiniteResources();
+        if (!this.cheats) this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false };
+        this.syncCheatUI();
         this.upgrades = { ballistics: false, armor: false };
         this.surgeTimer = 90;
         this.surgeWave = 1;
@@ -379,6 +394,7 @@ class DeadzoneRTSGame {
             this.applyInfiniteResources();
             if (this.running) {
                 this.updateCamera(dt);
+                this.updateShake(dt);
                 if (!this.paused && !this.gameOver && !this.homeOpen) {
                     this.updateSimulation(dt);
                 }
@@ -539,7 +555,9 @@ class DeadzoneRTSGame {
             }
             p.x += p.vx * dt;
             p.y += p.vy * dt;
-            p.traveled += Math.hypot(p.vx * dt, p.vy * dt);
+            const pMoved = Math.hypot(p.vx * dt, p.vy * dt);
+            p.traveled += pMoved;
+            this.projectileTrail(p, pMoved);   // Update 10.1: rocket / missile exhaust
 
             // Update 10: straight ground fire stops at the first solid wall section in its path
             if (p.ground && this.wallTiles.size > 0 && p.traveled > 24) {
@@ -569,21 +587,18 @@ class DeadzoneRTSGame {
         for (let i = this.missiles.length - 1; i >= 0; i--) {
             const m = this.missiles[i];
             m.progress += dt / m.duration;
+            this.updateMissileFx(m, dt);       // Update 10.1: exhaust trail follows the real flight path
             if (m.progress >= 1.0) {
                 this.detonateCruiseMissile(m.targetX, m.targetY);
                 this.missiles.splice(i, 1);
             }
         }
 
-        // Update Particles & Pings
-        for (let i = this.particles.length - 1; i >= 0; i--) {
-            const pt = this.particles[i];
-            pt.x += (pt.vx || 0) * dt;
-            pt.y += (pt.vy || 0) * dt;
-            if (pt.expandRate) pt.radius += pt.expandRate * dt;
-            pt.life -= dt;
-            if (pt.life <= 0) this.particles.splice(i, 1);
-        }
+        // Update Particles & Pings (Update 10.1: drag, gravity, delayed smoke, fireball growth live in fx.js)
+        this.updateParticles(dt);
+        // Update 10.1: blast knockback on living units, thrown bodies, crashing aircraft, wreck smoke, corpse expiry
+        this.updateKnockback(dt);
+        this.updateCorpses(dt);
 
         for (let i = this.pings.length - 1; i >= 0; i--) {
             this.pings[i].life -= dt;

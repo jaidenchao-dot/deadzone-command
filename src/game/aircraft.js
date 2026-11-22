@@ -38,9 +38,14 @@ defineGameMethods({
     // ========================================================================
     // UPDATE 6: HELICOPTER ROPE PICKUP (one soldier at a time, helicopter stays airborne)
     // ========================================================================
+    // Update 10.1 fix: seats taken by one passenger (a carried vehicle takes several) and by a whole passenger list
+    passengerSlots(p) { return p && p.category === 'vehicle' ? (TRANSPORT_SLOTS[p.type] || 10) : 1; },
+    passengerLoad(veh) { let n = 0; if (veh && veh.passengers) for (const p of veh.passengers) n += this.passengerSlots(p); return n; },
+    isTransportVehicle(v) { return !!(v && v.category === 'vehicle' && VEHICLE_DEFS[v.type] && VEHICLE_DEFS[v.type].transport); },
+
     heliSeatsFree(h) {
         const pending = (h.hoisting ? 1 : 0);
-        return Math.max(0, (h.capacity || 0) - h.passengers.length - pending);
+        return Math.max(0, (h.capacity || 0) - this.passengerLoad(h) - pending);
     },
 
     orderHoistToHeli(infantry, h) {
@@ -48,7 +53,7 @@ defineGameMethods({
         const open = Math.max(0, this.heliSeatsFree(h) - heading);
         if (open <= 0) {
             sfx.playRadioAck('alert');
-            this.showRadio(`${h.name.toUpperCase()} IS AT FULL CAPACITY (${h.passengers.length}/${h.capacity}).`);
+            this.showRadio(`${h.name.toUpperCase()} IS AT FULL CAPACITY (${this.passengerLoad(h)}/${h.capacity}).`);
             return;
         }
         const go = infantry.slice(0, open);
@@ -128,7 +133,7 @@ defineGameMethods({
             if (h.pickupQueue && h.pickupQueue.length) {
                 h.pickupQueue.forEach(id => { const w = this.getEntityById(id); if (w && w.targetId === h.id) { w.state = 'idle'; w.targetId = null; } });
                 h.pickupQueue = [];
-                this.showRadio(`${h.name.toUpperCase()} FULL (${h.passengers.length}/${h.capacity}) — REMAINING PICKUPS CANCELLED.`);
+                this.showRadio(`${h.name.toUpperCase()} FULL (${this.passengerLoad(h)}/${h.capacity}) — REMAINING PICKUPS CANCELLED.`);
             }
             return false;
         }
@@ -167,7 +172,7 @@ defineGameMethods({
     completeHoist(h, u) {
         h.hoisting = null;
         u.hoistTimer = 0;
-        if (h.passengers.length >= h.capacity || h.passengers.includes(u)) { u.state = 'idle'; u.targetId = null; return; }
+        if (this.passengerLoad(h) + 1 > h.capacity || h.passengers.includes(u)) { u.state = 'idle'; u.targetId = null; return; }
         const idx = this.entities.indexOf(u);
         if (idx !== -1) this.entities.splice(idx, 1);
         u._removed = true;
@@ -176,7 +181,7 @@ defineGameMethods({
         u.targetPos = null;
         this.selectedIds.delete(u.id);
         h.passengers.push(u);
-        this.particles.push({ x: h.x - 10, y: h.y - 22, vy: -14, text: `🪢 ${h.passengers.length}/${h.capacity}`, color: '#a5d6ff', life: 1.1, maxLife: 1.1 });
+        this.particles.push({ x: h.x - 10, y: h.y - 22, vy: -14, text: `🪢 ${this.passengerLoad(h)}/${h.capacity}`, color: '#a5d6ff', life: 1.1, maxLife: 1.1 });
         this.recalcPopulation();
         if (this.selectedIds.has(h.id)) this.updateSelectionUI();
         else this.updateSelectionUI();
@@ -219,6 +224,11 @@ defineGameMethods({
 
     rappelPassenger(h, idx) {
         if (!h.passengers || idx < 0 || idx >= h.passengers.length) return;
+        // Update 10.1 fix: vehicles can't fast-rope — pick the next soldier instead, or stop if only vehicles are aboard
+        if (h.passengers[idx].category === 'vehicle') {
+            idx = h.passengers.findIndex(p => p.category !== 'vehicle');
+            if (idx === -1) { h.rappelAll = false; this.showRadio(`🚁 ${h.name.toUpperCase()}: VEHICLES CAN ONLY BE UNLOADED ON THE GROUND — LAND [O] FIRST.`); return; }
+        }
         const [p] = h.passengers.splice(idx, 1);
         const taken = this.entities.filter(e => e.category === 'unit' && Math.hypot(e.x - h.x, e.y - h.y) < 140).map(e => ({ x: e.x, y: e.y }));
         const spot = this.findEjectSpot(h, taken, idx + taken.length);

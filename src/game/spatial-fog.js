@@ -168,6 +168,7 @@ defineGameMethods({
                 const snap = Object.assign({}, e);
                 snap.isGhost = true;
                 snap.muzzleFlash = 0;
+                snap.recoilAt = null;   // Update 10.1: no recoil animation on a remembered ghost
                 this.knownStructures.set(e.id, snap);
             }
         }

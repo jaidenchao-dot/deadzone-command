@@ -114,6 +114,7 @@ defineGameMethods({
     },
 
     burnDriveFuel(ent, moved) {
+        if (moved > 0 && ent.category === 'vehicle') ent._odo = ((ent._odo || 0) + moved) % 100000;   // Update 10.1: track / wheel animation
         if (!ent.fuelMax || ent.isAir || !this.settings.fuel || moved <= 0) return;
         const fs = FUEL_SPECS[ent.type];
         ent.fuel = Math.max(0, ent.fuel - fs.burn * this.diffMult('fuel') * moved / 100);
@@ -142,8 +143,7 @@ defineGameMethods({
         if (ent.isAir && !ent.landed) {
             // Aircraft out of fuel fall out of the sky
             sfx.playCrash();
-            this.particles.push({ x: ent.x, y: ent.y, radius: 14, expandRate: 260, color: '#ffa657', life: 0.6, maxLife: 0.6, global: true });
-            this.spawnSmoke(ent.x, ent.y, 6, 1.4);
+            this.spawnSmoke(ent.x, ent.y, 4, 1.2);   // Update 10.1: the falling hull & crash explosion come from the wreck system
             this.showRadio(`💥 ${ent.name.toUpperCase()} RAN OUT OF FUEL AND CRASHED!`);
             if (ent.passengers) ent.passengers.forEach(p => { p.hp = Math.max(1, Math.round(p.hp * 0.6)); });
             this.killEntity(ent, 'zombie');

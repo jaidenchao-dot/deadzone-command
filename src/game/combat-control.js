@@ -109,6 +109,7 @@ defineGameMethods({
         if (!this.weaponReady(ent)) return false;
         ent.cooldown = ent.fireRate;
         ent.muzzleFlash = 0.06;
+        ent.recoilAt = this.elapsedTime;   // Update 10.1: drives the render-only gun recoil animation
         return this.fireWeapon(ent, tx, ty);
     },
 

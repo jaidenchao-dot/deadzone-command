@@ -3,20 +3,20 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DEADZONE COMMAND — NYC Reclamation Tactical RTS</title>
+    <title>DEADZONE COMMAND V10 — NYC Reclamation Tactical RTS</title>
     <link rel="stylesheet" href="src/styles.css">
 </head>
 <body>
 <div id="app">
     <!-- Top Tactical Bar -->
     <div id="top-bar">
-        <div class="res-group">
+        <div class="res-group" id="res-group">
             <div class="res-pill res-scrap" title="Scrap Metal — Harvested automatically by Depot Collectors and Supply Crates">SCRAP: <span id="ui-scrap">550</span></div>
             <div class="res-pill res-fuel" title="JP-8 Fuel — Used for Vehicles, Battalions, Artillery, and Tech Upgrades">FUEL: <span id="ui-fuel">200</span></div>
             <div class="res-pill res-pop" title="Command Population Limit — Build Barracks, Battalion HQ, or Motor Pool to expand">POP: <span id="ui-pop">5/16</span></div>
         </div>
 
-        <div class="status-group">
+        <div class="status-group" id="status-group">
             <div class="res-pill res-sectors" title="NYC Districts Reclaimed — Eradicate hives and clear zombies in each district">DISTRICTS: <span id="ui-districts">1/6</span></div>
             <div class="res-pill res-hives" title="Remaining Mutated Hives across New York City">HIVES: <span id="ui-hives">7</span></div>
             <div class="res-pill res-surge" title="Countdown until next City-Wide Zombie Surge wave">SURGE: <span id="ui-surge">01:30</span></div>
@@ -31,6 +31,7 @@
             <button id="btn-center-hq" class="tactical-btn" title="Center Camera on HQ [Home]">HQ</button>
             <button id="btn-mute" class="tactical-btn" title="Toggle Tactical Audio">SFX: ON</button>
             <button id="btn-help" class="tactical-btn" title="Mission Briefing & Hotkeys">?</button>
+            <span id="version-tag" title="Game version">DEADZONE COMMAND V10</span>
         </div>
     </div>
 
@@ -39,10 +40,16 @@
         <canvas id="game-canvas"></canvas>
         <div id="radio-banner">HQ ONLINE — BATTERY PARK LZ ESTABLISHED.</div>
         <div id="pause-banner">⏸ TACTICAL PAUSE ACTIVE — ISSUE ORDERS, FORMATIONS &amp; QUEUES FREELY</div>
+        <!-- Update 10.1: developer cheat menu (replaces the single ∞ RESOURCES button) -->
+        <div id="cheat-panel" style="display:none;">
+            <div class="cheat-head"><span>🛠 DEVELOPER CHEATS</span><button id="btn-cheats-close" class="tactical-btn" title="Close (cheats stay as they are)">✕</button></div>
+            <div id="cheat-rows"></div>
+            <div id="cheat-active-note">NO CHEATS ACTIVE — NORMAL GAMEPLAY</div>
+        </div>
         <div id="intel-hud">
             <button id="btn-intel" class="tactical-btn" style="border-color:#1b5e63; color:#56d4dd;" title="Toggle Survivor Intel Overlay — estimated survivor signal zones [J]">📡 INTEL [J]</button>
             <div class="res-pill res-survivors" id="pill-survivors" title="Survivors rescued and delivered to HQ, Barracks or Battalion HQ">SURVIVORS: <span id="ui-survivors">0</span></div>
-            <button id="btn-infinite" class="tactical-btn" title="Toggle Infinite Resources (Scrap & Fuel never run out while ON)">∞ RESOURCES: OFF</button>
+            <button id="btn-cheats" class="tactical-btn" title="Developer Cheat Menu: Infinite Resources, Instant Build, Instant Troop Production (Update 10.1)">🛠 CHEAT MENU</button>
             <button id="btn-saveload" class="tactical-btn" style="border-color:#1f6feb; color:#a5d6ff;" title="Save / Load Game (game pauses while the menu is open)">💾 SAVE / LOAD</button>
         </div>
     </div>
@@ -124,7 +131,7 @@
             • <strong>Urban Economy &amp; Combined Arms:</strong> Claim city <strong>Supply Depots [R]</strong>, deploy <strong>Battalions [N]</strong>, load troops into <strong>Armored Vehicles [M]</strong> (UH-60 Black Hawks fly over skyscrapers &amp; rubble), fortify streets with <strong>Walls [L] / Gates [G]</strong>, and call <strong>Howitzer [Z]</strong> or <strong>Cruise Missile [I]</strong> strikes.<br>
             • <strong>Survivors &amp; Hostile Mercenaries:</strong> Cyan <em>Survivor Signals</em> <strong>[J]</strong> mark <em>estimated</em> survivor zones (some are false leads). Right-click a <em>Locked Shelter</em> door with a ground unit to breach it, or right-click survivors at an <em>Armed Outpost</em> to evacuate them — then escort or transport them to your HQ, Barracks or Battalion HQ. Beware <em>Bandit Territories</em>: fortified mercenary gangs that fight both you and the infected.<br>
             • <strong>Infection &amp; Medics:</strong> Zombie scratches can infect humans (☣) — they turn after a short delay. Train <em>Combat Medics</em> at the Barracks [M] to cure them (6 treatments, then a recharge). Rescued survivors join your command; bring them near HQ and use <em>Return to HQ [R]</em>.<br>
-            • <strong>Logistics &amp; Armor:</strong> Structures take time to build (Engineers nearby speed it up). New <em>Rocket Trucks, Flame APCs, Apache gunships &amp; B-1B Bombers</em> at the Motor Pool; <em>Combat Mechanics</em> [R] repair buildings &amp; vehicles; abandoned civilian cars can be hotwired by infantry. Toggle <strong>∞ RESOURCES</strong> (bottom-left) any time.<br>
+            • <strong>Logistics &amp; Armor:</strong> Structures take time to build (Engineers nearby speed it up). New <em>Rocket Trucks, Flame APCs, Apache gunships &amp; B-1B Bombers</em> at the Motor Pool; <em>Combat Mechanics</em> [R] repair buildings &amp; vehicles; abandoned civilian cars can be hotwired by infantry. Open the <strong>🛠 CHEAT MENU</strong> (bottom-left) any time for ∞ Resources, Instant Build and Instant Troop Production.<br>
             • <strong>Supply Logistics:</strong> Every weapon has <em>limited ammunition</em>, troops get <em>hungry</em> and vehicles burn <em>fuel</em>. Keep <strong>Supply Trucks [U] / Heavy [H] / Tracked [K]</strong> and the <strong>Supply Chinook</strong> near your forces — <strong>RESUPPLY [E]</strong>, <strong>TRANSFER [F]</strong>, and <strong>REFILL AT HQ [Q]</strong> (costs Scrap &amp; Fuel).<br>
             • <strong>Air Power:</strong> Build an <strong>Airbase [P]</strong> at the HQ to produce aircraft and store up to 3 helicopters &amp; 3 planes (stored aircraft refuel). Helicopters <strong>LAND / TAKE OFF [O]</strong> to load troops, or <em>rappel</em> them out while hovering. The infected now act as a <em>hive mind</em> — gunfire draws coordinated packs.<br>
             • <strong>Movement &amp; Infinite Map:</strong> Soldiers and vehicles now have <em>momentum</em> — they build up speed, brake and turn like the real thing (tanks pivot, trucks need room to stop). Pick <strong>∞ INFINITE MAP MODE</strong> on the City Map tab for an endless city that streams in around your forces.<br>
@@ -219,8 +226,12 @@
     <script src="src/data/definitions.js"></script>
     <script src="src/engine/sound.js"></script>
     <script src="src/engine/sprites.js"></script>
+    <script src="src/engine/sprites-hd.js"></script>
     <script src="src/game/game.js"></script>
     <!-- Update 10 systems -->
+    <!-- Update 10.1 systems -->
+    <script src="src/game/fx.js"></script>
+    <script src="src/game/cheats-ui.js"></script>
     <script src="src/game/command-queue.js"></script>
     <script src="src/game/combat-control.js"></script>
     <script src="src/game/engineering.js"></script>
@@ -256,4 +267,4 @@
     <script src="src/game/minimap.js"></script>
     <script src="src/main.js"></script>
 </body>
-</html>
+</html>

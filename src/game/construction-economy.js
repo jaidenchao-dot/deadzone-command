@@ -12,11 +12,7 @@ defineGameMethods({
             this.scrap = this.savedScrap !== undefined ? this.savedScrap : this.scrap;
             this.fuel = this.savedFuel !== undefined ? this.savedFuel : this.fuel;
         }
-        const btn = document.getElementById('btn-infinite');
-        btn.textContent = this.infiniteResources ? '∞ RESOURCES: ON' : '∞ RESOURCES: OFF';
-        btn.classList.toggle('infinite-on', this.infiniteResources);
-        document.querySelector('.res-scrap').classList.toggle('infinite', this.infiniteResources);
-        document.querySelector('.res-fuel').classList.toggle('infinite', this.infiniteResources);
+        this.syncInfiniteUI();   // Update 10.1: lives in the cheat menu now
         sfx.playRadioAck('select');
         this.showRadio(this.infiniteResources ? '∞ INFINITE RESOURCES ENABLED — SCRAP & FUEL UNLIMITED.' : '∞ INFINITE RESOURCES DISABLED — NORMAL ECONOMY RESTORED.');
         this.updateHUDReadouts();
@@ -147,6 +143,19 @@ defineGameMethods({
         sfx.playRadioAck('build');
         sfx.playConstruction();
 
+        // Update 10.1: INSTANT BUILD cheat — the blueprint is finished on the spot, no engineer is dispatched
+        if (this.cheatOn('instantBuild')) {
+            this.completeConstruction(bld, true);
+            this.showRadio(`🛠 INSTANT BUILD: ${def.name.toUpperCase()} COMPLETED IMMEDIATELY.`);
+            if (type !== 'wall' && type !== 'gate' && !queue) {
+                this.buildPlacementType = null;
+                this.updateRotateButtonUI();
+            }
+            this.recalcPopulation();
+            this.updateSelectionUI();
+            return;
+        }
+
         // Update 10: who builds it
         const engs = this.getSelectedMobileForces().filter(u => u.type === 'engineer');
         if (engs.length > 0) {
@@ -195,12 +204,18 @@ defineGameMethods({
                 const b = this.createBuilding(type, tile.x, tile.y, true, rot);
                 if (type === 'wall') b.orient = tile.orient === 'v' ? 'v' : 'h';
                 this.startConstruction(b);
+                if (this.cheatOn('instantBuild')) this.completeConstruction(b, true);   // Update 10.1
                 placed.push(b);
                 builtCount++;
             }
         }
 
-        if (builtCount > 0) {
+        if (builtCount > 0 && this.cheatOn('instantBuild')) {
+            sfx.playRadioAck('build');
+            this.showRadio(`🛠 INSTANT BUILD: ${builtCount}x ${def.name.toUpperCase()} COMPLETED IMMEDIATELY.`);
+            this._navCheckT = 0;
+            this.updateSelectionUI();
+        } else if (builtCount > 0) {
             const engs = this.getSelectedMobileForces().filter(u => u.type === 'engineer');
             if (engs.length > 0) {
                 const cx = engs.reduce((a, e) => a + e.x, 0) / engs.length, cy = engs.reduce((a, e) => a + e.y, 0) / engs.length;
@@ -336,7 +351,67 @@ defineGameMethods({
         this.scrap -= def.scrap;
         this.fuel -= def.fuel;
         bld.queue.push({ unitType, isVehicle, isBattalion, progress: 0, totalTime: def.buildTime });
+        // Update 10.1: INSTANT TROOP PRODUCTION cheat — the order (cost already paid) completes right away
+        if (this.cheatOn('instantProduction') && !bld.underConstruction) this.flushProductionQueue(bld);
         return true;
+    },
+
+    // Update 10.1: every queued item is produced now (one spawn per item, each paid for exactly once at queue time)
+    flushProductionQueue(bld) {
+        if (!bld || bld._removed || bld.underConstruction || !bld.queue) return 0;
+        let n = 0;
+        while (bld.queue.length > 0) {
+            const item = bld.queue.shift();
+            bld._spawnSeq = ((bld._spawnSeq || 0) + 1) % 8;   // rolling slot so back-to-back instant spawns don't stack
+            this.spawnQueuedItem(bld, item, bld._spawnSeq);
+            n++;
+        }
+        if (n > 0) { this.recalcPopulation(); this.updateSelectionUI(); }
+        return n;
+    },
+
+    // Deploys one finished production item next to its building (`k` spreads simultaneous spawns apart)
+    spawnQueuedItem(bld, item, k = 0) {
+        const spawnX = bld.x + (Math.random() - 0.5) * 26 + ((k % 4) - 1.5) * 24 * (k ? 1 : 0);
+        const spawnY = bld.y + bld.radius + 22 + Math.floor(k / 4) * 22;
+
+        if (item.isBattalion) {
+            const batDef = BATTALION_DEFS[item.unitType];
+            const spawnedTroops = [];
+            let idx = 0;
+            batDef.composition.forEach(group => {
+                for (let i = 0; i < group.count; i++) {
+                    const ang = (idx / batDef.pop) * Math.PI * 2;
+                    const rad = 22 + Math.floor(idx / 6) * 18 + k * 12;
+                    const u = this.createUnit(group.type, bld.x + Math.cos(ang) * rad, bld.y + bld.radius + 24 + Math.sin(ang) * rad);
+                    spawnedTroops.push(u);
+                    idx++;
+                }
+            });
+            if (bld.rallyPoint && spawnedTroops.length > 0) {
+                const slots = this.computeFormationPositions(spawnedTroops, bld.rallyPoint.x, bld.rallyPoint.y);
+                spawnedTroops.forEach((u, i) => {
+                    u.state = 'move';
+                    u.targetPos = slots[i];
+                });
+            }
+            this.showRadio(`BATTALION DEPLOYED: ${batDef.name.toUpperCase()} (${spawnedTroops.length} TROOPS)!`);
+        } else if (item.isVehicle) {
+            const v = this.createVehicle(item.unitType, spawnX, spawnY);
+            if (bld.rallyPoint) {
+                v.state = 'move';
+                v.targetPos = { x: bld.rallyPoint.x, y: bld.rallyPoint.y };
+            }
+            this.showRadio(`VEHICLE DEPLOYED: ${VEHICLE_DEFS[item.unitType].name.toUpperCase()}`);
+        } else {
+            const u = this.createUnit(item.unitType, spawnX, spawnY);
+            if (bld.rallyPoint) {
+                u.state = 'move';
+                u.targetPos = { x: bld.rallyPoint.x, y: bld.rallyPoint.y };
+            }
+            this.showRadio(`UNIT READY: ${UNIT_DEFS[item.unitType].name.toUpperCase()}`);
+        }
+        sfx.playRadioAck('confirm');
     },
 
     queueAcrossSelectedBuildings(blds, unitType, mode = 'unit') {
@@ -386,20 +461,30 @@ defineGameMethods({
         const step = dt * this.constructionRate(n);
         bld.buildProgress = Math.min(bld.buildTime, bld.buildProgress + step);
         bld.hp = Math.min(bld.maxHp, bld.hp + (bld.maxHp * 0.9) * (step / bld.buildTime));
-        if (bld.buildProgress >= bld.buildTime) {
-            bld.underConstruction = false;
-            bld.blueprint = false;
-            this.releaseSiteWorkers(bld);
-            this.evictFromFootprint(bld);
-            this._navCheckT = 0;               // collision / nav / wall index pick the finished structure up at once
-            this.spawnImpactParticles(bld.x, bld.y, '#3fb950', 12);
-            if (bld.type !== 'wall' && bld.type !== 'gate') {
-                sfx.playRadioAck('build');
-                this.showRadio(`CONSTRUCTION COMPLETE: ${BUILDING_DEFS[bld.type].name.toUpperCase()}`);
-            }
-            this.recalcPopulation();
-            this.updateSelectionUI();
+        if (bld.buildProgress >= bld.buildTime) this.completeConstruction(bld, false);
+    },
+
+    // The single place a blueprint turns into a working structure (engineers finishing it, or Instant Build).
+    // `instant`: full health at once, no radio chatter per wall segment, no duplicate records.
+    completeConstruction(bld, instant) {
+        if (!bld || bld._removed || !bld.underConstruction) return;
+        bld.buildProgress = bld.buildTime;
+        bld.underConstruction = false;
+        bld.blueprint = false;
+        bld.workerCount = 0;
+        bld.buildAssisted = false;
+        if (instant) bld.hp = bld.maxHp;
+        this.releaseSiteWorkers(bld);
+        this.purgeOrdersFor(bld.id);        // queued "build this" orders for a finished site are moot
+        this.evictFromFootprint(bld);
+        this._navCheckT = 0;               // collision / nav / wall index pick the finished structure up at once
+        this.spawnImpactParticles(bld.x, bld.y, '#3fb950', 12);
+        if (bld.type !== 'wall' && bld.type !== 'gate' && !instant) {
+            sfx.playRadioAck('build');
+            this.showRadio(`CONSTRUCTION COMPLETE: ${BUILDING_DEFS[bld.type].name.toUpperCase()}`);
         }
+        this.recalcPopulation();
+        this.updateSelectionUI();
     },
 
     updateBuilding(bld, dt) {
@@ -480,6 +565,7 @@ defineGameMethods({
                 if (this.aimAt(bld, target.x, target.y, dt, true) && this.weaponReady(bld)) {
                     bld.cooldown = bld.fireRate;
                     bld.muzzleFlash = 0.06;
+                    bld.recoilAt = this.elapsedTime;   // Update 10.1: gun recoil animation
                     this.spendMagRound(bld);
                     this.fireProjectile(bld, target.x, target.y, 'rifle');
                 }
@@ -495,6 +581,7 @@ defineGameMethods({
                 if (bld.cooldown <= 0) {
                     bld.cooldown = bld.fireRate;
                     bld.muzzleFlash = 0.14;
+                    bld.recoilAt = this.elapsedTime;   // Update 10.1: barrel recoil animation
                     this.fireProjectile(bld, spreadX, spreadY, 'artillery');
                     if (!bld.bombardLoop) {
                         bld.bombardTarget = null;
@@ -508,6 +595,7 @@ defineGameMethods({
                     if (bld.cooldown <= 0) {
                         bld.cooldown = bld.fireRate;
                         bld.muzzleFlash = 0.14;
+                        bld.recoilAt = this.elapsedTime;   // Update 10.1: barrel recoil animation
                         this.fireProjectile(bld, target.x, target.y, 'artillery');
                     }
                 }
@@ -516,50 +604,13 @@ defineGameMethods({
         }
 
         if (bld.queue.length > 0) {
+            // Update 10.1: with Instant Troop Production on, anything still waiting (queued before the toggle) comes out now
+            if (this.cheatOn('instantProduction')) { this.flushProductionQueue(bld); return; }
             const item = bld.queue[0];
             item.progress += dt;
             if (item.progress >= item.totalTime) {
                 bld.queue.shift();
-                const spawnX = bld.x + (Math.random() - 0.5) * 26;
-                const spawnY = bld.y + bld.radius + 22;
-
-                if (item.isBattalion) {
-                    const batDef = BATTALION_DEFS[item.unitType];
-                    const spawnedTroops = [];
-                    let idx = 0;
-                    batDef.composition.forEach(group => {
-                        for (let k = 0; k < group.count; k++) {
-                            const ang = (idx / batDef.pop) * Math.PI * 2;
-                            const rad = 22 + Math.floor(idx / 6) * 18;
-                            const u = this.createUnit(group.type, bld.x + Math.cos(ang) * rad, bld.y + bld.radius + 24 + Math.sin(ang) * rad);
-                            spawnedTroops.push(u);
-                            idx++;
-                        }
-                    });
-                    if (bld.rallyPoint && spawnedTroops.length > 0) {
-                        const slots = this.computeFormationPositions(spawnedTroops, bld.rallyPoint.x, bld.rallyPoint.y);
-                        spawnedTroops.forEach((u, i) => {
-                            u.state = 'move';
-                            u.targetPos = slots[i];
-                        });
-                    }
-                    this.showRadio(`BATTALION DEPLOYED: ${batDef.name.toUpperCase()} (${spawnedTroops.length} TROOPS)!`);
-                } else if (item.isVehicle) {
-                    const v = this.createVehicle(item.unitType, spawnX, spawnY);
-                    if (bld.rallyPoint) {
-                        v.state = 'move';
-                        v.targetPos = { x: bld.rallyPoint.x, y: bld.rallyPoint.y };
-                    }
-                    this.showRadio(`VEHICLE DEPLOYED: ${VEHICLE_DEFS[item.unitType].name.toUpperCase()}`);
-                } else {
-                    const u = this.createUnit(item.unitType, spawnX, spawnY);
-                    if (bld.rallyPoint) {
-                        u.state = 'move';
-                        u.targetPos = { x: bld.rallyPoint.x, y: bld.rallyPoint.y };
-                    }
-                    this.showRadio(`UNIT READY: ${UNIT_DEFS[item.unitType].name.toUpperCase()}`);
-                }
-                sfx.playRadioAck('confirm');
+                this.spawnQueuedItem(bld, item, 0);
                 this.recalcPopulation();
                 this.updateSelectionUI();
             }
@@ -579,10 +630,7 @@ defineGameMethods({
                 used += UNIT_DEFS[ent.type].pop;
             } else if (ent.category === 'vehicle') {
                 used += VEHICLE_DEFS[ent.type].pop;
-                if (ent.passengers) {
-                    // Rescued survivors riding along don't consume command population
-                    ent.passengers.forEach(p => { if (!p.isSurvivor && UNIT_DEFS[p.type]) used += UNIT_DEFS[p.type].pop; });
-                }
+                if (ent.passengers) used += this.popOfPassengers(ent.passengers);
             } else if (ent.category === 'building') {
                 const def = BUILDING_DEFS[ent.type];
                 if (def.popBonus && ent.type !== 'hq' && !ent.underConstruction) max += def.popBonus;
@@ -600,5 +648,18 @@ defineGameMethods({
         max += this.getSurvivorPopBonus();
         this.popUsed = used;
         this.popMax = max;
+        // Update 10.1 fix: INFINITE POPULATION cheat — the command limit never blocks production (display shows ∞)
+        if (this.cheatOn('infinitePop')) this.popMax = Math.max(9999, used);
+    },
+
+    // Update 10.1 fix: population of a passenger list — rescued survivors are free, carried vehicles count with their
+    // own passengers (Transport Chinook)
+    popOfPassengers(list) {
+        let n = 0;
+        for (const p of list) {
+            if (p.category === 'vehicle') { n += (VEHICLE_DEFS[p.type] ? VEHICLE_DEFS[p.type].pop : 0) + (p.passengers ? this.popOfPassengers(p.passengers) : 0); }
+            else if (!p.isSurvivor && UNIT_DEFS[p.type]) n += UNIT_DEFS[p.type].pop;
+        }
+        return n;
     }
 });

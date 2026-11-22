@@ -111,14 +111,25 @@ class TacticalSoundEngine {
         } catch (e) {}
     }
 
-    playExplosion(scale = 1.0) {
+    // Update 10.1: `kind` shapes the sound — heavy blasts (artillery / bombs / missiles / vehicles / buildings) get a
+    // sharper crack, a longer low rumble and a debris crackle tail; small ones stay short. Throttled per kind so a
+    // dozen simultaneous impacts don't stack into noise.
+    playExplosion(scale = 1.0, kind = 'cannon') {
         const att = this.takeAtt();
         if (att < 0.06) return;
         scale *= att;
-        if (!this.canPlay('explosion', 0.08)) return;
+        const heavy = kind === 'missile' || kind === 'bomb' || kind === 'artillery' || kind === 'building' || kind === 'vehicle';
+        if (!this.canPlay('explosion' + (heavy ? '_heavy' : ''), heavy ? 0.12 : 0.08)) return;
         try {
             const now = this.ctx.currentTime;
-            const dur = Math.min(1.1, 0.45 * scale);
+            const dur = Math.min(heavy ? 1.6 : 1.1, (heavy ? 0.6 : 0.45) * scale);
+            if (heavy) {
+                this.tone('sawtooth', 1200, 90, 0.07, Math.min(0.2, 0.12 * scale));                                  // initial crack
+                this.noiseBurst(0.5 * Math.min(2, scale), 'bandpass', 2600, 700, Math.min(0.12, 0.05 * scale), 0.12);   // debris crackle
+                this.tone('sine', 48, 26, dur * 1.1, Math.min(0.5, 0.3 * scale), 0.03);                             // sub rumble
+            } else if (kind === 'cannon' || kind === 'rockets' || kind === 'hellfire') {
+                this.tone('square', 900, 120, 0.05, Math.min(0.14, 0.09 * scale));
+            }
             const bufferSize = Math.floor(this.ctx.sampleRate * dur);
             const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
             const data = buffer.getChannelData(0);

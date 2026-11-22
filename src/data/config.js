@@ -1,6 +1,9 @@
 // ============================================================================
 // 1. CONSTANTS & GAME DATA DEFINITIONS
 // ============================================================================
+// Update 10.1: single source of truth for the displayed version (home screen title, page title, HUD tag)
+const GAME_TITLE = 'DEADZONE COMMAND';
+const GAME_VERSION = 'V10';
 const TILE_SIZE = 32;
 let MAP_COLS = 96;
 let MAP_ROWS = 96;
@@ -240,7 +243,8 @@ const FUEL_SPECS = {
     humvee: { max: 220, burn: 0.6 },  mrap: { max: 260, burn: 0.8 },  stryker: { max: 300, burn: 0.9 },
     bradley: { max: 320, burn: 1.0 }, abrams: { max: 450, burn: 1.6 }, rockettruck: { max: 280, burn: 0.9 },
     flameapc: { max: 260, burn: 1.0 },
-    blackhawk: { max: 240, burn: 0.8, air: true }, apache: { max: 220, burn: 0.9, air: true }, bomber: { max: 300, burn: 1.1, air: true }
+    blackhawk: { max: 240, burn: 0.8, air: true }, apache: { max: 220, burn: 0.9, air: true }, bomber: { max: 300, burn: 1.1, air: true },
+    chinook_transport: { max: 280, burn: 0.95, air: true }   // Update 10.1 fix: the transport is NOT fuel-exempt
 };
 const GROUND_IDLE_BURN = 0.01;
 const DIFFICULTY_PRESETS = {

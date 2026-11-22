@@ -125,6 +125,15 @@ const VEHICLE_DEFS = {
         vision: 260, capacity: 3, weapon: null, radius: 21, supply: true, tracked: true, cargoCapacity: 1200,
         desc: 'Armored tracked carrier (1200 cargo, 3 troop seats). Its tracks crawl over rubble that blocks wheeled vehicles.'
     },
+    // Update 10.1 fix: TRANSPORT Chinook — 20 seats, carries ground vehicles too (seat cost by size, see TRANSPORT_SLOTS),
+    // burns fuel like every other aircraft (only SUPPLY vehicles are fuel-exempt)
+    chinook_transport: {
+        name: 'CH-47 Transport Chinook', shortLabel: 'TRANSPORT', hotkey: 'T',
+        scrap: 760, fuel: 320, pop: 3, buildTime: 16.0,
+        hp: 700, speed: 160, range: 0, damage: 0, fireRate: 1,
+        vision: 380, capacity: 20, isAir: true, hasRotor: true, twinRotor: true, weapon: null, radius: 26, unarmed: true, transport: true,
+        desc: 'Heavy-lift transport: 20 troop seats. Ground vehicles ride along too — each takes seats by size (Abrams 10, Bradley 8, Humvee 6…). LAND it [O], then right-click it with troops or vehicles to load; unload on the ground (troops can also fast-rope while hovering). Uses fuel like any aircraft. Built at the Airbase.'
+    },
     chinook: {
         name: 'CH-47 Supply Chinook', shortLabel: 'CHINOOK', hotkey: 'N',
         scrap: 700, fuel: 300, pop: 3, buildTime: 16.0,
@@ -133,6 +142,11 @@ const VEHICLE_DEFS = {
         desc: 'Twin-rotor airlift (900 cargo, 6 troop seats). Flies supplies and troops over skyscrapers and rubble to cut-off units. Built at the Airbase.'
     }
 };
+
+// Update 10.1 fix: seats a vehicle occupies inside a Transport Chinook (an Abrams = 10; smaller vehicles scale down with
+// their footprint; aircraft can never be carried). Troops always take 1 seat.
+const TRANSPORT_SLOTS = {};
+for (const [k, d] of Object.entries(VEHICLE_DEFS)) TRANSPORT_SLOTS[k] = d.isAir ? Infinity : Math.max(3, Math.round(10 * (d.radius * d.radius) / (24 * 24)));
 
 const BUILDING_DEFS = {
     hq: {
@@ -221,8 +235,8 @@ const BUILDING_DEFS = {
     // Update 10: Watchtower — elevated observation post with a long sight line (no weapon)
     watchtower: {
         name: 'Watchtower', hotkey: 'O',
-        scrap: 140, fuel: 20, size: 1, hp: 480, vision: 620, buildTime: 14, elevated: true,
-        desc: 'Elevated observation post. Reveals a wide area around it (620 px sight line vs. 270 for a rifleman) once an engineer has finished building it. Unarmed — pair it with turrets and walls to see hordes coming.'
+        scrap: 140, fuel: 20, size: 1, hp: 480, vision: 434, buildTime: 14, elevated: true,   // Update 10.1 fix: 70% of the original 620
+        desc: 'Elevated observation post. Reveals a wide area around it (434 px sight line vs. 270 for a rifleman) once an engineer has finished building it. Unarmed — pair it with turrets and walls to see hordes coming.'
     }
 };
 const MEDIC_TENT_HEAL_SCAN = 0.5;

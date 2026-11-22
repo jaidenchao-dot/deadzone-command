@@ -1,0 +1,158 @@
+'use strict';
+// Update 10.1: DEVELOPER CHEAT MENU, COLLAPSIBLE UI PANELS & CENTRAL VERSION LABEL
+// ---------------------------------------------------------------------------------------------------------------
+// Cheats live in ONE place: `this.infiniteResources` (the V4 cheat, unchanged) and `this.cheats = { instantBuild,
+// instantProduction }`. The construction / production code asks `this.cheatOn('instantBuild')` etc.; nothing else
+// in the game knows about the menu. Cheat state travels with the save (like ∞ Resources always did) and is cleared
+// when a session is torn down.
+const CHEAT_DEFS = [
+    { key: 'infiniteResources', label: '∞ INFINITE RESOURCES', desc: 'Scrap & Fuel never run out. The real stockpile is restored when switched off.' },
+    { key: 'instantBuild', label: '🏗 INSTANT BUILD', desc: 'Newly placed buildings are finished at once — no engineers, no construction time. Costs still apply. Existing blueprints keep their progress.' },
+    { key: 'instantProduction', label: '⚡ INSTANT TROOP PRODUCTION', desc: 'Queued troops, battalions & vehicles are produced immediately (costs, population & armory requirements still apply).' },
+    { key: 'infinitePop', label: '👥 INFINITE POPULATION', desc: 'The command limit never blocks production (POP shows ∞). Switching it off restores the normal limit; nothing is deleted.' }
+];
+// Panels that get a collapse arrow. `axis`: which way the panel folds (for the arrow glyph).
+const UI_PANELS = [
+    { id: 'bottom-console', key: 'console', title: 'Command console (selection, minimap & commands)', axis: 'v' },
+    { id: 'selection-panel', key: 'selection', title: 'Unit / building information panel', axis: 'h', label: 'SELECTION' },
+    { id: 'command-grid', key: 'commands', title: 'Command panel (hotkeys keep working while hidden)', axis: 'h', label: 'COMMANDS' },
+    { id: 'minimap-frame', key: 'minimap', title: 'Minimap', axis: 'h', label: 'RADAR' },
+    { id: 'squad-dock', key: 'squads', title: 'Squads & formations bar', axis: 'v' },
+    { id: 'res-group', key: 'resources', title: 'Resource readouts', axis: 'h' },
+    { id: 'status-group', key: 'status', title: 'Districts / hives / surge readouts', axis: 'h' }
+];
+const UI_PANEL_STORAGE = 'deadzone_ui_panels';
+
+defineGameMethods({
+    // ---------------------------------------------------------------- cheats ----------------------------------
+    cheatOn(key) {
+        if (key === 'infiniteResources') return !!this.infiniteResources;
+        return !!(this.cheats && this.cheats[key]);
+    },
+
+    setCheat(key, on) {
+        on = !!on;
+        if (key === 'infiniteResources') {
+            if (this.infiniteResources !== on) this.toggleInfiniteResources();
+            return;
+        }
+        if (!this.cheats) this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false };
+        if (this.cheats[key] === on) return;
+        this.cheats[key] = on;
+        sfx.playRadioAck('select');
+        if (key === 'infinitePop') { this.showRadio(on ? '👥 INFINITE POPULATION ENABLED — COMMAND LIMIT LIFTED.' : '👥 INFINITE POPULATION DISABLED — NORMAL COMMAND LIMIT RESTORED.'); if (this.running) { this.recalcPopulation(); this.updateHUDReadouts(); } }
+        if (key === 'instantBuild') this.showRadio(on ? '🏗 INSTANT BUILD ENABLED — NEW BLUEPRINTS COMPLETE IMMEDIATELY.' : '🏗 INSTANT BUILD DISABLED — ENGINEERS BUILD BLUEPRINTS AGAIN.');
+        if (key === 'instantProduction') {
+            this.showRadio(on ? '⚡ INSTANT TROOP PRODUCTION ENABLED — QUEUES COMPLETE IMMEDIATELY.' : '⚡ INSTANT TROOP PRODUCTION DISABLED — NORMAL TRAINING TIMES RESTORED.');
+            // anything already waiting in a queue comes out now
+            if (on && this.running) for (const b of this.entities) if (b.category === 'building' && b.faction === 'player' && !b.underConstruction && b.queue && b.queue.length) this.flushProductionQueue(b);
+        }
+        this.syncCheatUI();
+    },
+
+    toggleCheatMenu(force) {
+        const panel = document.getElementById('cheat-panel');
+        if (!panel) return;
+        const open = force !== undefined ? !!force : panel.style.display === 'none' || !panel.style.display;
+        panel.style.display = open ? 'block' : 'none';
+        const btn = document.getElementById('btn-cheats');
+        if (btn) btn.classList.toggle('active-cheat-menu', open);
+        if (open) this.syncCheatUI();
+    },
+
+    // Rebuilds the toggle rows once (no duplicate handlers) and refreshes their ON / OFF state
+    syncCheatUI() {
+        const rows = document.getElementById('cheat-rows');
+        const btn = document.getElementById('btn-cheats');
+        if (!rows) return;
+        if (!rows.dataset.built) {
+            rows.dataset.built = '1';
+            rows.innerHTML = '';
+            for (const def of CHEAT_DEFS) {
+                const row = document.createElement('div');
+                row.className = 'cheat-row';
+                row.innerHTML = `<div><span class="set-label">${def.label}</span><span class="set-help">${def.desc}</span></div>`;
+                const tg = document.createElement('button');
+                tg.className = 'cheat-toggle';
+                tg.dataset.cheat = def.key;
+                tg.addEventListener('click', () => this.setCheat(def.key, !this.cheatOn(def.key)));
+                row.appendChild(tg);
+                rows.appendChild(row);
+            }
+        }
+        let active = 0;
+        rows.querySelectorAll('.cheat-toggle').forEach(tg => {
+            const on = this.cheatOn(tg.dataset.cheat);
+            if (on) active++;
+            tg.textContent = on ? 'ON' : 'OFF';
+            tg.classList.toggle('on', on);
+        });
+        if (btn) {
+            btn.textContent = active ? `🛠 CHEATS: ${active} ON` : '🛠 CHEAT MENU';
+            btn.classList.toggle('infinite-on', active > 0);
+        }
+        const note = document.getElementById('cheat-active-note');
+        if (note) note.textContent = active ? `${active} CHEAT${active > 1 ? 'S' : ''} ACTIVE` : 'NO CHEATS ACTIVE — NORMAL GAMEPLAY';
+    },
+
+    // ---------------------------------------------------------------- version ---------------------------------
+    applyVersionLabels() {
+        const full = `${GAME_TITLE} ${GAME_VERSION}`;
+        const t = document.querySelector('#start-modal .modal-title');
+        if (t) t.innerHTML = `${GAME_TITLE} <span class="ver-tag">${GAME_VERSION}</span>`;
+        const tag = document.getElementById('version-tag');
+        if (tag) tag.textContent = full;
+        return full;
+    },
+
+    // ---------------------------------------------------------------- collapsible panels ----------------------
+    loadPanelState() {
+        try { return JSON.parse(localStorage.getItem(UI_PANEL_STORAGE) || '{}') || {}; } catch (e) { return {}; }
+    },
+
+    savePanelState() {
+        try { localStorage.setItem(UI_PANEL_STORAGE, JSON.stringify(this.uiPanels || {})); } catch (e) {}
+    },
+
+    initPanelToggles() {
+        this.uiPanels = this.loadPanelState();
+        for (const p of UI_PANELS) {
+            const el = document.getElementById(p.id);
+            if (!el || el.querySelector(':scope > .panel-toggle')) continue;
+            if (p.label) el.dataset.collapsedLabel = p.label;
+            const b = document.createElement('button');
+            b.className = 'panel-toggle';
+            b.dataset.panel = p.key;
+            b.title = `Collapse / expand: ${p.title}`;
+            b.addEventListener('click', (ev) => { ev.stopPropagation(); this.togglePanel(p.key); });
+            b.addEventListener('mousedown', (ev) => ev.stopPropagation());
+            el.appendChild(b);
+            this.applyPanelState(p, !!this.uiPanels[p.key]);
+        }
+    },
+
+    togglePanel(key, force) {
+        const p = UI_PANELS.find(q => q.key === key);
+        if (!p) return;
+        const collapsed = force !== undefined ? !!force : !this.uiPanels[key];
+        this.uiPanels[key] = collapsed;
+        this.applyPanelState(p, collapsed);
+        this.savePanelState();
+        // the canvas may have grown / shrunk
+        this.resizeCanvas();
+    },
+
+    isPanelCollapsed(key) { return !!(this.uiPanels && this.uiPanels[key]); },
+
+    applyPanelState(p, collapsed) {
+        const el = document.getElementById(p.id);
+        if (!el) return;
+        el.classList.toggle('collapsed', collapsed);
+        const b = el.querySelector(':scope > .panel-toggle');
+        if (b) {
+            b.textContent = p.axis === 'v' ? (collapsed ? '▲' : '▼') : (collapsed ? '▶' : '◀');
+            b.classList.toggle('is-collapsed', collapsed);
+        }
+        if (p.key === 'console') document.body.classList.toggle('console-collapsed', collapsed);
+    }
+});

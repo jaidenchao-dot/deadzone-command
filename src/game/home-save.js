@@ -74,7 +74,7 @@ defineGameMethods({
             set('brief-districts', '<em>Battery Park LZ</em>, <em>Financial District</em>, <em>SoHo &amp; Village</em>, <em>Lower East Side</em>, <em>Midtown &amp; Times Sq</em>, and <em>Central Park North</em>');
         }
         const infMode = this.running ? !!this.infinite : this.settings.worldMode === 'infinite';
-        document.title = `DEADZONE COMMAND — ${infMode ? '∞ Infinite ' : ''}${md.city === 'NYC' ? 'NYC' : md.cityLong} Reclamation Tactical RTS`;
+        document.title = `${GAME_TITLE} ${GAME_VERSION} — ${infMode ? '∞ Infinite ' : ''}${md.city === 'NYC' ? 'NYC' : md.cityLong} Reclamation Tactical RTS`;
         this.refreshHomeButtons();
     },
 
@@ -445,6 +445,8 @@ defineGameMethods({
         if (!inf && rows.length === this.fog.length) {
             for (let r = 0; r < rows.length; r++) for (let c = 0; c < this.fog[r].length; c++) this.fog[r][c] = +(rows[r][c] || 0);
         }
+        // Update 10.1: a save that predates bodies / wrecks / cheats must not inherit them from the previous session
+        this.corpses = []; this.wrecks = []; this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false };
         // scalar & array state
         for (const [key, v] of Object.entries(data.state)) this[key] = v;
         // Update 10: older saves get defaults for the new systems; V10 saves are validated
@@ -460,6 +462,14 @@ defineGameMethods({
         this.pings = [];
         this.decals = Array.isArray(this.decals) ? this.decals : [];
         this.missiles = Array.isArray(this.missiles) ? this.missiles : [];
+        // Update 10.1: settled bodies / wrecks persist with the save; transient effects never do
+        this.corpses = Array.isArray(this.corpses) ? this.corpses.filter(c => c && c.k && SpriteBank.corpses && SpriteBank.corpses[c.k]).map(c => Object.assign(c, { z: 0, vz: 0, vx: 0, vy: 0, sp: 0, fall: 0 })) : [];
+        this.wrecks = Array.isArray(this.wrecks) ? this.wrecks.filter(w => w && w.w && SpriteBank.wrecks && SpriteBank.wrecks[w.w]).map(w => Object.assign(w, { air: false, z: 0, vx: 0, vy: 0, slide: 0 })) : [];
+        this.corpseActive = []; this.kbList = [];
+        this.shake = { mag: 0, t: 0, dur: 0.35 };
+        const ch = (this.cheats && typeof this.cheats === 'object') ? this.cheats : {};
+        this.cheats = { instantBuild: !!ch.instantBuild, instantProduction: !!ch.instantProduction, infinitePop: !!ch.infinitePop };
+        for (const e of entities) if (e.kbx || e.kby) { e.kbx = 0; e.kby = 0; e._kbIn = false; }
         this.knownStructures = new Map((data.known || []).map(([id, snap]) => [id, snap]));
         this.resetAlertGrid();
         (data.alerts || []).forEach(([i, st, x, y, rc]) => { if (i < this.alertStr.length) { this.alertStr[i] = st; this.alertX[i] = x; this.alertY[i] = y; this.alertRecruits[i] = rc || 0; } });
@@ -522,10 +532,8 @@ defineGameMethods({
     importSaveText(text) { this.loadSaveText(text, 'IMPORTED SAVE'); },
 
     syncInfiniteUI() {
-        const btn = document.getElementById('btn-infinite');
-        if (!btn) return;
-        btn.textContent = this.infiniteResources ? '∞ RESOURCES: ON' : '∞ RESOURCES: OFF';
-        btn.classList.toggle('infinite-on', this.infiniteResources);
+        // Update 10.1: the ∞ toggle is a row of the cheat menu (button label shows how many cheats are on)
+        if (this.syncCheatUI) this.syncCheatUI();
         const rs = document.querySelector('.res-scrap'), rf = document.querySelector('.res-fuel');
         if (rs) rs.classList.toggle('infinite', this.infiniteResources);
         if (rf) rf.classList.toggle('infinite', this.infiniteResources);

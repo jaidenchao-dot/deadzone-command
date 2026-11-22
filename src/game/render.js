@@ -32,6 +32,9 @@ defineGameMethods({
         ctx.save();
         ctx.scale(z, z);
         ctx.translate(-Math.floor(this.cam.x), -Math.floor(this.cam.y));
+        // Update 10.1: restrained camera shake (render-only — input keeps using the real camera position)
+        const shk = this.shakeOffset();
+        if (shk) ctx.translate(shk.x, shk.y);
 
         // 1. Urban Terrain Layer + NYC Road Markings & Crosswalks
         for (let r = startRow; r <= endRow; r++) {
@@ -151,6 +154,8 @@ defineGameMethods({
         }
         // Update 6: spitter poison puddles
         this.renderAcidPuddles(ctx);
+        // Update 10.1: bodies & wrecks lie on the ground under everything that still lives
+        this.renderCorpses(ctx, this.cam.x - 80, this.cam.y - 80, this.cam.x + viewW + 80, this.cam.y + viewH + 80);
 
         // 4. Urban Street Props (Wrecked Yellow Taxis, NYPD Cars, Buses, Subway Entrances)
         for (const prop of this.cityProps) {
@@ -310,6 +315,21 @@ defineGameMethods({
                 ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y - h) - 2, 2, 2);
                 continue;
             }
+            if (p.weapon === 'hellfire' || p.weapon === 'rockets' || p.weapon === 'bomb') {
+                // Update 10.1: physical missile / rocket / bomb bodies pointing along their flight path, with exhaust
+                const spr = p.weapon === 'hellfire' ? SpriteBank.missile_hellfire : (p.weapon === 'rockets' ? SpriteBank.missile_rocket : SpriteBank.bomb_body);
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate(Math.atan2(p.vy, p.vx));
+                if (p.weapon !== 'bomb') {
+                    const f = 0.6 + Math.random() * 0.4;
+                    ctx.fillStyle = 'rgba(255, 166, 87, 0.85)'; ctx.fillRect(-spr.width / 2 - 6 * f, -1.5, 6 * f, 3);
+                    ctx.fillStyle = '#fff3c4'; ctx.fillRect(-spr.width / 2 - 2, -1, 2, 2);
+                }
+                ctx.drawImage(spr, -spr.width / 2, -spr.height / 2);
+                ctx.restore();
+                continue;
+            }
             ctx.strokeStyle = p.weapon === 'acid' ? '#7ee787' : (HEAVY_EXPLOSIVE_WEAPONS.has(p.weapon) ? '#ffa657' :
                               (p.weapon === 'flame' ? '#ff9b42' :
                               (p.faction === 'merc' ? '#ff8e5a' : (p.faction === 'survivor' ? '#a5d6ff' : '#f2cc60'))));
@@ -318,30 +338,36 @@ defineGameMethods({
             ctx.moveTo(p.x, p.y);
             ctx.lineTo(p.x - p.vx * 0.025, p.y - p.vy * 0.025);
             ctx.stroke();
+            if (p.weapon !== 'flame' && p.weapon !== 'acid') {   // bright tracer head
+                ctx.fillStyle = '#fff3c4';
+                ctx.fillRect(p.x - 1, p.y - 1, 2, 2);
+            }
         }
 
-        // 8. Incoming Tactical Cruise Missiles
+        // 8. Incoming Tactical Cruise Missiles (Update 10.1: a physical missile body on a smooth arc with an exhaust
+        //    trail — the smoke itself is emitted by updateMissileFx along the real path; no more beam from the silo)
         for (const m of this.missiles) {
-            const mx = m.startX + (m.targetX - m.startX) * m.progress;
-            const my = m.startY + (m.targetY - m.startY) * m.progress - Math.sin(m.progress * Math.PI) * 140;
-
-            ctx.strokeStyle = 'rgba(248, 81, 73, 0.75)';
+            const ms = this.missileState(m);
+            ctx.strokeStyle = 'rgba(248, 81, 73, 0.55)';
             ctx.lineWidth = 2;
+            ctx.setLineDash([6, 6]);
             ctx.beginPath();
-            ctx.arc(m.targetX, m.targetY, 155 * (1 - m.progress * 0.35), 0, Math.PI * 2);
+            ctx.arc(m.targetX, m.targetY, 155 * (1 - ms.p * 0.35), 0, Math.PI * 2);
             ctx.stroke();
-
-            ctx.strokeStyle = 'rgba(255, 166, 87, 0.7)';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.moveTo(m.startX, m.startY);
-            ctx.lineTo(mx, my);
-            ctx.stroke();
-
-            ctx.fillStyle = '#ff7b72';
-            ctx.beginPath();
-            ctx.arc(mx, my, 5, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.setLineDash([]);
+            // ground shadow follows the flight path at ground level
+            const gx = m.startX + (m.targetX - m.startX) * ms.p, gy = m.startY + (m.targetY - m.startY) * ms.p;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+            ctx.beginPath(); ctx.ellipse(gx, gy, 10, 4, Math.atan2(m.targetY - m.startY, m.targetX - m.startX), 0, Math.PI * 2); ctx.fill();
+            const spr = SpriteBank.missile_cruise;
+            ctx.save();
+            ctx.translate(ms.x, ms.y);
+            ctx.rotate(ms.heading);
+            const f = 0.7 + Math.random() * 0.3;
+            ctx.fillStyle = 'rgba(255, 166, 87, 0.9)'; ctx.fillRect(-spr.width / 2 - 10 * f, -2, 10 * f, 4);
+            ctx.fillStyle = '#fff3c4'; ctx.fillRect(-spr.width / 2 - 4, -1, 4, 2);
+            ctx.drawImage(spr, -spr.width / 2, -spr.height / 2);
+            ctx.restore();
         }
 
         // 9. Active Artillery Loop Reticles
@@ -425,7 +451,7 @@ defineGameMethods({
                     ctx.fillText('STRICT', t.x - 14, t.y - r - 4);
                 }
             }
-            if (ent.type === 'fooddelivery' && ent.zone) this.renderDeliveryZone(ctx, ent.zone, false);
+            if (ent.zone && this.hasZoneDuty(ent)) this.renderDeliveryZone(ctx, ent.zone, false, ent.type === 'mechanic');
         }
         if (this.zoneDrag) this.renderDeliveryZone(ctx, this.zoneDrag, true);
 
@@ -446,36 +472,12 @@ defineGameMethods({
             }
         }
 
-        // 11. Particles & Floating Combat/Resource Text
+        // 11. Particles & Floating Combat/Resource Text (Update 10.1: fireballs, sparks, debris, smoke in fx.js)
+        const pcx0 = this.cam.x - 100, pcx1 = this.cam.x + viewW + 100, pcy0 = this.cam.y - 100, pcy1 = this.cam.y + viewH + 100;
         for (const pt of this.particles) {
+            if (pt.x < pcx0 || pt.x > pcx1 || pt.y < pcy0 || pt.y > pcy1) continue;
             if (!pt.global && !this.isWorldPointVisible(pt.x, pt.y)) continue;
-            ctx.globalAlpha = Math.max(0, pt.life / (pt.maxLife || 0.5));
-            if (pt.text) {
-                ctx.font = 'bold 16px VT323, monospace';
-                ctx.fillStyle = pt.color;
-                ctx.fillText(pt.text, pt.x - 28, pt.y);
-            } else if (pt.smoke) {
-                ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife) * 0.38;
-                ctx.fillStyle = pt.color;
-                ctx.beginPath();
-                ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2);
-                ctx.fill();
-            } else if (pt.flash) {
-                ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife) * 0.85;
-                ctx.fillStyle = pt.color;
-                ctx.beginPath();
-                ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2);
-                ctx.fill();
-            } else if (pt.expandRate) {
-                ctx.strokeStyle = pt.color;
-                ctx.lineWidth = 3;
-                ctx.beginPath();
-                ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2);
-                ctx.stroke();
-            } else {
-                ctx.fillStyle = pt.color;
-                ctx.fillRect(pt.x - 1.5, pt.y - 1.5, pt.size || 3, pt.size || 3);
-            }
+            this.renderParticle(ctx, pt);
         }
         ctx.globalAlpha = 1.0;
 
@@ -638,9 +640,19 @@ defineGameMethods({
     },
 
     // Update 10: Food Delivery operating zone (shown while the runner is selected or while it is being drawn)
-    renderDeliveryZone(ctx, z, editing) {
+    renderDeliveryZone(ctx, z, editing, repair = false) {
         const x1 = Math.min(z.x1, z.x2), y1 = Math.min(z.y1, z.y2), x2 = Math.max(z.x1, z.x2), y2 = Math.max(z.y1, z.y2);
         ctx.save();
+        if (repair) {   // Update 10.1 fix: mechanic repair zone (blue)
+            ctx.strokeStyle = 'rgba(88, 166, 255, 0.6)'; ctx.fillStyle = 'rgba(88, 166, 255, 0.06)';
+            ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
+            ctx.fillRect(x1, y1, x2 - x1, y2 - y1); ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+            ctx.setLineDash([]);
+            ctx.font = 'bold 13px VT323, monospace'; ctx.fillStyle = 'rgba(165, 214, 255, 0.9)';
+            ctx.fillText('🔧 REPAIR ZONE', x1 + 6, y1 + 14);
+            ctx.restore();
+            return;
+        }
         ctx.strokeStyle = editing ? 'rgba(242, 204, 96, 0.9)' : 'rgba(242, 204, 96, 0.55)';
         ctx.fillStyle = 'rgba(242, 204, 96, 0.06)';
         ctx.lineWidth = 2;

@@ -82,7 +82,9 @@ defineGameMethods({
         document.getElementById('btn-pause').addEventListener('click', () => this.togglePause());
         document.getElementById('btn-center-hq').addEventListener('click', () => this.centerOnHQ());
         document.getElementById('btn-intel').addEventListener('click', () => this.toggleIntel());
-        document.getElementById('btn-infinite').addEventListener('click', () => this.toggleInfiniteResources());
+        // Update 10.1: the ∞ RESOURCES button became the developer Cheat Menu
+        document.getElementById('btn-cheats').addEventListener('click', () => this.toggleCheatMenu());
+        document.getElementById('btn-cheats-close').addEventListener('click', () => this.toggleCheatMenu(false));
         document.getElementById('btn-xfer-go').addEventListener('click', () => this.executeTransferFromModal());
         document.getElementById('btn-xfer-cancel').addEventListener('click', () => {
             document.getElementById('transfer-modal').style.display = 'none';
@@ -298,6 +300,7 @@ defineGameMethods({
             } else if (e.code === 'Home') {
                 this.centerOnHQ();
             } else if (e.code === 'Escape') {
+                this.toggleCheatMenu(false);
                 this.buildPlacementType = null;
                 this.isDragBuilding = false;
                 this.dragBuildTiles = [];

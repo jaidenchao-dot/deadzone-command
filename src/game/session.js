@@ -31,6 +31,10 @@ defineGameMethods({
         this.targetingMode = null; this.zoneDrag = null;
         this.endShown = { defeat: false, victory: false };
         this.infiniteResources = false;
+        this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false };
+        this.corpses = []; this.wrecks = []; this.corpseActive = []; this.kbList = [];
+        this.shake = { mag: 0, t: 0, dur: 0.35 };
+        this.toggleCheatMenu(false);
         this.syncInfiniteUI();
         document.getElementById('end-modal').style.display = 'none';
         document.getElementById('pause-banner').style.display = 'none';
@@ -146,11 +150,13 @@ defineGameMethods({
                 if (e._svJob && !byId.has(e._svJob)) e._svJob = null;
                 if (e.type === 'fooddelivery') { if (e.foodCargo === undefined) e.foodCargo = 0; if (e.zone === undefined) e.zone = null; if (!e.fd) e.fd = { job: null, status: 'WAITING', scan: 0 }; }
                 if (e.passengers) e.passengers.forEach(p => { if (!Array.isArray(p.orders)) p.orders = []; if (p.autoPursue === undefined) p.autoPursue = false; if (p.faction === 'player') this.initMagazine(p); });
+            } else if (e.category === 'zombie') {
+                if (e.variant === undefined) e.variant = e.id % 3;   // Update 10.1: palette variant
             } else if (e.category === 'building') {
                 if (e.underConstruction) { if (!Array.isArray(e.workers)) e.workers = []; e.blueprint = true; }
                 if (e.type === 'wall') { if (!Array.isArray(e.occupants)) e.occupants = []; e.occupants = e.occupants.filter(id => byId.has(id)); if (e.mountedTurret && !byId.has(e.mountedTurret)) e.mountedTurret = null; }
                 if (e.type === 'turret') { if (e.mountedOn && !byId.has(e.mountedOn)) { e.mountedOn = null; e.elevated = false; } this.initMagazine(e); }
-                if (e.type === 'watchtower') e.elevated = true;
+                if (e.type === 'watchtower') { e.elevated = true; e.vision = BUILDING_DEFS.watchtower.vision; }   // Update 10.1 fix: 70% sight line applies to old saves too
                 if (e.type === 'airbase') (e.storedHelis || []).concat(e.storedPlanes || []).forEach(a => { if (!Array.isArray(a.orders)) a.orders = []; if (a.autoPursue === undefined) a.autoPursue = false; this.initMagazine(a); });
             }
         }

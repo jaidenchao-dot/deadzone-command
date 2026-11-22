@@ -14,7 +14,7 @@ defineGameMethods({
     updateHUDReadouts() {
         document.getElementById('ui-scrap').textContent = this.infiniteResources ? '∞' : Math.floor(this.scrap);
         document.getElementById('ui-fuel').textContent = this.infiniteResources ? '∞' : Math.floor(this.fuel);
-        document.getElementById('ui-pop').textContent = `${this.popUsed}/${this.popMax}`;
+        document.getElementById('ui-pop').textContent = `${this.popUsed}/${this.cheatOn('infinitePop') ? '∞' : this.popMax}`;
         document.getElementById('ui-survivors').textContent = this.survivorsRescued;
 
         const reclaimedCount = this.districts.filter(d => d.status === 'reclaimed').length;
@@ -127,7 +127,7 @@ defineGameMethods({
             const tg = ent.state === 'repair' ? this.getEntityById(ent.targetId) : null;
             parts.push(tg
                 ? `<span style="color:#79c0ff">🔧 ${ent.repairing ? 'REPAIRING' : 'EN ROUTE TO'} ${tg.name.toUpperCase()}: ${Math.ceil(tg.hp)}/${tg.maxHp} HP</span>`
-                : '<span style="color:#8b949e">🔧 IDLE — AUTO-REPAIRS NEARBY DAMAGED EQUIPMENT</span>');
+                : (ent.zone ? '<span style="color:#79c0ff">🔧 REPAIR ZONE SET — SERVICES EVERYTHING INSIDE IT</span>' : '<span style="color:#8b949e">🔧 IDLE — AUTO-REPAIRS NEARBY DAMAGED EQUIPMENT (SET A REPAIR ZONE [Z])</span>'));
         }
         if (ent.type === 'medic') {
             const pt = ent.healTargetId ? this.getEntityById(ent.healTargetId) : null;
@@ -181,6 +181,7 @@ defineGameMethods({
             if (e.strictTargetId) sig += 'S';
             if (e.zone) sig += 'Z';
             if (e.landed) sig += 'L';
+            if (e.mountedTurret) sig += 'T';
         }
         sig += '|' + this.entities.some(e => e.faction === 'player' && e.type === 'mechanic');
         sig += '|' + this.entities.some(e => e.faction === 'player' && e.type === 'medic' && e.treatCharges > 0);
@@ -340,7 +341,7 @@ defineGameMethods({
                 document.getElementById('sel-desc').textContent = UNIT_DEFS[ent.type].desc;
                 this.refreshLiveStatus();
             } else if (ent.category === 'vehicle') {
-                const capText = ent.capacity > 0 ? `PASSENGERS: ${ent.passengers.length}/${ent.capacity}` : 'PASSENGERS: 0/0 (TANK CREW)';
+                const capText = ent.capacity > 0 ? `PASSENGERS: ${this.passengerLoad(ent)}/${ent.capacity}${this.isTransportVehicle(ent) ? ' SEATS' : ''}` : 'PASSENGERS: 0/0 (TANK CREW)';
                 document.getElementById('sel-stats').innerHTML =
                     `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
                     (ent.unarmed || ent.supply ? '' : `<span>DMG: ${ent.damage}</span>`) +
@@ -354,7 +355,9 @@ defineGameMethods({
                     ent.passengers.forEach((p, idx) => {
                         const chip = document.createElement('span');
                         chip.className = 'pax-chip';
-                        chip.textContent = `${p.infected ? '☣' : ''}${(UNIT_DEFS[p.type] && UNIT_DEFS[p.type].shortLabel) || p.type.toUpperCase()} ×`;
+                        chip.textContent = p.category === 'vehicle'
+                            ? `🚙 ${(VEHICLE_DEFS[p.type] && VEHICLE_DEFS[p.type].shortLabel) || p.type.toUpperCase()} (${this.passengerSlots(p)}) ×`
+                            : `${p.infected ? '☣' : ''}${(UNIT_DEFS[p.type] && UNIT_DEFS[p.type].shortLabel) || p.type.toUpperCase()} ×`;
                         chip.title = `Click to disembark ${p.name}`;
                         chip.addEventListener('click', () => this.unloadSinglePassenger(ent, idx));
                         paxBay.appendChild(chip);
@@ -480,7 +483,7 @@ defineGameMethods({
                 const card = document.createElement('div');
                 card.className = 'multi-unit-card';
                 const hpPct = u.maxHp ? Math.max(0, (u.hp / u.maxHp) * 100) : 100;
-                const badge = u.category === 'vehicle' && u.capacity > 0 ? ` ${u.passengers.length}/${u.capacity}` :
+                const badge = u.category === 'vehicle' && u.capacity > 0 ? ` ${this.passengerLoad(u)}/${u.capacity}` :
                               (u.category === 'building' && u.queue && u.queue.length > 0 ? ` Q:${u.queue.length}` : '');
                 card.innerHTML = `
                     <span style="font-size:12px; color:${u.infected ? '#a6e22e' : '#fff'};">${u.infected ? '☣' : ''}${(UNIT_DEFS[u.type] && UNIT_DEFS[u.type].shortLabel) || u.type.slice(0, 4).toUpperCase()}${badge}${u.treatMax ? (u.treatCharges > 0 ? ` T${u.treatCharges}` : ' CD') : ''}${(u.ammoType && this.settings.ammo && !this.hasAmmo(u)) ? ' ⊘' : ''}${(u.food !== undefined && u.food <= 0) ? ' 🍖' : ''}${(u.fuelMax && u.fuel <= 0) ? ' ⛽' : ''}</span>

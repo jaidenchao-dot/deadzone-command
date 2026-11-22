@@ -40,30 +40,41 @@ defineGameMethods({
 
     applyProjectileImpact(p) {
         if (p.splash > 0) {
-            if (HEAVY_EXPLOSIVE_WEAPONS.has(p.weapon)) {
-                sfx.at(p.x, p.y).playExplosion(p.weapon === 'artillery' || p.weapon === 'bomb' ? 1.1 : 0.85);
-                // Update 5: brighter flash core, lingering smoke and flying debris
-                this.particles.push({ x: p.x, y: p.y, radius: p.splash * 0.55, flash: true, color: '#fff3c4', life: 0.12, maxLife: 0.12 });
-                this.spawnSmoke(p.x, p.y, p.weapon === 'bomb' ? 5 : 3, p.weapon === 'bomb' ? 1.3 : 0.9);
-                this.spawnDebris(p.x, p.y, p.weapon === 'bomb' ? 10 : 5);
-                this.particles.push({
-                    x: p.x, y: p.y, radius: 10, expandRate: p.splash * 3.2,
-                    color: '#ffa657', life: 0.35, maxLife: 0.35
-                });
-                this.decals.push({ x: p.x, y: p.y, radius: p.splash * 0.45, color: 'rgba(15, 17, 20, 0.55)' });
-                if (this.decals.length > 110) this.decals.shift();
+            const heavy = HEAVY_EXPLOSIVE_WEAPONS.has(p.weapon);
+            if (heavy) {
+                // Update 10.1: staged explosion (flash, fireball, shock ring, sparks, debris, smoke, crater) sized to
+                // the weapon's real blast radius — replaces the V5 flash / ring / smoke set
+                this.spawnExplosion(p.x, p.y, p.splash, p.weapon);
+            } else {
+                this.spawnImpactParticles(p.x, p.y, p.weapon === 'acid' ? '#7ee787' : (p.weapon === 'flame' ? '#ff9b42' : '#ffa657'), p.weapon === 'flame' ? 7 : 12);
             }
-            this.spawnImpactParticles(p.x, p.y, p.weapon === 'acid' ? '#7ee787' : (p.weapon === 'flame' ? '#ff9b42' : '#ffa657'), p.weapon === 'flame' ? 7 : 12);
             const hits = [];
             this.forEachInRadius(p.x, p.y, p.splash + MAX_ENTITY_RADIUS, (ent) => {
                 if (!this.areHostile(p.faction, ent.faction)) return;
                 const d = Math.hypot(ent.x - p.x, ent.y - p.y);
                 if (d <= p.splash + ent.radius) hits.push([ent, d]);
             });
-            hits.forEach(([ent, d]) => {
-                const falloff = Math.max(0.4, 1 - d / (p.splash + ent.radius + 10));
-                this.damageEntity(ent, Math.round(p.damage * falloff), p.faction);
-            });
+            const falloffWeapon = FX.FALLOFF_WEAPONS.has(p.weapon);
+            const blast = heavy ? { x: p.x, y: p.y, R: p.splash, kind: p.weapon, power: FX.KB[p.weapon] || 150 } : null;
+            // damage first (every target exactly once), then the physical shove on whoever is still standing
+            for (const [ent, d] of hits) {
+                let dmg;
+                if (falloffWeapon) {
+                    // Update 10.1: continuous distance falloff for artillery & missiles — full damage at the centre,
+                    // 75% half-way out, nothing at or beyond the blast radius. Distance is measured to the target's
+                    // edge, so a hive or vehicle sitting under the blast still takes the full hit.
+                    const f = this.blastFalloff(Math.max(0, d - ent.radius), p.splash);
+                    if (f <= 0) continue;
+                    dmg = Math.round(p.damage * f);
+                } else {
+                    const falloff = Math.max(0.4, 1 - d / (p.splash + ent.radius + 10));   // V5 rule for every other splash weapon
+                    dmg = Math.round(p.damage * falloff);
+                }
+                if (blast) this._blast = { x: blast.x, y: blast.y, R: blast.R, kind: blast.kind, power: blast.power, dmg, dist: d };
+                this.damageEntity(ent, dmg, p.faction);
+                this._blast = null;
+            }
+            if (blast) this.applyBlastKnockback(p.x, p.y, p.splash, p.weapon, hits);
         } else {
             const sparkCol = p.faction === 'player' ? '#f2cc60' : (p.faction === 'merc' ? '#ff8e5a' : (p.faction === 'survivor' ? '#a5d6ff' : '#7ee787'));
             this.spawnImpactParticles(p.x, p.y, sparkCol, 4);
@@ -78,34 +89,43 @@ defineGameMethods({
     },
 
     detonateCruiseMissile(wx, wy) {
-        sfx.playExplosion(1.65);
         const blastRadius = 155;
-        this.particles.push({
-            x: wx, y: wy, radius: 16, expandRate: 420,
-            color: '#ff7b72', life: 0.55, maxLife: 0.55, global: true
-        });
-        this.particles.push({
-            x: wx, y: wy, radius: 8, expandRate: 260,
-            color: '#f2cc60', life: 0.45, maxLife: 0.45, global: true
-        });
+        // Update 10.1: the biggest explosion in the game (global: always drawn & heard), deep crater, camera shake
+        this.spawnExplosion(wx, wy, blastRadius, 'missile', { global: true });
         this.decals.push({ x: wx, y: wy, radius: 52, color: 'rgba(10, 12, 15, 0.72)' });
-        this.spawnSmoke(wx, wy, 8, 2.0);
-        this.spawnDebris(wx, wy, 16);
         this.raiseAlert(wx, wy, 3);
-        this.spawnImpactParticles(wx, wy, '#ffa657', 28);
 
+        const hits = [];
         for (let i = this.entities.length - 1; i >= 0; i--) {
             const ent = this.entities[i];
             // Hits every faction hostile to the player (zombies, hives, mercenaries & bandit structures)
             if (ent && this.areHostile('player', ent.faction)) {
                 const d = Math.hypot(ent.x - wx, ent.y - wy);
-                if (d <= blastRadius + ent.radius) {
-                    const dmg = (ent.category === 'hive' || ent.category === 'mercstruct') ? 920 : 780;
-                    this.damageEntity(ent, dmg, 'player');
-                }
+                if (d <= blastRadius + ent.radius) hits.push([ent, d]);
             }
         }
+        for (const [ent, d] of hits) {
+            if (ent._removed) continue;
+            const maxDmg = (ent.category === 'hive' || ent.category === 'mercstruct') ? 920 : 780;
+            // Update 10.1: distance falloff (full at the centre, zero at the 155 px edge; measured to the target's edge)
+            const f = this.blastFalloff(Math.max(0, d - ent.radius), blastRadius);
+            if (f <= 0) continue;
+            const dmg = Math.round(maxDmg * f);
+            this._blast = { x: wx, y: wy, R: blastRadius, kind: 'missile', power: FX.KB.missile, dmg, dist: d };
+            this.damageEntity(ent, dmg, 'player');
+            this._blast = null;
+        }
+        this.applyBlastKnockback(wx, wy, blastRadius, 'missile', hits);
         this.showRadio('💥 TACTICAL CRUISE MISSILE IMPACT CONFIRMED!');
+    },
+
+    // Update 10.1: a death counts as "severe" (gore, body thrown hard) when a strong blast landed close or the hit
+    // overkilled the target by a wide margin. Random so identical strikes don't always look the same.
+    isSevereDeath(ent, blast) {
+        if (!blast || !(blast.R > 0)) return false;
+        const closeness = 1 - Math.min(1, blast.dist / (blast.R + (ent.radius || 0)));
+        const over = blast.dmg / Math.max(1, ent.maxHp || 1);
+        return ((blast.power || 0) * closeness > 170 || over > 1.6) && Math.random() < 0.75;
     },
 
     damageEntity(ent, amount, srcFaction = null) {
@@ -130,6 +150,22 @@ defineGameMethods({
         const byPlayer = !srcFaction || srcFaction === 'player';
         // Update 10: nobody keeps a queued order that pointed at the dead entity
         this.purgeOrdersFor(ent.id);
+        // Update 10.1: everything destroyed leaves something behind — a body (thrown / mutilated by blasts), a
+        // type-specific wreck (aircraft fall first) or rubble. Pure visuals: no AI, no collision, no gameplay state.
+        const blast = this._blast || null;
+        if (ent.category === 'vehicle') {
+            this.spawnWreck(ent, blast);
+            if (!(ent.isAir && !ent.landed)) this.spawnExplosion(ent.x, ent.y, (ent.radius || 20) * 1.7, 'vehicle');
+        } else if (ent.category === 'unit' || ent.category === 'merc' || ent.category === 'survivor' || ent.category === 'zombie') {
+            this.spawnCorpse(ent, blast, this.isSevereDeath(ent, blast));
+        } else if (ent.category === 'building' || ent.category === 'mercstruct' || ent.category === 'fort') {
+            const light = ent.type === 'wall' || ent.type === 'gate' || ent.category === 'fort';
+            const R = ent.category === 'building' ? (ent.size || 1) * TILE_SIZE * 0.55 : (ent.radius || 16) * 1.4;
+            if (light) this.spawnExplosion(ent.x, ent.y, Math.max(14, R * 0.6), 'small', { quiet: ent.category !== 'building' });
+            else this.spawnExplosion(ent.x, ent.y, R, 'building', { quiet: ent.category === 'mercstruct' && !byPlayer && !this.isEntityVisible(ent) });
+            this.decals.push({ x: ent.x, y: ent.y, radius: Math.max(10, R * 0.8), color: 'rgba(58, 54, 50, 0.45)' });   // rubble
+            while (this.decals.length > 140) this.decals.shift();
+        }
 
         if (ent.faction === 'zombie') {
             // Player gets kill credit & scrap bounty; zombies killed by bandits/militia don't pay out
@@ -137,31 +173,32 @@ defineGameMethods({
                 this.kills++;
                 if (ent.scrapReward) this.scrap += ent.scrapReward;
             }
-            this.decals.push({ x: ent.x, y: ent.y, radius: ent.radius * 0.9, color: 'rgba(92, 24, 34, 0.52)' });
-            if (this.decals.length > 110) this.decals.shift();
-            this.spawnImpactParticles(ent.x, ent.y, '#b84242', ent.category === 'hive' ? 28 : 8);
+            // Update 10.1: a smaller blood splash under the body (the corpse itself replaces the V9 puddle)
+            this.decals.push({ x: ent.x, y: ent.y, radius: ent.radius * (ent.category === 'hive' ? 0.9 : 0.55), color: 'rgba(92, 24, 34, 0.5)' });
+            if (this.decals.length > 140) this.decals.shift();
+            this.spawnImpactParticles(ent.x, ent.y, '#b84242', ent.category === 'hive' ? 28 : 6);
 
             // Update 3: Bloaters rupture in a caustic burst that hurts every living faction nearby
             if (ent.type === 'bloater') {
                 const bdef = ZOMBIE_DEFS.bloater;
-                this.particles.push({ x: ent.x, y: ent.y, radius: 10, expandRate: bdef.burstRadius * 3.5, color: '#c3e04a', life: 0.35, maxLife: 0.35 });
-                this.spawnImpactParticles(ent.x, ent.y, '#c3e04a', 16);
-                this.decals.push({ x: ent.x, y: ent.y, radius: bdef.burstRadius * 0.5, color: 'rgba(110, 138, 44, 0.35)' });
-                if (this.isWorldPointVisible(ent.x, ent.y)) sfx.playExplosion(0.6);
+                this.spawnExplosion(ent.x, ent.y, bdef.burstRadius, 'bloater');   // Update 10.1: acid burst visuals & shove
                 const burstHits = [];
                 this.forEachInRadius(ent.x, ent.y, bdef.burstRadius + MAX_ENTITY_RADIUS, (o) => {
                     if (o.isAir || !this.areHostile('zombie', o.faction)) return;
-                    burstHits.push(o);
-                });
-                for (const o of burstHits) {
                     const d = Math.hypot(o.x - ent.x, o.y - ent.y);
-                    if (d <= bdef.burstRadius + (o.radius || 0)) {
-                        this.damageEntity(o, Math.round(bdef.burstDamage * Math.max(0.4, 1 - d / (bdef.burstRadius + 20))), 'zombie');
-                    }
+                    if (d <= bdef.burstRadius + (o.radius || 0)) burstHits.push([o, d]);
+                });
+                for (const [o, d] of burstHits) {
+                    const dmg = Math.round(bdef.burstDamage * Math.max(0.4, 1 - d / (bdef.burstRadius + 20)));
+                    this._blast = { x: ent.x, y: ent.y, R: bdef.burstRadius, kind: 'bloater', power: FX.KB.bloater, dmg, dist: d };
+                    this.damageEntity(o, dmg, 'zombie');
+                    this._blast = null;
                 }
+                this.applyBlastKnockback(ent.x, ent.y, bdef.burstRadius, 'bloater', burstHits);
             }
 
             if (ent.category === 'hive') {
+                this.spawnExplosion(ent.x, ent.y, ent.radius * 1.5, 'building', { quiet: true });
                 sfx.playExplosion(1.4);
                 const remHives = this.entities.filter(e => e.category === 'hive').length;
                 this.showRadio(`🔥 ${ent.name.toUpperCase()} ERADICATED! (${remHives} HIVES REMAINING)`);
@@ -182,10 +219,8 @@ defineGameMethods({
                 const dep = this.entities.find(d => d.id === ent.depotId);
                 if (dep) dep.claimedBy = null;
             }
-            if (ent.category === 'vehicle' || ent.category === 'building') {
-                sfx.playExplosion(1.1);
-            }
-            this.spawnImpactParticles(ent.x, ent.y, '#ffa657', 14);
+            // (Update 10.1: the explosion, wreck or rubble was already produced above)
+            if (ent.category === 'unit') this.spawnImpactParticles(ent.x, ent.y, '#b84242', 6);
             // Update 3: crews & passengers bail out of a destroyed vehicle instead of dying with it
             if (ent.category === 'vehicle' && ent.passengers && ent.passengers.length > 0) {
                 this.ejectPassengers(ent);
@@ -196,20 +231,18 @@ defineGameMethods({
                     this.mercKills++;
                     this.scrap += 10;
                 }
-                this.decals.push({ x: ent.x, y: ent.y, radius: ent.radius * 0.9, color: 'rgba(110, 30, 26, 0.5)' });
-                if (this.decals.length > 110) this.decals.shift();
-                this.spawnImpactParticles(ent.x, ent.y, '#ff7b72', 8);
+                this.decals.push({ x: ent.x, y: ent.y, radius: ent.radius * 0.55, color: 'rgba(110, 30, 26, 0.5)' });
+                if (this.decals.length > 140) this.decals.shift();
+                this.spawnImpactParticles(ent.x, ent.y, '#ff7b72', 6);
             } else {
-                if (ent.type !== 'wall' && (byPlayer || this.isEntityVisible(ent))) sfx.playExplosion(ent.type === 'bunker' ? 1.4 : 1.0);
-                this.spawnImpactParticles(ent.x, ent.y, '#ffa657', ent.type === 'bunker' ? 30 : 12);
                 if (ent.type === 'bunker') this.onMercStrongholdDestroyed(ent, byPlayer);
             }
         } else if (ent.faction === 'survivor') {
-            this.spawnImpactParticles(ent.x, ent.y, ent.category === 'fort' ? '#b59b6d' : '#a5d6ff', 8);
+            if (ent.category === 'survivor') this.spawnImpactParticles(ent.x, ent.y, '#a5d6ff', 6);
             if (ent.category === 'survivor') {
                 this.survivorsLost++;
-                this.decals.push({ x: ent.x, y: ent.y, radius: ent.radius * 0.8, color: 'rgba(92, 24, 34, 0.45)' });
-                if (this.decals.length > 110) this.decals.shift();
+                this.decals.push({ x: ent.x, y: ent.y, radius: ent.radius * 0.55, color: 'rgba(92, 24, 34, 0.45)' });
+                if (this.decals.length > 140) this.decals.shift();
                 if (this.elapsedTime - this.lastSurvivorLossRadio > 6) {
                     this.lastSurvivorLossRadio = this.elapsedTime;
                     sfx.playRadioAck('alert');
@@ -307,7 +340,7 @@ defineGameMethods({
     // Update 5: combat effects
     spawnSmoke(x, y, count = 3, scale = 1) {
         for (let i = 0; i < count; i++) {
-            this.particles.push({
+            this.addParticle({
                 x: x + (Math.random() - 0.5) * 24 * scale, y: y + (Math.random() - 0.5) * 24 * scale,
                 vx: (Math.random() - 0.5) * 12, vy: -8 - Math.random() * 14,
                 radius: (8 + Math.random() * 8) * scale, expandRate: 14 * scale, smoke: true,
@@ -319,7 +352,7 @@ defineGameMethods({
     spawnDebris(x, y, count = 5) {
         for (let i = 0; i < count; i++) {
             const ang = Math.random() * Math.PI * 2, spd = 90 + Math.random() * 140;
-            this.particles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, size: 2 + Math.random() * 2,
+            this.addParticle({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, size: 2 + Math.random() * 2,
                 color: i % 3 ? '#8b949e' : '#ffa657', life: 0.35 + Math.random() * 0.3, maxLife: 0.65 });
         }
     },
@@ -328,7 +361,7 @@ defineGameMethods({
         for (let i = 0; i < count; i++) {
             const ang = Math.random() * Math.PI * 2;
             const spd = 25 + Math.random() * 85;
-            this.particles.push({
+            this.addParticle({   // Update 10.1: particle budget
                 x, y,
                 vx: Math.cos(ang) * spd,
                 vy: Math.sin(ang) * spd,

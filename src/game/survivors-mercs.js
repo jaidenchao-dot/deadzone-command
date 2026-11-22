@@ -347,6 +347,7 @@ defineGameMethods({
                 if (m.cooldown <= 0) {
                     m.cooldown = m.fireRate;
                     m.muzzleFlash = 0.06;
+                    m.recoilAt = this.elapsedTime;   // Update 10.1
                     this.fireProjectile(m, target.x, target.y, m.weapon);
                 }
             } else if (Math.hypot(m.x - homeX, m.y - homeY) < leash) {
@@ -373,6 +374,7 @@ defineGameMethods({
             if (s.cooldown <= 0) {
                 s.cooldown = s.fireRate;
                 s.muzzleFlash = 0.06;
+                s.recoilAt = this.elapsedTime;   // Update 10.1: tower LMG recoil animation
                 this.fireProjectile(s, target.x, target.y, s.weapon);
             }
         }
@@ -577,6 +579,7 @@ defineGameMethods({
                 if (s.cooldown <= 0) {
                     s.cooldown = s.fireRate;
                     s.muzzleFlash = 0.06;
+                    s.recoilAt = this.elapsedTime;   // Update 10.1
                     this.fireProjectile(s, t.x, t.y, s.weapon);
                 }
             }

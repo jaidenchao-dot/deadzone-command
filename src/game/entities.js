@@ -82,7 +82,7 @@ defineGameMethods({
             crushesZombies: !!def.crushesZombies,
             hasRotor: !!def.hasRotor,
             civilian: !!def.civilian,
-            unarmed: !!def.civilian || !!def.supply,
+            unarmed: !!def.civilian || !!def.supply || !!def.unarmed,
             agroRange: def.agroRange || 0,
             burstLeft: 0,
             burstTimer: 0,
@@ -212,7 +212,8 @@ defineGameMethods({
             scrapReward: def.scrapReward,
             angle: Math.random() * Math.PI * 2,
             cooldown: 0,
-            attackHq: targetHq
+            attackHq: targetHq,
+            variant: Math.floor(Math.random() * 3)   // Update 10.1: one of three palette variants
         };
         this.entities.push(z);
         return z;

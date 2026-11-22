@@ -2,6 +2,7 @@
 // Zombie AI, screamers, mutations and hive behaviour
 defineGameMethods({
     updateZombie(z, dt) {
+        if (z.attackT > 0) z.attackT -= dt;   // Update 10.1: attack lunge animation timer
         // Update 3: temporary speed modifiers (Screamer frenzy, Stalker lunge, wave marching pace)
         const baseSpeed = z.speed;
         if (z.frenzyTimer > 0) {
@@ -124,6 +125,7 @@ defineGameMethods({
             if (dist <= effRange) {
                 if (z.cooldown <= 0) {
                     z.cooldown = z.fireRate;
+                    z.attackT = 0.22;   // Update 10.1: attack lunge animation (render only)
                     if (z.type === 'spitter') {
                         this.fireAcidGlob(z, target);
                     } else {

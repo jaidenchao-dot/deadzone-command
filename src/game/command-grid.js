@@ -3,7 +3,7 @@
 defineGameMethods({
     updateCommandGrid() {
         const grid = document.getElementById('command-grid');
-        grid.innerHTML = '';
+        grid.querySelectorAll('.cmd-btn').forEach(b => b.remove());   // Update 10.1: keeps the panel's collapse arrow
         // Update 10: the grid grew from 12 to 15 slots (a fifth column) for Auto Pursue, Strict Target & the Watchtower
         const slots = new Array(15).fill(null);
 
@@ -48,21 +48,24 @@ defineGameMethods({
             };
         }
 
-        // Update 10: Food Delivery Personnel operating zone
-        const selRunners = selected.filter(e => e.faction === 'player' && e.type === 'fooddelivery');
+        // Update 10: Food Delivery Personnel operating zone — Update 10.1 fix: mechanics get the same SET ZONE (repair zone)
+        const selRunners = selected.filter(e => e.faction === 'player' && this.hasZoneDuty(e));
         if (selRunners.length > 0 && !hasEngineer) {
             const hasZone = selRunners.some(u => u.zone);
+            const onlyMech = selRunners.every(u => u.type === 'mechanic');
             slots[12] = {
-                icon: '🍖', label: hasZone ? 'ZONE: SET' : 'SET DELIVERY ZONE', hotkey: 'Z',
-                title: 'Set Delivery Zone',
+                icon: onlyMech ? '🔧' : '🍖', label: hasZone ? 'ZONE: SET' : (onlyMech ? 'SET REPAIR ZONE' : 'SET DELIVERY ZONE'), hotkey: 'Z',
+                title: onlyMech ? 'Set Repair Zone' : 'Set Delivery Zone',
                 cost: hasZone ? 'Drag a new rectangle to move the zone' : 'Click & drag a rectangle on the map',
-                desc: 'Inside the zone the runner collects rations from supply vehicles (or buys them at the Command Center for scrap) and feeds up to 5 hungry troops at a time, automatically. Shift-drag queues the zone change. Right-click while dragging cancels.',
+                desc: onlyMech
+                    ? 'Inside the zone the mechanic automatically repairs every damaged friendly vehicle and building (most damaged first) and walks back into the zone when idle. Shift-drag queues the zone change. Right-click while dragging cancels.'
+                    : 'Inside the zone the runner collects rations from supply vehicles (or buys them at the Command Center for scrap) and feeds up to 5 hungry troops at a time, automatically. Shift-drag queues the zone change. Right-click while dragging cancels.',
                 active: this.targetingMode === 'zone',
                 action: () => {
                     this.buildPlacementType = null;
                     this.updateRotateButtonUI();
                     this.targetingMode = (this.targetingMode === 'zone') ? null : 'zone';
-                    if (this.targetingMode) this.showRadio('🍖 CLICK AND DRAG A RECTANGLE TO SET THE DELIVERY ZONE.');
+                    if (this.targetingMode) this.showRadio(onlyMech ? '🔧 CLICK AND DRAG A RECTANGLE TO SET THE REPAIR ZONE.' : '🍖 CLICK AND DRAG A RECTANGLE TO SET THE DELIVERY ZONE.');
                     this.updateCommandGrid();
                 }
             };
@@ -405,11 +408,11 @@ defineGameMethods({
                 });
             } else if (sharedBldType === 'airbase') {
                 const ab = selectedPlayerBlds[0];
-                ['blackhawk', 'apache', 'bomber', 'chinook'].forEach((vKey, idx) => {
+                ['blackhawk', 'apache', 'bomber', 'chinook', 'chinook_transport'].forEach((vKey, idx) => {
                     const def = VEHICLE_DEFS[vKey];
                     const locked = def.requiresArmory && !hasArmory;
-                    slots[idx] = {
-                        icon: vKey === 'bomber' ? '✈️' : (vKey === 'chinook' ? '📦' : '🚁'),
+                    slots[idx < 4 ? idx : 10] = {   // the transport sits below the runway bays
+                        icon: vKey === 'bomber' ? '✈️' : (vKey === 'chinook' ? '📦' : (vKey === 'chinook_transport' ? '🚛' : '🚁')),
                         label: `${def.shortLabel || vKey.toUpperCase()}`,
                         hotkey: def.hotkey,
                         title: `Build ${def.name}${countBadge}` + (locked ? ' [LOCKED]' : ''),
@@ -533,6 +536,27 @@ defineGameMethods({
                     };
                 });
             }
+        }
+
+        // Update 10.1 fix: a wall carrying a turret offers SELECT TURRET (clicking the spot always selects the wall);
+        // the mounted turret offers the way back to its wall
+        if (singleBld && singleBld.type === 'wall' && singleBld.mountedTurret && !hasMobile) {
+            const tur = this.getEntityById(singleBld.mountedTurret);
+            if (tur) slots[0] = {
+                icon: '🔫', label: 'SELECT TURRET', hotkey: 'T',
+                title: 'Select the Wall-Mounted Turret', cost: `${tur.name} · HP ${Math.ceil(tur.hp)}/${tur.maxHp}${tur.underConstruction ? ' (BLUEPRINT)' : ''}`,
+                desc: 'Selects the turret sitting on top of this wall section (its belt, reload state and dismantle option).',
+                action: () => { this.selectedIds.clear(); this.selectedIds.add(tur.id); sfx.playRadioAck('select'); this.updateSelectionUI(); }
+            };
+        }
+        if (singleBld && singleBld.type === 'turret' && singleBld.mountedOn && !hasMobile) {
+            const wl = this.getEntityById(singleBld.mountedOn);
+            if (wl) slots[0] = {
+                icon: '🧱', label: 'SELECT WALL', hotkey: 'T',
+                title: 'Select the Wall Under This Turret', cost: `${wl.name} · HP ${Math.ceil(wl.hp)}/${wl.maxHp}`,
+                desc: 'Selects the wall section this turret is mounted on.',
+                action: () => { this.selectedIds.clear(); this.selectedIds.add(wl.id); sfx.playRadioAck('select'); this.updateSelectionUI(); }
+            };
         }
 
         // Update 4: damaged finished buildings selected -> call a mechanic

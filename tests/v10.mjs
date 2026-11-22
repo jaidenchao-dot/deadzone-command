@@ -363,8 +363,8 @@ await run('Aircraft, Food Delivery, Watchtower', {}, `
     o['unfinished watchtower grants reduced vision'] = g.entityVision(wt) <= 120;
     wt.buildProgress = wt.buildTime; wt.workers = [eng.id]; wt.underConstruction = false; eng.state = 'idle';
     g.updateFogOfWar();
-    const far = { c: Math.floor((wt.x + 560) / TILE_SIZE), r: Math.floor(wt.y / TILE_SIZE) };
-    o['completed watchtower sees much further than infantry (620 px)'] = g.entityVision(wt) === 620 && g.fog[far.r][far.c] === 2 && BUILDING_DEFS.watchtower.vision > UNIT_DEFS.rifleman.vision * 2;
+    const far = { c: Math.floor((wt.x + 400) / TILE_SIZE), r: Math.floor(wt.y / TILE_SIZE) };
+    o['completed watchtower sees much further than infantry (434 px = 70% of the V10 620)'] = g.entityVision(wt) === 434 && g.fog[far.r][far.c] === 2 && BUILDING_DEFS.watchtower.vision > UNIT_DEFS.rifleman.vision * 1.5;
     return o;`);
 
 await run('Menus, endgame & save compatibility', {}, `

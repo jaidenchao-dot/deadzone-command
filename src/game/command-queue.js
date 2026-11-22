@@ -82,9 +82,12 @@ defineGameMethods({
             }
             case 'board': {
                 const v = live(o.targetId, e => e.category === 'vehicle' && (e.faction === 'player' || e.abandoned));
-                if (!v || u.category !== 'unit') return false;
-                if (v.canFly && !v.landed && v.faction === 'player') { u.state = 'hoist'; u.targetId = v.id; u.targetPos = null; return true; }
-                if (v.passengers.length >= v.capacity) return false;
+                if (!v) return false;
+                // Update 10.1 fix: ground vehicles may board a LANDED Transport Chinook (seat cost by size)
+                const vehicleBoarder = u.category === 'vehicle' && !u.isAir && this.isTransportVehicle(v);
+                if (u.category !== 'unit' && !vehicleBoarder) return false;
+                if (v.canFly && !v.landed && v.faction === 'player') { if (vehicleBoarder) return false; u.state = 'hoist'; u.targetId = v.id; u.targetPos = null; return true; }
+                if (this.passengerLoad(v) + this.passengerSlots(u) > v.capacity) return false;
                 u.state = 'board'; u.targetId = v.id; u.targetPos = null;
                 return true;
             }
@@ -153,7 +156,7 @@ defineGameMethods({
                 return true;
             }
             case 'setzone':
-                if (u.type !== 'fooddelivery' || !o.zone) return false;
+                if (!this.hasZoneDuty(u) || !o.zone) return false;
                 this.setDeliveryZone(u, o.zone, true);
                 return false; // completes instantly — carry on with the next queued order
             default:

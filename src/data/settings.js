@@ -91,6 +91,7 @@ const MOVE_PROFILES = {
     blackhawk:    { accel: 150, brake: 175 },
     apache:       { accel: 170, brake: 190 },
     chinook:      { accel: 100, brake: 125 },
+    chinook_transport: { accel: 95, brake: 120 },   // Update 10.1 fix
     bomber:       { heading: true, plane: true, accel: 70, brake: 80, turn: 1.0 }
 };
 const DEFAULT_INFANTRY_PROFILE = { accel: 220, brake: 360 };
@@ -109,9 +110,9 @@ function mixHex(hex, target, t) {
 const DEFAULT_SETTINGS = { difficulty: 'standard', ammo: true, hunger: true, fuel: true, density: 10, infiniteStart: false, autosave: true, mapId: 'manhattan',
     worldMode: 'standard', infRender: 2, infLoad: 3, infActive: 1 };
 const AIRBASE_REFUEL_RATE = 4;    // fuel per second while stored
-const HELI_TYPES = new Set(['blackhawk', 'apache', 'chinook']);
+const HELI_TYPES = new Set(['blackhawk', 'apache', 'chinook', 'chinook_transport']);
 const PLANE_TYPES = new Set(['bomber']);
-const AIRCRAFT_TYPES = new Set(['blackhawk', 'apache', 'chinook', 'bomber']);
+const AIRCRAFT_TYPES = new Set(['blackhawk', 'apache', 'chinook', 'chinook_transport', 'bomber']);
 
 // Update 3: categories whose last-sighted state is remembered under grey fog of war (buildings / static objects)
 const FOG_MEMORY_CATEGORIES = new Set(['hive', 'mercstruct', 'fort', 'shelter', 'crate']);

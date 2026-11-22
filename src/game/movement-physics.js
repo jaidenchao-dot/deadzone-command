@@ -224,8 +224,10 @@ defineGameMethods({
             if (isTileBlocked(nextX, nextY)) {
                 if (!isTileBlocked(nextX, ent.y)) {
                     ent.x = nextX;
+                    ent._mvFrame = this.frameStamp;
                 } else if (!isTileBlocked(ent.x, nextY)) {
                     ent.y = nextY;
+                    ent._mvFrame = this.frameStamp;
                 }
                 this.burnDriveFuel(ent, Math.hypot(ent.x - startX, ent.y - startY));
                 return;
@@ -234,6 +236,7 @@ defineGameMethods({
 
         ent.x = nextX;
         ent.y = nextY;
+        ent._mvFrame = this.frameStamp;   // Update 10.1: walking animation knows the zombie moved this frame
         this.burnDriveFuel(ent, Math.hypot(ent.x - startX, ent.y - startY));
     }
 });

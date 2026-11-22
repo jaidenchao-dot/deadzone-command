@@ -9,10 +9,11 @@ defineGameMethods({
             !e.underConstruction && e.hp < e.maxHp;
     },
 
-    findRepairJob(x, y, range) {
+    findRepairJob(x, y, range, zone = null) {
         let best = null, bestScore = Infinity;
         for (const e of this.entities) {
             if (!this.isRepairable(e)) continue;
+            if (zone && !this.inZone(zone, e.x, e.y)) continue;   // Update 10.1 fix: mechanic repair zone
             const d = Math.hypot(e.x - x, e.y - y);
             if (d > range) continue;
             const score = d + (e.hp / e.maxHp) * 150; // prefer badly damaged, nearby equipment
@@ -144,6 +145,8 @@ defineGameMethods({
     ejectPassengers(veh) {
         const taken = [];
         const count = veh.passengers.length;
+        // Update 10.1 fix: a vehicle carried by a destroyed transport is dumped on the ground, battered
+        veh.passengers.forEach(p => { if (p.category === 'vehicle') { p.hp = Math.max(1, Math.round(p.hp * 0.6)); p.vx = 0; p.vy = 0; p._fs = 0; if (p.nav) p.nav.path = null; } });
         veh.passengers.forEach((p, idx) => {
             const spot = this.findEjectSpot(veh, taken, idx);
             taken.push(spot);

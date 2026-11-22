@@ -22,9 +22,10 @@ back into one self-contained `dist/index.html`, which GitHub Pages publishes.
 |---|---|
 | `npm run dev` | Local play-test server at http://localhost:5173 — saving any file reloads the game |
 | `npm run build` | Writes the single-file game to `dist/index.html` |
-| `npm test` | Builds, then runs `tests/smoke.mjs` + `tests/v10.mjs` in headless Chromium (needs `npm install` + `npx playwright install chromium` once) |
+| `npm test` | Builds, then runs `tests/smoke.mjs` + `tests/v10.mjs` + `tests/fx-cheats.mjs` in headless Chromium (needs `npm install` + `npx playwright install chromium` once) |
 | `npm run test:perf` | Builds, then prints ms per `updateSimulation` for a 3-minute simulated battle (`tests/perf.mjs`) |
-| `npm run test:shots` | Builds, then screenshots a staged V10 scene to `dist/shot.png` (`tests/shots.mjs`) |
+| `npm run test:shots` | Builds, then screenshots a staged V10 scene to `dist/shot.png` (`tests/shots.mjs`) and a staged combat / effects scene to `dist/shot_fx.png` (`tests/shots-fx.mjs`; add `ui` as 2nd arg for the cheat menu & collapsed panels) |
+| `npm run test:gallery` | Builds, then renders every sprite group at 3x to `dist/gallery_*.png` (`tests/gallery.mjs units|zombies|vehicles|buildings|corpses`) — the way to eyeball art changes |
 
 `index.html` can also be opened directly by double-clicking (no server needed). Pushing to `main` publishes to
 GitHub Pages automatically (`.github/workflows/deploy.yml`).
@@ -34,7 +35,9 @@ GitHub Pages automatically (`.github/workflows/deploy.yml`).
   top-level `const` / `let` / `class` / `function` declarations therefore share one global scope across files —
   exactly like the original single file. Do **not** add `import`/`export`.
 - `src/data/*.js`, `src/engine/*.js` hold the top-level constants, sound engine and sprites, **in their original
-  order** (later files may use constants from earlier ones at load time — keep that order).
+  order** (later files may use constants from earlier ones at load time — keep that order). `src/engine/sprites-hd.js`
+  (Update 10.1) runs right after `initSprites()` and **redraws SpriteBank entries in place** (same keys, canvas sizes,
+  facing and turret pivots) — change art there, not in `sprites.js`.
 - `src/game/game.js` declares `class DeadzoneRTSGame` (constructor, start / settings, main loop, camera,
   `updateSimulation`) and the helper `defineGameMethods({...})`.
 - Every other `src/game/*.js` file adds methods to the class with `defineGameMethods({ ... })`. Inside those
@@ -47,6 +50,10 @@ GitHub Pages automatically (`.github/workflows/deploy.yml`).
 - `src/main.js` creates `window.game = new DeadzoneRTSGame()` on page load.
 - Some world constants are **mutable** `let`s: `MAP_COLS/ROWS/WIDTH/HEIGHT`, `GRID_COLS/ROWS/WRAP`
   (changed by `setWorldDimensions()` for Infinite mode) and `ZOMBIE_POP_MULT`, `HIVE_POP_CAP` (density setting).
+- **Version label:** `GAME_TITLE` / `GAME_VERSION` in `src/data/config.js` are the only place the displayed version
+  lives (home-screen title, page title, HUD tag via `applyVersionLabels()`). The owner considers the game **still V10**;
+  the graphics / effects / cheats work is tagged `// Update 10.1:` in the code.
+- Source files use **CRLF** line endings (git `core.autocrlf=true`); exact-string patch scripts must normalise.
 
 ## Where things live
 | File | Contents |
@@ -57,8 +64,11 @@ GitHub Pages automatically (`.github/workflows/deploy.yml`).
 | `src/data/settings.js` | `MAP_DEFS` (Manhattan / Brooklyn / Chicago), save constants, `WASD_CODES`, nav & horde constants, `MOVE_PROFILES` (physics), `DEFAULT_SETTINGS`, aircraft type sets |
 | `src/data/definitions.js` | `VEHICLE_DEFS`, `BUILDING_DEFS`, `BATTALION_DEFS`, `UPGRADE_DEFS`, `ZOMBIE_DEFS`, `WAVE_TYPES`, `HIVE_ARCHETYPES`, `MERC_DEFS`, `SURVIVOR_DEFS`, Spitter acid / puddle tuning, hoist time |
 | `src/engine/sound.js` | `TacticalSoundEngine` + global `sfx` |
-| `src/engine/sprites.js` | `SpriteBank`, `createPixelCanvas`, `initSprites` (all pixel art) |
+| `src/engine/sprites.js` | `SpriteBank`, `createPixelCanvas`, `initSprites` (V9 pixel art: tiles, props, hives, walls, watchtower + the original unit art the HD pass overrides) |
+| `src/engine/sprites-hd.js` | **Update 10.1** `initSpritesHD`: high-detail infantry / vehicle / aircraft / zombie / building sprites (same keys & sizes), `_body` layers for walking animation, `SpriteBank.zombieVariants[type][0..2]`, `SpriteBank.corpses[key][pose]`, `SpriteBank.wrecks[type]`, missile bodies, `SOLDIER_BOOT` / `zombieFeet` anchors |
 | `src/game/game.js` | Class core: constructor, `startNewGame`, `applyGameSettings`, `loop`, `updateCamera`, `updateSimulation` (per-frame order of every system) |
+| `src/game/fx.js` | **Update 10.1** `FX` constants + explosions (`spawnExplosion` staged by weapon kind, particle budget `addParticle` / `fxBudget`), `blastFalloff` (artillery & missile damage), knockback (`applyBlastKnockback`, `updateKnockback` — never touches orders / state), corpses & wrecks (`spawnCorpse`, `spawnWreck`, `updateCorpses`, `renderCorpses`, caps & expiry), camera shake (render-only), missile flight state & exhaust trails, `updateParticles` / `renderParticle` |
+| `src/game/cheats-ui.js` | **Update 10.1** developer Cheat Menu (`this.cheats.instantBuild / instantProduction` + the V4 `infiniteResources`; `cheatOn`, `setCheat`, `syncCheatUI`), collapsible UI panels (`UI_PANELS`, `togglePanel`, state in localStorage) and `applyVersionLabels` |
 | `src/game/command-queue.js` | **V10** universal Shift command queue: `issueOrders`, `applyOrder` (every order kind → the unit's `state` fields), `advanceOrderQueue`, `purgeOrdersFor` |
 | `src/game/combat-control.js` | **V10** magazines & reloading (`weaponReady`, `tryFire`, `spendMagRound`), Auto Pursue, Strict Targeting, `selectCombatTarget` (priority 1-4, cached), turret aiming (`aimAt`, `muzzlePoint`, `TURRET_PIVOTS`), wall line-of-sight (`hasFireLine`) |
 | `src/game/engineering.js` | **V10** blueprints: engineer `build` state, `countActiveWorkers`, `constructionRate` (diminishing returns), auto-assign / auto-join, `evictFromFootprint`, refunds |
@@ -72,7 +82,7 @@ GitHub Pages automatically (`.github/workflows/deploy.yml`).
 | `src/game/survivors-mercs.js` | Survivors, shelters, outposts, intel signals, mercenary camps & AI |
 | `src/game/input.js` | `bindEvents` (mouse, keyboard, buttons), pause |
 | `src/game/commands.js` | Selection, control groups, formations, right-click orders, targeting modes, unload / stop / hold |
-| `src/game/construction-economy.js` | Placement, construction timers, production queues, upgrades, `updateBuilding`, population, infinite resources |
+| `src/game/construction-economy.js` | Placement, construction timers (`completeConstruction` = the one place a blueprint finishes), production queues (`spawnQueuedItem`, `flushProductionQueue`), upgrades, `updateBuilding`, population, infinite resources; Instant Build / Instant Production hooks |
 | `src/game/friendly-units.js` | `updateFriendlyMobile` (player unit/vehicle AI) and `fireWeapon` |
 | `src/game/zombies.js` | Zombie AI, screamers, mutants, `updateHive` |
 | `src/game/hive-mind.js` | Alert grid that makes zombies converge as coordinated hordes |
@@ -90,7 +100,7 @@ GitHub Pages automatically (`.github/workflows/deploy.yml`).
 | `src/game/hud.js` | HUD, selection panel, live status, radio messages, win / loss |
 | `src/game/command-grid.js` | `updateCommandGrid` — every command button & hotkey per selection type |
 | `src/game/render.js` | Main world renderer |
-| `src/game/render-entities.js` | Per-entity drawing, health bars, markers |
+| `src/game/render-entities.js` | Per-entity drawing, health bars, markers; **Update 10.1** animation helpers (`drawInfantry`, `drawZombie`, `drawVehicleMotion`, `drawRotor`, `drawBlueprint`) |
 | `src/game/minimap.js` | Minimap (windowed in Infinite mode via `minimapFrame()`) |
 
 Tip: comments tagged `// Update N:` mark which update introduced a piece of logic.
@@ -124,12 +134,43 @@ Tip: comments tagged `// Update N:` mark which update introduced a piece of logi
   max; vehicle HP rebalanced (Humvee 620 …); **planes never hover** (orbit / racetrack passes, banking), helicopters
   yaw smoothly; **walls**: solid collision for everyone (`wallTiles`), H / V / L-shaped drags, connected corner art,
   infantry on top (2 per section, `onWall`, +range/vision, ladder access), wall-mounted turrets, no shooting through
-  walls from ground level; **Food Delivery Personnel** (delivery zone, max 5 recipients); **Watchtower** (vision 620);
+  walls from ground level; **Food Delivery Personnel** (delivery zone, max 5 recipients); **Watchtower** (vision 620, cut to 434 = 70% in Update 10.1);
   **Return to Main Menu** and endgame **Continue / Save / Menu / New Game** (`endShown` flags); saves v1 still load
   (`migrateLoadedEntities`). The command grid is 5x3 (15 slots). Hotkeys added: P pursue, V strict, Z zone, O watchtower.
+- **Update 10.1 (graphics, destruction, UI, cheats — still labelled V10):** high-detail sprites for every unit, vehicle,
+  aircraft, zombie (3 palette variants, `variant` field) and military building (same sizes / pivots / hitboxes); the
+  Missile Silo is drawn as a 4-tube launcher; walking legs, stride bob, recoil & reload animation for infantry,
+  shambling / sway / attack lunge (`attackT`) for zombies, rolling tracks & tyres (`_odo`), blurred rotors; blueprints
+  render as a ghost that fills in from the ground up with scaffolding. Staged **explosions** scaled to the real blast
+  radius (fireball, shock ring, sparks, debris with gravity, smoke, crater) with a particle budget and restrained
+  render-only **camera shake**; **distance falloff** (`1 - (d/R)²`, measured to the target's edge, zero outside) for
+  artillery, rockets, Hellfires and the cruise missile — every other splash weapon keeps the V5 rule; **knockback**
+  on living infantry / zombies (vehicles barely move, never through walls, orders & state untouched). **Corpses** (3
+  poses per type, thrown by blasts, gore on severe hits) and **vehicle / aircraft wrecks** (aircraft fall first) replace
+  the puddle; they are visuals only (no AI / collision), capped, expire, persist settled in saves. **Missiles** are
+  physical bodies with exhaust trails and a launch effect. UI: collapsible panels with arrow buttons (state remembered),
+  `DEADZONE COMMAND V10` title from `GAME_VERSION`, and the ∞ RESOURCES button became the **Cheat Menu** (Infinite
+  Resources, Instant Build, Instant Troop Production — costs, population & armory rules still apply; cheats save with the
+  game and clear on Return to Main Menu). Tests: `tests/fx-cheats.mjs`.
+  **Follow-up fixes (same update):** blast throws capped at about one building (`FX.THROW_MAX` 72 px, living units
+  slide ≤ ~55 px); Watchtower vision 434; **Infinite Population** cheat (`cheats.infinitePop`, POP shows ∞);
+  **Transport Chinook** (`chinook_transport`: 20 seats, ground vehicles drive aboard a LANDED transport and take
+  `TRANSPORT_SLOTS[type]` seats — Abrams 10, Humvee 6 …; burns fuel, built at the Airbase slot 10; seat accounting via
+  `passengerLoad` / `passengerSlots`, vehicles can only be unloaded on the ground, population counts carried vehicles
+  through `popOfPassengers`); mechanics get **SET REPAIR ZONE [Z]** (same zone system as the ration runner —
+  `hasZoneDuty`, blue zone, repairs anything inside it and walks back to it); the ration runner serves soldiers on
+  walls from the ground tile beside the wall (`fdApproachPoint`); clicking a wall-mounted turret selects the **wall**,
+  whose menu offers **SELECT TURRET [T]** (and the turret offers SELECT WALL).
+  **Gun recoil (visual only):** every shot stamps `ent.recoilAt` (sim clock) and the renderer slides the gun back and eases it
+  forward again (`RECOIL_PROFILES` + `recoilOffset` in `render-entities.js`: fast eased kick, slow smoothstep return, no
+  bounce). Vehicle turrets are split into `veh_X_turretBody` + `veh_X_gun` layers (Abrams, Bradley, Humvee, MRAP, Stryker;
+  `veh_X_turret` is still the complete sprite) with the gun clipped at the mantlet face; the defence turret, artillery and
+  bandit tower barrels are procedural. Flamethrower and rocket pod do not recoil. Orders, aiming and `muzzlePoint` are untouched.
 
 ## Testing approach
-- `npm test` = smoke test (standard + infinite, orders, waves, save / load, no JS errors) + `tests/v10.mjs`, which
+- `npm test` = smoke test (standard + infinite, orders, waves, save / load, no JS errors) + `tests/v10.mjs` + `tests/fx-cheats.mjs`
+  (Update 10.1: falloff numbers, knockback incl. walls, corpses / wrecks / caps, missiles, all three cheats alone and
+  together, panels, version, old-save defaults, infinite mode). `tests/v10.mjs`
   checks every V10 requirement that can be measured headlessly (reloading, pursue, strict, turrets, queues,
   blueprints & engineers, supply slots / fullness, walls & LOS & occupation & mounted turrets, planes, food delivery,
   watchtower, endgame & menu, old-save migration, infinite mode). When a test creates entities by hand it must call

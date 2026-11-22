@@ -222,6 +222,7 @@ defineGameMethods({
             for (const ent of this.entities) {
                 // Update 3 fog fix: only things the player can currently see are clickable
                 if (ent.faction !== 'player' && ent.category !== 'depot' && !this.isEntityVisible(ent)) continue;
+                if (ent.category === 'building' && ent.type === 'turret' && ent.mountedOn) continue;   // Update 10.1 fix: the wall is clicked; its menu offers SELECT TURRET
                 if (Math.hypot(ent.x - x1, ent.y - y1) <= ent.radius + 8) {
                     if (ent.faction === 'player' && (ent.category === 'unit' || ent.category === 'vehicle')) {
                         clicked = ent;
@@ -421,37 +422,53 @@ defineGameMethods({
         // (Update 4: abandoned civilian vehicles can be boarded too — the first soldier in becomes the driver)
         if (targetEnt && (targetEnt.faction === 'player' || targetEnt.abandoned) && targetEnt.category === 'vehicle') {
             const infantry = mobile.filter(u => u.category === 'unit' && u.id !== targetEnt.id);
+            // Update 10.1 fix: ground vehicles can drive aboard a LANDED Transport Chinook (seat cost by size)
+            const transport = this.isTransportVehicle(targetEnt);
+            const vehicles = transport ? mobile.filter(u => u.category === 'vehicle' && !u.isAir && u.id !== targetEnt.id) : [];
             if (infantry.length > 0 && targetEnt.canFly && !targetEnt.landed && targetEnt.faction === 'player') {
                 // Update 6: an airborne helicopter winches troops up by rope, one at a time
                 this.orderHoistToHeli(infantry, targetEnt);
+                if (vehicles.length) this.showRadio(`🚁 LAND ${targetEnt.name.toUpperCase()} [O] BEFORE VEHICLES CAN DRIVE ABOARD.`);
                 return;
             }
-            if (infantry.length > 0) {
+            if (vehicles.length > 0 && targetEnt.canFly && !targetEnt.landed) {
+                sfx.playRadioAck('alert');
+                this.showRadio(`🚁 LAND ${targetEnt.name.toUpperCase()} [O] BEFORE VEHICLES CAN DRIVE ABOARD.`);
+                return;
+            }
+            const boarders = infantry.concat(vehicles);
+            if (boarders.length > 0) {
                 if (targetEnt.capacity === 0) {
                     this.showRadio(`${targetEnt.name.toUpperCase()} CARRIES 0 PASSENGERS (CREW ONLY).`);
                     sfx.playRadioAck('alert');
                     return;
                 }
-                const alreadyHeading = this.entities.filter(e =>
-                    e.category === 'unit' && e.state === 'board' && e.targetId === targetEnt.id && !infantry.includes(e)
-                ).length;
-                const openSeats = Math.max(0, targetEnt.capacity - targetEnt.passengers.length - alreadyHeading);
-
+                let openSeats = targetEnt.capacity - this.passengerLoad(targetEnt);
+                for (const e of this.entities) if ((e.category === 'unit' || e.category === 'vehicle') && e.state === 'board' && e.targetId === targetEnt.id && !boarders.includes(e)) openSeats -= this.passengerSlots(e);
                 if (openSeats <= 0) {
-                    this.showRadio(`${targetEnt.name.toUpperCase()} IS AT FULL CAPACITY (${targetEnt.passengers.length}/${targetEnt.capacity}).`);
+                    this.showRadio(`${targetEnt.name.toUpperCase()} IS AT FULL CAPACITY (${this.passengerLoad(targetEnt)}/${targetEnt.capacity}).`);
                     sfx.playRadioAck('alert');
                     return;
                 }
-
-                const boardingTroops = infantry.slice(0, openSeats);
-                this.issueOrders(boardingTroops, { kind: 'board', targetId: targetEnt.id }, queue);
+                // troops first (1 seat each), then vehicles that still fit
+                const boarding = [];
+                let left = 0;
+                for (const u of boarders) { const s = this.passengerSlots(u); if (s <= openSeats) { boarding.push(u); openSeats -= s; } else left++; }
+                if (boarding.length === 0) {
+                    sfx.playRadioAck('alert');
+                    this.showRadio(`${targetEnt.name.toUpperCase()}: NOT ENOUGH FREE SEATS (${this.passengerLoad(targetEnt)}/${targetEnt.capacity}) FOR THAT VEHICLE.`);
+                    return;
+                }
+                this.issueOrders(boarding, { kind: 'board', targetId: targetEnt.id }, queue);
 
                 this.pings.push({ x: targetEnt.x, y: targetEnt.y, color: '#58a6ff', life: 0.6 });
                 sfx.playRadioAck('confirm');
-                if (infantry.length > openSeats) {
-                    this.showRadio(`${boardingTroops.length} TROOPS BOARDING ${targetEnt.name.toUpperCase()} (${infantry.length - openSeats} LEFT OUTSIDE — VEHICLE FULL).`);
+                const nv = boarding.filter(u => u.category === 'vehicle').length;
+                const what = nv ? `${boarding.length - nv} TROOPS + ${nv} VEHICLE(S)` : `${boarding.length} TROOPS`;
+                if (left > 0) {
+                    this.showRadio(`${what} BOARDING ${targetEnt.name.toUpperCase()} (${left} LEFT OUTSIDE — NOT ENOUGH SEATS).`);
                 } else {
-                    this.showRadio(`${boardingTroops.length} TROOPS MOVING TO BOARD ${targetEnt.name.toUpperCase()}.`);
+                    this.showRadio(`${what} MOVING TO BOARD ${targetEnt.name.toUpperCase()}.`);
                 }
                 return;
             }
@@ -558,9 +575,11 @@ defineGameMethods({
         if (!veh.passengers || veh.passengers.length === 0) return;
         // Update 5: airborne helicopters fast-rope troops down one at a time
         if (veh.canFly && !veh.landed) {
+            const troops = veh.passengers.filter(p => p.category !== 'vehicle').length;
+            if (troops === 0) { sfx.playRadioAck('alert'); this.showRadio(`🚁 ${veh.name.toUpperCase()}: VEHICLES CAN ONLY BE UNLOADED ON THE GROUND — LAND [O] FIRST.`); return; }
             veh.rappelAll = true;
             veh.rappelCooldown = 0;
-            this.showRadio(`🪢 ${veh.name.toUpperCase()} FAST-ROPING ${veh.passengers.length} TROOPS — ONE AT A TIME.`);
+            this.showRadio(`🪢 ${veh.name.toUpperCase()} FAST-ROPING ${troops} TROOPS — ONE AT A TIME${troops < veh.passengers.length ? ' (VEHICLES STAY ABOARD UNTIL LANDED)' : ''}.`);
             return;
         }
         const count = veh.passengers.length;
@@ -597,7 +616,10 @@ defineGameMethods({
 
     unloadSinglePassenger(veh, paxIndex) {
         if (!veh.passengers || paxIndex < 0 || paxIndex >= veh.passengers.length) return;
-        if (veh.canFly && !veh.landed) { this.rappelPassenger(veh, paxIndex); return; }
+        if (veh.canFly && !veh.landed) {
+            if (veh.passengers[paxIndex].category === 'vehicle') { sfx.playRadioAck('alert'); this.showRadio(`🚁 ${veh.name.toUpperCase()}: VEHICLES CAN ONLY BE UNLOADED ON THE GROUND — LAND [O] FIRST.`); return; }
+            this.rappelPassenger(veh, paxIndex); return;
+        }
         const [p] = veh.passengers.splice(paxIndex, 1);
         const ang = Math.random() * Math.PI * 2;
         p.x = Math.max(136, Math.min(MAP_WIDTH - 136, veh.x + Math.cos(ang) * (veh.radius + 18)));
@@ -755,6 +777,7 @@ defineGameMethods({
             // maxLife lets the renderer normalize its expansion so the ring radius never goes negative.
             this.pings.push({ x: wx, y: wy, color: '#f85149', life: 2.3, maxLife: 2.3 });
             sfx.playMissileLaunch();
+            this.spawnLaunchFx(readySilo, wx, wy);   // Update 10.1: flash, exhaust smoke & sparks at the launcher
             this.showRadio('TACTICAL CRUISE MISSILE LAUNCHED — IMPACT IN 2.3 SECONDS!');
             this.targetingMode = null;
             this.updateSelectionUI();

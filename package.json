@@ -7,9 +7,10 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
-    "test": "node scripts/build.mjs && node tests/smoke.mjs && node tests/v10.mjs",
+    "test": "node scripts/build.mjs && node tests/smoke.mjs && node tests/v10.mjs && node tests/fx-cheats.mjs",
     "test:perf": "node scripts/build.mjs && node tests/perf.mjs",
-    "test:shots": "node scripts/build.mjs && node tests/shots.mjs"
+    "test:shots": "node scripts/build.mjs && node tests/shots.mjs && node tests/shots-fx.mjs",
+    "test:gallery": "node scripts/build.mjs && node tests/gallery.mjs units && node tests/gallery.mjs zombies && node tests/gallery.mjs vehicles && node tests/gallery.mjs buildings && node tests/gallery.mjs corpses"
   },
   "devDependencies": {
     "playwright": "^1.48.0"
