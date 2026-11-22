@@ -128,7 +128,9 @@
             • <strong>Supply Logistics:</strong> Every weapon has <em>limited ammunition</em>, troops get <em>hungry</em> and vehicles burn <em>fuel</em>. Keep <strong>Supply Trucks [U] / Heavy [H] / Tracked [K]</strong> and the <strong>Supply Chinook</strong> near your forces — <strong>RESUPPLY [E]</strong>, <strong>TRANSFER [F]</strong>, and <strong>REFILL AT HQ [Q]</strong> (costs Scrap &amp; Fuel).<br>
             • <strong>Air Power:</strong> Build an <strong>Airbase [P]</strong> at the HQ to produce aircraft and store up to 3 helicopters &amp; 3 planes (stored aircraft refuel). Helicopters <strong>LAND / TAKE OFF [O]</strong> to load troops, or <em>rappel</em> them out while hovering. The infected now act as a <em>hive mind</em> — gunfire draws coordinated packs.<br>
             • <strong>Movement &amp; Infinite Map:</strong> Soldiers and vehicles now have <em>momentum</em> — they build up speed, brake and turn like the real thing (tanks pivot, trucks need room to stop). Pick <strong>∞ INFINITE MAP MODE</strong> on the City Map tab for an endless city that streams in around your forces.<br>
-            • <strong>Controls:</strong> <strong>W A S D / Arrow Keys</strong> Move camera &bull; <strong>X</strong> Stop &bull; <strong>H</strong> Hold &bull; <strong>U</strong> Unload &bull; <strong>Mouse Wheel / +/-</strong> Zoom &bull; <strong>Space</strong> Tactical Pause &bull; <strong>F1–F4</strong> Formations &bull; <strong>[1]–[6]</strong> Squads &bull; <strong>💾</strong> Save / Load.
+            • <strong>V10 — Command &amp; Control:</strong> Hold <strong>Shift</strong> while giving ANY order to <em>queue</em> it (move waypoints, attacks, boarding, several blueprints…). <strong>AUTO PURSUE [P]</strong> is OFF by default: units hold their ground and shoot everything in range but never chase. <strong>STRICT TARGET [V]</strong> locks a unit onto one enemy. Weapons reload from magazines (watch the amber bar); tank turrets and roof guns rotate independently of the hull.<br>
+            • <strong>V10 — Engineering &amp; Fortifications:</strong> Buildings start as <em>blueprints</em> — Combat Engineers must walk to the site and build them (more engineers = faster, with diminishing returns). Walls drag horizontally, vertically or in an L and join up with corners; nothing phases through them. Right-click a finished wall with infantry to man it from above; build a <strong>Turret</strong> on a wall for an elevated gun. New: <strong>Watchtower [O]</strong> (long sight line) and <strong>Food Delivery Personnel</strong> (Barracks) with <strong>SET DELIVERY ZONE [Z]</strong>. Supply trucks carry 75% of their old cargo and serve 6 troops + 1 vehicle at a time. Planes never hover: they circle objectives and fly bombing passes.<br>
+            • <strong>Controls:</strong> <strong>W A S D / Arrow Keys</strong> Move camera &bull; <strong>Shift</strong> Queue orders &bull; <strong>X</strong> Stop &bull; <strong>H</strong> Hold &bull; <strong>U</strong> Unload &bull; <strong>P</strong> Auto Pursue &bull; <strong>V</strong> Strict Target &bull; <strong>Mouse Wheel / +/-</strong> Zoom &bull; <strong>Space</strong> Tactical Pause &bull; <strong>F1–F4</strong> Formations &bull; <strong>[1]–[6]</strong> Squads &bull; <strong>💾</strong> Save / Load &bull; <strong>⏏</strong> Return to Main Menu (in the menu).
         </div>
         </div>
         <div class="home-panel" data-panel="map" style="display:none">
@@ -173,6 +175,7 @@
         <div class="home-actions">
             <button id="btn-resume" class="deploy-btn alt" style="display:none">▶ RESUME OPERATION</button>
             <button id="btn-deploy" class="deploy-btn">DEPLOY TO BATTERY PARK LZ</button>
+            <button id="btn-main-menu" class="deploy-btn alt warn" style="display:none" title="End the current operation and return to the main menu (Update 10)">⏏ RETURN TO MAIN MENU</button>
         </div>
         <div id="home-note"></div>
     </div>
@@ -201,7 +204,13 @@
         <div class="modal-title" id="end-title">NEW YORK CITY RECLAIMED</div>
         <div class="modal-sub" id="end-sub">ALL 6 DISTRICTS LIBERATED FROM INFESTATION</div>
         <div class="briefing-box" id="end-stats"></div>
-        <button id="btn-restart" class="deploy-btn">REDEPLOY NEW OPERATION</button>
+        <!-- Update 10: expanded endgame options -->
+        <div class="end-actions">
+            <button id="btn-end-continue" class="deploy-btn" title="Keep playing from the current state of the world (sandbox continuation)">▶ CONTINUE GAME</button>
+            <button id="btn-end-save" class="deploy-btn alt" title="Save this operation to a slot">💾 SAVE GAME</button>
+            <button id="btn-end-menu" class="deploy-btn alt" title="Return to the main menu (your saves stay available)">⏏ RETURN TO MAIN MENU</button>
+            <button id="btn-restart" class="deploy-btn">REDEPLOY NEW OPERATION</button>
+        </div>
     </div>
 </div>
 <!-- GAME SCRIPTS — loaded in this order (the build inlines them, in the same order, into dist/index.html) -->
@@ -211,6 +220,14 @@
     <script src="src/engine/sound.js"></script>
     <script src="src/engine/sprites.js"></script>
     <script src="src/game/game.js"></script>
+    <!-- Update 10 systems -->
+    <script src="src/game/command-queue.js"></script>
+    <script src="src/game/combat-control.js"></script>
+    <script src="src/game/engineering.js"></script>
+    <script src="src/game/fortifications.js"></script>
+    <script src="src/game/flight-model.js"></script>
+    <script src="src/game/food-delivery.js"></script>
+    <script src="src/game/session.js"></script>
     <script src="src/game/world-map.js"></script>
     <script src="src/game/infinite-map.js"></script>
     <script src="src/game/entities.js"></script>

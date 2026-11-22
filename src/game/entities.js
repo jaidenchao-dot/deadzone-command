@@ -28,8 +28,14 @@ defineGameMethods({
             holdPosition: false,
             targetPos: null,
             targetId: null,
-            muzzleFlash: 0
+            muzzleFlash: 0,
+            // Update 10: command queue, Auto Pursue (off by default), Strict Targeting
+            orders: [],
+            autoPursue: false,
+            strictTargetId: null
         };
+        if (def.unarmed) u.unarmed = true;
+        if (type === 'fooddelivery') { u.foodCargo = 0; u.zone = null; u.fd = { job: null, status: 'NO ZONE', scan: 0 }; }
         if (def.treatCharges) {
             u.treatCharges = def.treatCharges;
             u.treatMax = def.treatCharges;
@@ -43,6 +49,7 @@ defineGameMethods({
             u.abilityTimer = Math.random() * 0.5;
         }
         this.initLogistics(u);
+        this.initMagazine(u);
         this.entities.push(u);
         return u;
     },
@@ -88,9 +95,16 @@ defineGameMethods({
             holdPosition: false,
             targetPos: null,
             targetId: null,
-            muzzleFlash: 0
+            muzzleFlash: 0,
+            // Update 10
+            orders: [],
+            autoPursue: false,
+            strictTargetId: null
         };
+        if (def.turret) v.turretAngle = v.angle;        // independent turret starts in line with the hull
+        if (def.isAir && !def.hasRotor) v.bank = 0;      // fixed-wing banking
         this.initLogistics(v);
+        this.initMagazine(v);
         this.entities.push(v);
         return v;
     },
@@ -135,6 +149,10 @@ defineGameMethods({
         };
         if (type === 'airbase') { bld.storedHelis = []; bld.storedPlanes = []; }
         if (type === 'medictent') { bld.healRadius = def.healRadius; bld.healRate = def.healRate; bld.healTargetId = null; }
+        // Update 10: fortifications & observation posts
+        if (type === 'wall') { bld.occupants = []; bld.mountedTurret = null; bld.orient = (rotation % 2) ? 'v' : 'h'; }
+        if (type === 'turret') { bld.mountedOn = null; this.initMagazine(bld); }
+        if (def.elevated) bld.elevated = true;
         this.entities.push(bld);
         return bld;
     },

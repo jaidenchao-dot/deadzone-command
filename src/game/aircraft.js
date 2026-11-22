@@ -230,6 +230,7 @@ defineGameMethods({
         p.state = 'idle';
         p.targetId = null;
         p.targetPos = null;
+        p.orders = [];
         p._removed = false;
         this.entities.push(p);
         if (this.isWorldPointVisible(h.x, h.y)) sfx.playRappel();
@@ -247,17 +248,14 @@ defineGameMethods({
         return stored + enRoute;
     },
 
-    orderStoreAircraft(aircraft, ab) {
+    orderStoreAircraft(aircraft, ab, queue = false) {
         let sent = 0, refused = 0;
         aircraft.forEach(a => {
             const isPlane = PLANE_TYPES.has(a.type);
             if (a.state === 'tostore' && a.targetId === ab.id) { sent++; return; }
             if (this.airbaseReserved(ab, isPlane) >= 3) { refused++; return; }
-            a.state = 'tostore';
-            a.targetId = ab.id;
-            a.targetPos = null;
-            a.holdPosition = false;
-            if (a.landed) this.startTakeoff(a);
+            // Update 10: goes through the command queue (Shift appends the store run)
+            this.issueOrders([a], { kind: 'tostore', targetId: ab.id }, queue);
             sent++;
         });
         this.pings.push({ x: ab.x, y: ab.y, color: '#a5d6ff', life: 0.7 });
@@ -288,7 +286,7 @@ defineGameMethods({
             a.passengers.forEach((p, i) => {
                 const spot = this.findEjectSpot(ab, taken, i);
                 taken.push(spot);
-                p.x = spot.x; p.y = spot.y; p.state = 'idle'; p.targetId = null; p.targetPos = null; p._removed = false;
+                p.x = spot.x; p.y = spot.y; p.state = 'idle'; p.targetId = null; p.targetPos = null; p.orders = []; p._removed = false;
                 this.entities.push(p);
             });
             a.passengers = [];
@@ -318,6 +316,8 @@ defineGameMethods({
         a.state = 'move';
         a.targetPos = { x: pos.x + (isPlane ? 140 : 0), y: pos.y - 110 };
         a.targetId = null;
+        a.orders = [];
+        a.orbit = null; a.run = null; a.bank = 0;
         a._removed = false;
         a.isAir = true;
         a.landed = false;

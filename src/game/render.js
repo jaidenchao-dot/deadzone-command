@@ -277,7 +277,9 @@ defineGameMethods({
             const ve = visibleEntities[vi];
             if (ve.x < cx0 || ve.x > cx1 || ve.y < cy0 || ve.y > cy1) visibleEntities.splice(vi, 1);
         }
-        visibleEntities.sort((a, b) => (a.isAir ? 99999 : a.y) - (b.isAir ? 99999 : b.y));
+        // soldiers on (or climbing) a wall sort below the wall rows they stand on, so no section ever covers them
+        const sortY = (e) => e.isAir ? 99999 : ((e.onWall || e.climbT > 0) ? e.y + 24 : (e.category === 'building' && e.mountedOn ? e.y + 0.5 : e.y));
+        visibleEntities.sort((a, b) => sortY(a) - sortY(b));
 
         for (const ent of visibleEntities) {
             this.renderEntity(ctx, ent);
@@ -358,9 +360,11 @@ defineGameMethods({
             }
         }
 
-        // 10. Tactical Order Waypoint Lines
+        // 10. Tactical Order Waypoint Lines (Update 10: + queued orders, strict targets, delivery zones)
         for (const ent of this.entities) {
-            if (this.selectedIds.has(ent.id) && ent.faction === 'player' && ent.targetPos) {
+            if (!this.selectedIds.has(ent.id) || ent.faction !== 'player') continue;
+            let lx = ent.x, ly = ent.y;
+            if (ent.targetPos) {
                 ctx.strokeStyle = 'rgba(86, 211, 100, 0.65)';
                 ctx.setLineDash([4, 4]);
                 ctx.lineWidth = 1.5;
@@ -372,8 +376,58 @@ defineGameMethods({
 
                 ctx.fillStyle = '#56d364';
                 ctx.fillRect(ent.targetPos.x - 3, ent.targetPos.y - 3, 6, 6);
+                lx = ent.targetPos.x; ly = ent.targetPos.y;
+            } else if (ent.state !== 'idle' && ent.targetId) {
+                const t = this.getEntityById(ent.targetId);
+                if (t) { lx = t.x; ly = t.y; }
             }
+            if (ent.orders && ent.orders.length) {
+                ctx.strokeStyle = 'rgba(86, 212, 221, 0.55)';
+                ctx.setLineDash([3, 5]);
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(lx, ly);
+                const pts = [];
+                for (let oi = 0; oi < ent.orders.length && oi < 24; oi++) {
+                    const p = this.orderPoint(ent.orders[oi]);
+                    if (!p) continue;
+                    ctx.lineTo(p.x, p.y);
+                    pts.push([p, ent.orders[oi]]);
+                }
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.font = 'bold 11px VT323, monospace';
+                pts.forEach(([p, o], k) => {
+                    ctx.fillStyle = o.kind === 'attack' ? '#ff7b72' : (o.kind === 'build' ? '#f2cc60' : '#56d4dd');
+                    ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+                    ctx.fillStyle = '#a5f3fc';
+                    ctx.fillText(String(k + 1), p.x + 5, p.y - 4);
+                });
+            }
+            if (ent.strictTargetId) {
+                const t = this.getEntityById(ent.strictTargetId);
+                if (t) {
+                    const r = (t.radius || 10) + 6;
+                    const pulse = 0.6 + Math.sin(performance.now() * 0.01) * 0.3;
+                    ctx.strokeStyle = `rgba(255, 123, 114, ${pulse})`;
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([2, 3]);
+                    ctx.beginPath(); ctx.moveTo(ent.x, ent.y); ctx.lineTo(t.x, t.y); ctx.stroke();
+                    ctx.setLineDash([]);
+                    // reticle corners
+                    ctx.beginPath();
+                    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => {
+                        ctx.moveTo(t.x + sx * r, t.y + sy * (r - 6)); ctx.lineTo(t.x + sx * r, t.y + sy * r); ctx.lineTo(t.x + sx * (r - 6), t.y + sy * r);
+                    });
+                    ctx.stroke();
+                    ctx.font = 'bold 12px VT323, monospace';
+                    ctx.fillStyle = '#ff7b72';
+                    ctx.fillText('STRICT', t.x - 14, t.y - r - 4);
+                }
+            }
+            if (ent.type === 'fooddelivery' && ent.zone) this.renderDeliveryZone(ctx, ent.zone, false);
         }
+        if (this.zoneDrag) this.renderDeliveryZone(ctx, this.zoneDrag, true);
 
         // 10b. Update 3: RETURN TO HQ range ring when rescued survivors are selected
         if (this.entities.some(e => this.selectedIds.has(e.id) && e.isSurvivor && e.faction === 'player')) {
@@ -469,8 +523,19 @@ defineGameMethods({
                         gy = nearDep.y;
                     }
                 }
+                // Update 10: a turret snaps onto a finished wall section under the cursor
+                let mountWall = null;
+                if (this.buildPlacementType === 'turret') {
+                    mountWall = this.findMountableWallAt(this.mouseWorld.x, this.mouseWorld.y);
+                    if (mountWall) { gx = mountWall.x; gy = mountWall.y; }
+                }
 
-                const valid = this.canPlaceBuildingAt(this.buildPlacementType, gx, gy);
+                const valid = this.canPlaceBuildingAt(this.buildPlacementType, gx, gy, mountWall);
+                if (mountWall && valid) {
+                    ctx.font = 'bold 12px VT323, monospace';
+                    ctx.fillStyle = '#d4bc90';
+                    ctx.fillText('WALL-MOUNTED', gx - 28, gy - 22);
+                }
                 ctx.fillStyle = valid ? 'rgba(63, 185, 80, 0.32)' : 'rgba(248, 81, 73, 0.32)';
                 ctx.strokeStyle = valid ? '#3fb950' : '#f85149';
                 ctx.lineWidth = 2;
@@ -479,10 +544,10 @@ defineGameMethods({
             }
         }
 
-        // 14. Targeting Reticle (Cruise Missile / Artillery)
-        if (this.targetingMode) {
-            const rad = this.targetingMode === 'missile' ? 155 : ((this.targetingMode === 'treat' || this.targetingMode === 'repair') ? 18 : 64);
-            ctx.strokeStyle = this.targetingMode === 'missile' ? '#f85149' : (this.targetingMode === 'treat' ? '#7ee787' : (this.targetingMode === 'repair' ? '#58a6ff' : '#ffa657'));
+        // 14. Targeting Reticle (Cruise Missile / Artillery / Update 10: strict target & delivery zone)
+        if (this.targetingMode && this.targetingMode !== 'zone') {
+            const rad = this.targetingMode === 'missile' ? 155 : ((this.targetingMode === 'treat' || this.targetingMode === 'repair' || this.targetingMode === 'strict') ? 18 : 64);
+            ctx.strokeStyle = this.targetingMode === 'missile' ? '#f85149' : (this.targetingMode === 'treat' ? '#7ee787' : (this.targetingMode === 'repair' ? '#58a6ff' : (this.targetingMode === 'strict' ? '#ff7b72' : '#ffa657')));
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.arc(this.mouseWorld.x, this.mouseWorld.y, rad, 0, Math.PI * 2);
@@ -570,5 +635,22 @@ defineGameMethods({
             ctx.fillStyle = 'rgba(63, 185, 80, 0.14)';
             ctx.fillRect(bx, by, bw, bh);
         }
+    },
+
+    // Update 10: Food Delivery operating zone (shown while the runner is selected or while it is being drawn)
+    renderDeliveryZone(ctx, z, editing) {
+        const x1 = Math.min(z.x1, z.x2), y1 = Math.min(z.y1, z.y2), x2 = Math.max(z.x1, z.x2), y2 = Math.max(z.y1, z.y2);
+        ctx.save();
+        ctx.strokeStyle = editing ? 'rgba(242, 204, 96, 0.9)' : 'rgba(242, 204, 96, 0.55)';
+        ctx.fillStyle = 'rgba(242, 204, 96, 0.06)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 6]);
+        ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+        ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+        ctx.setLineDash([]);
+        ctx.font = 'bold 13px VT323, monospace';
+        ctx.fillStyle = 'rgba(255, 209, 102, 0.9)';
+        ctx.fillText(editing ? '🍖 DELIVERY ZONE (RELEASE TO SET)' : '🍖 DELIVERY ZONE', x1 + 6, y1 + 14);
+        ctx.restore();
     }
 });

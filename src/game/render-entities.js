@@ -130,6 +130,8 @@ defineGameMethods({
 
         if (ent.category === 'building') {
             const pxSize = ent.size * TILE_SIZE;
+            const mounted = ent.type === 'turret' && ent.mountedOn;   // Update 10: wall-mounted turret sits above its wall
+            const lift = mounted ? 9 : 0;
             if (ent.underConstruction) ctx.globalAlpha = 0.45 + 0.4 * (ent.buildProgress / ent.buildTime);
             if (ent.type === 'gate') {
                 ctx.save();
@@ -138,11 +140,26 @@ defineGameMethods({
                 const gSpr = ent.isOpen ? SpriteBank.bld_gate_open : SpriteBank.bld_gate_closed;
                 ctx.drawImage(gSpr, -16, -16);
                 ctx.restore();
+            } else if (ent.type === 'wall') {
+                // Update 10: connected wall pieces (corners / junctions / ladders follow the neighbour mask)
+                const m = this.wallMask(ent);
+                const spr = m === 0 ? (this.wallOrientation(ent) === 'v' ? SpriteBank.wall_lone_v : SpriteBank.wall_lone_h) : SpriteBank.wall_mask[m];
+                ctx.drawImage(spr, ent.x - 16, ent.y - 16);
+            } else if (ent.type === 'watchtower') {
+                const spr = SpriteBank.bld_watchtower;
+                ctx.drawImage(spr, ent.x - 16, ent.y - 32);
             } else {
                 const spr = SpriteBank['bld_' + ent.type];
                 if (spr) {
                     ctx.save();
-                    ctx.translate(ent.x, ent.y);
+                    ctx.translate(ent.x, ent.y - lift);
+                    if (mounted) {
+                        // steel firing platform bolted onto the wall top
+                        ctx.fillStyle = '#30363d';
+                        ctx.fillRect(-13, -13 + lift, 26, 26);
+                        ctx.fillStyle = '#484f58';
+                        ctx.fillRect(-11, -11 + lift, 22, 22);
+                    }
                     if (ent.rotation && ent.type !== 'turret' && ent.type !== 'artillery') {
                         ctx.rotate(ent.rotation * (Math.PI / 2));
                     }
@@ -185,11 +202,19 @@ defineGameMethods({
             }
             if (ent.type === 'turret' || ent.type === 'artillery') {
                 ctx.save();
-                ctx.translate(ent.x, ent.y);
+                ctx.translate(ent.x, ent.y - lift);
                 ctx.rotate(ent.angle);
                 ctx.fillStyle = '#161b22';
                 ctx.fillRect(0, ent.type === 'artillery' ? -4 : -2, ent.type === 'artillery' ? 28 : 16, ent.type === 'artillery' ? 8 : 4);
+                if (ent.muzzleFlash > 0) {
+                    ctx.fillStyle = '#ffd166';
+                    ctx.beginPath();
+                    ctx.arc(ent.type === 'artillery' ? 30 : 18, 0, ent.type === 'artillery' ? 6 : 4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
                 ctx.restore();
+                // Update 10: belt reload indicator
+                if (ent.reloading > 0 && !ent.underConstruction) this.renderReloadBar(ctx, ent.x, ent.y - lift - pxSize / 2 - 12, 22, ent.reloading, ent.reloadTime, isSelected);
             }
 
             if (ent.type === 'collector') {
@@ -212,29 +237,37 @@ defineGameMethods({
 
             ctx.globalAlpha = 1.0;
             // Update 4: scaffolding frame + construction progress bar
+            // Update 10: blueprints — foundation outline in cyan while untouched, worker count, "awaiting engineer"
             if (ent.underConstruction) {
                 const half = pxSize / 2;
                 const pct = ent.buildProgress / ent.buildTime;
-                ctx.strokeStyle = '#d29922';
+                const workers = ent.workerCount || 0;
+                ctx.strokeStyle = workers > 0 ? '#d29922' : (pct > 0 ? '#a08a4a' : '#56d4dd');
                 ctx.lineWidth = 2;
                 ctx.setLineDash([5, 4]);
                 ctx.strokeRect(ent.x - half + 1, ent.y - half + 1, pxSize - 2, pxSize - 2);
                 ctx.setLineDash([]);
-                ctx.strokeStyle = 'rgba(210, 153, 34, 0.55)';
+                ctx.strokeStyle = workers > 0 ? 'rgba(210, 153, 34, 0.55)' : 'rgba(86, 212, 221, 0.35)';
                 ctx.lineWidth = 1;
                 ctx.beginPath();
                 ctx.moveTo(ent.x - half, ent.y - half); ctx.lineTo(ent.x + half, ent.y + half);
                 ctx.moveTo(ent.x + half, ent.y - half); ctx.lineTo(ent.x - half, ent.y + half);
                 ctx.stroke();
+                if (pct === 0 && pxSize >= 64) {
+                    // surveyed foundation pegs
+                    ctx.fillStyle = '#56d4dd';
+                    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sy]) => ctx.fillRect(ent.x + sx * (half - 6) - 2, ent.y + sy * (half - 6) - 2, 4, 4));
+                }
                 const bw = Math.max(28, pxSize * 0.8);
                 ctx.fillStyle = '#0d1117';
                 ctx.fillRect(ent.x - bw / 2 - 1, ent.y + half + 3, bw + 2, 6);
-                ctx.fillStyle = '#f2cc60';
+                ctx.fillStyle = workers > 0 ? '#f2cc60' : '#8b949e';
                 ctx.fillRect(ent.x - bw / 2, ent.y + half + 4, bw * pct, 4);
-                if (ent.size >= 2) {
+                if (ent.size >= 2 || isSelected) {
                     ctx.font = 'bold 12px VT323, monospace';
-                    ctx.fillStyle = '#f2cc60';
-                    ctx.fillText(`BUILDING ${Math.floor(pct * 100)}%`, ent.x - 30, ent.y + half + 20);
+                    ctx.fillStyle = workers > 0 ? '#f2cc60' : '#56d4dd';
+                    const txt = workers > 0 ? `BUILDING ${Math.floor(pct * 100)}% · ${workers} ENG` : (pct > 0 ? `PAUSED ${Math.floor(pct * 100)}% · NEEDS ENGINEER` : 'BLUEPRINT · AWAITING ENGINEER');
+                    ctx.fillText(txt, ent.x - txt.length * 2.6, ent.y + half + 20);
                 }
             }
 
@@ -286,8 +319,22 @@ defineGameMethods({
         }
 
         if (ent.category === 'unit') {
+            // Update 10: soldiers on a wall (or climbing one) are drawn raised, with a drop shadow on the ground
+            let lift = 0;
+            if (ent.onWall) lift = 7;
+            if (ent.climbT > 0 && ent.climbTo && ent.climbFrom) {
+                const total = ent.climbTotal || CLIMB_TIME;
+                const k = 1 - ent.climbT / total;
+                lift = ent.onWall ? 7 * k : 7 * (1 - k);
+            }
+            if (lift > 0.5) {
+                ctx.fillStyle = 'rgba(0,0,0,0.3)';
+                ctx.beginPath();
+                ctx.ellipse(ent.x + 1, ent.y + 2, 8, 3.5, 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
             ctx.save();
-            ctx.translate(ent.x, ent.y);
+            ctx.translate(ent.x, ent.y - lift);
             ctx.rotate(ent.angle);
             const uSpr = SpriteBank[this.getUnitSpriteKey(ent)] || SpriteBank['unit_' + ent.type];
             if (uSpr) ctx.drawImage(uSpr, -12, -12);
@@ -299,9 +346,23 @@ defineGameMethods({
             }
             ctx.restore();
 
-            if (ent.hp < ent.maxHp || isSelected) {
-                this.renderHealthBar(ctx, ent.x, ent.y - 16, 22, ent.hp, ent.maxHp, ent.isSurvivor ? '#56d4dd' : '#3fb950');
+            // Update 10: engineer at work — sparks toward the site
+            if (ent.building && ent.state === 'build') {
+                const b = this.getEntityById(ent.targetId);
+                if (b) {
+                    ctx.strokeStyle = (Math.floor(performance.now() / 110) % 2) ? '#f2cc60' : '#ffd166';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(ent.x, ent.y);
+                    ctx.lineTo(b.x + (Math.random() - 0.5) * b.radius, b.y + (Math.random() - 0.5) * b.radius);
+                    ctx.stroke();
+                }
             }
+
+            if (ent.hp < ent.maxHp || isSelected) {
+                this.renderHealthBar(ctx, ent.x, ent.y - 16 - lift, 22, ent.hp, ent.maxHp, ent.isSurvivor ? '#56d4dd' : '#3fb950');
+            }
+            if (ent.reloading > 0) this.renderReloadBar(ctx, ent.x, ent.y - 21 - lift, 22, ent.reloading, ent.reloadTime, isSelected);
             // Update 4: medic healing link & mechanic repair link
             if (ent.type === 'medic' && ent.healTargetId) {
                 const pt = this.getEntityById(ent.healTargetId);
@@ -369,8 +430,33 @@ defineGameMethods({
             ctx.rotate(ent.angle);
             const sc = ent.canFly ? 0.86 + 0.14 * alt : 1;
             if (sc !== 1) ctx.scale(sc, sc);
+            // Update 10: aircraft attitude — planes bank (wings foreshorten), helicopters pitch & roll subtly
+            if (ent.canFly && alt > 0.02) {
+                const bank = Math.max(-1, Math.min(1, ent.bank || 0));
+                const pitch = Math.max(0, Math.min(1, ent.tiltF || 0));
+                const plane = PLANE_TYPES.has(ent.type);
+                ctx.scale(plane ? 1 : 1 - 0.07 * pitch, plane ? 1 - 0.3 * Math.abs(bank) : 1 - 0.14 * Math.abs(bank));
+                ctx.translate(0, (plane ? 5 : 3) * bank);
+            }
             const spr = SpriteBank['veh_' + ent.type];
             ctx.drawImage(spr, -spr.width / 2, -spr.height / 2);
+            // Update 10: independent turret layer (tanks, IFV, roof guns, flame turret, rocket launcher)
+            const tSpr = SpriteBank['veh_' + ent.type + '_turret'];
+            if (tSpr && ent.turretAngle !== undefined && ent.turretAngle !== null) {
+                const piv = TURRET_PIVOTS[ent.type] || { dx: 0, dy: 0 };
+                ctx.save();
+                ctx.translate(piv.dx, piv.dy);
+                ctx.rotate(ent.turretAngle - ent.angle);
+                ctx.drawImage(tSpr, -tSpr.width / 2, -tSpr.height / 2);
+                if (ent.muzzleFlash > 0) {
+                    const ml = (VEHICLE_DEFS[ent.type] && VEHICLE_DEFS[ent.type].muzzle) || 14;
+                    ctx.fillStyle = '#ffd166';
+                    ctx.beginPath();
+                    ctx.arc(ml + 2, 0, ent.weapon === 'cannon' ? 6 : 4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
 
             if (ent.hasRotor) {
                 const offs = ent.twinRotor ? [-18, 18] : [0];
@@ -394,6 +480,27 @@ defineGameMethods({
 
             if (ent.hp < ent.maxHp || isSelected) {
                 this.renderHealthBar(ctx, ent.x, ent.y - ent.radius - 6, 36, ent.hp, ent.maxHp, '#3fb950');
+            }
+            if (ent.reloading > 0 && !ent.supply) this.renderReloadBar(ctx, ent.x, ent.y - ent.radius - 11, 36, ent.reloading, ent.reloadTime, isSelected, ent.magSingle);
+            // Update 10: supply hand-overs in progress (thin links from the truck to each recipient)
+            if (ent.supply && ent.jobs && ent.jobs.length) {
+                for (const j of ent.jobs) {
+                    const t = this.getEntityById(j.id);
+                    if (!t) continue;
+                    const f = Math.min(1, j.t / j.dur);
+                    if (isSelected) {
+                        ctx.strokeStyle = 'rgba(242, 204, 96, 0.5)';
+                        ctx.setLineDash([3, 4]);
+                        ctx.lineWidth = 1.5;
+                        ctx.beginPath(); ctx.moveTo(ent.x, ent.y); ctx.lineTo(t.x, t.y); ctx.stroke();
+                        ctx.setLineDash([]);
+                    }
+                    const by = t.y + (t.radius || 10) + 14;
+                    ctx.fillStyle = '#0d1117';
+                    ctx.fillRect(t.x - 11, by, 22, 4);
+                    ctx.fillStyle = '#f2cc60';
+                    ctx.fillRect(t.x - 10, by + 1, 20 * f, 2);
+                }
             }
             this.renderLogisticsMarkers(ctx, ent, isSelected);
             return;
@@ -431,6 +538,11 @@ defineGameMethods({
             ctx.fillRect(ent.x - w / 2, by + 1, w * (ent.fuel / ent.fuelMax), 2);
         }
         const warn = [];
+        if (ent.type === 'fooddelivery' && (isSelected || ent.fd && ent.fd.job)) {
+            ctx.font = 'bold 11px VT323, monospace';
+            ctx.fillStyle = '#f2cc60';
+            ctx.fillText(`🍖 ${ent.foodCargo || 0}`, ent.x - 10, by + 22);
+        }
         if (ent.ammoType && this.settings.ammo && !this.hasAmmo(ent)) warn.push('NO AMMO');
         else if (ent.ammoMax && this.settings.ammo && this.ammoFraction(ent) < 0.2) warn.push('LOW AMMO');
         if (ent.fuelMax && ent.fuel <= 0 && this.settings.fuel) warn.push('NO FUEL');
@@ -468,6 +580,20 @@ defineGameMethods({
 
     getSurvivorSpriteKey(ent) {
         return ent.type === 'civilian' ? 'surv_civilian' + (ent.variant || 0) : 'surv_' + ent.type;
+    },
+
+    // Update 10: small amber reload indicator (bar for everyone; label only on the selected unit)
+    renderReloadBar(ctx, cx, y, width, left, total, isSelected, single = false) {
+        const pct = total > 0 ? Math.max(0, Math.min(1, 1 - left / total)) : 1;
+        ctx.fillStyle = '#0d1117';
+        ctx.fillRect(cx - width / 2 - 1, y - 1, width + 2, 4);
+        ctx.fillStyle = '#ffa657';
+        ctx.fillRect(cx - width / 2, y, width * pct, 2);
+        if (isSelected) {
+            ctx.font = 'bold 11px VT323, monospace';
+            ctx.fillStyle = '#ffa657';
+            ctx.fillText(single ? 'LOADING' : 'RELOADING', cx - 22, y - 3);
+        }
     },
 
     renderHealthBar(ctx, cx, y, width, hp, maxHp, color) {

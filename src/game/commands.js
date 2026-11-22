@@ -286,7 +286,8 @@ defineGameMethods({
         this.updateSelectionUI();
     },
 
-    issueRightClickOrder(wx, wy) {
+    // Update 10: `queue` (Shift held) appends the order to each unit's command queue instead of replacing it
+    issueRightClickOrder(wx, wy, queue = false) {
         const selectedProdBlds = this.entities.filter(e =>
             this.selectedIds.has(e.id) &&
             e.faction === 'player' &&
@@ -339,7 +340,38 @@ defineGameMethods({
         if (targetEnt && targetEnt.faction === 'player' && targetEnt.type === 'airbase' && !targetEnt.underConstruction) {
             const aircraft = mobile.filter(u => u.canFly);
             if (aircraft.length > 0) {
-                this.orderStoreAircraft(aircraft, targetEnt);
+                this.orderStoreAircraft(aircraft, targetEnt, queue);
+                return;
+            }
+        }
+
+        // 0. Update 10: engineers + right-click an unfinished blueprint -> go and build it (Shift queues it)
+        if (targetEnt && targetEnt.faction === 'player' && targetEnt.category === 'building' && targetEnt.underConstruction) {
+            const engs = mobile.filter(u => u.type === 'engineer');
+            if (engs.length > 0) {
+                this.issueOrders(engs, { kind: 'build', bldId: targetEnt.id }, queue);
+                this.pings.push({ x: targetEnt.x, y: targetEnt.y, color: '#f2cc60', life: 0.6 });
+                sfx.playRadioAck('confirm');
+                this.showRadio(`🏗 ${engs.length} ENGINEER(S) ${queue ? 'QUEUED FOR' : 'MOVING TO BUILD'} ${targetEnt.name.toUpperCase()}.`);
+                return;
+            }
+        }
+
+        // 0. Update 10: infantry + right-click a finished wall section -> climb onto it (elevated firing position)
+        if (targetEnt && this.isMountableWall(targetEnt)) {
+            const infantry = mobile.filter(u => u.category === 'unit' && !u.isAir && u.onWall !== targetEnt.id);
+            if (infantry.length > 0) {
+                const alloc = this.allocateWallSlots(infantry, targetEnt);
+                if (alloc.length === 0) {
+                    sfx.playRadioAck('alert');
+                    this.showRadio('🧱 NO FREE POSITIONS ON THAT WALL (2 SOLDIERS PER SECTION).');
+                    return;
+                }
+                alloc.forEach(a => this.issueOrders([a.unit], { kind: 'mount', wallId: a.wallId }, queue));
+                const left = infantry.length - alloc.length;
+                this.pings.push({ x: targetEnt.x, y: targetEnt.y, color: '#d4bc90', life: 0.6 });
+                sfx.playRadioAck('confirm');
+                this.showRadio(`🧱 ${alloc.length} SOLDIER(S) CLIMBING ONTO THE WALL${left > 0 ? ` (${left} LEFT BELOW — NO ROOM)` : ''}.`);
                 return;
             }
         }
@@ -358,12 +390,13 @@ defineGameMethods({
             (targetEnt.category === 'unit' || targetEnt.category === 'vehicle') && !mobile.includes(targetEnt)) {
             const sv = mobile[0];
             if (targetEnt.supply) {
-                this.startTransferTo(sv, targetEnt);
+                if (queue) this.issueOrders([sv], { kind: 'gotransfer', targetId: targetEnt.id }, true);
+                else this.startTransferTo(sv, targetEnt);
             } else {
-                mobile.forEach(v => { v.state = 'resupply'; v.targetId = targetEnt.id; v.targetPos = null; v.holdPosition = false; });
+                this.issueOrders(mobile, { kind: 'resupply', targetId: targetEnt.id }, queue);
                 this.pings.push({ x: targetEnt.x, y: targetEnt.y, color: '#f2cc60', life: 0.6 });
                 sfx.playRadioAck('confirm');
-                this.showRadio(`📦 SUPPLY RUN TO ${targetEnt.name.toUpperCase()}.`);
+                this.showRadio(`📦 SUPPLY RUN TO ${targetEnt.name.toUpperCase()}${queue ? ' QUEUED' : ''}.`);
             }
             return;
         }
@@ -372,7 +405,7 @@ defineGameMethods({
         if (targetEnt && targetEnt.infected && this.isFriendlyHuman(targetEnt)) {
             const medics = mobile.filter(u => u.type === 'medic');
             if (medics.length > 0) {
-                const m = this.assignTreatment(medics, targetEnt);
+                const m = queue ? this.queueTreatment(medics, targetEnt) : this.assignTreatment(medics, targetEnt);
                 if (m) {
                     sfx.playRadioAck('confirm');
                     this.showRadio(`✚ MEDIC MOVING TO TREAT ${targetEnt.name.toUpperCase()}.`);
@@ -411,12 +444,7 @@ defineGameMethods({
                 }
 
                 const boardingTroops = infantry.slice(0, openSeats);
-                boardingTroops.forEach(u => {
-                    u.state = 'board';
-                    u.holdPosition = false;
-                    u.targetId = targetEnt.id;
-                    u.targetPos = null;
-                });
+                this.issueOrders(boardingTroops, { kind: 'board', targetId: targetEnt.id }, queue);
 
                 this.pings.push({ x: targetEnt.x, y: targetEnt.y, color: '#58a6ff', life: 0.6 });
                 sfx.playRadioAck('confirm');
@@ -442,19 +470,11 @@ defineGameMethods({
                 }
                 ground.sort((a, b) => Math.hypot(a.x - targetEnt.x, a.y - targetEnt.y) - Math.hypot(b.x - targetEnt.x, b.y - targetEnt.y));
                 const breacher = ground[0];
-                breacher.state = 'unlock';
-                breacher.holdPosition = false;
-                breacher.targetId = targetEnt.id;
-                breacher.targetPos = null;
+                this.issueOrders([breacher], { kind: 'unlock', targetId: targetEnt.id }, queue);
                 const others = mobile.filter(u => u !== breacher);
                 if (others.length > 0) {
                     const slots = this.computeFormationPositions(others, targetEnt.x, targetEnt.y + 40);
-                    others.forEach((u, idx) => {
-                        u.state = 'move';
-                        u.holdPosition = false;
-                        u.targetId = null;
-                        u.targetPos = slots[idx];
-                    });
+                    this.issueOrders(others, (u, idx) => ({ kind: 'move', x: slots[idx].x, y: slots[idx].y }), queue);
                 }
                 this.pings.push({ x: targetEnt.x, y: targetEnt.y, color: '#56d4dd', life: 0.7 });
                 sfx.playRadioAck('confirm');
@@ -464,13 +484,9 @@ defineGameMethods({
         }
 
         // 2. Right-click Hostile (Zombie, Hive, Mercenary or Bandit Structure) -> Attack Target
+        //    (the V9 behaviour: the unit heads for the target; a strict target, if set, stays the only thing it fires at)
         if (targetEnt && this.areHostile('player', targetEnt.faction)) {
-            mobile.forEach(u => {
-                u.state = 'attack';
-                u.holdPosition = false;
-                u.targetId = targetEnt.id;
-                u.targetPos = null;
-            });
+            this.issueOrders(mobile, { kind: 'attack', targetId: targetEnt.id }, queue);
             this.pings.push({ x: targetEnt.x, y: targetEnt.y, color: '#f85149', life: 0.6 });
             sfx.playRadioAck('confirm');
             return;
@@ -478,21 +494,17 @@ defineGameMethods({
 
         // 3. Right-click Supply Crate -> Scavenge
         if (targetEnt && targetEnt.category === 'crate') {
-            mobile.forEach(u => {
-                u.state = 'scavenge';
-                u.holdPosition = false;
-                u.targetId = targetEnt.id;
-                u.targetPos = null;
-            });
+            this.issueOrders(mobile, { kind: 'scavenge', targetId: targetEnt.id }, queue);
             this.pings.push({ x: targetEnt.x, y: targetEnt.y, color: '#f2cc60', life: 0.6 });
             sfx.playRadioAck('confirm');
             return;
         }
 
         // 4. Right-click Unclaimed Supply Depot with Engineer -> Auto-Claim Collector
+        //    (Update 10: drops the blueprint and sends the selected engineers to build it)
         if (targetEnt && targetEnt.category === 'depot' && !targetEnt.claimedBy) {
-            const eng = mobile.find(u => u.type === 'engineer');
-            if (eng) {
+            const engs = mobile.filter(u => u.type === 'engineer');
+            if (engs.length) {
                 const def = BUILDING_DEFS.collector;
                 if (this.scrap >= def.scrap) {
                     this.scrap -= def.scrap;
@@ -502,8 +514,9 @@ defineGameMethods({
                     col.scrapRate = targetEnt.scrapRate;
                     col.fuelRate = targetEnt.fuelRate;
                     targetEnt.claimedBy = col.id;
+                    this.issueOrders(engs, { kind: 'build', bldId: col.id }, queue);
                     sfx.playRadioAck('build');
-                    this.showRadio(`DEPOT CLAIMED — RESOURCE COLLECTOR UNDER CONSTRUCTION (${def.buildTime}s): +${col.scrapRate} SCRAP, +${col.fuelRate} FUEL.`);
+                    this.showRadio(`DEPOT CLAIMED — COLLECTOR BLUEPRINT PLACED (${def.buildTime}s OF ENGINEER WORK): +${col.scrapRate} SCRAP, +${col.fuelRate} FUEL.`);
                     this.updateSelectionUI();
                     return;
                 } else {
@@ -518,12 +531,7 @@ defineGameMethods({
             targetEnt.hp < targetEnt.maxHp && !targetEnt.underConstruction) {
             const engineers = mobile.filter(u => u.type === 'engineer' || u.type === 'mechanic');
             if (engineers.length > 0) {
-                engineers.forEach(e => {
-                    e.state = 'repair';
-                    e.holdPosition = false;
-                    e.targetId = targetEnt.id;
-                    e.targetPos = null;
-                });
+                this.issueOrders(engineers, { kind: 'repair', targetId: targetEnt.id }, queue);
                 this.pings.push({ x: targetEnt.x, y: targetEnt.y, color: '#3fb950', life: 0.6 });
                 sfx.playRadioAck('confirm');
                 this.showRadio(`${engineers.some(e => e.type === 'mechanic') ? 'MECHANIC' : 'ENGINEER'} REPAIRING ${targetEnt.name.toUpperCase()}.`);
@@ -538,15 +546,10 @@ defineGameMethods({
             sfx.playRadioAck('alert');
         }
 
-        // 6. Standard Tactical Formation Move Order
+        // 6. Standard Tactical Formation Move Order (Update 10: Shift appends a waypoint)
         const slots = this.computeFormationPositions(mobile, wx, wy);
-        mobile.forEach((u, idx) => {
-            u.state = 'move';
-            u.holdPosition = false;
-            u.targetId = null;
-            u.targetPos = slots[idx];
-        });
-        this.pings.push({ x: wx, y: wy, color: '#3fb950', life: 0.55 });
+        this.issueOrders(mobile, (u, idx) => ({ kind: 'move', x: slots[idx].x, y: slots[idx].y }), queue);
+        this.pings.push({ x: wx, y: wy, color: queue ? '#56d4dd' : '#3fb950', life: 0.55 });
         if (mobile.some(u => u.category === 'vehicle' && !u.canFly)) sfx.playEngine();
         sfx.playRadioAck('confirm');
     },
@@ -568,6 +571,7 @@ defineGameMethods({
             p.state = 'idle';
             p.targetId = null;
             p.targetPos = null;
+            p.orders = [];
             p._removed = false;
             this.entities.push(p);
         });
@@ -601,6 +605,7 @@ defineGameMethods({
         p.state = 'idle';
         p.targetId = null;
         p.targetPos = null;
+        p.orders = [];
         p._removed = false;
         this.entities.push(p);
         sfx.playRadioAck('confirm');
@@ -609,31 +614,100 @@ defineGameMethods({
         this.updateSelectionUI();
     },
 
+    // Update 10: STOP also clears the command queue and any strict target; HOLD keeps the strict target
     commandStop() {
         const mobile = this.getSelectedMobileForces();
         mobile.forEach(u => {
             if (u.pickupQueue) u.pickupQueue = [];
+            this.clearOrders(u);
+            u.strictTargetId = null;
             u.state = 'idle';
             u.holdPosition = false;
             u.targetPos = null;
             u.targetId = null;
+            u.building = false;
+            if (u.state !== 'tostore' && u.canFly && PLANE_TYPES.has(u.type)) { u.orbit = { x: u.x, y: u.y }; u.run = null; }
         });
         sfx.playRadioAck('select');
+        this.updateCommandGrid();
     },
 
     commandHold() {
         const mobile = this.getSelectedMobileForces();
         mobile.forEach(u => {
+            if (this.isQueueModifier(null) && (u.state !== 'idle' || (u.orders && u.orders.length))) { u.orders.push({ kind: 'hold' }); return; }
+            this.clearOrders(u);
             u.state = 'idle';
             u.holdPosition = true;
             u.targetPos = null;
             u.targetId = null;
+            u.building = false;
         });
         sfx.playRadioAck('select');
         this.showRadio('SQUAD HOLDING STREET POSITION.');
     },
 
-    executeTargetingClick(wx, wy) {
+    // Update 10: Strict Targeting toggle button — enters target selection, or clears an active strict target
+    commandStrictTarget() {
+        const armed = this.getSelectedMobileForces().filter(u => !u.unarmed);
+        if (armed.length === 0) return;
+        if (armed.some(u => u.strictTargetId)) {
+            armed.forEach(u => { u.strictTargetId = null; });
+            this.targetingMode = null;
+            sfx.playRadioAck('select');
+            this.showRadio('🎯 STRICT TARGETING CLEARED — UNITS RETURN TO NORMAL TARGET SELECTION.');
+            this.updateCommandGrid();
+            return;
+        }
+        this.buildPlacementType = null;
+        this.updateRotateButtonUI();
+        this.targetingMode = (this.targetingMode === 'strict') ? null : 'strict';
+        if (this.targetingMode) this.showRadio('🎯 STRICT TARGET: CLICK AN ENEMY — SELECTED UNITS WILL FIRE ONLY AT IT (RIGHT-CLICK TO CANCEL).');
+        this.updateCommandGrid();
+    },
+
+    // Update 10: medic treatment appended to a medic's queue (Shift)
+    queueTreatment(medics, patient) {
+        if (!patient || !patient.infected) return null;
+        let best = null, bestD = Infinity;
+        for (const m of medics) {
+            if (m.type !== 'medic' || !(m.treatCharges > 0)) continue;
+            const d = Math.hypot(m.x - patient.x, m.y - patient.y);
+            if (d < bestD) { bestD = d; best = m; }
+        }
+        if (!best) return null;
+        this.issueOrders([best], { kind: 'treat', targetId: patient.id }, true);
+        this.pings.push({ x: patient.x, y: patient.y, color: '#7ee787', life: 0.7 });
+        return best;
+    },
+
+    executeTargetingClick(wx, wy, queue = false) {
+        if (this.targetingMode === 'strict') {
+            let target = null, best = Infinity;
+            for (const e of this.entities) {
+                if (!this.areHostile('player', e.faction) || typeof e.hp !== 'number') continue;
+                if (!this.isEntityVisible(e) && !(this.isMemoryEntity(e) && this.knownStructures.has(e.id))) continue;
+                const d = Math.hypot(e.x - wx, e.y - wy);
+                if (d <= (e.radius || 10) + 12 && d < best) { best = d; target = e; }
+            }
+            if (!target) {
+                sfx.playRadioAck('alert');
+                this.showRadio('🎯 CLICK A VISIBLE ENEMY TO ASSIGN AS THE STRICT TARGET (RIGHT-CLICK TO CANCEL).');
+                return;
+            }
+            const n = this.setStrictTarget(this.getSelectedMobileForces(), target, queue);
+            this.pings.push({ x: target.x, y: target.y, color: '#ff7b72', life: 0.8, maxLife: 0.8 });
+            sfx.playRadioAck('confirm');
+            this.showRadio(`🎯 STRICT TARGET ${queue ? 'QUEUED' : 'SET'}: ${n} UNIT(S) WILL ENGAGE ONLY ${target.name.toUpperCase()}.`);
+            this.targetingMode = null;
+            this.updateCommandGrid();
+            return;
+        }
+        if (this.targetingMode === 'zone') {
+            sfx.playRadioAck('alert');
+            this.showRadio('🍖 CLICK AND DRAG A RECTANGLE TO SET THE DELIVERY ZONE (RIGHT-CLICK TO CANCEL).');
+            return;
+        }
         if (this.targetingMode === 'pickup') {
             let unit = null, best = Infinity;
             for (const e of this.entities) {

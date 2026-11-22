@@ -3,48 +3,48 @@ const VEHICLE_DEFS = {
         name: 'HMMWV Humvee',
         hotkey: 'V',
         scrap: 300, fuel: 95, pop: 2, buildTime: 8.5,
-        hp: 380, speed: 155, range: 225, damage: 18, fireRate: 0.22,
-        vision: 320, capacity: 4, weapon: 'autocannon', radius: 18,
+        hp: 620, speed: 155, range: 225, damage: 18, fireRate: 0.22,   // Update 10: 380 -> 620 (armored truck, ~4x a rifleman)
+        vision: 320, capacity: 4, weapon: 'autocannon', radius: 18, turret: true, turretTurn: 3.4, muzzle: 16,
         desc: 'Capacity: 4 Troops. High-speed street recon truck with roof-mounted .50 cal M2 Browning HMG.'
     },
     mrap: {
         name: 'Cougar MRAP',
         hotkey: 'C',
         scrap: 420, fuel: 145, pop: 2, buildTime: 10.5,
-        hp: 620, speed: 122, range: 220, damage: 22, fireRate: 0.28,
-        vision: 300, capacity: 6, weapon: 'autocannon', radius: 20,
+        hp: 900, speed: 122, range: 220, damage: 22, fireRate: 0.28,   // Update 10: 620 -> 900 (V-hull MRAP)
+        vision: 300, capacity: 6, weapon: 'autocannon', radius: 20, turret: true, turretTurn: 3.0, muzzle: 14,
         desc: 'Capacity: 6 Troops. Heavy V-hull ambush-resistant urban armored carrier built to breach infested blocks.'
     },
     stryker: {
         name: 'Stryker ICV',
         hotkey: 'T',
         scrap: 520, fuel: 190, pop: 3, buildTime: 12.0,
-        hp: 720, speed: 132, range: 245, damage: 25, fireRate: 0.25,
-        vision: 320, capacity: 9, weapon: 'autocannon', radius: 21,
+        hp: 980, speed: 132, range: 245, damage: 25, fireRate: 0.25,   // Update 10: 720 -> 980
+        vision: 320, capacity: 9, weapon: 'autocannon', radius: 21, turret: true, turretTurn: 3.0, muzzle: 16,
         desc: 'Capacity: 9 Troops. 8x8 Infantry Carrier Vehicle capable of transporting a full 9-trooper squad down avenues.'
     },
     bradley: {
         name: 'M2 Bradley IFV',
         hotkey: 'B',
         scrap: 700, fuel: 270, pop: 3, buildTime: 14.0,
-        hp: 880, speed: 112, range: 275, damage: 38, fireRate: 0.34, splash: 22,
-        vision: 330, capacity: 6, firingPorts: true, weapon: 'autocannon', radius: 22, requiresArmory: true,
+        hp: 1150, speed: 112, range: 275, damage: 38, fireRate: 0.34, splash: 22,   // Update 10: 880 -> 1150 (IFV armour)
+        vision: 330, capacity: 6, firingPorts: true, weapon: 'autocannon', radius: 22, requiresArmory: true, turret: true, turretTurn: 2.2, muzzle: 23,
         desc: 'Capacity: 6 Troops. 25mm Bushmaster autocannon + Firing Ports allowing embarked infantry to shoot out!'
     },
     blackhawk: {
         name: 'UH-60 Black Hawk',
         hotkey: 'K',
         scrap: 820, fuel: 330, pop: 3, buildTime: 15.0,
-        hp: 540, speed: 185, range: 245, damage: 17, fireRate: 0.13,
-        vision: 390, capacity: 8, isAir: true, hasRotor: true, weapon: 'lmg', radius: 22, requiresArmory: true,
+        hp: 640, speed: 185, range: 245, damage: 17, fireRate: 0.13,   // Update 10: 540 -> 640
+        vision: 390, capacity: 8, isAir: true, hasRotor: true, weapon: 'lmg', radius: 22, requiresArmory: true, fireArc: 1.7,
         desc: 'Capacity: 8 Troops. Air-assault helicopter that flies directly over skyscrapers, rubble, and rivers with twin miniguns.'
     },
     abrams: {
         name: 'M1A2 Abrams MBT',
         hotkey: 'M',
         scrap: 1050, fuel: 430, pop: 4, buildTime: 17.5,
-        hp: 1450, speed: 96, range: 330, damage: 135, fireRate: 1.55, splash: 68,
-        vision: 340, capacity: 0, crushesZombies: true, weapon: 'cannon', radius: 24, requiresArmory: true,
+        hp: 1650, speed: 96, range: 330, damage: 135, fireRate: 1.55, splash: 68,   // Update 10: 1450 -> 1650 (MBT stays the frontline anchor)
+        vision: 340, capacity: 0, crushesZombies: true, weapon: 'cannon', radius: 24, requiresArmory: true, turret: true, turretTurn: 1.6, muzzle: 31,
         desc: 'Capacity: 0 (4-man tank crew fills hull). Fires 120mm HE splash shells and crushes small zombies on contact.'
     },
     // ===== Update 4: new military vehicles =====
@@ -52,33 +52,33 @@ const VEHICLE_DEFS = {
         name: 'M142 Rocket Artillery Truck', shortLabel: 'ROCKETS',
         hotkey: 'R',
         scrap: 650, fuel: 280, pop: 3, buildTime: 16.0,
-        hp: 520, speed: 104, range: 430, damage: 52, fireRate: 4.2, splash: 54,
+        hp: 600, speed: 104, range: 430, damage: 52, fireRate: 4.2, splash: 54,   // Update 10: 520 -> 600 (still lightly armoured)
         burst: 6, burstInterval: 0.13, burstSpread: 46,
-        vision: 360, capacity: 0, weapon: 'rockets', radius: 22, requiresArmory: true,
+        vision: 360, capacity: 0, weapon: 'rockets', radius: 22, requiresArmory: true, turret: true, turretTurn: 1.2, muzzle: 10,
         desc: 'Long-range rocket artillery. Fires a 6-rocket saturation salvo that shreds hordes and bandit forts, then needs a long reload. Lightly armored — keep it behind the front line.'
     },
     flameapc: {
         name: 'M113 Flame APC', shortLabel: 'FLAME APC',
         hotkey: 'F',
         scrap: 480, fuel: 190, pop: 2, buildTime: 12.0,
-        hp: 700, speed: 118, range: 125, damage: 15, fireRate: 0.18, splash: 30,
-        vision: 280, capacity: 4, weapon: 'flame', radius: 20,
+        hp: 880, speed: 118, range: 125, damage: 15, fireRate: 0.18, splash: 30,   // Update 10: 700 -> 880 (tracked carrier)
+        vision: 280, capacity: 4, weapon: 'flame', radius: 20, turret: true, turretTurn: 2.6, muzzle: 16,
         desc: 'Capacity: 4 Troops. Tracked carrier with a turret flamethrower. Short range, but every burst scorches whole clusters of infected — the go-to horde clearer.'
     },
     apache: {
         name: 'AH-64 Apache Gunship', shortLabel: 'APACHE',
         hotkey: 'G',
         scrap: 900, fuel: 380, pop: 3, buildTime: 18.0,
-        hp: 620, speed: 175, range: 300, damage: 46, fireRate: 0.95, splash: 30,
-        vision: 400, capacity: 0, isAir: true, hasRotor: true, weapon: 'hellfire', radius: 22, requiresArmory: true,
+        hp: 720, speed: 175, range: 300, damage: 46, fireRate: 0.95, splash: 30,   // Update 10: 620 -> 720
+        vision: 400, capacity: 0, isAir: true, hasRotor: true, weapon: 'hellfire', radius: 22, requiresArmory: true, fireArc: 0.95,
         desc: 'Attack helicopter firing Hellfire missiles over rooftops. Fast hunter-killer — but Acid Spitters can still hit it from the ground.'
     },
     bomber: {
         name: 'B-1B Strike Bomber', shortLabel: 'BOMBER',
         hotkey: 'Z',
         scrap: 1250, fuel: 540, pop: 4, buildTime: 22.0,
-        hp: 700, speed: 210, range: 85, agroRange: 420, damage: 170, fireRate: 1.3, splash: 80,
-        vision: 440, capacity: 0, isAir: true, weapon: 'bomb', radius: 26, requiresArmory: true,
+        hp: 780, speed: 210, range: 85, agroRange: 420, damage: 170, fireRate: 1.3, splash: 80,   // Update 10: 700 -> 780
+        vision: 440, capacity: 0, isAir: true, weapon: 'bomb', radius: 26, requiresArmory: true, fireArc: 0.5,
         desc: 'Heavy bombing plane. Flies over target areas dropping 500lb bombs with a huge blast radius. Order it over a horde, hive or bandit fort. No guns — can\'t fight aircraft.'
     },
     // ===== Update 4: abandoned civilian vehicles (neutral until a soldier climbs in to drive) =====
@@ -107,30 +107,30 @@ const VEHICLE_DEFS = {
     supplytruck: {
         name: 'M977 Supply Truck', shortLabel: 'SUPPLY', hotkey: 'U',
         scrap: 260, fuel: 80, pop: 2, buildTime: 10.0,
-        hp: 420, speed: 140, range: 0, damage: 0, fireRate: 1,
-        vision: 260, capacity: 2, weapon: null, radius: 20, supply: true, cargoCapacity: 1000,
-        desc: 'Standard wheeled supply truck (1000 cargo, 2 troop seats in the cab). Carries every ammo type, rations & fuel. Resupplies nearby troops/vehicles; refill at the Command Center.'
+        hp: 480, speed: 140, range: 0, damage: 0, fireRate: 1,   // Update 10: 420 -> 480; cargo 1000 -> 750 (75%)
+        vision: 260, capacity: 2, weapon: null, radius: 20, supply: true, cargoCapacity: 750,
+        desc: 'Standard wheeled supply truck (750 cargo, 2 troop seats in the cab). Carries every ammo type, rations & fuel. Hands supplies over to up to 6 troops + 1 vehicle at a time (takes a moment per recipient); refill at the Command Center.'
     },
     heavysupply: {
         name: 'HEMTT Heavy Supply Truck', shortLabel: 'HVY SUPPLY', hotkey: 'H',
         scrap: 420, fuel: 140, pop: 2, buildTime: 14.0,
-        hp: 620, speed: 112, range: 0, damage: 0, fireRate: 1,
-        vision: 260, capacity: 4, weapon: null, radius: 23, supply: true, cargoCapacity: 2400,
-        desc: 'Heavy 8x8 logistics truck (2400 cargo, 4 troop seats). Sustains large operations. Slower and bigger.'
+        hp: 680, speed: 112, range: 0, damage: 0, fireRate: 1,   // Update 10: 620 -> 680; cargo 2400 -> 1800 (75%)
+        vision: 260, capacity: 4, weapon: null, radius: 23, supply: true, cargoCapacity: 1800,
+        desc: 'Heavy 8x8 logistics truck (1800 cargo, 4 troop seats). Sustains large operations. Slower and bigger.'
     },
     trackedsupply: {
         name: 'M548 Tracked Supply Carrier', shortLabel: 'TRK SUPPLY', hotkey: 'K',
         scrap: 380, fuel: 130, pop: 2, buildTime: 12.0,
-        hp: 760, speed: 118, range: 0, damage: 0, fireRate: 1,
-        vision: 260, capacity: 3, weapon: null, radius: 21, supply: true, tracked: true, cargoCapacity: 1600,
-        desc: 'Armored tracked carrier (1600 cargo, 3 troop seats). Its tracks crawl over rubble that blocks wheeled vehicles.'
+        hp: 820, speed: 118, range: 0, damage: 0, fireRate: 1,   // Update 10: 760 -> 820; cargo 1600 -> 1200 (75%)
+        vision: 260, capacity: 3, weapon: null, radius: 21, supply: true, tracked: true, cargoCapacity: 1200,
+        desc: 'Armored tracked carrier (1200 cargo, 3 troop seats). Its tracks crawl over rubble that blocks wheeled vehicles.'
     },
     chinook: {
         name: 'CH-47 Supply Chinook', shortLabel: 'CHINOOK', hotkey: 'N',
         scrap: 700, fuel: 300, pop: 3, buildTime: 16.0,
-        hp: 600, speed: 160, range: 0, damage: 0, fireRate: 1,
-        vision: 380, capacity: 6, isAir: true, hasRotor: true, twinRotor: true, weapon: null, radius: 26, supply: true, cargoCapacity: 1200,
-        desc: 'Twin-rotor airlift (1200 cargo, 6 troop seats). Flies supplies and troops over skyscrapers and rubble to cut-off units. Built at the Airbase.'
+        hp: 660, speed: 160, range: 0, damage: 0, fireRate: 1,   // Update 10: 600 -> 660; cargo 1200 -> 900 (75%)
+        vision: 380, capacity: 6, isAir: true, hasRotor: true, twinRotor: true, weapon: null, radius: 26, supply: true, cargoCapacity: 900,
+        desc: 'Twin-rotor airlift (900 cargo, 6 troop seats). Flies supplies and troops over skyscrapers and rubble to cut-off units. Built at the Airbase.'
     }
 };
 
@@ -190,20 +190,20 @@ const BUILDING_DEFS = {
         name: 'Sentry Auto-Turret',
         hotkey: 'T',
         scrap: 160, fuel: 35, size: 1, hp: 440, vision: 290, buildTime: 8,
-        range: 220, damage: 15, fireRate: 0.28,
-        desc: 'Automated 7.62mm street checkpoint turret. Automatically tracks and fires on nearby zombies.'
+        range: 220, damage: 15, fireRate: 0.28, turretTurn: 3.2,
+        desc: 'Automated 7.62mm street checkpoint turret. Automatically tracks and fires on nearby zombies (150-round belt, 4s reload). Can also be built ON TOP of a finished wall section for an elevated firing position.'
     },
     wall: {
         name: 'Sandbag Barricade',
         hotkey: 'L',
         scrap: 30, fuel: 0, size: 1, hp: 440, vision: 140, buildTime: 3,
-        desc: 'Draggable reinforced street barricade. Click and drag across avenues or alleys to seal city blocks.'
+        desc: 'Draggable reinforced street barricade. Click and drag horizontally, vertically or in an L-shape; corners and junctions connect automatically. Solid: nothing walks through it. Right-click a finished section with infantry to put 2 soldiers on top (elevated fire); build a Turret on it for a wall-mounted gun.'
     },
     gate: {
         name: 'Reinforced Blast Gate',
         hotkey: 'G',
         scrap: 60, fuel: 10, size: 1, hp: 640, vision: 170, buildTime: 4,
-        desc: 'Rotatable checkpoint blast gate [R]. Auto-opens for friendly troops/vehicles and seals against hordes.'
+        desc: 'Checkpoint blast gate. Orientation follows the wall you drag it along (or rotate with [R]). Auto-opens for friendly troops/vehicles and seals against hordes.'
     },
     // Update 5: Airbase — aircraft construction, storage (3 helicopters + 3 planes) and refuelling
     airbase: {
@@ -217,6 +217,12 @@ const BUILDING_DEFS = {
         scrap: 240, fuel: 40, size: 2, hp: 520, vision: 260, buildTime: 16,
         healRadius: 190, healRate: 11,
         desc: 'Field hospital. Automatically treats wounded friendly troops inside its radius (190) — one patient at a time, most injured first (11 HP/s). Does not heal vehicles, buildings or enemies. Complements Combat Medics (it cannot cure infection).'
+    },
+    // Update 10: Watchtower — elevated observation post with a long sight line (no weapon)
+    watchtower: {
+        name: 'Watchtower', hotkey: 'O',
+        scrap: 140, fuel: 20, size: 1, hp: 480, vision: 620, buildTime: 14, elevated: true,
+        desc: 'Elevated observation post. Reveals a wide area around it (620 px sight line vs. 270 for a rifleman) once an engineer has finished building it. Unarmed — pair it with turrets and walls to see hordes coming.'
     }
 };
 const MEDIC_TENT_HEAL_SCAN = 0.5;

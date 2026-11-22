@@ -77,6 +77,16 @@ const UNIT_DEFS = {
         repairBuilding: 45, repairVehicle: 60,
         desc: 'Field mechanic. Repairs damaged friendly buildings (45 HP/s) and vehicles (60 HP/s) [Y]. Automatically fixes nearby damaged equipment when idle.'
     },
+    // Update 10: Food Delivery Personnel — collects rations from supply sources inside a player-drawn zone and hands
+    // them to hungry troops (max 5 at a time). Unarmed support unit.
+    fooddelivery: {
+        name: 'Food Delivery Personnel', shortLabel: 'FOOD',
+        hotkey: 'L',
+        scrap: 110, fuel: 0, pop: 1, buildTime: 6.0,
+        hp: 110, speed: 96, range: 0, damage: 0, fireRate: 1,
+        vision: 230, weapon: null, frontRank: false, unarmed: true, foodCargo: 12,
+        desc: 'Unarmed ration runner. SET DELIVERY ZONE [Z]: drag a rectangle — inside it the runner collects rations from supply vehicles (or buys them at the Command Center) and feeds up to 5 hungry troops at a time, automatically.'
+    },
     // Update 3: Rescued survivors — special player-owned units (not trainable, use no Command Pop)
     surv_civilian: {
         name: 'Rescued Civilian', shortLabel: 'CIV', isSurvivorUnit: true, unarmed: true,
@@ -189,6 +199,42 @@ const LOADOUTS = {
                     secondary: { weapon: 'autocannon', ammoType: 'autocannon', name: 'M230 30mm Chain Gun', range: 250, damage: 14, fireRate: 0.2, splash: 10 } },
     bomber:       { primary: 'bombs',      ammo: { bombs: 12 } }
 };
+// Update 10: REALISTIC RELOADING — every weapon fires from a magazine / belt / breech that is refilled from the unit's
+// ammunition reserve (`ammo[type]` stays the TOTAL rounds carried; `mag` is the loaded part of it, so nothing is ever
+// duplicated). `single` weapons (tank shell, rocket salvo) start their loading cycle right after firing; everything else
+// reloads when the magazine runs dry. Keyed by ammunition type, with per-unit overrides.
+const MAGAZINE_DEFS = {
+    pistol:     { mag: 15,  reload: 1.3 },
+    rifle:      { mag: 30,  reload: 2.2 },
+    shotgun:    { mag: 8,   reload: 3.4 },
+    sniper:     { mag: 5,   reload: 3.0 },
+    mg:         { mag: 100, reload: 5.0 },
+    hmg:        { mag: 100, reload: 5.5 },
+    autocannon: { mag: 70,  reload: 6.0 },
+    tankshell:  { mag: 1,   reload: 1.55, single: true },
+    rockets:    { mag: 6,   reload: 3.5,  single: true },
+    missiles:   { mag: 8,   reload: 4.5 },
+    bombs:      { mag: 4,   reload: 3.0 },
+    flame:      { mag: 40,  reload: 4.0 }
+};
+const MAGAZINE_OVERRIDES = {
+    blackhawk: { mag: 400, reload: 6.0 },          // twin miniguns: big ammo cans
+    turret:    { mag: 150, reload: 4.0 },          // Sentry Auto-Turret belt box
+    abrams_secondary: { mag: 200, reload: 5.0 },   // coaxial M240
+    apache_secondary: { mag: 300, reload: 8.0 }    // M230 chain gun
+};
+// Update 10: Supply trucks serve a limited number of recipients at once and hand supplies over progressively
+const SUPPLY_SLOTS = { units: 6, vehicles: 1 };
+const SUPPLY_RATE = { unit: 3.0, vehicle: 12.0 };   // cargo-weight points transferred per second per recipient
+const SUPPLY_MIN_TIME = 1.2;                        // seconds — even a single ration hand-over takes a moment
+// Update 10: Food Delivery Personnel
+const FOOD_DELIVERY = { maxRecipients: 5, handoverTime: 1.6, needBelow: 70, carry: 12, scanInterval: 0.7, reach: 44 };
+// Update 10: wall occupation & construction
+const WALL_SLOTS = 2;                 // infantry positions on top of one wall section
+const WALL_RANGE_BONUS = 1.15;        // elevated firing position
+const WALL_VISION_BONUS = 1.35;
+const BUILD_REACH = 26;               // engineer must be this close (beyond radii) to contribute work
+const CLIMB_TIME = 0.8;
 // Vehicle fuel: max tank, burn rate (ground: per 100px driven; air: per second airborne). Supply vehicles are exempt.
 const FUEL_SPECS = {
     humvee: { max: 220, burn: 0.6 },  mrap: { max: 260, burn: 0.8 },  stryker: { max: 300, burn: 0.9 },

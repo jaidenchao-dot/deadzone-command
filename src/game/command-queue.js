@@ -1,0 +1,191 @@
+'use strict';
+// Update 10: UNIVERSAL COMMAND QUEUE (hold Shift while giving an order to append it)
+// ---------------------------------------------------------------------------------------------------------------
+// Every controllable unit / vehicle carries `ent.orders` — the list of PENDING orders. The order that is currently
+// being executed is expressed exactly as before through `ent.state / ent.targetId / ent.targetPos`, so all existing
+// AI code keeps working unchanged. When a unit finishes its current order (its state falls back to 'idle') the next
+// queued order is applied through `applyOrder`, which sets the same fields the old right-click code used to set.
+// Automatic combat never touches `ent.state`, so defensive firing can never clear or skip queued orders.
+// Invalid or expired orders (target destroyed, blueprint cancelled…) are skipped — a queue can never freeze a unit.
+defineGameMethods({
+    // Give one order to a list of units. `factory(unit, index)` builds the order object for each unit.
+    // queue=false (no Shift): replaces the current order and the whole pending queue (the V9 behaviour).
+    // queue=true  (Shift)   : appends; a unit that is idle with an empty queue starts the order at once.
+    issueOrders(units, factory, queue) {
+        let n = 0;
+        units.forEach((u, i) => {
+            const o = typeof factory === 'function' ? factory(u, i) : factory;
+            if (!o) return;
+            if (!u.orders) u.orders = [];
+            if (queue && (u.state !== 'idle' || u.orders.length > 0 || u.climbT > 0)) {
+                if (u.orders.length < 64) { u.orders.push(o); n++; }
+                return;
+            }
+            u.orders = [];
+            if (this.applyOrder(u, o)) n++;
+        });
+        return n;
+    },
+
+    // Give a whole sequence of orders (e.g. every segment of a dragged wall) to each unit
+    issueOrderList(units, orders, queue) {
+        units.forEach(u => {
+            if (!u.orders) u.orders = [];
+            const list = orders.slice(0, 64);
+            if (queue && (u.state !== 'idle' || u.orders.length > 0 || u.climbT > 0)) { u.orders.push(...list); return; }
+            u.orders = [];
+            let i = 0;
+            while (i < list.length && !this.applyOrder(u, list[i])) i++;
+            u.orders.push(...list.slice(i + 1));
+        });
+    },
+
+    // Called whenever a unit is idle: start the next valid pending order. Returns true if one started.
+    advanceOrderQueue(ent) {
+        if (!ent.orders || ent.orders.length === 0) return false;
+        let guard = 0;
+        while (ent.orders.length && guard++ < 64) {
+            const o = ent.orders.shift();
+            if (this.applyOrder(ent, o)) return true;
+        }
+        return false;
+    },
+
+    clearOrders(ent) {
+        if (ent.orders) ent.orders.length = 0;
+    },
+
+    // Translate an order into the unit's state machine. Returns false if the order is (no longer) valid.
+    applyOrder(u, o) {
+        if (!o || !u || u._removed) return false;
+        const live = (id, pred) => { const e = this.getEntityById(id); return e && !e._removed && (!pred || pred(e)) ? e : null; };
+        // leaving an elevated wall position first climbs down (handled by the climb timer)
+        if (u.onWall && o.kind !== 'mount' && o.kind !== 'hold' && o.kind !== 'setzone' && o.kind !== 'stop') {
+            this.dismountFromWall(u, o.x !== undefined ? o : null);
+        }
+        u.holdPosition = false;
+        switch (o.kind) {
+            case 'move':
+                if (u.landed) return false;
+                u.state = 'move'; u.targetId = null; u.targetPos = { x: o.x, y: o.y };
+                return true;
+            case 'hold':
+                u.state = 'idle'; u.targetId = null; u.targetPos = null; u.holdPosition = true;
+                return true;
+            case 'attack': {
+                const t = live(o.targetId, e => this.areHostile('player', e.faction));
+                if (!t) { if (o.strict && u.strictTargetId === o.targetId) u.strictTargetId = null; return false; }
+                if (u.unarmed) { u.state = 'move'; u.targetId = null; u.targetPos = { x: t.x, y: t.y }; return true; }
+                u.state = 'attack'; u.targetId = t.id; u.targetPos = null;
+                if (o.strict) u.strictTargetId = t.id;
+                return true;
+            }
+            case 'board': {
+                const v = live(o.targetId, e => e.category === 'vehicle' && (e.faction === 'player' || e.abandoned));
+                if (!v || u.category !== 'unit') return false;
+                if (v.canFly && !v.landed && v.faction === 'player') { u.state = 'hoist'; u.targetId = v.id; u.targetPos = null; return true; }
+                if (v.passengers.length >= v.capacity) return false;
+                u.state = 'board'; u.targetId = v.id; u.targetPos = null;
+                return true;
+            }
+            case 'scavenge': {
+                const c = live(o.targetId, e => e.category === 'crate');
+                if (!c) return false;
+                u.state = 'scavenge'; u.targetId = c.id; u.targetPos = null;
+                return true;
+            }
+            case 'repair': {
+                const t = live(o.targetId, e => this.isRepairable(e));
+                if (!t || (u.type !== 'engineer' && u.type !== 'mechanic')) return false;
+                u.state = 'repair'; u.targetId = t.id; u.targetPos = null;
+                return true;
+            }
+            case 'unlock': {
+                const sh = live(o.targetId, e => e.category === 'shelter' && !e.opened);
+                if (!sh || u.isAir) return false;
+                u.state = 'unlock'; u.targetId = sh.id; u.targetPos = null;
+                return true;
+            }
+            case 'treat': {
+                const pt = live(o.targetId, e => e.infected && this.isFriendlyHuman(e));
+                if (!pt || u.type !== 'medic' || !(u.treatCharges > 0)) return false;
+                u.state = 'treat'; u.targetId = pt.id; u.targetPos = null;
+                return true;
+            }
+            case 'build': {
+                const b = live(o.bldId, e => e.category === 'building' && e.faction === 'player' && e.underConstruction);
+                if (!b || u.type !== 'engineer') return false;
+                u.state = 'build'; u.targetId = b.id; u.targetPos = null; u.building = false;
+                return true;
+            }
+            case 'mount': {
+                const w = live(o.wallId, e => this.isMountableWall(e));
+                if (!w || u.category !== 'unit' || u.isAir) return false;
+                if (u.onWall === w.id) { u.state = 'idle'; u.targetId = null; u.targetPos = null; return false; }
+                if (this.wallFreeSlots(w, u) <= 0) return false;
+                u.state = 'mount'; u.targetId = w.id; u.targetPos = null;
+                return true;
+            }
+            case 'resupply': {
+                const t = live(o.targetId, e => e.faction === 'player' && (e.category === 'unit' || e.category === 'vehicle'));
+                if (!t || !u.supply) return false;
+                u.state = 'resupply'; u.targetId = t.id; u.targetPos = null;
+                return true;
+            }
+            case 'gotransfer': {
+                const t = live(o.targetId, e => e.supply && e.faction === 'player');
+                if (!t || !u.supply) return false;
+                u.state = 'gotransfer'; u.targetId = t.id; u.targetPos = null;
+                return true;
+            }
+            case 'tostore': {
+                const ab = live(o.targetId, e => e.type === 'airbase' && !e.underConstruction);
+                if (!ab || !u.canFly) return false;
+                u.state = 'tostore'; u.targetId = ab.id; u.targetPos = null;
+                if (u.landed) this.startTakeoff(u);
+                return true;
+            }
+            case 'returnhq': {
+                const hq = this.getHqEntity();
+                if (!hq || !u.isSurvivor) return false;
+                u.state = 'returnhq'; u.targetId = hq.id;
+                u.targetPos = { x: hq.x, y: hq.y + hq.radius + 10 };
+                return true;
+            }
+            case 'setzone':
+                if (u.type !== 'fooddelivery' || !o.zone) return false;
+                this.setDeliveryZone(u, o.zone, true);
+                return false; // completes instantly — carry on with the next queued order
+            default:
+                return false;
+        }
+    },
+
+    // Shift key state (tracked from keyboard events; mouse events also pass their own shiftKey)
+    isQueueModifier(e) {
+        return !!((e && e.shiftKey) || this.shiftDown);
+    },
+
+    // World position an order heads for (for drawing queued waypoints); null if it has none
+    orderPoint(o) {
+        if (!o) return null;
+        if (o.x !== undefined && o.y !== undefined) return { x: o.x, y: o.y };
+        const id = o.targetId !== undefined ? o.targetId : (o.bldId !== undefined ? o.bldId : o.wallId);
+        const e = this.getEntityById(id);
+        return e ? { x: e.x, y: e.y } : null;
+    },
+
+    // Drop every order that references a destroyed entity (called from killEntity for the victim's id)
+    purgeOrdersFor(id) {
+        for (const e of this.entities) {
+            if (!e.orders || e.orders.length === 0) continue;
+            let w = 0;
+            for (let i = 0; i < e.orders.length; i++) {
+                const o = e.orders[i];
+                if (o.targetId === id || o.bldId === id || o.wallId === id) continue;
+                e.orders[w++] = o;
+            }
+            e.orders.length = w;
+        }
+    }
+});

@@ -4,7 +4,8 @@ defineGameMethods({
     updateCommandGrid() {
         const grid = document.getElementById('command-grid');
         grid.innerHTML = '';
-        const slots = new Array(12).fill(null);
+        // Update 10: the grid grew from 12 to 15 slots (a fifth column) for Auto Pursue, Strict Target & the Watchtower
+        const slots = new Array(15).fill(null);
 
         const selected = this.entities.filter(e => this.selectedIds.has(e.id));
         const hasMobile = selected.some(e => e.faction === 'player' && (e.category === 'unit' || e.category === 'vehicle'));
@@ -19,8 +20,52 @@ defineGameMethods({
         const hasBarracks = this.hasCompletedBuilding('barracks');
 
         if (hasMobile) {
-            slots[0] = { icon: '🛑', label: 'STOP', hotkey: 'X', title: 'Stop Order', cost: 'Hotkey: X', desc: 'Halt movement and cancel current target.', action: () => this.commandStop() };
-            slots[1] = { icon: '🛡️', label: 'HOLD', hotkey: 'H', title: 'Hold Position', cost: 'Hotkey: H', desc: 'Hold street/block position and fire at enemies in range without chasing.', action: () => this.commandHold() };
+            slots[0] = { icon: '🛑', label: 'STOP', hotkey: 'X', title: 'Stop Order', cost: 'Hotkey: X', desc: 'Halt movement, cancel the current target, clear the command queue and any strict target.', action: () => this.commandStop() };
+            slots[1] = { icon: '🛡️', label: 'HOLD', hotkey: 'H', title: 'Hold Position', cost: 'Hotkey: H', desc: 'Hold street/block position and fire at enemies in range without chasing. (Shift+H queues a hold after the current orders.)', action: () => this.commandHold() };
+        }
+
+        // Update 10: Auto Pursue toggle & Strict Targeting for every armed mobile selection
+        const armedMobile = selected.filter(e => e.faction === 'player' && (e.category === 'unit' || e.category === 'vehicle') && !e.unarmed);
+        if (armedMobile.length > 0) {
+            const allOn = armedMobile.every(u => u.autoPursue);
+            const mixed = !allOn && armedMobile.some(u => u.autoPursue);
+            slots[13] = {
+                icon: allOn ? '🏃' : '🧍', label: `PURSUE: ${allOn ? 'ON' : (mixed ? 'MIXED' : 'OFF')}`, hotkey: 'P',
+                title: 'Auto Pursue ' + (allOn ? 'ON' : 'OFF'),
+                cost: allOn ? 'Units chase enemies they detect' : 'Units stay put, fire only at enemies in range (default)',
+                desc: 'OFF (default): units never leave walls, checkpoints or formations on their own — they still shoot anything inside weapon range. ON: the V9 behaviour, units close in on enemies they spot. Toggles the whole selection; each unit remembers its own setting.',
+                active: allOn,
+                action: () => this.toggleAutoPursue(armedMobile)
+            };
+            const anyStrict = armedMobile.some(u => u.strictTargetId);
+            slots[14] = {
+                icon: '🎯', label: anyStrict ? 'STRICT: ON' : 'STRICT TARGET', hotkey: 'V',
+                title: anyStrict ? 'Clear Strict Target' : 'Strict Targeting',
+                cost: anyStrict ? 'Click to release the strict target' : 'Then click one enemy',
+                desc: 'Strict Targeting: the unit fires ONLY at the designated enemy — it never switches to a closer one or to whatever is attacking it, while standing, moving or pursuing. Ends automatically when the target dies. Works with rotating turrets. Shift-click queues the strict attack.',
+                active: this.targetingMode === 'strict' || anyStrict,
+                action: () => this.commandStrictTarget()
+            };
+        }
+
+        // Update 10: Food Delivery Personnel operating zone
+        const selRunners = selected.filter(e => e.faction === 'player' && e.type === 'fooddelivery');
+        if (selRunners.length > 0 && !hasEngineer) {
+            const hasZone = selRunners.some(u => u.zone);
+            slots[12] = {
+                icon: '🍖', label: hasZone ? 'ZONE: SET' : 'SET DELIVERY ZONE', hotkey: 'Z',
+                title: 'Set Delivery Zone',
+                cost: hasZone ? 'Drag a new rectangle to move the zone' : 'Click & drag a rectangle on the map',
+                desc: 'Inside the zone the runner collects rations from supply vehicles (or buys them at the Command Center for scrap) and feeds up to 5 hungry troops at a time, automatically. Shift-drag queues the zone change. Right-click while dragging cancels.',
+                active: this.targetingMode === 'zone',
+                action: () => {
+                    this.buildPlacementType = null;
+                    this.updateRotateButtonUI();
+                    this.targetingMode = (this.targetingMode === 'zone') ? null : 'zone';
+                    if (this.targetingMode) this.showRadio('🍖 CLICK AND DRAG A RECTANGLE TO SET THE DELIVERY ZONE.');
+                    this.updateCommandGrid();
+                }
+            };
         }
 
         if (loadedVehicles.length > 0) {
@@ -201,26 +246,28 @@ defineGameMethods({
         }
 
         if (hasEngineer) {
-            const bldTypes = ['collector', 'barracks', 'battalionhq', 'motorpool', 'armory', 'artillery', 'silo', 'turret', 'wall', 'gate'];
-            const slotOrder = [4, 5, 6, 7, 8, 9, 10, 11, 2, 3];
+            // Update 10: + Watchtower; every building is placed as a blueprint the engineer walks to and builds (Shift = queue sites)
+            const bldTypes = ['collector', 'barracks', 'battalionhq', 'motorpool', 'armory', 'artillery', 'silo', 'turret', 'wall', 'gate', 'watchtower'];
+            const slotOrder = [4, 5, 6, 7, 8, 9, 10, 11, 2, 3, 12];
             bldTypes.forEach((bType, idx) => {
                 const def = BUILDING_DEFS[bType];
                 const locked = (def.requiresArmory && !hasArmory) || (def.requiresBarracks && !hasBarracks);
                 const icons = {
                     collector: '⛽', barracks: '🏕️', battalionhq: '🎖️', motorpool: '🚜', armory: '🔬',
-                    artillery: '💣', silo: '🚀', turret: '🔫', wall: '🧱', gate: '🚧'
+                    artillery: '💣', silo: '🚀', turret: '🔫', wall: '🧱', gate: '🚧', watchtower: '🗼'
                 };
                 const labels = {
                     collector: 'COLLECTOR', barracks: 'BARRACKS', battalionhq: 'BATTALION HQ', motorpool: 'MOTORPOOL', armory: 'ARMORY',
-                    artillery: 'ARTILLERY', silo: 'MISSILE SILO', turret: 'TURRET', wall: 'WALL (DRAG)', gate: 'GATE [R]'
+                    artillery: 'ARTILLERY', silo: 'MISSILE SILO', turret: 'TURRET', wall: 'WALL (DRAG)', gate: 'GATE (DRAG)', watchtower: 'WATCHTOWER'
                 };
                 slots[slotOrder[idx]] = {
                     icon: icons[bType],
                     label: labels[bType],
                     hotkey: def.hotkey,
                     title: `Build ${def.name}` + (locked ? ' [LOCKED]' : ''),
-                    cost: `${def.scrap} Scrap` + (def.fuel ? `, ${def.fuel} Fuel` : ''),
-                    desc: locked ? (def.requiresBarracks ? 'Build Infantry Barracks [B] first.' : 'Build Armory & Tech Lab [Y] first.') : def.desc,
+                    cost: `${def.scrap} Scrap` + (def.fuel ? `, ${def.fuel} Fuel` : '') + ` · ${def.buildTime}s of engineer work`,
+                    desc: (locked ? (def.requiresBarracks ? 'Build Infantry Barracks [B] first. ' : 'Build Armory & Tech Lab [Y] first. ') : def.desc + ' ') +
+                          'Places a blueprint; the selected engineer(s) walk over and build it. Hold Shift to place several sites in a row.',
                     active: this.buildPlacementType === bType,
                     disabled: locked || this.scrap < def.scrap || this.fuel < def.fuel,
                     action: () => {
@@ -241,7 +288,7 @@ defineGameMethods({
                     icon: '🛫', label: 'AIRBASE', hotkey: 'P',
                     title: `Build ${abDef.name}`,
                     cost: `${abDef.scrap} Scrap, ${abDef.fuel} Fuel · ${abDef.buildTime}s`,
-                    desc: abDef.desc + ' Click a clear 4x4 area to place it.',
+                    desc: abDef.desc + ' Click a clear 4x4 area to place a blueprint — the nearest free Combat Engineer is sent to build it (or select an engineer and right-click the site).',
                     active: this.buildPlacementType === 'airbase',
                     disabled: this.scrap < abDef.scrap || this.fuel < abDef.fuel,
                     action: () => {
@@ -266,7 +313,7 @@ defineGameMethods({
                     icon: '⛺', label: 'MEDIC TENT', hotkey: mtDef.hotkey,
                     title: `Build ${mtDef.name}`,
                     cost: `${mtDef.scrap} Scrap, ${mtDef.fuel} Fuel · ${mtDef.buildTime}s`,
-                    desc: mtDef.desc + ' Click a clear 2x2 area to place it.',
+                    desc: mtDef.desc + ' Click a clear 2x2 area to place a blueprint — the nearest free Combat Engineer is sent to build it.',
                     active: this.buildPlacementType === 'medictent',
                     disabled: this.scrap < mtDef.scrap || this.fuel < mtDef.fuel,
                     action: () => {
@@ -320,13 +367,14 @@ defineGameMethods({
                     };
                 });
             } else if (sharedBldType === 'barracks') {
-                const troops = ['rifleman', 'shotgunner', 'sniper', 'heavy', 'medic', 'mechanic'];
+                // Update 10: + Food Delivery Personnel
+                const troops = ['rifleman', 'shotgunner', 'sniper', 'heavy', 'medic', 'mechanic', 'fooddelivery'];
                 troops.forEach((uType, idx) => {
                     const def = UNIT_DEFS[uType];
                     const locked = def.requiresArmory && !hasArmory;
                     slots[idx] = {
-                        icon: uType === 'sniper' ? '🎯' : (uType === 'heavy' ? '🔥' : (uType === 'medic' ? '✚' : (uType === 'mechanic' ? '🔧' : '🪖'))),
-                        label: uType.toUpperCase(),
+                        icon: uType === 'sniper' ? '🎯' : (uType === 'heavy' ? '🔥' : (uType === 'medic' ? '✚' : (uType === 'mechanic' ? '🔧' : (uType === 'fooddelivery' ? '🍖' : '🪖')))),
+                        label: uType === 'fooddelivery' ? 'FOOD RUNNER' : uType.toUpperCase(),
                         hotkey: def.hotkey,
                         title: `Train ${def.name}${countBadge}` + (locked ? ' [LOCKED]' : ''),
                         cost: `${def.scrap} Scrap` + (def.fuel ? `, ${def.fuel} Fuel` : '') + ` | ${def.pop} Pop`,
@@ -508,14 +556,14 @@ defineGameMethods({
                 label: 'DISMANTLE',
                 hotkey: 'X',
                 title: `Dismantle Structure${dismantlable.length > 1 ? ` (x${dismantlable.length})` : ''}`,
-                cost: 'Refunds 60% Scrap & Fuel',
-                desc: 'Deconstruct selected structure(s) and salvage 60% of construction resources.',
+                cost: dismantlable.some(b => b.underConstruction) ? 'Blueprints refund up to 100%, finished structures 60%' : 'Refunds 60% Scrap & Fuel',
+                desc: 'Deconstruct selected structure(s) and salvage construction resources (60% when finished; an untouched blueprint refunds everything). Cancelling a site also releases the engineers working on it.',
                 action: () => this.dismantleSelectedBuildings()
             };
         }
 
         const tooltip = document.getElementById('cmd-tooltip');
-        for (let i = 0; i < 12; i++) {
+        for (let i = 0; i < 15; i++) {
             const slot = slots[i];
             const btn = document.createElement('button');
             if (!slot) {

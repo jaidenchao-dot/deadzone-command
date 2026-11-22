@@ -28,7 +28,7 @@ defineGameMethods({
         const zdefAA = ZOMBIE_DEFS[z.type];
         const canHitAir = !!(zdefAA && zdefAA.antiAir);
         let target = z.targetId ? this.getEntityById(z.targetId) : null;
-        if (target && (target.hp <= 0 || (target.isAir && !canHitAir) ||
+        if (target && (target.hp <= 0 || (target.isAir && !canHitAir) || (target.onWall && !canHitAir) ||
             (target.category === 'building' && target.type === 'gate' && target.isOpen) ||
             Math.hypot(target.x - z.x, target.y - z.y) > 300)) {
             target = null;

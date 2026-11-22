@@ -41,7 +41,8 @@ const MAP_DEFS = {
             'River North Spore Spire Hive', 'Mag Mile Foundry Hive', 'Lincoln Park Apex Overmind Hive']
     }
 };
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 2;   // Update 10 (version 1 saves still load — new fields get defaults)
+const SAVE_VERSIONS_ACCEPTED = new Set([1, 2]);
 // Update 6: keys reserved exclusively for movement
 const WASD_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD']);
 // Update 6: navigation
@@ -68,6 +69,7 @@ const MOVE_PROFILES = {
     surv_medic:   { accel: 180, brake: 320 },
     surv_mechanic:{ accel: 180, brake: 320 },
     surv_militia: { accel: 210, brake: 350 },
+    fooddelivery: { accel: 220, brake: 360 },   // Update 10
     // light vehicles
     humvee:       { heading: true, accel: 120, brake: 230, turn: 2.6 },
     sedan:        { heading: true, accel: 130, brake: 210, turn: 2.8 },

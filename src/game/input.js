@@ -62,11 +62,12 @@ defineGameMethods({
         this.renderSaveSlots();
         this.refreshCityText();
 
-        document.getElementById('btn-restart').addEventListener('click', () => {
-            document.getElementById('end-modal').style.display = 'none';
-            this.startNewGame();
-            this.homeOpen = false;
-        });
+        // Update 10: expanded endgame options + Return to Main Menu
+        document.getElementById('btn-restart').addEventListener('click', () => this.endNewGame());
+        document.getElementById('btn-end-continue').addEventListener('click', () => this.endContinueGame());
+        document.getElementById('btn-end-save').addEventListener('click', () => this.endSaveGame());
+        document.getElementById('btn-end-menu').addEventListener('click', () => this.endReturnToMenu());
+        document.getElementById('btn-main-menu').addEventListener('click', () => this.onReturnToMenuClicked());
 
         document.getElementById('btn-help').addEventListener('click', () => this.openHome('briefing'));
 
@@ -118,8 +119,13 @@ defineGameMethods({
             const wp = this.screenToWorld(sx, sy);
 
             if (e.button === 0) {
+                // Update 10: delivery zone is drawn with a drag
+                if (this.targetingMode === 'zone') {
+                    this.zoneDrag = { x1: wp.x, y1: wp.y, x2: wp.x, y2: wp.y };
+                    return;
+                }
                 if (this.targetingMode) {
-                    this.executeTargetingClick(wp.x, wp.y);
+                    this.executeTargetingClick(wp.x, wp.y, this.isQueueModifier(e));
                     return;
                 }
                 if (this.buildPlacementType) {
@@ -131,7 +137,7 @@ defineGameMethods({
                         };
                         this.updateDragBuildLine(wp.x, wp.y);
                     } else {
-                        this.tryPlaceBuilding(wp.x, wp.y);
+                        this.tryPlaceBuilding(wp.x, wp.y, this.isQueueModifier(e));
                     }
                     return;
                 }
@@ -145,6 +151,7 @@ defineGameMethods({
             } else if (e.button === 2) {
                 if (this.targetingMode) {
                     this.targetingMode = null;
+                    this.zoneDrag = null;
                     this.showRadio('TARGETING CANCELLED.');
                     this.updateCommandGrid();
                     return;
@@ -157,7 +164,7 @@ defineGameMethods({
                     this.updateCommandGrid();
                     return;
                 }
-                this.issueRightClickOrder(wp.x, wp.y);
+                this.issueRightClickOrder(wp.x, wp.y, this.isQueueModifier(e));
             }
         });
 
@@ -193,6 +200,10 @@ defineGameMethods({
             if (this.isDragBuilding) {
                 this.updateDragBuildLine(this.mouseWorld.x, this.mouseWorld.y);
             }
+            if (this.zoneDrag) {
+                this.zoneDrag.x2 = this.mouseWorld.x;
+                this.zoneDrag.y2 = this.mouseWorld.y;
+            }
 
             if (this.isDragging) {
                 this.dragEnd.x = this.mouseScreen.x;
@@ -202,8 +213,13 @@ defineGameMethods({
 
         window.addEventListener('mouseup', (e) => {
             if (e.button === 1) this.isPanningMiddle = false;
+            if (e.button === 0 && this.zoneDrag) {
+                this.commitZoneDrag(this.isQueueModifier(e));
+                this.updateCommandGrid();
+                return;
+            }
             if (e.button === 0 && this.isDragBuilding) {
-                this.commitDragBuildLine();
+                this.commitDragBuildLine(this.isQueueModifier(e));
                 this.isDragBuilding = false;
                 this.dragBuildTiles = [];
             }
@@ -224,11 +240,11 @@ defineGameMethods({
             const wy = MF.oy + (my / rect.height) * MF.H;
 
             if (isRight) {
-                this.issueRightClickOrder(wx, wy);
+                this.issueRightClickOrder(wx, wy, this.shiftDown || !!e.shiftKey);
                 return;
             }
-            if (this.targetingMode) {
-                this.executeTargetingClick(wx, wy);
+            if (this.targetingMode && this.targetingMode !== 'zone') {
+                this.executeTargetingClick(wx, wy, this.shiftDown || !!e.shiftKey);
                 return;
             }
             this.panCameraToWorld(wx, wy);
@@ -254,9 +270,11 @@ defineGameMethods({
             // Update 5: typing in menus/forms (transfer amounts, save names) must not trigger game hotkeys
             const tag = e.target && e.target.tagName;
             if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+            // Update 10: Shift held = queue mode for every order
+            if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.shiftDown = true;
             // the home screen / save menu is open: Escape resumes, other game hotkeys are ignored
             if (this.homeOpen) {
-                if (e.code === 'Escape' && this.gameInProgress()) this.closeHome();
+                if (e.code === 'Escape' && this.sessionActive()) this.closeHome();
                 return;
             }
             if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
@@ -284,6 +302,7 @@ defineGameMethods({
                 this.isDragBuilding = false;
                 this.dragBuildTiles = [];
                 this.targetingMode = null;
+                this.zoneDrag = null;
                 this.updateRotateButtonUI();
                 this.updateCommandGrid();
             } else if (e.code === 'KeyJ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -319,9 +338,10 @@ defineGameMethods({
 
         window.addEventListener('keyup', (e) => {
             this.keys[e.code] = false;
+            if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.shiftDown = false;
         });
         // releasing focus (alt-tab, clicking into a menu field) must never leave the camera scrolling
-        window.addEventListener('blur', () => { WASD_CODES.forEach(k => { this.keys[k] = false; }); });
+        window.addEventListener('blur', () => { WASD_CODES.forEach(k => { this.keys[k] = false; }); this.shiftDown = false; });
         document.addEventListener('focusin', (e) => {
             const t = e.target && e.target.tagName;
             if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') WASD_CODES.forEach(k => { this.keys[k] = false; });

@@ -471,6 +471,7 @@ function initSprites() {
     });
 
     // Armored Vehicles (facing right -> +X)
+    // Update 10: hull only — the roof-mounted .50 cal is drawn on its own rotating layer (veh_humvee_turret)
     SpriteBank.veh_humvee = createPixelCanvas(40, 28, (ctx) => {
         ctx.fillStyle = '#11161d';
         ctx.fillRect(4, 2, 32, 24);
@@ -478,12 +479,6 @@ function initSprites() {
         ctx.fillRect(5, 4, 30, 20);
         ctx.fillStyle = '#222b35';
         ctx.fillRect(24, 6, 6, 16);
-        ctx.fillStyle = '#30363d';
-        ctx.beginPath();
-        ctx.arc(16, 14, 5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#161b22';
-        ctx.fillRect(16, 13, 16, 2);
     });
 
     SpriteBank.veh_mrap = createPixelCanvas(44, 30, (ctx) => {
@@ -495,8 +490,6 @@ function initSprites() {
         ctx.fillRect(8, 6, 22, 18);
         ctx.fillStyle = '#222b35';
         ctx.fillRect(31, 7, 5, 16);
-        ctx.fillStyle = '#30363d';
-        ctx.fillRect(18, 12, 16, 3);
     });
 
     SpriteBank.veh_stryker = createPixelCanvas(48, 30, (ctx) => {
@@ -506,8 +499,6 @@ function initSprites() {
         ctx.fillRect(5, 4, 38, 22);
         ctx.fillStyle = '#3a4738';
         ctx.fillRect(8, 7, 26, 16);
-        ctx.fillStyle = '#161b22';
-        ctx.fillRect(22, 13, 18, 3);
     });
 
     SpriteBank.veh_bradley = createPixelCanvas(48, 32, (ctx) => {
@@ -516,12 +507,6 @@ function initSprites() {
         ctx.fillRect(3, 26, 42, 5);
         ctx.fillStyle = '#556347';
         ctx.fillRect(5, 5, 38, 22);
-        ctx.fillStyle = '#3f4b34';
-        ctx.beginPath();
-        ctx.arc(22, 16, 9, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#161b22';
-        ctx.fillRect(24, 14, 21, 4);
     });
 
     SpriteBank.veh_blackhawk = createPixelCanvas(56, 56, (ctx) => {
@@ -545,10 +530,6 @@ function initSprites() {
         ctx.fillRect(3, 27, 48, 6);
         ctx.fillStyle = '#6c6249';
         ctx.fillRect(5, 6, 42, 22);
-        ctx.fillStyle = '#524a36';
-        ctx.fillRect(12, 8, 22, 18);
-        ctx.fillStyle = '#262b33';
-        ctx.fillRect(30, 15, 24, 4);
     });
 
     // Zombies
@@ -1158,17 +1139,6 @@ function initSprites() {
         ctx.fillRect(35, 6, 10, 18);
         ctx.fillStyle = '#222b35';
         ctx.fillRect(40, 8, 4, 14);
-        ctx.fillStyle = '#3b4433'; // launcher pod
-        ctx.fillRect(7, 6, 26, 18);
-        ctx.fillStyle = '#161b22'; // 6 rocket tubes
-        for (let ty = 0; ty < 2; ty++) for (let tx = 0; tx < 3; tx++) {
-            ctx.beginPath();
-            ctx.arc(12 + tx * 7, 11 + ty * 8, 2, 0, Math.PI * 2);
-            ctx.fill();
-        }
-        ctx.fillStyle = '#d29922';
-        ctx.fillRect(9, 8, 14, 2);
-        ctx.fillRect(9, 20, 14, 2);
     });
 
     SpriteBank.veh_flameapc = createPixelCanvas(44, 32, (ctx) => {
@@ -1179,14 +1149,6 @@ function initSprites() {
         ctx.fillRect(5, 5, 34, 22);
         ctx.fillStyle = '#48482f';
         ctx.fillRect(8, 8, 18, 16);
-        ctx.fillStyle = '#30363d'; // flame turret
-        ctx.beginPath();
-        ctx.arc(26, 16, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#161b22';
-        ctx.fillRect(28, 14, 14, 4);
-        ctx.fillStyle = '#ffa657'; // pilot light
-        ctx.fillRect(41, 15, 2, 2);
         ctx.fillStyle = '#f85149'; // fuel tanks
         ctx.fillRect(9, 9, 4, 6);
         ctx.fillRect(9, 17, 4, 6);
@@ -1351,5 +1313,208 @@ function initSprites() {
     SpriteBank.veh_civ_van = civCar(46, 26, '#c9c2b0', '#b0a994', (ctx, w, h) => {
         ctx.fillStyle = '#1f6feb'; // faded company stripe
         ctx.fillRect(5, Math.floor(h / 2) - 1, 24, 2);
+    });
+    // ========================================================================
+    // UPDATE 10: ROTATING TURRET LAYERS (drawn over the hull at TURRET_PIVOTS, rotated independently)
+    // Each layer is centred on the turret pivot and faces +X; at rest it reproduces the V9 artwork exactly.
+    // ========================================================================
+    SpriteBank.veh_abrams_turret = createPixelCanvas(64, 24, (ctx) => {
+        ctx.fillStyle = '#524a36';
+        ctx.fillRect(21, 3, 22, 18);
+        ctx.fillStyle = '#262b33';
+        ctx.fillRect(39, 10, 24, 4);
+    });
+    SpriteBank.veh_humvee_turret = createPixelCanvas(44, 12, (ctx) => {
+        ctx.fillStyle = '#30363d';
+        ctx.beginPath();
+        ctx.arc(22, 6, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#161b22';
+        ctx.fillRect(22, 5, 16, 2);
+    });
+    SpriteBank.veh_mrap_turret = createPixelCanvas(36, 10, (ctx) => {
+        ctx.fillStyle = '#30363d';
+        ctx.fillRect(15, 2, 6, 6);
+        ctx.fillRect(16, 4, 16, 3);
+    });
+    SpriteBank.veh_stryker_turret = createPixelCanvas(40, 10, (ctx) => {
+        ctx.fillStyle = '#30363d';
+        ctx.fillRect(16, 2, 6, 6);
+        ctx.fillStyle = '#161b22';
+        ctx.fillRect(18, 3, 18, 3);
+    });
+    SpriteBank.veh_bradley_turret = createPixelCanvas(52, 20, (ctx) => {
+        ctx.fillStyle = '#3f4b34';
+        ctx.beginPath();
+        ctx.arc(26, 10, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#161b22';
+        ctx.fillRect(28, 8, 21, 4);
+    });
+    SpriteBank.veh_flameapc_turret = createPixelCanvas(40, 16, (ctx) => {
+        ctx.fillStyle = '#30363d';
+        ctx.beginPath();
+        ctx.arc(20, 8, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#161b22';
+        ctx.fillRect(22, 6, 14, 4);
+        ctx.fillStyle = '#ffa657';
+        ctx.fillRect(35, 7, 2, 2);
+    });
+    SpriteBank.veh_rockettruck_turret = createPixelCanvas(28, 20, (ctx) => {
+        ctx.fillStyle = '#3b4433';
+        ctx.fillRect(1, 1, 26, 18);
+        ctx.fillStyle = '#161b22';
+        for (let ty = 0; ty < 2; ty++) for (let tx = 0; tx < 3; tx++) {
+            ctx.beginPath();
+            ctx.arc(6 + tx * 7, 6 + ty * 8, 2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.fillStyle = '#d29922';
+        ctx.fillRect(3, 3, 14, 2);
+        ctx.fillRect(3, 15, 14, 2);
+    });
+
+    // ========================================================================
+    // UPDATE 10: CONNECTED WALL PIECES — one sprite per 4-bit neighbour mask (N=1, E=2, S=4, W=8).
+    // A lone piece draws as a straight run in its own orientation (wall_lone_h / wall_lone_v). Runs reach the tile
+    // edge so adjacent sections join without gaps; bends and junctions get a steel corner post; straight runs carry
+    // ladder rungs on their outer face (the access point for infantry climbing on top).
+    // ========================================================================
+    const wallPiece = (arms, orient) => createPixelCanvas(32, 32, (ctx) => {
+        // Precast concrete barrier, top-down: dark footing, concrete side faces, a lighter walkway slab on top with
+        // expansion joints, and steel guard rails (with posts) along both outer edges so troops can man it safely.
+        const T = 11; // half thickness: a horizontal run spans y 5..27
+        if (arms === 0) arms = orient === 'v' ? 5 : 10;
+        const runs = [];
+        if (arms & 1) runs.push([16 - T, 0, 2 * T, 16 + T, 'v']);
+        if (arms & 4) runs.push([16 - T, 16 - T, 2 * T, 16 + T, 'v']);
+        if (arms & 8) runs.push([0, 16 - T, 16 + T, 2 * T, 'h']);
+        if (arms & 2) runs.push([16 - T, 16 - T, 16 + T, 2 * T, 'h']);
+        const layer = (col, inset) => {
+            ctx.fillStyle = col;
+            for (const [x, y, w, h] of runs) ctx.fillRect(x + inset, y + inset, Math.max(0, w - 2 * inset), Math.max(0, h - 2 * inset));
+        };
+        layer('#1f242b', 0);   // footing / shadow outline
+        layer('#596169', 1);   // concrete side faces (seen from above as a darker rim)
+        layer('#7a838c', 3);   // slab
+        layer('#8b949e', 5);   // walkway
+        // expansion joints across the walkway
+        ctx.fillStyle = '#6b747d';
+        for (const [x, y, w, h, d] of runs) {
+            if (d === 'h') { for (let jx = 8; jx < 32; jx += 8) if (jx >= x && jx < x + w) ctx.fillRect(jx, y + 5, 1, h - 10); }
+            else { for (let jy = 8; jy < 32; jy += 8) if (jy >= y && jy < y + h) ctx.fillRect(x + 5, jy, w - 10, 1); }
+        }
+        // weathering flecks
+        ctx.fillStyle = '#97a0a9';
+        for (const [x, y, w, h, d] of runs) {
+            for (let k = 0; k < 4; k++) { const fx = x + 6 + ((k * 7 + (d === 'h' ? 3 : 0)) % Math.max(1, w - 12)), fy = y + 6 + ((k * 5 + 2) % Math.max(1, h - 12)); ctx.fillRect(fx, fy, 1, 1); }
+        }
+        // guard rails (steel) with posts along both long edges of every run
+        ctx.fillStyle = '#d0d7de';
+        for (const [x, y, w, h, d] of runs) {
+            if (d === 'h') {
+                ctx.fillRect(x, y + 2, w, 1); ctx.fillRect(x, y + h - 3, w, 1);
+                for (let px = 2; px < 32; px += 6) if (px >= x && px + 2 <= x + w) { ctx.fillRect(px, y + 1, 2, 3); ctx.fillRect(px, y + h - 4, 2, 3); }
+            } else {
+                ctx.fillRect(x + 2, y, 1, h); ctx.fillRect(x + w - 3, y, 1, h);
+                for (let py = 2; py < 32; py += 6) if (py >= y && py + 2 <= y + h) { ctx.fillRect(x + 1, py, 3, 2); ctx.fillRect(x + w - 4, py, 3, 2); }
+            }
+        }
+        const straight = arms === 5 || arms === 10;
+        if (!straight) {
+            // corner / junction / end: a square concrete pillar block; rails close every side that has no wall
+            ctx.fillStyle = '#1f242b'; ctx.fillRect(4, 4, 24, 24);
+            ctx.fillStyle = '#596169'; ctx.fillRect(5, 5, 22, 22);
+            ctx.fillStyle = '#7a838c'; ctx.fillRect(7, 7, 18, 18);
+            ctx.fillStyle = '#8b949e'; ctx.fillRect(9, 9, 14, 14);
+            ctx.fillStyle = '#6b747d'; ctx.fillRect(15, 9, 1, 14); ctx.fillRect(9, 15, 14, 1);
+            ctx.fillStyle = '#d0d7de';
+            if (!(arms & 1)) { ctx.fillRect(6, 6, 20, 1); for (let px = 6; px <= 24; px += 6) ctx.fillRect(px, 5, 2, 3); }
+            if (!(arms & 4)) { ctx.fillRect(6, 25, 20, 1); for (let px = 6; px <= 24; px += 6) ctx.fillRect(px, 24, 2, 3); }
+            if (!(arms & 8)) { ctx.fillRect(6, 6, 1, 20); for (let py = 6; py <= 24; py += 6) ctx.fillRect(5, py, 3, 2); }
+            if (!(arms & 2)) { ctx.fillRect(25, 6, 1, 20); for (let py = 6; py <= 24; py += 6) ctx.fillRect(24, py, 3, 2); }
+            // hazard marker on the pillar
+            ctx.fillStyle = '#d29922'; ctx.fillRect(14, 14, 4, 4);
+            ctx.fillStyle = '#161b22'; ctx.fillRect(15, 15, 2, 2);
+        } else {
+            // steel access ladder on the outer face (the way up for infantry)
+            ctx.fillStyle = '#c9d1d9';
+            if (arms === 10) { ctx.fillRect(12, 27, 1, 5); ctx.fillRect(21, 27, 1, 5); for (let y = 28; y <= 31; y += 2) ctx.fillRect(13, y, 8, 1); }
+            else { ctx.fillRect(27, 12, 5, 1); ctx.fillRect(27, 21, 5, 1); for (let x = 28; x <= 31; x += 2) ctx.fillRect(x, 13, 1, 8); }
+        }
+    });
+    SpriteBank.wall_mask = [];
+    for (let m = 1; m < 16; m++) SpriteBank.wall_mask[m] = wallPiece(m, 'h');
+    SpriteBank.wall_lone_h = wallPiece(0, 'h');
+    SpriteBank.wall_lone_v = wallPiece(0, 'v');
+    SpriteBank.wall_mask[0] = SpriteBank.wall_lone_h;
+    SpriteBank.bld_wall = SpriteBank.wall_lone_h;   // portrait / legacy references keep working
+
+    // Update 10: Watchtower (32 wide, 48 tall — the frame rises above its 1-tile footprint)
+    SpriteBank.bld_watchtower = createPixelCanvas(32, 48, (ctx) => {
+        // Concrete watchtower in the same palette as the barrier walls: footings, pillars, cross braces, a concrete
+        // observation deck with guard rails, searchlight and antenna.
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';           // ground shadow
+        ctx.fillRect(6, 38, 24, 8);
+        ctx.fillStyle = '#1f242b';                      // footings
+        ctx.fillRect(3, 39, 8, 7); ctx.fillRect(21, 39, 8, 7);
+        ctx.fillStyle = '#596169';
+        ctx.fillRect(4, 40, 6, 5); ctx.fillRect(22, 40, 6, 5);
+        ctx.fillStyle = '#596169';                      // concrete pillars
+        ctx.fillRect(6, 14, 4, 28); ctx.fillRect(22, 14, 4, 28);
+        ctx.fillStyle = '#7a838c';
+        ctx.fillRect(7, 14, 2, 28); ctx.fillRect(23, 14, 2, 28);
+        ctx.strokeStyle = '#8b949e';                    // steel cross braces
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(8, 40); ctx.lineTo(24, 24); ctx.moveTo(24, 40); ctx.lineTo(8, 24);
+        ctx.moveTo(8, 32); ctx.lineTo(24, 32);
+        ctx.stroke();
+        ctx.fillStyle = '#1f242b';                      // deck outline
+        ctx.fillRect(2, 8, 28, 10);
+        ctx.fillStyle = '#596169';                      // deck side face
+        ctx.fillRect(3, 9, 26, 8);
+        ctx.fillStyle = '#7a838c';                      // deck slab
+        ctx.fillRect(4, 9, 24, 7);
+        ctx.fillStyle = '#8b949e';                      // walkway
+        ctx.fillRect(6, 10, 20, 5);
+        ctx.fillStyle = '#6b747d';
+        ctx.fillRect(12, 10, 1, 5); ctx.fillRect(19, 10, 1, 5);
+        ctx.fillStyle = '#d0d7de';                      // guard rails & posts
+        ctx.fillRect(3, 6, 26, 1); ctx.fillRect(3, 16, 26, 1);
+        for (let x = 3; x <= 27; x += 6) { ctx.fillRect(x, 5, 2, 3); ctx.fillRect(x, 15, 2, 3); }
+        ctx.fillStyle = '#30363d';                      // searchlight housing
+        ctx.fillRect(13, 0, 6, 6);
+        ctx.fillStyle = '#f2cc60';
+        ctx.fillRect(14, 1, 4, 3);
+        ctx.fillStyle = '#58a6ff';                      // radio glow
+        ctx.fillRect(22, 2, 2, 3);
+        ctx.fillStyle = '#d29922';                      // antenna
+        ctx.fillRect(8, 0, 1, 6);
+    });
+
+    // Update 10: Food Delivery Personnel (24x24 facing right -> +X): ration backpack, no weapon, carrying a crate
+    SpriteBank.unit_fooddelivery = createPixelCanvas(24, 24, (ctx) => {
+        ctx.fillStyle = '#5a6b4e'; // olive fatigues
+        ctx.fillRect(6, 5, 10, 14);
+        ctx.fillStyle = '#8c6239'; // ration backpack
+        ctx.fillRect(2, 7, 5, 10);
+        ctx.fillStyle = '#d29922';
+        ctx.fillRect(2, 10, 5, 1); ctx.fillRect(2, 13, 5, 1);
+        ctx.fillStyle = '#b59b6d'; // ration crate carried in front
+        ctx.fillRect(12, 11, 7, 6);
+        ctx.fillStyle = '#d4bc90';
+        ctx.fillRect(13, 12, 5, 1);
+        ctx.fillStyle = '#f85149';
+        ctx.fillRect(15, 14, 1, 2);
+        ctx.fillStyle = '#4a5740'; // field cap
+        ctx.beginPath();
+        ctx.arc(11, 12, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#e3b341';
+        ctx.fillRect(8, 11, 7, 1);
+        ctx.fillStyle = '#79c0ff';
+        ctx.fillRect(14, 10, 2, 4);
     });
 }

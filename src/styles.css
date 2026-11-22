@@ -272,7 +272,7 @@ html, body {
     background: linear-gradient(180deg, #131820 0%, #0b0e14 100%);
     border-top: 2px solid #30363d;
     display: grid;
-    grid-template-columns: 168px 1fr 336px;
+    grid-template-columns: 168px 1fr 416px;   /* Update 10: command grid gained a fifth column */
     gap: 8px;
     padding: 6px 10px;
     z-index: 20;
@@ -477,7 +477,7 @@ html, body {
 /* Right 4x3 Tactical Command Grid */
 #command-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);   /* Update 10: 15 command slots */
     grid-template-rows: repeat(3, 1fr);
     gap: 5px;
     background: #0f141b;
@@ -663,10 +663,14 @@ html, body {
 .mode-btn.active { border-color: #3fb950; color: #7ee787; background: #1c3826; }
 .deploy-btn.alt { background: linear-gradient(180deg, #30363d 0%, #161b22 100%); border-color: #8b949e; box-shadow: none; }
 #home-note { min-height: 20px; margin-top: 8px; color: #ffd166; font-size: 16px; }
+/* Update 10: endgame options & return-to-menu */
+.end-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.end-actions .deploy-btn { font-size: 20px; padding: 7px 18px; }
+.deploy-btn.warn { border-color: #d29922; color: #ffd166; }
 
 @media (max-width: 860px) {
     #bottom-console {
-        grid-template-columns: 120px 1fr 240px;
+        grid-template-columns: 120px 1fr 300px;
         height: 154px;
         min-height: 154px;
     }

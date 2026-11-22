@@ -16,11 +16,13 @@ defineGameMethods({
         for (const e of this.entities) {
             if (!NAV_STRUCTURE_CATS.has(e.category)) continue;
             cnt++;
-            sig = (sig * 31 + e.id * 7 + Math.round(e.x) + (e.type === 'gate' ? 3 : 0)) % 1000000007;
+            // Update 10: finishing a blueprint changes the grid too (wall / gate blueprints don't block until built)
+            sig = (sig * 31 + e.id * 7 + Math.round(e.x) + (e.type === 'gate' ? 3 : 0) + (e.underConstruction ? 11 : 0)) % 1000000007;
         }
         const key = cnt + ':' + sig + ':' + (this.terrain ? this.terrain.length : 0);
         if (!force && this.navBlocked && this._navKey === key) return;
         this._navKey = key;
+        this.rebuildWallIndex();
         if (!this.navBlocked || this.navBlocked.length !== N) { this.navBlocked = new Uint8Array(N); this.navClear = new Uint8Array(N); }
         const nb = this.navBlocked;
         for (let r = 0; r < rows; r++) {
@@ -57,6 +59,8 @@ defineGameMethods({
     },
 
     navStampStructure(e, put) {
+        // Update 10: an unfinished wall / gate is only a marked foundation — it neither blocks nor routes around
+        if (e.category === 'building' && e.underConstruction && (e.type === 'wall' || e.type === 'gate')) return;
         const R = Math.max(10, (e.radius || 16) - 6);
         const c0 = Math.floor((e.x - R) / TILE_SIZE), c1 = Math.floor((e.x + R) / TILE_SIZE);
         const r0 = Math.floor((e.y - R) / TILE_SIZE), r1 = Math.floor((e.y + R) / TILE_SIZE);
@@ -287,7 +291,8 @@ defineGameMethods({
     // clear and otherwise follow a cached A* route, with stuck detection & re-routing.
     moveEntityToward(ent, tx, ty, dt) {
         ent._movedAt = this.elapsedTime;
-        ent._goalDist = Math.hypot(tx - ent.x, ty - ent.y);
+        // Update 10: with another waypoint queued the braking distance includes the next leg (no full stop between legs)
+        ent._goalDist = Math.hypot(tx - ent.x, ty - ent.y) + (ent._goalExtra || 0);
         ent._goalFrame = this.frameStamp;
         if (ent.isAir || ent.landed || (!this.navBlocked && !this.infinite) || ent.category === 'building') return this.steerToward(ent, tx, ty, dt);
         const isZ = ent.category === 'zombie';

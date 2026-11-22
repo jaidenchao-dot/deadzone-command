@@ -51,6 +51,13 @@ class DeadzoneRTSGame {
 
         this.lastClickTime = 0;
         this.lastClickedEntType = null;
+        // Update 10: Shift = queue mode, delivery-zone drag, fortification index, endgame continuation flags
+        this.shiftDown = false;
+        this.zoneDrag = null;
+        this.wallTiles = new Map();
+        this.wallVis = new Map();
+        this.endShown = { defeat: false, victory: false };
+        this.endModalPending = false;
         this.nextEntityId = 1;
         this.radioTimer = 0;
         this.districtCheckTimer = 0;
@@ -200,6 +207,13 @@ class DeadzoneRTSGame {
         this.gameOver = false;
         this.buildPlacementType = null;
         this.targetingMode = null;
+        // Update 10
+        this.zoneDrag = null;
+        this.endShown = { defeat: false, victory: false };
+        this.endModalPending = false;
+        this.endKind = null;
+        this.wallTiles.clear(); this.wallVis.clear(); this.wallVersion = 0;
+        document.getElementById('end-modal').style.display = 'none';
 
         document.getElementById('btn-pause').classList.remove('active-pause');
         document.getElementById('pause-banner').style.display = 'none';
@@ -448,6 +462,8 @@ class DeadzoneRTSGame {
 
             if (ent.muzzleFlash > 0) ent.muzzleFlash = Math.max(0, ent.muzzleFlash - dt);
             if (ent.cooldown > 0) ent.cooldown = Math.max(0, ent.cooldown - dt);
+            // Update 10: magazine reloads tick for every armed unit, vehicle & turret
+            if (ent.reloading > 0 || ent.secReloading > 0) this.updateReload(ent, dt);
 
             // Update 3: infection countdown — infected humans turn when it runs out
             if (ent.infected) {
@@ -525,7 +541,22 @@ class DeadzoneRTSGame {
             p.y += p.vy * dt;
             p.traveled += Math.hypot(p.vx * dt, p.vy * dt);
 
+            // Update 10: straight ground fire stops at the first solid wall section in its path
+            if (p.ground && this.wallTiles.size > 0 && p.traveled > 24) {
+                const w = this.wallAtPoint(p.x, p.y);
+                if (w && !(w.type === 'gate' && w.isOpen)) {
+                    if (this.areHostile(p.faction, w.faction)) this.damageEntity(w, p.damage, p.faction);
+                    this.spawnImpactParticles(p.x, p.y, '#8b949e', 3);
+                    this.projectiles.splice(i, 1);
+                    continue;
+                }
+            }
+
             if (p.traveled >= p.maxDist) {
+                // Update 10: land exactly on the aim point (a long frame used to carry the round past its target)
+                const over = p.traveled - p.maxDist, sp = Math.hypot(p.vx, p.vy) || 1;
+                p.x -= (p.vx / sp) * over;
+                p.y -= (p.vy / sp) * over;
                 this.applyProjectileImpact(p);
                 this.projectiles.splice(i, 1);
             }

@@ -110,21 +110,30 @@ defineGameMethods({
 
         for (const ent of this.entities) {
             if (ent.faction !== 'player' || !ent.vision) continue;
+            const vis = this.entityVision(ent);   // Update 10
             const c0 = Math.floor(ent.x / TILE_SIZE);
             const r0 = Math.floor(ent.y / TILE_SIZE);
-            const tileRad = Math.ceil(ent.vision / TILE_SIZE);
+            const tileRad = Math.ceil(vis / TILE_SIZE);
 
             for (let r = Math.max(0, r0 - tileRad); r <= Math.min(MAP_ROWS - 1, r0 + tileRad); r++) {
                 for (let c = Math.max(0, c0 - tileRad); c <= Math.min(MAP_COLS - 1, c0 + tileRad); c++) {
                     const wx = (c + 0.5) * TILE_SIZE;
                     const wy = (r + 0.5) * TILE_SIZE;
-                    if (Math.hypot(wx - ent.x, wy - ent.y) <= ent.vision) {
+                    if (Math.hypot(wx - ent.x, wy - ent.y) <= vis) {
                         this.fog[r][c] = 2;
                     }
                 }
             }
         }
         this.refreshEnemyIntel();
+    },
+
+    // Update 10: sight range actually granted — an unfinished structure (e.g. a Watchtower blueprint) only sees its
+    // immediate surroundings; infantry standing on a wall see further
+    entityVision(ent) {
+        if (ent.category === 'building' && ent.underConstruction) return Math.min(ent.vision, 120);
+        if (ent.onWall) return ent.vision * WALL_VISION_BONUS;
+        return ent.vision;
     },
 
     // ========================================================================

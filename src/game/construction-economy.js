@@ -47,11 +47,15 @@ defineGameMethods({
         return best;
     },
 
-    canPlaceBuildingAt(type, sx, sy) {
+    // Update 10: `mountWall` — a turret may sit on top of a finished, empty wall section (overlap rules don't apply)
+    canPlaceBuildingAt(type, sx, sy, mountWall = null) {
         const def = BUILDING_DEFS[type];
         const half = (def.size * TILE_SIZE) / 2;
         if (sx - half < 128 || sx + half > MAP_WIDTH - 128 || sy - half < 64 || sy + half > MAP_HEIGHT - 128) {
             return false;
+        }
+        if (type === 'turret' && mountWall) {
+            return this.isMountableWall(mountWall) && this.validateWallOccupants(mountWall) === 0 && Math.hypot(mountWall.x - sx, mountWall.y - sy) < 4;
         }
 
         if (def.requiresDepot) {
@@ -81,7 +85,9 @@ defineGameMethods({
         return true;
     },
 
-    tryPlaceBuilding(wx, wy) {
+    // Update 10: places a BLUEPRINT and sends the selected engineers to build it (`queue` = Shift: keep placing,
+    // and append the site to the engineers' queues). Without an engineer selected the nearest free one is assigned.
+    tryPlaceBuilding(wx, wy, queue = false) {
         const type = this.buildPlacementType;
         if (!type) return;
         const def = BUILDING_DEFS[type];
@@ -99,6 +105,13 @@ defineGameMethods({
             ? Math.floor(wy / TILE_SIZE) * TILE_SIZE + TILE_SIZE / 2
             : Math.round(wy / 16) * 16;
 
+        // Update 10: a turret dropped on a finished wall section becomes a wall-mounted turret
+        let mountWall = null;
+        if (type === 'turret') {
+            mountWall = this.findMountableWallAt(wx, wy);
+            if (mountWall) { sx = mountWall.x; sy = mountWall.y; }
+        }
+
         let targetDepot = null;
         if (def.requiresDepot) {
             targetDepot = this.findNearestFreeDepot(wx, wy, 56);
@@ -111,8 +124,8 @@ defineGameMethods({
             sy = targetDepot.y;
         }
 
-        if (!this.canPlaceBuildingAt(type, sx, sy)) {
-            this.showRadio('INVALID BUILD LOCATION — OBSTRUCTED BY CITY STRUCTURE OR UNEXPLORED.');
+        if (!this.canPlaceBuildingAt(type, sx, sy, mountWall)) {
+            this.showRadio(mountWall ? 'THAT WALL SECTION IS OCCUPIED — TURRETS NEED AN EMPTY FINISHED SECTION.' : 'INVALID BUILD LOCATION — OBSTRUCTED BY CITY STRUCTURE OR UNEXPLORED.');
             sfx.playRadioAck('alert');
             return;
         }
@@ -121,6 +134,7 @@ defineGameMethods({
         this.fuel -= def.fuel;
         const bld = this.createBuilding(type, sx, sy, true, this.placementRotation);
         this.startConstruction(bld);
+        if (mountWall) { bld.mountedOn = mountWall.id; bld.elevated = true; mountWall.mountedTurret = bld.id; }
 
         if (targetDepot) {
             bld.depotId = targetDepot.id;
@@ -131,10 +145,20 @@ defineGameMethods({
 
         this.spawnImpactParticles(sx, sy, '#8b949e', 14);
         sfx.playRadioAck('build');
-        this.showRadio(`CONSTRUCTION STARTED: ${def.name.toUpperCase()} (${def.buildTime || 0}s)`);
         sfx.playConstruction();
 
-        if (type !== 'wall' && type !== 'gate') {
+        // Update 10: who builds it
+        const engs = this.getSelectedMobileForces().filter(u => u.type === 'engineer');
+        if (engs.length > 0) {
+            this.issueOrders(engs, { kind: 'build', bldId: bld.id }, queue);
+            this.showRadio(`🏗 BLUEPRINT PLACED: ${def.name.toUpperCase()} — ${engs.length} ENGINEER(S) ${queue ? 'QUEUED' : 'MOVING TO BUILD IT'} (${def.buildTime || 0}s OF WORK).`);
+        } else {
+            const e = this.autoAssignEngineer(bld);
+            this.showRadio(e ? `🏗 BLUEPRINT PLACED: ${def.name.toUpperCase()} — ${e.name.toUpperCase()} DISPATCHED TO BUILD IT.`
+                             : `🏗 BLUEPRINT PLACED: ${def.name.toUpperCase()} — NO ENGINEER AVAILABLE. SELECT ONE AND RIGHT-CLICK THE SITE.`);
+        }
+
+        if (type !== 'wall' && type !== 'gate' && !queue) {
             this.buildPlacementType = null;
             this.updateRotateButtonUI();
         }
@@ -142,50 +166,58 @@ defineGameMethods({
         this.updateSelectionUI();
     },
 
+    // Update 10: horizontal, vertical or L-shaped drag (bends get a corner piece); orientation follows the drag
     updateDragBuildLine(wx, wy) {
         if (!this.dragBuildStart) return;
         const endX = Math.floor(wx / TILE_SIZE) * TILE_SIZE + TILE_SIZE / 2;
         const endY = Math.floor(wy / TILE_SIZE) * TILE_SIZE + TILE_SIZE / 2;
-
-        const dx = endX - this.dragBuildStart.x;
-        const dy = endY - this.dragBuildStart.y;
-        const tiles = [];
-
-        if (Math.abs(dx) >= Math.abs(dy)) {
-            const step = dx >= 0 ? TILE_SIZE : -TILE_SIZE;
-            const count = Math.min(24, Math.floor(Math.abs(dx) / TILE_SIZE));
-            for (let i = 0; i <= count; i++) {
-                tiles.push({ x: this.dragBuildStart.x + i * step, y: this.dragBuildStart.y });
-            }
-        } else {
-            const step = dy >= 0 ? TILE_SIZE : -TILE_SIZE;
-            const count = Math.min(24, Math.floor(Math.abs(dy) / TILE_SIZE));
-            for (let i = 0; i <= count; i++) {
-                tiles.push({ x: this.dragBuildStart.x, y: this.dragBuildStart.y + i * step });
-            }
-        }
-        this.dragBuildTiles = tiles;
+        this.dragBuildTiles = this.dragBuildPath(this.dragBuildStart, endX, endY);
     },
 
-    commitDragBuildLine() {
+    // Update 10: every segment is a blueprint; the selected engineers build them in order (nearest end first)
+    commitDragBuildLine(queue = false) {
         const type = this.buildPlacementType;
         if (!type || this.dragBuildTiles.length === 0) return;
         const def = BUILDING_DEFS[type];
         let builtCount = 0;
+        const placed = [];
+        const dragged = this.dragBuildTiles.length > 1;
 
         for (const tile of this.dragBuildTiles) {
             if (this.scrap < def.scrap || this.fuel < def.fuel) break;
             if (this.canPlaceBuildingAt(type, tile.x, tile.y)) {
                 this.scrap -= def.scrap;
                 this.fuel -= def.fuel;
-                this.startConstruction(this.createBuilding(type, tile.x, tile.y, true, this.placementRotation));
+                // a dragged gate / wall takes the drag direction; a single click keeps the manual [R] rotation
+                let rot = this.placementRotation;
+                if (dragged && tile.orient === 'v') rot = 1;
+                else if (dragged && tile.orient === 'h') rot = 0;
+                const b = this.createBuilding(type, tile.x, tile.y, true, rot);
+                if (type === 'wall') b.orient = tile.orient === 'v' ? 'v' : 'h';
+                this.startConstruction(b);
+                placed.push(b);
                 builtCount++;
             }
         }
 
         if (builtCount > 0) {
+            const engs = this.getSelectedMobileForces().filter(u => u.type === 'engineer');
+            if (engs.length > 0) {
+                const cx = engs.reduce((a, e) => a + e.x, 0) / engs.length, cy = engs.reduce((a, e) => a + e.y, 0) / engs.length;
+                const first = placed[0], last = placed[placed.length - 1];
+                if (Math.hypot(last.x - cx, last.y - cy) < Math.hypot(first.x - cx, first.y - cy)) placed.reverse();
+                this.issueOrderList(engs, placed.map(b => ({ kind: 'build', bldId: b.id })), queue);
+            } else {
+                this.autoAssignEngineer(placed[0]);
+                if (placed.length > 1) {
+                    const e = this.entities.find(u => u.state === 'build' && u.targetId === placed[0].id) ||
+                              this.entities.find(u => u.faction === 'player' && u.type === 'engineer' && u.orders && u.orders.some(o => o.bldId === placed[0].id));
+                    if (e) this.issueOrderList([e], placed.slice(1).map(b => ({ kind: 'build', bldId: b.id })), true);
+                }
+            }
             sfx.playRadioAck('build');
-            this.showRadio(`CONSTRUCTING ${builtCount}x ${def.name.toUpperCase()} SEGMENTS (${def.buildTime || 0}s EACH).`);
+            this.showRadio(`🏗 ${builtCount}x ${def.name.toUpperCase()} BLUEPRINT(S) PLACED — ENGINEERS BUILD THEM ONE AFTER ANOTHER (${def.buildTime || 0}s EACH).`);
+            this._navCheckT = 0;
             this.updateSelectionUI();
         }
     },
@@ -202,19 +234,25 @@ defineGameMethods({
         let refundScrap = 0;
         let refundFuel = 0;
         selectedBlds.forEach(bld => {
-            const def = BUILDING_DEFS[bld.type];
-            refundScrap += Math.floor((def.scrap || 0) * 0.6);
-            refundFuel += Math.floor((def.fuel || 0) * 0.6);
+            // Update 10: blueprints refund what was never built; engineers on the site are released
+            const r = this.dismantleRefund(bld);
+            refundScrap += r.scrap;
+            refundFuel += r.fuel;
             if (bld.type === 'collector' && bld.depotId) {
                 const dep = this.entities.find(d => d.id === bld.depotId);
                 if (dep) dep.claimedBy = null;
             }
+            this.releaseSiteWorkers(bld);
+            this.purgeOrdersFor(bld.id);
+            if (bld.type === 'wall') this.onWallDestroyed(bld);
+            if (bld.type === 'turret' && bld.mountedOn) { const w = this.getEntityById(bld.mountedOn); if (w && w.mountedTurret === bld.id) w.mountedTurret = null; }
             this.spawnImpactParticles(bld.x, bld.y, '#d29922', 12);
             const idx = this.entities.indexOf(bld);
             if (idx !== -1) this.entities.splice(idx, 1);
             bld._removed = true;
             this.selectedIds.delete(bld.id);
         });
+        this._navCheckT = 0;
 
         this.scrap += refundScrap;
         this.fuel += refundFuel;
@@ -327,6 +365,8 @@ defineGameMethods({
         const def = BUILDING_DEFS[bld.type];
         if (!def || !def.buildTime) return bld;
         bld.underConstruction = true;
+        bld.blueprint = true;          // Update 10: progresses only while engineers work on it
+        bld.workers = [];
         bld.buildTime = def.buildTime;
         bld.buildProgress = 0;
         bld.hp = Math.max(1, Math.round(bld.maxHp * 0.1));
@@ -337,15 +377,21 @@ defineGameMethods({
         return this.entities.some(e => e.category === 'building' && e.faction === 'player' && e.type === type && !e.underConstruction);
     },
 
+    // Update 10: work only comes from engineers standing within reach; several cooperate with diminishing returns
     updateConstruction(bld, dt) {
-        // Engineers standing nearby speed construction up by 50%
-        const assisted = this.entities.some(e => e.faction === 'player' && e.type === 'engineer' && Math.hypot(e.x - bld.x, e.y - bld.y) < bld.radius + 110);
-        const step = dt * (assisted ? 1.5 : 1.0);
-        bld.buildAssisted = assisted;
+        const n = this.countActiveWorkers(bld);
+        bld.workerCount = n;
+        bld.buildAssisted = n > 1;
+        if (n === 0) return;                   // stalled: progress is kept until an engineer returns
+        const step = dt * this.constructionRate(n);
         bld.buildProgress = Math.min(bld.buildTime, bld.buildProgress + step);
         bld.hp = Math.min(bld.maxHp, bld.hp + (bld.maxHp * 0.9) * (step / bld.buildTime));
         if (bld.buildProgress >= bld.buildTime) {
             bld.underConstruction = false;
+            bld.blueprint = false;
+            this.releaseSiteWorkers(bld);
+            this.evictFromFootprint(bld);
+            this._navCheckT = 0;               // collision / nav / wall index pick the finished structure up at once
             this.spawnImpactParticles(bld.x, bld.y, '#3fb950', 12);
             if (bld.type !== 'wall' && bld.type !== 'gate') {
                 sfx.playRadioAck('build');
@@ -418,12 +464,23 @@ defineGameMethods({
         }
 
         if (bld.type === 'turret') {
-            const target = this.findNearestEnemy(bld.x, bld.y, bld.range);
+            // Update 10: smooth traverse, 150-round belt with reloads, no firing through walls (mounted turrets are elevated)
+            if (bld.mountedOn) {
+                const w = this.getEntityById(bld.mountedOn);
+                if (!w || w._removed) { this.showRadio('💥 WALL-MOUNTED TURRET LOST ITS WALL AND COLLAPSED!'); this.killEntity(bld, 'collapse'); return; }
+            }
+            let target = bld._autoTid ? this.getEntityById(bld._autoTid) : null;
+            if (target && (target.hp <= 0 || !this.areHostile('player', target.faction) || Math.hypot(target.x - bld.x, target.y - bld.y) > bld.range || !this.isEntityVisible(target) || !this.hasFireLine(bld, target))) target = null;
+            if (!target && this.elapsedTime >= (bld._autoScanAt || 0)) {
+                bld._autoScanAt = this.elapsedTime + 0.2 + Math.random() * 0.1;
+                target = this.findNearestEnemy(bld.x, bld.y, bld.range, false, (e) => this.hasFireLine(bld, e));
+            }
+            bld._autoTid = target ? target.id : null;
             if (target) {
-                bld.angle = Math.atan2(target.y - bld.y, target.x - bld.x);
-                if (bld.cooldown <= 0) {
+                if (this.aimAt(bld, target.x, target.y, dt, true) && this.weaponReady(bld)) {
                     bld.cooldown = bld.fireRate;
                     bld.muzzleFlash = 0.06;
+                    this.spendMagRound(bld);
                     this.fireProjectile(bld, target.x, target.y, 'rifle');
                 }
             }

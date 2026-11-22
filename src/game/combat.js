@@ -2,8 +2,10 @@
 // Projectiles, impacts, cruise missile, damage & death, hostility, target searches, impact effects
 defineGameMethods({
     fireProjectile(shooter, tx, ty, weaponType) {
-        const dx = tx - shooter.x;
-        const dy = ty - shooter.y;
+        // Update 10: rounds leave the actual muzzle (turret barrel tip / elevated position) and travel from there
+        const o = (shooter.category === 'vehicle' || shooter.onWall || shooter.elevated) ? this.muzzlePoint(shooter) : { x: shooter.x, y: shooter.y };
+        const dx = tx - o.x;
+        const dy = ty - o.y;
         const dist = Math.max(1, Math.hypot(dx, dy));
         const NEW_WEAPON_SPEED = { rockets: 430, bomb: 240, hellfire: 620, flame: 360 };
         const speed = NEW_WEAPON_SPEED[weaponType] || (weaponType === 'artillery' ? 460 : (weaponType === 'cannon' ? 580 : (weaponType === 'acid' ? 320 : 760)));
@@ -19,9 +21,11 @@ defineGameMethods({
             if (weaponType !== 'flame' && weaponType !== 'bomb') sfx.at(shooter.x, shooter.y).playGunshot(soundType);
         }
 
+        // straight ground fire can be stopped by a solid wall section on its way (lobbed / air / elevated fire can't)
+        const ground = !shooter.isAir && !shooter.elevated && !shooter.onWall && !HEAVY_EXPLOSIVE_WEAPONS.has(weaponType) && weaponType !== 'acid';
         this.projectiles.push({
-            x: shooter.x,
-            y: shooter.y,
+            x: o.x,
+            y: o.y,
             vx: (dx / dist) * speed,
             vy: (dy / dist) * speed,
             traveled: 0,
@@ -29,7 +33,8 @@ defineGameMethods({
             faction: shooter.faction,
             damage: shooter.damage,
             splash: shooter.splash || 0,
-            weapon: weaponType
+            weapon: weaponType,
+            ground
         });
     },
 
@@ -123,6 +128,8 @@ defineGameMethods({
         ent._removed = true;
         this.selectedIds.delete(ent.id);
         const byPlayer = !srcFaction || srcFaction === 'player';
+        // Update 10: nobody keeps a queued order that pointed at the dead entity
+        this.purgeOrdersFor(ent.id);
 
         if (ent.faction === 'zombie') {
             // Player gets kill credit & scrap bounty; zombies killed by bandits/militia don't pay out
@@ -161,6 +168,12 @@ defineGameMethods({
                 this.updateDistrictStates(false);
             }
         } else if (ent.faction === 'player') {
+            // Update 10: fortification consequences & queue hygiene
+            if (ent.category === 'building' && ent.type === 'wall') this.onWallDestroyed(ent);
+            if (ent.category === 'building' && ent.type === 'turret' && ent.mountedOn) { const w = this.getEntityById(ent.mountedOn); if (w && w.mountedTurret === ent.id) w.mountedTurret = null; }
+            if (ent.category === 'building' && ent.underConstruction) this.releaseSiteWorkers(ent);
+            if (ent.onWall) { const w = this.getEntityById(ent.onWall); if (w && w.occupants) { const k = w.occupants.indexOf(ent.id); if (k !== -1) w.occupants.splice(k, 1); } }
+            if (ent.supply && ent.jobs) ent.jobs.forEach(j => { const t = this.getEntityById(j.id); if (t && t._svJob === ent.id) t._svJob = null; });
             if (ent.category === 'building' && ent.type === 'airbase') {
                 const lost = ent.storedHelis.length + ent.storedPlanes.length;
                 if (lost > 0) this.showRadio(`💥 AIRBASE DESTROYED — ${lost} STORED AIRCRAFT LOST!`);
@@ -227,7 +240,10 @@ defineGameMethods({
             if (!this.areHostile(src.faction, ent.faction)) return;
             if (typeof ent.hp !== 'number') return;
             if (src.faction === 'zombie' && ent.isAir && !canHitAir) return;
+            // Update 10: melee attackers cannot reach soldiers standing on top of a wall (they go for the wall instead)
+            if (ent.onWall && src.category === 'zombie' && !canHitAir) return;
             if (ent.category === 'building' && ent.type === 'gate' && ent.isOpen) return;
+            if (src.faction === 'merc' && src.category === 'merc' && !this.hasFireLine(src, ent)) return;
             const d = Math.hypot(ent.x - src.x, ent.y - src.y);
             if (d <= bestDist) {
                 bestDist = d;
@@ -251,7 +267,8 @@ defineGameMethods({
         return best;
     },
 
-    findNearestEnemy(x, y, range, ignoreFog = false) {
+    // Update 10: optional `filter(ent)` lets callers skip enemies they have no line of fire to
+    findNearestEnemy(x, y, range, ignoreFog = false, filter = null) {
         let best = null;
         let bestDist = range;
         this.forEachInRadius(x, y, range, (ent) => {
@@ -263,6 +280,7 @@ defineGameMethods({
                     const tr = Math.floor(ent.y / TILE_SIZE);
                     if (!this.fog[tr] || this.fog[tr][tc] < 2) return;
                 }
+                if (filter && !filter(ent)) return;
                 bestDist = d;
                 best = ent;
             }

@@ -18,6 +18,13 @@ defineGameMethods({
         document.getElementById('start-modal').style.display = 'none';
         this.homeOpen = false;
         this._pendingConfirm = null;
+        const mb = document.getElementById('btn-main-menu');
+        if (mb) mb.textContent = '⏏ RETURN TO MAIN MENU';
+        // Update 10: came here from the results screen (SAVE GAME) — go back to it
+        if (this.endModalPending && this.running && this.gameOver) {
+            this.endModalPending = false;
+            document.getElementById('end-modal').style.display = 'flex';
+        }
     },
 
     showHomeTab(tab) {
@@ -32,15 +39,17 @@ defineGameMethods({
     gameInProgress() { return this.running && !this.gameOver; },
 
     refreshHomeButtons() {
-        const live = this.gameInProgress();
+        const live = this.sessionActive();   // Update 10: a finished game can still be resumed (to its results) or left
         document.getElementById('btn-resume').style.display = live ? '' : 'none';
+        const mb = document.getElementById('btn-main-menu');
+        if (mb) { mb.style.display = live ? '' : 'none'; if (this._pendingConfirm !== 'menu') mb.textContent = '⏏ RETURN TO MAIN MENU'; }
         const md = MAP_DEFS[this.settings.mapId] || MAP_DEFS.manhattan;
         const infTag = this.settings.worldMode === 'infinite' ? '∞ ' : '';
         document.getElementById('btn-deploy').textContent = live ? `NEW GAME — ${infTag}${md.lz.toUpperCase()}` : `DEPLOY TO ${infTag}${md.lz.toUpperCase()}`;
     },
 
     onDeployClicked() {
-        if (this.gameInProgress() && this._pendingConfirm !== 'newgame') {
+        if (this.sessionActive() && this._pendingConfirm !== 'newgame') {
             this._pendingConfirm = 'newgame';
             document.getElementById('btn-deploy').textContent = 'CONFIRM: ABANDON CURRENT GAME?';
             this.setHomeNote('Unsaved progress in the current game will be lost. Saved games are NOT affected. Click again to confirm.');
@@ -155,7 +164,7 @@ defineGameMethods({
             const raw = localStorage.getItem(this.saveKey(slot));
             if (!raw) return null;
             const obj = JSON.parse(raw);
-            if (!obj || obj.v !== SAVE_VERSION || !obj.meta || !obj.data) return { corrupt: true };
+            if (!obj || !SAVE_VERSIONS_ACCEPTED.has(obj.v) || !obj.meta || !obj.data) return { corrupt: true };
             return obj.meta;
         } catch (e) { return { corrupt: true }; }
     },
@@ -163,7 +172,7 @@ defineGameMethods({
     renderSaveSlots() {
         const wrap = document.getElementById('save-slots');
         if (!wrap) return;
-        const live = this.gameInProgress();
+        const live = this.sessionActive();
         wrap.innerHTML = '';
         SAVE_SLOTS.forEach(slot => {
             const meta = this.readSaveMeta(slot);
@@ -199,7 +208,7 @@ defineGameMethods({
                 }, !live, pending ? 'warn' : '');
             }
             mk('LOAD', () => {
-                if (this.gameInProgress() && this._pendingConfirm !== 'load:' + slot) {
+                if (this.sessionActive() && this._pendingConfirm !== 'load:' + slot) {
                     this._pendingConfirm = 'load:' + slot;
                     this.setHomeNote('Loading replaces the game in progress (unsaved progress is lost). Click LOAD? again to confirm.');
                     this.renderSaveSlots();
@@ -281,7 +290,8 @@ defineGameMethods({
             'dragEnd', 'isPanningMiddle', 'lastPanMouse', 'buildPlacementType', 'placementRotation', 'isDragBuilding', 'dragBuildStart',
             'dragBuildTiles', 'targetingMode', 'lastClickTime', 'lastClickedEntType', 'gridBuilt', 'gridCells', 'entityById', 'lastGridSig',
             '_baseBlds', 'settings', 'running', 'paused', 'gameOver', 'lastFrameTime', 'knownStructures', 'alertStr', 'alertX', 'alertY',
-            'alertRecruits', 'alertCols', 'alertRows', 'mapDef', 'homeOpen', '_pendingConfirm', 'frameStamp', 'radioTimer']);
+            'alertRecruits', 'alertCols', 'alertRows', 'mapDef', 'homeOpen', '_pendingConfirm', 'frameStamp', 'radioTimer',
+            'wallTiles', 'wallVis', 'wallVersion', 'zoneDrag', 'shiftDown', 'endModalPending', 'transferPair', '_hqCache', '_hqCacheFrame', '_endMenuConfirm']);
         const state = {};
         for (const key of Object.keys(this)) {
             if (skip.has(key)) continue;
@@ -327,7 +337,7 @@ defineGameMethods({
     },
 
     saveToSlot(slot, quiet) {
-        if (!this.gameInProgress()) { if (!quiet) this.setHomeNote('No game in progress to save.'); return false; }
+        if (!this.sessionActive()) { if (!quiet) this.setHomeNote('No game in progress to save.'); return false; }
         let text;
         try {
             const data = this.serializeGame();
@@ -368,7 +378,7 @@ defineGameMethods({
     parseSaveText(text) {
         const obj = JSON.parse(text);
         if (!obj || typeof obj !== 'object') throw new Error('not a save file');
-        if (obj.v !== SAVE_VERSION) throw new Error('unsupported save version');
+        if (!SAVE_VERSIONS_ACCEPTED.has(obj.v)) throw new Error('unsupported save version');
         if (typeof obj.data !== 'string' || obj.data.length !== obj.len) throw new Error('save data is incomplete or corrupted');
         const data = JSON.parse(obj.data);
         if (!data || !Array.isArray(data.entities) || !data.state || !MAP_DEFS[data.mapId]) throw new Error('save data is malformed');
@@ -387,7 +397,7 @@ defineGameMethods({
         try { parsed = this.parseSaveText(text); }
         catch (err) { this.setHomeNote('⚠ CANNOT LOAD: ' + err.message + '. Your current game was not changed.'); return false; }
         // keep a snapshot of the current game so a failure mid-restore can't leave a broken half-state
-        const backup = this.gameInProgress() ? (() => { try { return JSON.parse(JSON.stringify(this.serializeGame())); } catch (e) { return null; } })() : null;
+        const backup = this.sessionActive() ? (() => { try { return JSON.parse(JSON.stringify(this.serializeGame())); } catch (e) { return null; } })() : null;
         try {
             this.restoreGame(parsed.data);
         } catch (err) {
@@ -437,7 +447,14 @@ defineGameMethods({
         }
         // scalar & array state
         for (const [key, v] of Object.entries(data.state)) this[key] = v;
+        // Update 10: older saves get defaults for the new systems; V10 saves are validated
+        this.upgrades = this.upgrades || { ballistics: false, armor: false };
+        this.migrateLoadedEntities(entities);
         this.entities = entities;
+        this.zoneDrag = null;
+        this.endModalPending = false;
+        this.endKind = null;
+        this.wallTiles = new Map(); this.wallVis = new Map(); this.wallVersion = 0;
         this.projectiles = [];
         this.particles = [];
         this.pings = [];
@@ -455,6 +472,7 @@ defineGameMethods({
         this.gameOver = false;
         this.running = true;
         document.getElementById('btn-pause').classList.remove('active-pause');
+        document.getElementById('btn-pause').textContent = 'PAUSE [SPACE]';
         document.getElementById('pause-banner').style.display = 'none';
         document.getElementById('end-modal').style.display = 'none';
         this.syncInfiniteUI();
@@ -469,6 +487,7 @@ defineGameMethods({
         }
         this._navKey = null;
         this.buildNavGrid(true);
+        this.rebuildWallIndex();
         this.resizeCanvas();
         this.recalcPopulation();
         this.updateFogOfWar();
@@ -484,7 +503,7 @@ defineGameMethods({
     },
 
     exportSaveFile() {
-        if (!this.gameInProgress()) { this.setHomeNote('No game in progress to export.'); return; }
+        if (!this.sessionActive()) { this.setHomeNote('No game in progress to export.'); return; }
         try {
             const body = JSON.stringify(this.serializeGame());
             const reclaimed = this.districts.filter(d => d.status === 'reclaimed').length;

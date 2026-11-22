@@ -485,7 +485,7 @@ defineGameMethods({
         for (const e of this.entities) {
             if (!NAV_STRUCTURE_CATS.has(e.category)) continue;
             cnt++;
-            sig = (sig * 31 + e.id * 7 + Math.round(e.x) + (e.type === 'gate' ? 3 : 0)) % 1000000007;
+            sig = (sig * 31 + e.id * 7 + Math.round(e.x) + (e.type === 'gate' ? 3 : 0) + (e.underConstruction ? 11 : 0)) % 1000000007;
             structs.push(e);
         }
         const key = cnt + ':' + sig;
@@ -493,6 +493,7 @@ defineGameMethods({
         // structures changed -> every loaded chunk is re-stamped; otherwise only freshly loaded chunks (+ neighbours'
         // clearance) are processed, so streaming new chunks stays cheap
         const full = force === 'full' || this._navKey !== key;
+        if (full) this.rebuildWallIndex();   // Update 10
         this._navKey = key;
         const stampSet = [];
         for (const rt of this.chunkRT.values()) if (full || rt.dirty) stampSet.push(rt);
@@ -562,14 +563,15 @@ defineGameMethods({
         this._fogVis = [];
         for (const ent of this.entities) {
             if (ent.faction !== 'player' || !ent.vision) continue;
+            const vis = this.entityVision(ent);   // Update 10: blueprints see little, troops on walls see further
             const c0 = Math.floor(ent.x / TILE_SIZE), r0 = Math.floor(ent.y / TILE_SIZE);
-            const tileRad = Math.ceil(ent.vision / TILE_SIZE);
+            const tileRad = Math.ceil(vis / TILE_SIZE);
             for (let r = r0 - tileRad; r <= r0 + tileRad; r++) {
                 const row = this.fog[r];
                 if (!row) continue;
                 for (let c = c0 - tileRad; c <= c0 + tileRad; c++) {
                     if (row[c] === undefined || row[c] === 2) continue;
-                    if (Math.hypot((c + 0.5) * TILE_SIZE - ent.x, (r + 0.5) * TILE_SIZE - ent.y) <= ent.vision) {
+                    if (Math.hypot((c + 0.5) * TILE_SIZE - ent.x, (r + 0.5) * TILE_SIZE - ent.y) <= vis) {
                         row[c] = 2;
                         this._fogVis.push([r, c]);
                     }

@@ -1,0 +1,186 @@
+'use strict';
+// Update 10: FOOD DELIVERY PERSONNEL — automatic ration runner inside a player-drawn operating zone
+// ---------------------------------------------------------------------------------------------------------------
+// Inside its zone the runner collects rations from supply vehicles (free, from their cargo) or from the Command
+// Center (paying the ration's scrap price, exactly like REFILL AT HQ does) and hands them to hungry troops — at
+// most FOOD_DELIVERY.maxRecipients at a time, one hand-over at a time. Food is never created: every ration is
+// debited from its source. Several runners coordinate through short claims on recipients.
+defineGameMethods({
+    setDeliveryZone(u, zone, quiet) {
+        if (!u || u.type !== 'fooddelivery' || !zone) return;
+        const x1 = Math.min(zone.x1, zone.x2), x2 = Math.max(zone.x1, zone.x2);
+        const y1 = Math.min(zone.y1, zone.y2), y2 = Math.max(zone.y1, zone.y2);
+        u.zone = { x1: Math.round(x1), y1: Math.round(y1), x2: Math.round(Math.max(x1 + 64, x2)), y2: Math.round(Math.max(y1 + 64, y2)) };
+        u.fd = { job: null, status: 'WAITING', scan: 0 };
+        if (u.foodCargo === undefined) u.foodCargo = 0;
+        if (!quiet) {
+            sfx.playRadioAck('confirm');
+            this.showRadio(`🍖 ${u.name.toUpperCase()}: DELIVERY ZONE SET (${Math.round((u.zone.x2 - u.zone.x1) / TILE_SIZE)}x${Math.round((u.zone.y2 - u.zone.y1) / TILE_SIZE)} TILES).`);
+        }
+    },
+
+    clearDeliveryZone(u) {
+        if (!u) return;
+        u.zone = null;
+        if (u.fd) this.fdReleaseClaims(u);
+        u.fd = { job: null, status: 'NO ZONE', scan: 0 };
+    },
+
+    inZone(z, x, y) { return !!z && x >= z.x1 && x <= z.x2 && y >= z.y1 && y <= z.y2; },
+
+    // Food sources inside the zone: supply vehicles carrying rations, and the Command Center (buys rations for scrap)
+    fdSources(u) {
+        const out = [];
+        for (const e of this.entities) {
+            if (e.faction !== 'player' || e._removed) continue;
+            if (e.supply && e.inventory && e.inventory.food >= 1 && this.inZone(u.zone, e.x, e.y)) out.push(e);
+            else if (e.category === 'building' && e.type === 'hq' && !e.underConstruction && this.inZone(u.zone, e.x, e.y) &&
+                (this.infiniteResources || this.scrap >= AMMO_DEFS.food.scrap)) out.push(e);
+        }
+        return out;
+    },
+
+    fdNeedsFood(e) {
+        return !!e && e.category === 'unit' && e.faction === 'player' && !e._removed && e.food !== undefined &&
+            e.type !== 'fooddelivery' && e.food < FOOD_DELIVERY.needBelow;
+    },
+
+    fdNeedy(u) {
+        const out = [];
+        for (const e of this.entities) {
+            if (!this.fdNeedsFood(e) || !this.inZone(u.zone, e.x, e.y)) continue;
+            if (e._fdClaim && e._fdClaim.id !== u.id && e._fdClaim.t > this.elapsedTime) continue;
+            out.push(e);
+        }
+        out.sort((a, b) => (Math.hypot(a.x - u.x, a.y - u.y) + a.food * 1.5) - (Math.hypot(b.x - u.x, b.y - u.y) + b.food * 1.5));
+        return out;
+    },
+
+    fdReleaseClaims(u) {
+        if (!u.fd || !u.fd.rec) return;
+        for (const id of u.fd.rec) { const e = this.getEntityById(id); if (e && e._fdClaim && e._fdClaim.id === u.id) e._fdClaim = null; }
+        u.fd.rec = null;
+    },
+
+    // Called every frame for an idle runner (manual orders, hold and the queue take priority over zone duty)
+    updateFoodDelivery(u, dt) {
+        if (!u.zone) { if (u.fd) u.fd.status = 'NO ZONE'; return false; }
+        if (!u.fd) u.fd = { job: null, status: 'WAITING', scan: 0 };
+        if (u.foodCargo === undefined) u.foodCargo = 0;
+        const fd = u.fd;
+        // the runner eats from the crate before starving
+        if (u.food !== undefined && u.food < 40 && u.foodCargo >= 1) { u.foodCargo--; u.food = Math.min(100, u.food + RATION_FOOD); }
+
+        if (fd.job === 'collect') {
+            const src = this.getEntityById(fd.srcId);
+            if (!src || !this.inZone(u.zone, src.x, src.y)) { fd.job = null; return true; }
+            if (Math.hypot(src.x - u.x, src.y - u.y) <= (src.radius || 14) + u.radius + FOOD_DELIVERY.reach) {
+                const room = FOOD_DELIVERY.carry - u.foodCargo;
+                let n = 0;
+                if (src.supply) {
+                    n = Math.min(room, Math.floor(src.inventory.food || 0));
+                    src.inventory.food -= n;
+                } else if (src.type === 'hq') {
+                    const price = AMMO_DEFS.food.scrap;
+                    n = this.infiniteResources ? room : Math.min(room, Math.floor(this.scrap / price));
+                    if (!this.infiniteResources) this.scrap = Math.max(0, this.scrap - n * price);
+                }
+                u.foodCargo += n;
+                if (n > 0) {
+                    this.particles.push({ x: u.x - 10, y: u.y - 16, vy: -14, text: `+${n} RATIONS`, color: '#f2cc60', life: 1.1, maxLife: 1.1 });
+                    if (this.isWorldPointVisible(u.x, u.y)) sfx.playResupply();
+                }
+                fd.job = null; fd.status = 'WAITING';
+                return true;
+            }
+            fd.status = 'COLLECTING';
+            this.moveEntityToward(u, src.x, src.y, dt);
+            return true;
+        }
+
+        if (fd.job === 'deliver') {
+            // drop recipients that left, were fed, or are no longer reachable
+            fd.rec = (fd.rec || []).filter(id => { const e = this.getEntityById(id); return e && this.fdNeedsFood(e) && !e.onWall; });
+            if (fd.rec.length === 0 || u.foodCargo <= 0) { this.fdReleaseClaims(u); fd.job = null; fd.status = u.foodCargo <= 0 ? 'OUT OF RATIONS' : 'WAITING'; return true; }
+            const recs = fd.rec.map(id => this.getEntityById(id));
+            const near = recs.filter(e => Math.hypot(e.x - u.x, e.y - u.y) <= FOOD_DELIVERY.reach + e.radius);
+            if (near.length === 0) {
+                fd.handT = 0;
+                recs.sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y));
+                fd.status = 'DELIVERING';
+                this.moveEntityToward(u, recs[0].x, recs[0].y, dt);
+                return true;
+            }
+            // hand-over takes a moment per recipient batch
+            fd.status = 'HANDING OUT RATIONS';
+            fd.handT = (fd.handT || 0) + dt;
+            u.angle = Math.atan2(near[0].y - u.y, near[0].x - u.x);
+            if (fd.handT >= FOOD_DELIVERY.handoverTime) {
+                fd.handT = 0;
+                for (const e of near) {
+                    if (u.foodCargo <= 0) break;
+                    const need = Math.max(1, Math.round((100 - e.food) / RATION_FOOD));
+                    const q = Math.min(need, u.foodCargo);
+                    if (q <= 0) continue;
+                    u.foodCargo -= q;
+                    e.food = Math.min(100, e.food + q * RATION_FOOD);
+                    e.starveTimer = 0; e._hungryWarned = false;
+                    if (e._fdClaim && e._fdClaim.id === u.id) e._fdClaim = null;
+                    this.particles.push({ x: e.x - 8, y: e.y - 16, vy: -16, text: `🍖 +${q}`, color: '#7ee787', life: 1.1, maxLife: 1.1 });
+                }
+                if (this.isWorldPointVisible(u.x, u.y)) sfx.playResupply();
+                fd.rec = fd.rec.filter(id => { const e = this.getEntityById(id); return e && this.fdNeedsFood(e); });
+            }
+            return true;
+        }
+
+        // no job: decide what to do next (scanned on a timer, not every frame)
+        fd.scan = (fd.scan || 0) - dt;
+        if (fd.scan > 0) return true;
+        fd.scan = FOOD_DELIVERY.scanInterval;
+        const needy = this.fdNeedy(u);
+        if (u.foodCargo >= 1 && needy.length) {
+            const pick = needy.slice(0, FOOD_DELIVERY.maxRecipients);
+            pick.forEach(e => { e._fdClaim = { id: u.id, t: this.elapsedTime + 20 }; });
+            fd.rec = pick.map(e => e.id);
+            fd.job = 'deliver'; fd.handT = 0;
+            return true;
+        }
+        if (u.foodCargo < FOOD_DELIVERY.carry && (needy.length || u.foodCargo < FOOD_DELIVERY.carry * 0.5)) {
+            const srcs = this.fdSources(u);
+            if (srcs.length) {
+                srcs.sort((a, b) => (Math.hypot(a.x - u.x, a.y - u.y) + (a.type === 'hq' ? 120 : 0)) - (Math.hypot(b.x - u.x, b.y - u.y) + (b.type === 'hq' ? 120 : 0)));
+                fd.job = 'collect'; fd.srcId = srcs[0].id;
+                return true;
+            }
+            fd.status = u.foodCargo <= 0 ? 'NO FOOD SOURCE IN ZONE' : 'WAITING';
+            return true;
+        }
+        fd.status = needy.length ? 'OUT OF RATIONS' : 'WAITING (TROOPS FED)';
+        return true;
+    },
+
+    fdStatusText(u) {
+        if (!u.zone) return 'NO DELIVERY ZONE — SET ONE [Z]';
+        const fd = u.fd || {};
+        return `${fd.status || 'WAITING'} · CARRYING ${u.foodCargo || 0}/${FOOD_DELIVERY.carry} RATIONS`;
+    },
+
+    // Zone drawing from the targeting mode (mouse drag in world space)
+    commitZoneDrag(queue) {
+        const z = this.zoneDrag;
+        this.zoneDrag = null;
+        if (!z) return;
+        const runners = this.getSelectedMobileForces().filter(u => u.type === 'fooddelivery');
+        if (runners.length === 0) return;
+        if (Math.abs(z.x2 - z.x1) < 24 && Math.abs(z.y2 - z.y1) < 24) {
+            sfx.playRadioAck('alert');
+            this.showRadio('🍖 DRAG A RECTANGLE TO SET THE DELIVERY ZONE (RIGHT-CLICK TO CANCEL).');
+            return;
+        }
+        if (queue) this.issueOrders(runners, () => ({ kind: 'setzone', zone: Object.assign({}, z) }), true);
+        else runners.forEach((u, i) => this.setDeliveryZone(u, z, i > 0));
+        this.targetingMode = null;
+        this.updateSelectionUI();
+    }
+});

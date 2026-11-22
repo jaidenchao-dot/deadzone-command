@@ -36,6 +36,8 @@ defineGameMethods({
                 AMMO_ORDER.forEach(t => { ent.inventory[t] = 0; });
                 this.fillSupplyPlan(ent);
                 ent.supplyPulseTimer = Math.random() * 2;
+                // Update 10: progressive resupply jobs (6 troops + 1 vehicle at a time) & reserved stock
+                ent.jobs = []; ent.reserved = {}; ent.pending = [];
             }
             ent.tracked = !!vdef.tracked;
             ent.twinRotor = !!vdef.twinRotor;
@@ -81,18 +83,33 @@ defineGameMethods({
     },
 
     // Secondary weapons (e.g. Abrams coax MG, Apache chain gun) fire independently on their own ammo
+    // Update 10: they obey the strict target, reload from their own magazine, respect walls and the weapon's arc
     updateSecondaryWeapon(ent, dt) {
         const sec = ent.secondary;
         if (!sec) return;
         ent.secCooldown = Math.max(0, (ent.secCooldown || 0) - dt);
         if (ent.secCooldown > 0) return;
         if (this.settings.ammo && !(ent.ammo[sec.ammoType] > 0)) return;
-        const tgt = this.findNearestEnemy(ent.x, ent.y, sec.range);
+        if (!this.secondaryReady(ent)) return;
+        let tgt = null;
+        if (ent.strictTargetId) {
+            const t = this.getEntityById(ent.strictTargetId);
+            if (t && this.areHostile('player', t.faction) && Math.hypot(t.x - ent.x, t.y - ent.y) <= sec.range && this.isEntityVisible(t) && this.hasFireLine(ent, t)) tgt = t;
+        } else {
+            tgt = this.findNearestEnemy(ent.x, ent.y, sec.range, false, (e) => this.hasFireLine(ent, e));
+        }
         if (!tgt) return;
+        // the coax sits in the turret; the chain gun covers the helicopter's forward arc
+        const want = Math.atan2(tgt.y - ent.y, tgt.x - ent.x);
+        const ref = this.hasTurret(ent) ? ent.turretAngle : ent.angle;
+        const arc = this.hasTurret(ent) ? 0.45 : ((VEHICLE_DEFS[ent.type] && VEHICLE_DEFS[ent.type].fireArc) || 1.2);
+        if (this.angleDiff(ref, want) > arc) return;
         ent.secCooldown = sec.fireRate;
         this.useAmmo(ent, sec.ammoType);
+        this.spendMagRound(ent, true);
         const dmgMult = this.upgrades.ballistics ? 1.25 : 1.0;
-        this.fireProjectile({ x: ent.x, y: ent.y, faction: 'player', damage: Math.round(sec.damage * dmgMult), splash: sec.splash || 0 },
+        const o = this.muzzlePoint(ent);
+        this.fireProjectile({ x: o.x, y: o.y, faction: 'player', damage: Math.round(sec.damage * dmgMult), splash: sec.splash || 0, isAir: ent.isAir, elevated: ent.elevated || ent.onWall, weapon: sec.weapon },
             tgt.x, tgt.y, sec.weapon);
     },
 

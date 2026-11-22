@@ -153,6 +153,7 @@ defineGameMethods({
             p.targetId = null;
             p.targetPos = null;
             p.holdPosition = false;
+            p.orders = [];
             p._removed = false;
             this.entities.push(p);
         });

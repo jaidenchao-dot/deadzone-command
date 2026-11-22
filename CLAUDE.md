@@ -2,7 +2,7 @@
 
 A pixel-art zombie real-time-strategy game that runs entirely in the browser (HTML5 canvas + WebAudio, no
 libraries, no assets — every sprite and sound is generated in code). It started as one big HTML file and was
-updated through numbered "UPDATE" prompts (V2 → V9). It is now split into ~30 source files; the build turns them
+updated through numbered "UPDATE" prompts (V2 → V10). It is now split into ~40 source files; the build turns them
 back into one self-contained `dist/index.html`, which GitHub Pages publishes.
 
 ## The owner's standing rules (apply to EVERY update)
@@ -22,7 +22,9 @@ back into one self-contained `dist/index.html`, which GitHub Pages publishes.
 |---|---|
 | `npm run dev` | Local play-test server at http://localhost:5173 — saving any file reloads the game |
 | `npm run build` | Writes the single-file game to `dist/index.html` |
-| `npm test` | Builds, then runs `tests/smoke.mjs` in headless Chromium (needs `npm install` + `npx playwright install chromium` once) |
+| `npm test` | Builds, then runs `tests/smoke.mjs` + `tests/v10.mjs` in headless Chromium (needs `npm install` + `npx playwright install chromium` once) |
+| `npm run test:perf` | Builds, then prints ms per `updateSimulation` for a 3-minute simulated battle (`tests/perf.mjs`) |
+| `npm run test:shots` | Builds, then screenshots a staged V10 scene to `dist/shot.png` (`tests/shots.mjs`) |
 
 `index.html` can also be opened directly by double-clicking (no server needed). Pushing to `main` publishes to
 GitHub Pages automatically (`.github/workflows/deploy.yml`).
@@ -57,6 +59,13 @@ GitHub Pages automatically (`.github/workflows/deploy.yml`).
 | `src/engine/sound.js` | `TacticalSoundEngine` + global `sfx` |
 | `src/engine/sprites.js` | `SpriteBank`, `createPixelCanvas`, `initSprites` (all pixel art) |
 | `src/game/game.js` | Class core: constructor, `startNewGame`, `applyGameSettings`, `loop`, `updateCamera`, `updateSimulation` (per-frame order of every system) |
+| `src/game/command-queue.js` | **V10** universal Shift command queue: `issueOrders`, `applyOrder` (every order kind → the unit's `state` fields), `advanceOrderQueue`, `purgeOrdersFor` |
+| `src/game/combat-control.js` | **V10** magazines & reloading (`weaponReady`, `tryFire`, `spendMagRound`), Auto Pursue, Strict Targeting, `selectCombatTarget` (priority 1-4, cached), turret aiming (`aimAt`, `muzzlePoint`, `TURRET_PIVOTS`), wall line-of-sight (`hasFireLine`) |
+| `src/game/engineering.js` | **V10** blueprints: engineer `build` state, `countActiveWorkers`, `constructionRate` (diminishing returns), auto-assign / auto-join, `evictFromFootprint`, refunds |
+| `src/game/fortifications.js` | **V10** wall index (`rebuildWallIndex`, `wallTiles`), wall collision, connection masks (`wallMask`), L-shaped `dragBuildPath`, infantry wall occupation (mount / climb / dismount), wall-mounted turrets, `onWallDestroyed` |
+| `src/game/flight-model.js` | **V10** fixed-wing flight (`steerPlane`: min speed, orbit, racetrack bombing passes, banking) and helicopter tilt |
+| `src/game/food-delivery.js` | **V10** Food Delivery Personnel: delivery zone, collect / deliver jobs (max 5 recipients), claims between runners |
+| `src/game/session.js` | **V10** `endSession` (Return to Main Menu), endgame Continue / Save / Menu / New Game, `migrateLoadedEntities` (old-save defaults) |
 | `src/game/world-map.js` | Standard city generation, tile queries, starting infestation, districts & reclamation |
 | `src/game/infinite-map.js` | Infinite Map Mode: chunk gen, streaming / LOD rings, infinite nav, fog & sectors |
 | `src/game/entities.js` | `createUnit/Vehicle/Building/Hive/Zombie`, abandoned cars, `removeEntityQuiet` |
@@ -105,9 +114,27 @@ Tip: comments tagged `// Update N:` mark which update introduced a piece of logi
 - **V7 (file V9):** Momentum movement physics for soldiers, vehicles & aircraft (zombies keep the original mover);
   optional **Infinite Map Mode** with chunk streaming (active 1 / render 2 / load 3 chunk rings, frozen idle
   zombies, low-frequency distant AI, persistent chunk records, saves).
+- **V10:** Universal **Shift command queue** (`ent.orders`; automatic combat never touches `ent.state`, so it can't
+  clear queues); magazines & **reloading** (`ammo[type]` stays the carried TOTAL, `mag` is the loaded part — never
+  duplicate ammo); **Auto Pursue OFF by default** (`autoPursue`); **Strict Targeting** (`strictTargetId`, hotkey V);
+  independent **rotating turrets** (`turretAngle`, hull + `veh_*_turret` sprite layers at `TURRET_PIVOTS`, rounds leave
+  the muzzle); **engineer construction** (buildings are blueprints until engineers within `BUILD_REACH` build them,
+  cooperative with diminishing returns, queued sites built sequentially); supply trucks serve **6 troops + 1 vehicle**
+  progressively with reserved stock, carry **75%** cargo, and report "fully stocked" only when every category is at
+  max; vehicle HP rebalanced (Humvee 620 …); **planes never hover** (orbit / racetrack passes, banking), helicopters
+  yaw smoothly; **walls**: solid collision for everyone (`wallTiles`), H / V / L-shaped drags, connected corner art,
+  infantry on top (2 per section, `onWall`, +range/vision, ladder access), wall-mounted turrets, no shooting through
+  walls from ground level; **Food Delivery Personnel** (delivery zone, max 5 recipients); **Watchtower** (vision 620);
+  **Return to Main Menu** and endgame **Continue / Save / Menu / New Game** (`endShown` flags); saves v1 still load
+  (`migrateLoadedEntities`). The command grid is 5x3 (15 slots). Hotkeys added: P pursue, V strict, Z zone, O watchtower.
 
 ## Testing approach
-- `npm test` = quick smoke test (standard + infinite, orders, waves, save / load, no JS errors).
+- `npm test` = smoke test (standard + infinite, orders, waves, save / load, no JS errors) + `tests/v10.mjs`, which
+  checks every V10 requirement that can be measured headlessly (reloading, pursue, strict, turrets, queues,
+  blueprints & engineers, supply slots / fullness, walls & LOS & occupation & mounted turrets, planes, food delivery,
+  watchtower, endgame & menu, old-save migration, infinite mode). When a test creates entities by hand it must call
+  `g.buildSpatialGrid()` before any radius query (the game does this every frame), and mark tiles explored before
+  placing buildings.
 - For deeper checks, drive the game from Playwright: pause it (`game.paused = true`) and step the simulation
   manually (`game.updateSimulation(0.05)` × N) so tests are fast and repeatable; inspect `game.entities`.
 - For refactors, prove "no behaviour change" by seeding `Math.random`, stubbing `requestAnimationFrame`,

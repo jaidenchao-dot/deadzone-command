@@ -19,6 +19,8 @@ defineGameMethods({
     },
 
     steerPhysics(ent, prof, tx, ty, dt) {
+        // Update 10: fixed-wing aircraft steered through the generic mover (Airbase store run) use the landing model
+        if (prof.plane && !ent.landed) return this.steerPlane(ent, prof, tx, ty, dt, 'land');
         const dx = tx - ent.x, dy = ty - ent.y;
         const dist = Math.hypot(dx, dy);
         // velocity from an older, interrupted move (boarded, teleported, rappelled...) doesn't carry over
@@ -88,7 +90,11 @@ defineGameMethods({
             ent._turning = along < 0.5 && spd > 10;
             const ns = Math.hypot(vx, vy);
             ent._fs = ns;
-            if (ns > 6) ent.angle = Math.atan2(vy, vx);
+            if (ent.isAir) {
+                // Update 10: helicopters yaw smoothly into their direction of travel instead of snapping
+                const wantA = ns > 6 ? Math.atan2(vy, vx) : (dist > 1 ? desiredAng : ent.angle);
+                ent.angle = this.rotateToward(ent.angle, wantA, (2.2 + 2.5 * Math.min(1, ns / Math.max(1, maxSpeed))) * dt);
+            } else if (ns > 6) ent.angle = Math.atan2(vy, vx);
             else if (dist > 1) ent.angle = desiredAng;
         }
         this.applyPhysicsStep(ent, vx, vy, dt, true);
@@ -141,6 +147,8 @@ defineGameMethods({
         if (!row) return !this.infinite; // infinite mode: unloaded ground is simulated without collision
         const v = row[tc];
         if (v === undefined) return !this.infinite;
+        // Update 10: finished walls and closed gates are solid for every ground mover
+        if (this.wallTiles.size > 0 && this.wallBlocksTile(ent, tc, tr)) return true;
         if (ent.tracked && this.terrain[tr] && this.terrain[tr][tc] === 'rubble') return false;
         return v;
     },
@@ -206,6 +214,8 @@ defineGameMethods({
                 const tr = Math.floor(wy / TILE_SIZE);
                 if (!this.blockedGrid[tr]) return !this.infinite;
                 if (this.infinite && this.blockedGrid[tr][tc] === undefined) return false;
+                // Update 10: zombies cannot pass solid walls / closed gates either
+                if (this.wallTiles.size > 0 && this.wallBlocksTile(ent, tc, tr)) return true;
                 // Update 5: tracked supply carriers crawl over rubble
                 if (ent.tracked && this.terrain[tr] && this.terrain[tr][tc] === 'rubble') return false;
                 return this.blockedGrid[tr][tc];

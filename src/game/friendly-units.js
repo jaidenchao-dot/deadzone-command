@@ -10,6 +10,8 @@ defineGameMethods({
             return false;
         }
         this.useAmmo(ent, ent.ammoType);
+        // Update 10: the round leaves the magazine (an empty magazine starts the reload)
+        this.spendMagRound(ent);
         // Update 5: starving soldiers can't aim straight
         if (ent.food !== undefined && ent.food <= 0) {
             tx += (Math.random() - 0.5) * 90;
@@ -33,6 +35,16 @@ defineGameMethods({
             ent.rotorAngle += dt * 24;
         }
 
+        // Update 10: climbing onto / down from a wall carries the soldier between the two points
+        if (ent.climbT > 0) { this.updateClimb(ent, dt); return; }
+        // a mounted soldier always stands exactly on its walkway slot (nothing can nudge it off the wall)
+        if (ent.onWall) this.snapToWallSlot(ent);
+
+        // Update 10: a unit that has finished its current order starts the next queued one
+        if (ent.state === 'idle' && ent.orders && ent.orders.length && !(ent.hoistTimer > 0) && !(ent.rappelTimer > 0)) {
+            this.advanceOrderQueue(ent);
+        }
+
         // Update 4: remaining rockets of a salvo
         if (ent.burstLeft > 0 && ent.burstTarget) {
             ent.burstTimer -= dt;
@@ -42,6 +54,7 @@ defineGameMethods({
                 ent.burstLeft--;
                 if (this.hasAmmo(ent)) {
                     this.useAmmo(ent, ent.ammoType);
+                    this.spendMagRound(ent);
                     ent.muzzleFlash = 0.06;
                     const sp = def.burstSpread || 0;
                     this.fireProjectile(ent, ent.burstTarget.x + (Math.random() - 0.5) * sp, ent.burstTarget.y + (Math.random() - 0.5) * sp, ent.weapon);
@@ -55,7 +68,7 @@ defineGameMethods({
         if (ent.type === 'medic') this.updateMedicPassiveHeal(ent, dt);
 
         // Update 4: idle mechanics automatically fix nearby damaged friendly equipment
-        if (ent.type === 'mechanic' && ent.state === 'idle' && !ent.holdPosition) {
+        if (ent.type === 'mechanic' && ent.state === 'idle' && !ent.holdPosition && !ent.onWall) {
             ent.autoRepairScan = (ent.autoRepairScan || 0) - dt;
             if (ent.autoRepairScan <= 0) {
                 ent.autoRepairScan = 1.0;
@@ -66,6 +79,11 @@ defineGameMethods({
                     ent.targetPos = null;
                 }
             }
+        }
+
+        // Update 10: idle engineers lend a hand on stalled construction sites right next to them
+        if (ent.type === 'engineer' && ent.state === 'idle' && !ent.holdPosition && !ent.onWall && !(ent.orders && ent.orders.length)) {
+            this.engineerAutoJoin(ent);
         }
 
         // Update 4: unarmed civilian vehicles never fire
@@ -111,7 +129,14 @@ defineGameMethods({
         if (ent.firingPorts && portShooters.length > 0) {
             ent.portCooldown = Math.max(0, ent.portCooldown - dt);
             if (ent.portCooldown <= 0) {
-                const portTarget = this.findNearestEnemy(ent.x, ent.y, 215);
+                // Update 10: port fire follows the vehicle's strict target and cannot pass through walls
+                let portTarget = null;
+                if (ent.strictTargetId) {
+                    const t = this.getEntityById(ent.strictTargetId);
+                    if (t && this.areHostile('player', t.faction) && Math.hypot(t.x - ent.x, t.y - ent.y) <= 215 && this.hasFireLine(ent, t)) portTarget = t;
+                } else {
+                    portTarget = this.findNearestEnemy(ent.x, ent.y, 215, false, (e) => this.hasFireLine(ent, e));
+                }
                 if (portTarget) {
                     ent.portCooldown = 0.35;
                     const shooter = portShooters[Math.floor(Math.random() * portShooters.length)];
@@ -121,7 +146,8 @@ defineGameMethods({
                         y: ent.y,
                         faction: 'player',
                         damage: shooter.damage,
-                        splash: shooter.splash || 0
+                        splash: shooter.splash || 0,
+                        weapon: shooter.weapon
                     }, portTarget.x, portTarget.y, shooter.weapon);
                 }
             }
@@ -189,6 +215,18 @@ defineGameMethods({
             return;
         }
 
+        // Update 10: engineers physically build blueprints (one site at a time; queued sites follow in order)
+        if (ent.state === 'build' && ent.targetId) {
+            if (this.updateEngineerBuild(ent, dt)) return;
+        } else if (ent.building) {
+            ent.building = false;
+        }
+
+        // Update 10: infantry climbing onto a wall section
+        if (ent.state === 'mount' && ent.targetId) {
+            if (this.updateMountOrder(ent, dt)) return;
+        }
+
         if (ent.state === 'repair' && ent.targetId) {
             const target = this.getEntityById(ent.targetId);
             // Destroyed things can't be repaired; finished or unfinished-construction targets end the job
@@ -249,6 +287,10 @@ defineGameMethods({
         if (ent.canFly && this.updateFlight(ent, dt)) return;
         if (ent.state === 'tostore') { this.updateStoreRun(ent, dt); return; }
         if (ent.landed && ent.state === 'move') { ent.state = 'idle'; ent.targetPos = null; }
+        // Update 10: fixed-wing aircraft never hover — their own flight model handles move / attack / holding patterns
+        if (ent.canFly && PLANE_TYPES.has(ent.type) && !ent.landed) { this.updatePlaneFlight(ent, dt); return; }
+        // Update 10: helicopter attitude (cosmetic tilt / bank)
+        if (ent.canFly && ent.hasRotor) this.updateHeliTilt(ent, dt);
 
         // Update 3: infected passengers keep turning inside vehicles
         if (ent.passengers && ent.passengers.length > 0) {
@@ -333,15 +375,16 @@ defineGameMethods({
                 ent.targetId = null;
             } else {
                 const dist = Math.hypot(target.x - ent.x, target.y - ent.y);
-                if (dist <= ent.range) {
-                    ent.angle = Math.atan2(target.y - ent.y, target.x - ent.x);
-                    if (ent.cooldown <= 0) {
-                        ent.cooldown = ent.fireRate;
-                        ent.muzzleFlash = 0.06;
-                        this.fireWeapon(ent, target.x, target.y);
-                    }
+                if (dist <= this.effectiveRange(ent)) {
+                    // Update 10: aim (turret / body) and fire only when aligned and the line of fire is clear
+                    this.engageTarget(ent, target, dt);
+                } else if (ent.onWall) {
+                    // a soldier on a wall waits for the target to come into range instead of leaving the wall
+                    this.autoEngage(ent, dt, true);
                 } else {
                     this.moveEntityToward(ent, target.x, target.y, dt);
+                    // Update 10: turret vehicles keep shooting at whatever is in range while they drive
+                    if (this.hasTurret(ent)) this.autoEngage(ent, dt, false);
                 }
                 return;
             }
@@ -350,33 +393,35 @@ defineGameMethods({
         if (ent.state === 'move' && ent.targetPos) {
             const dist = Math.hypot(ent.targetPos.x - ent.x, ent.targetPos.y - ent.y);
             // Update 7: big vehicles park within a few px of the mark rather than circling for pixel precision
-            if (dist <= (ent.category === 'vehicle' ? Math.max(8, (ent.radius || 16) * 0.6) : 8)) {
+            // Update 10: with another move queued, hand over early so the squad flows through the waypoint
+            const nextMove = ent.orders && ent.orders.length && ent.orders[0].kind === 'move' ? ent.orders[0] : null;
+            const arrive = (ent.category === 'vehicle' ? Math.max(8, (ent.radius || 16) * 0.6) : 8) + (nextMove ? 16 : 0);
+            if (dist <= arrive) {
                 ent.state = 'idle';
                 ent.targetPos = null;
+                if (nextMove) this.advanceOrderQueue(ent);
             } else {
+                if (nextMove) ent._goalExtra = Math.hypot(nextMove.x - ent.targetPos.x, nextMove.y - ent.targetPos.y);
                 this.moveEntityToward(ent, ent.targetPos.x, ent.targetPos.y, dt);
-                const opp = this.findNearestEnemy(ent.x, ent.y, ent.range);
-                if (opp && ent.cooldown <= 0 && !ent.unarmed) {
-                    ent.cooldown = ent.fireRate;
-                    ent.muzzleFlash = 0.06;
-                    this.fireWeapon(ent, opp.x, opp.y);
-                }
+                ent._goalExtra = 0;
+                // fire on the move at whatever is in range (hip fire / turret tracking)
+                if (!ent.unarmed) this.autoEngage(ent, dt, false);
                 return;
             }
         }
 
+        // Update 10: Food Delivery Personnel run their zone when they have no manual order
+        if (ent.type === 'fooddelivery' && ent.state === 'idle' && !ent.holdPosition) {
+            this.updateFoodDelivery(ent, dt);
+            return;
+        }
+
         if (ent.unarmed) return; // civilians don't fire or advance toward threats on their own
-        const enemy = this.findNearestEnemy(ent.x, ent.y, ent.range);
-        if (enemy) {
-            ent.angle = Math.atan2(enemy.y - ent.y, enemy.x - ent.x);
-            if (ent.cooldown <= 0) {
-                ent.cooldown = ent.fireRate;
-                ent.muzzleFlash = 0.06;
-                this.fireWeapon(ent, enemy.x, enemy.y);
-            }
-        } else if (!ent.holdPosition) {
-            // Update 5: troops with empty magazines don't advance on the enemy
-            const agroTarget = this.hasAmmo(ent) ? this.findNearestEnemy(ent.x, ent.y, ent.agroRange || (ent.range + 65)) : null;
+        // Update 10: priority 1-3 — strict target, then the nearest valid enemy in range (cached, never every frame)
+        const enemy = this.autoEngage(ent, dt, true);
+        if (!enemy && this.canAutoPursue(ent)) {
+            // Priority 4: Auto Pursue (OFF by default) — only then may an idle unit leave its position for enemies it spots
+            const agroTarget = this.findNearestEnemy(ent.x, ent.y, ent.agroRange || (ent.range + 65));
             if (agroTarget) {
                 this.moveEntityToward(ent, agroTarget.x, agroTarget.y, dt);
             }

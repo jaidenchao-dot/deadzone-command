@@ -1,0 +1,159 @@
+'use strict';
+// Update 10: SESSION MANAGEMENT — Return to Main Menu, expanded endgame options, save-file migration
+defineGameMethods({
+    // A world exists (even after victory / defeat, so it can still be saved, continued or abandoned)
+    sessionActive() { return !!this.running; },
+
+    // Tear the running game down completely and show the home screen (no duplicate loops: the single rAF loop keeps
+    // running but updateSimulation / render return early while nothing is loaded)
+    endSession() {
+        this.running = false;
+        this.gameOver = false;
+        this.paused = false;
+        this.endModalPending = false;
+        this._pendingConfirm = null;
+        this.entities = [];
+        this.projectiles = [];
+        this.particles = [];
+        this.decals = [];
+        this.pings = [];
+        this.missiles = [];
+        this.selectedIds.clear();
+        this.controlGroups = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
+        this.terrain = []; this.blockedGrid = []; this.fog = []; this.cityStructures = []; this.cityProps = []; this.districts = [];
+        this.chunks = null; this.chunkRT = null; this.activeChunks = null; this.renderChunks = null; this._loadQueue = []; this._districtIndex = null;
+        this.gridCells = null; this.gridBuilt = false; this.entityById = null;
+        this.navBlocked = null; this.navClear = null; this._navKey = null; this.alertStr = null;
+        if (this.wallTiles) this.wallTiles.clear();
+        if (this.wallVis) this.wallVis.clear();
+        this.resetFactionState();
+        this.buildPlacementType = null; this.isDragBuilding = false; this.dragBuildTiles = [];
+        this.targetingMode = null; this.zoneDrag = null;
+        this.endShown = { defeat: false, victory: false };
+        this.infiniteResources = false;
+        this.syncInfiniteUI();
+        document.getElementById('end-modal').style.display = 'none';
+        document.getElementById('pause-banner').style.display = 'none';
+        const pb = document.getElementById('btn-pause');
+        pb.classList.remove('active-pause'); pb.textContent = 'PAUSE [SPACE]';
+        document.getElementById('radio-banner').classList.remove('visible');
+        this.updateRotateButtonUI();
+        this.lastGridSig = null;
+        this.updateSelectionUI();
+        this.openHome('briefing');
+        this.refreshCityText();
+        this.setHomeNote('Operation ended — the previous session was cleared. Deploy a new game or load a save.');
+    },
+
+    // Home screen button: two clicks to confirm when a game is running
+    onReturnToMenuClicked() {
+        if (!this.sessionActive()) return;
+        if (this._pendingConfirm !== 'menu') {
+            this._pendingConfirm = 'menu';
+            const b = document.getElementById('btn-main-menu');
+            if (b) b.textContent = 'CONFIRM: LEAVE WITHOUT SAVING?';
+            this.setHomeNote('Unsaved progress will be lost (use the SAVED GAMES tab first if you want to keep it). Click again to confirm.');
+            return;
+        }
+        this.endSession();
+    },
+
+    // ---- endgame modal ----
+    showEndModal(kind) {
+        this.gameOver = true;
+        this.endKind = kind;
+        document.getElementById('end-modal').style.display = 'flex';
+        const b = document.getElementById('btn-end-menu');
+        if (b) b.textContent = '⏏ RETURN TO MAIN MENU';
+        this._endMenuConfirm = false;
+    },
+
+    endContinueGame() {
+        if (!this.endShown) this.endShown = { defeat: false, victory: false };
+        if (this.endKind) this.endShown[this.endKind] = true;
+        this.gameOver = false;
+        document.getElementById('end-modal').style.display = 'none';
+        sfx.playRadioAck('confirm');
+        this.showRadio(this.endKind === 'victory'
+            ? '🗽 OPERATION CONTINUES IN SANDBOX MODE — THE CITY IS YOURS. KEEP IT.'
+            : '📡 OPERATION CONTINUES WITHOUT A COMMAND CENTER — HOLD OUT WITH WHAT YOU HAVE LEFT.');
+        this.updateSelectionUI();
+    },
+
+    endSaveGame() {
+        if (!this.endShown) this.endShown = { defeat: false, victory: false };
+        if (this.endKind) this.endShown[this.endKind] = true;   // a reloaded save continues as a sandbox
+        document.getElementById('end-modal').style.display = 'none';
+        this.endModalPending = true;
+        this.openHome('saves');
+        this.setHomeNote('Save the finished operation to any slot. RESUME returns to the results screen.');
+    },
+
+    endReturnToMenu() {
+        if (!this._endMenuConfirm) {
+            this._endMenuConfirm = true;
+            const b = document.getElementById('btn-end-menu');
+            if (b) b.textContent = 'CONFIRM: LEAVE WITHOUT SAVING?';
+            return;
+        }
+        this.endSession();
+    },
+
+    endNewGame() {
+        document.getElementById('end-modal').style.display = 'none';
+        this.endModalPending = false;
+        this.startNewGame();
+        this.homeOpen = false;
+    },
+
+    // ---- save migration: every entity restored from an older (or V10) save gets the V10 fields it lacks ----
+    migrateLoadedEntities(entities) {
+        const byId = new Map(entities.map(e => [e.id, e]));
+        for (const e of entities) {
+            if (e.category === 'unit' || e.category === 'vehicle') {
+                if (!Array.isArray(e.orders)) e.orders = [];
+                if (e.autoPursue === undefined) e.autoPursue = false;
+                if (e.strictTargetId === undefined) e.strictTargetId = null;
+                if (e.strictTargetId && !byId.has(e.strictTargetId)) e.strictTargetId = null;
+                if (e.faction === 'player' && e.category === 'unit' && UNIT_DEFS[e.type] && UNIT_DEFS[e.type].unarmed) e.unarmed = true;
+                if (e.category === 'vehicle') {
+                    const def = VEHICLE_DEFS[e.type];
+                    if (def) {
+                        // Update 10 health rebalance — scale the stored HP to the new maximum
+                        const hpMult = this.upgrades && this.upgrades.armor && e.faction === 'player' ? 1.25 : 1.0;
+                        const newMax = Math.round(def.hp * hpMult);
+                        if (e.maxHp && e.maxHp !== newMax && e.maxHp > 0) { e.hp = Math.round(Math.max(1, e.hp) * newMax / e.maxHp); e.maxHp = newMax; }
+                        if (def.turret && (e.turretAngle === undefined || e.turretAngle === null)) e.turretAngle = e.angle || 0;
+                        if (e.supply) {
+                            // 75% cargo capacity: shrink the hold and trim any inventory that no longer fits
+                            if (e.cargoCapacity !== def.cargoCapacity) e.cargoCapacity = def.cargoCapacity;
+                            let w = this.cargoWeight(e);
+                            if (w > e.cargoCapacity) {
+                                const k = e.cargoCapacity / w;
+                                for (const t of AMMO_ORDER) e.inventory[t] = Math.floor((e.inventory[t] || 0) * k);
+                            }
+                            if (!Array.isArray(e.jobs)) e.jobs = [];
+                            e.jobs = e.jobs.filter(j => byId.has(j.id));
+                            e.reserved = {};
+                            for (const j of e.jobs) for (const t in j.plan) e.reserved[t] = (e.reserved[t] || 0) + Math.max(0, (j.plan[t] || 0) - ((j.done && j.done[t]) || 0));
+                            if (!Array.isArray(e.pending)) e.pending = [];
+                        }
+                        if (e.canFly && PLANE_TYPES.has(e.type) && e.bank === undefined) e.bank = 0;
+                    }
+                }
+                if (e.faction === 'player') this.initMagazine(e);
+                if (e.onWall && !byId.has(e.onWall)) { e.onWall = null; e.mountSlot = null; }
+                if (e._svJob && !byId.has(e._svJob)) e._svJob = null;
+                if (e.type === 'fooddelivery') { if (e.foodCargo === undefined) e.foodCargo = 0; if (e.zone === undefined) e.zone = null; if (!e.fd) e.fd = { job: null, status: 'WAITING', scan: 0 }; }
+                if (e.passengers) e.passengers.forEach(p => { if (!Array.isArray(p.orders)) p.orders = []; if (p.autoPursue === undefined) p.autoPursue = false; if (p.faction === 'player') this.initMagazine(p); });
+            } else if (e.category === 'building') {
+                if (e.underConstruction) { if (!Array.isArray(e.workers)) e.workers = []; e.blueprint = true; }
+                if (e.type === 'wall') { if (!Array.isArray(e.occupants)) e.occupants = []; e.occupants = e.occupants.filter(id => byId.has(id)); if (e.mountedTurret && !byId.has(e.mountedTurret)) e.mountedTurret = null; }
+                if (e.type === 'turret') { if (e.mountedOn && !byId.has(e.mountedOn)) { e.mountedOn = null; e.elevated = false; } this.initMagazine(e); }
+                if (e.type === 'watchtower') e.elevated = true;
+                if (e.type === 'airbase') (e.storedHelis || []).concat(e.storedPlanes || []).forEach(a => { if (!Array.isArray(a.orders)) a.orders = []; if (a.autoPursue === undefined) a.autoPursue = false; this.initMagazine(a); });
+            }
+        }
+        if (!this.endShown || typeof this.endShown !== 'object') this.endShown = { defeat: false, victory: false };
+    }
+});

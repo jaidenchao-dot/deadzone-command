@@ -57,21 +57,51 @@ defineGameMethods({
         const parts = [];
         if (ent.underConstruction) {
             const pct = Math.floor((ent.buildProgress / ent.buildTime) * 100);
-            const left = Math.ceil((ent.buildTime - ent.buildProgress) / (ent.buildAssisted ? 1.5 : 1));
-            parts.push(`<span style="color:#f2cc60">🏗 CONSTRUCTION ${pct}% — ${left}s LEFT${ent.buildAssisted ? ' (ENGINEER ASSIST)' : ''}</span>`);
+            const n = ent.workerCount || 0;
+            if (n > 0) {
+                const left = Math.ceil((ent.buildTime - ent.buildProgress) / this.constructionRate(n));
+                parts.push(`<span style="color:#f2cc60">🏗 CONSTRUCTION ${pct}% — ${left}s LEFT · ${n} ENGINEER${n > 1 ? 'S' : ''} WORKING (x${this.constructionRate(n).toFixed(2)})</span>`);
+            } else {
+                parts.push(`<span style="color:#56d4dd">🏗 BLUEPRINT ${pct}% — AWAITING ENGINEER (SELECT ONE & RIGHT-CLICK THE SITE)</span>`);
+            }
         }
         if (ent.infected) {
             parts.push(`<span style="color:#a6e22e">☣ INFECTED — TURNS IN ${Math.ceil(ent.infectionTimer)}s (MEDIC CAN CURE)</span>`);
         }
-        // Update 5: ammunition per type, fuel, food
+        // Update 5: ammunition per type, fuel, food — Update 10: loaded magazine vs reserve, reload state
         if (ent.ammoMax && Object.keys(ent.ammoMax).length > 0) {
             const ammoTxt = Object.keys(ent.ammoMax).map(t => {
                 const cur = Math.floor(ent.ammo[t]), mx = ent.ammoMax[t];
                 const col = cur <= 0 ? '#f85149' : (cur / mx < 0.25 ? '#ffa657' : '#c9d1d9');
-                return `<span style="color:${col}">${AMMO_DEFS[t].short}: ${cur}/${mx}</span>`;
+                let mag = '';
+                if (t === ent.ammoType && ent.magSize) mag = ` [${ent.magSingle ? (ent.reloading > 0 ? 'LOADING' : 'LOADED') : `MAG ${Math.floor(ent.mag || 0)}/${ent.magSize}`}${!ent.magSingle && ent.reloading > 0 ? ` · RELOADING ${ent.reloading.toFixed(1)}s` : ''} · RES ${Math.max(0, cur - Math.floor(ent.mag || 0))}]`;
+                else if (ent.secondary && t === ent.secondary.ammoType && ent.secMagSize) mag = ` [MAG ${Math.floor(ent.secMag || 0)}/${ent.secMagSize}${ent.secReloading > 0 ? ' · RELOADING' : ''}]`;
+                return `<span style="color:${col}">${AMMO_DEFS[t].short}: ${cur}/${mx}${mag}</span>`;
             }).join(' ');
             parts.push(`<span>🔫 ${ammoTxt}</span>`);
+        } else if (ent.magSize && ent.category === 'building') {
+            parts.push(`<span style="color:${ent.reloading > 0 ? '#ffa657' : '#c9d1d9'}">🔫 BELT ${Math.floor(ent.mag || 0)}/${ent.magSize}${ent.reloading > 0 ? ` · RELOADING ${ent.reloading.toFixed(1)}s` : ''}${ent.mountedOn ? ' · WALL-MOUNTED' : ''}</span>`);
         }
+        // Update 10: combat stance, strict target, queue, wall position
+        if ((ent.category === 'unit' || ent.category === 'vehicle') && ent.faction === 'player' && !ent.unarmed) {
+            parts.push(`<span style="color:${ent.autoPursue ? '#ffa657' : '#8b949e'}">${ent.autoPursue ? '🏃 AUTO PURSUE ON' : '🧍 HOLDS GROUND (PURSUE OFF)'}</span>`);
+            if (ent.strictTargetId) {
+                const st = this.getEntityById(ent.strictTargetId);
+                parts.push(`<span style="color:#ff7b72">🎯 STRICT TARGET: ${st ? st.name.toUpperCase() : '—'}</span>`);
+            }
+        }
+        if (ent.orders && ent.orders.length) parts.push(`<span style="color:#56d4dd">⏭ ${ent.orders.length} QUEUED ORDER${ent.orders.length > 1 ? 'S' : ''}</span>`);
+        if (ent.onWall) parts.push('<span style="color:#d4bc90">🧱 ON WALL — ELEVATED (+15% RANGE, FIRES OVER WALLS)</span>');
+        if (ent.state === 'build' && ent.targetId) {
+            const b = this.getEntityById(ent.targetId);
+            if (b) parts.push(`<span style="color:#f2cc60">🏗 ${ent.building ? 'BUILDING' : 'EN ROUTE TO'} ${b.name.toUpperCase()} (${Math.floor((b.buildProgress / b.buildTime) * 100)}%)</span>`);
+        }
+        if (ent.type === 'fooddelivery') parts.push(`<span style="color:#f2cc60">🍖 ${this.fdStatusText(ent)}</span>`);
+        if (ent.type === 'wall' && !ent.underConstruction) {
+            const occ = this.validateWallOccupants(ent);
+            parts.push(`<span style="color:#d4bc90">🧱 POSITIONS ON TOP: ${occ}/${WALL_SLOTS}${ent.mountedTurret ? ' · TURRET MOUNTED' : ''} — RIGHT-CLICK WITH INFANTRY TO MAN IT</span>`);
+        }
+        if (ent.canFly && PLANE_TYPES.has(ent.type)) parts.push(`<span style="color:#a5d6ff">✈ ${ent.state === 'attack' ? (ent.run === 'out' ? 'EGRESS — TURNING FOR ANOTHER PASS' : 'BOMBING RUN INBOUND') : (ent.state === 'move' ? 'EN ROUTE' : 'HOLDING PATTERN')} · ${Math.round(ent._fs || 0)} px/s</span>`);
         if (ent.fuelMax) {
             const fp = ent.fuel / ent.fuelMax;
             parts.push(`<span style="color:${fp <= 0 ? '#f85149' : (fp < 0.25 ? '#ffa657' : '#79c0ff')}">⛽ FUEL: ${Math.ceil(ent.fuel)}/${ent.fuelMax}${ent.fuel <= 0 ? (ent.isAir ? '' : ' — IMMOBILIZED') : ''}</span>`);
@@ -89,7 +119,9 @@ defineGameMethods({
         }
         if (ent.supply) {
             const used = this.cargoWeight(ent);
+            const jobs = ent.jobs || [];
             parts.push(`<span style="color:#f2cc60">📦 CARGO ${Math.round(used)}/${ent.cargoCapacity}</span>`);
+            parts.push(`<span style="color:#f2cc60">🤝 SERVING ${jobs.filter(j => j.kind === 'unit').length}/${SUPPLY_SLOTS.units} TROOPS · ${jobs.filter(j => j.kind === 'vehicle').length}/${SUPPLY_SLOTS.vehicles} VEHICLE${(ent.pending && ent.pending.length) ? ` · ${ent.pending.length} WAITING` : ''}</span>`);
         }
         if (ent.type === 'mechanic') {
             const tg = ent.state === 'repair' ? this.getEntityById(ent.targetId) : null;
@@ -144,6 +176,11 @@ defineGameMethods({
             if (e.infected) sig += 'i';
             if (e.underConstruction) sig += 'u';
             if (e.category === 'vehicle' || e.category === 'building') sig += (e.hp < e.maxHp ? 'd' : '');
+            // Update 10
+            if (e.autoPursue) sig += 'P';
+            if (e.strictTargetId) sig += 'S';
+            if (e.zone) sig += 'Z';
+            if (e.landed) sig += 'L';
         }
         sig += '|' + this.entities.some(e => e.faction === 'player' && e.type === 'mechanic');
         sig += '|' + this.entities.some(e => e.faction === 'player' && e.type === 'medic' && e.treatCharges > 0);
@@ -155,8 +192,10 @@ defineGameMethods({
         // Update 7: the infinite map has no final victory — survive, expand and reclaim as far as you can
         const allReclaimed = !this.infinite && this.districts.length > 0 && this.districts.every(d => d.status === 'reclaimed');
 
-        if (!hqAlive) {
-            this.gameOver = true;
+        // Update 10: a result screen that was dismissed with CONTINUE GAME is not shown again for the same condition
+        if (!this.endShown) this.endShown = { defeat: false, victory: false };
+        if (!hqAlive && !this.endShown.defeat) {
+            this.showEndModal('defeat');
             document.getElementById('end-title').textContent = 'BATTERY PARK HQ FALLEN';
             document.getElementById('end-title').style.color = '#ff7b72';
             document.getElementById('end-sub').textContent = 'NEW YORK CITY LOST TO THE INFECTED HORDE';
@@ -166,9 +205,8 @@ defineGameMethods({
                 `• Survival Time: <strong>${Math.floor(this.elapsedTime)}s</strong><br>` +
                 `• Infected Eliminated: <strong>${this.kills}</strong><br>` +
                 `• Survivors Rescued: <strong>${this.survivorsRescued}</strong> &bull; Bandits Neutralized: <strong>${this.mercKills}</strong>`;
-            document.getElementById('end-modal').style.display = 'flex';
-        } else if (allReclaimed) {
-            this.gameOver = true;
+        } else if (allReclaimed && !this.endShown.victory) {
+            this.showEndModal('victory');
             document.getElementById('end-title').textContent = 'NEW YORK CITY RECLAIMED';
             document.getElementById('end-title').style.color = '#7ee787';
             document.getElementById('end-sub').textContent = 'ALL 6 CITY DISTRICTS & 7 HIVES LIBERATED';
@@ -177,7 +215,6 @@ defineGameMethods({
                 `• Total Infected Eliminated: <strong>${this.kills}</strong><br>` +
                 `• Survivors Rescued: <strong>${this.survivorsRescued}</strong> &bull; Bandits Neutralized: <strong>${this.mercKills}</strong><br>` +
                 `• Remaining War Reserves: <strong>${Math.floor(this.scrap)} Scrap, ${Math.floor(this.fuel)} Fuel</strong>`;
-            document.getElementById('end-modal').style.display = 'flex';
         }
     },
 
@@ -327,7 +364,7 @@ defineGameMethods({
                 document.getElementById('sel-stats').innerHTML =
                     `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span><span id="sel-live"></span>`;
                 document.getElementById('sel-desc').textContent =
-                    `Under construction — not operational until complete. Keep an Engineer nearby to build 50% faster. Dismantle [X] cancels and refunds 60%. ${BUILDING_DEFS[ent.type].desc}`;
+                    `Blueprint — not operational until Combat Engineers have built it. Engineers must walk to the site and stand next to it; more engineers build faster (with diminishing returns) and progress is kept if they leave. Dismantle [X] cancels it (refund up to 100%). ${BUILDING_DEFS[ent.type].desc}`;
                 this.refreshLiveStatus();
             } else if (ent.category === 'building') {
                 if (ent.type === 'collector') {
@@ -358,8 +395,10 @@ defineGameMethods({
                         `<span style="color:#ffa657">MODE: ${mode}</span>`;
                     document.getElementById('sel-desc').textContent = BUILDING_DEFS.artillery.desc;
                 } else {
-                    document.getElementById('sel-stats').innerHTML = `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>`;
+                    document.getElementById('sel-stats').innerHTML = `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
+                        (ent.type === 'watchtower' ? `<span style="color:#79c0ff">👁 SIGHT RANGE: ${ent.vision} px</span>` : '') + `<span id="sel-live"></span>`;
                     document.getElementById('sel-desc').textContent = BUILDING_DEFS[ent.type].desc;
+                    this.refreshLiveStatus();
                 }
 
                 if (ent.queue && ent.queue.length > 0) {

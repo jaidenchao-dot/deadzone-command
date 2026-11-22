@@ -341,7 +341,8 @@ defineGameMethods({
         const target = m.targetId ? this.getEntityById(m.targetId) : null;
         if (target) {
             const dist = Math.hypot(target.x - m.x, target.y - m.y);
-            if (dist <= m.range + (target.radius || 0) * 0.5) {
+            // Update 10: a wall between bandit and target blocks the shot — the bandit moves instead
+            if (dist <= m.range + (target.radius || 0) * 0.5 && this.hasFireLine(m, target)) {
                 m.angle = Math.atan2(target.y - m.y, target.x - m.x);
                 if (m.cooldown <= 0) {
                     m.cooldown = m.fireRate;
@@ -365,6 +366,7 @@ defineGameMethods({
 
     updateMercStructure(s, dt) {
         if (s.type !== 'tower') return;
+        s.elevated = true;   // Update 10: the bandit watchtower fires from height
         const target = this.findNearestHostile(s, s.range);
         if (target) {
             s.angle = Math.atan2(target.y - s.y, target.x - s.x);
