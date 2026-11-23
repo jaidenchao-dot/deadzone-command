@@ -8,11 +8,22 @@ A pixel-art zombie RTS that runs in your browser: retake the city from the infec
 ```
 npm run dev      # http://localhost:5173 — auto-reloads when you save a file
 npm run build    # single-file game in dist/index.html
-npm test         # smoke test + V10 + graphics/effects/cheats suites (one-time: npm install && npx playwright install chromium)
+npm test         # smoke test + V10 + graphics/effects/cheats + V11 suites (one-time: npm install && npx playwright install chromium)
 ```
 You can also just double-click `index.html`.
 
 Every push to `main` publishes the game to GitHub Pages automatically.
+
+## V11 — Radios, Tactical Map & fire support
+Your HQ now holds five **Radios** — the first *special items*: unique physical objects that soldiers and ground
+vehicles pick up (right-click), carry, **equip**, drop, store back at HQ and recover from the dead. An equipped
+radio operator observes everything in its own view range. Open the **Tactical Operations Map [Tab]** — a separate
+military planning display with a coordinate grid whose origin (0,0) is your HQ, NATO-style symbols, detected
+enemies only, radio coverage overlays and the fire support assets — select a Howitzer or Missile Silo, pick a
+mission type, click coordinates inside radio coverage and confirm. Artillery only fires on its own within 13 tiles
+(**Hold Fire [H]** stops that); radio-directed missions reach any observed point and scatter a little more the further they shoot, and its shells — like cruise missiles — now hit
+your own troops and buildings too. Automatic artillery refuses shots that would blast a friendly building, but it
+never holds back for friendly troops. Vehicles and aircraft get radios only from a Combat Mechanic (INSTALL RADIO). Three single-use **A-10 Airstrike Flares** lie next to the hive nearest your LZ: a soldier carries one and calls a GAU-8 gun run. Every structure can now be click-dragged into a row, and the cheat menu has an ALL CHEATS button. New campaigns play on a larger **Manhattan-shaped island** (old saves keep their classic square city), the Tactical Map offers **CONVERGE / SATURATE / LINE / COLUMN / RING** fire patterns for several guns on one target (only the centre of the sheaf needs a radio observer), and troops riding in transports keep their radios and flares usable.
 
 ## V10 highlights
 Hold **Shift** to queue any order. **Auto Pursue [P]** is off by default (units hold position and shoot what is in

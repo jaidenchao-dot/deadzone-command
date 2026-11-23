@@ -191,14 +191,16 @@ const BUILDING_DEFS = {
         hotkey: 'Z',
         scrap: 520, fuel: 190, size: 2, hp: 560, vision: 310, buildTime: 30,
         range: 920, damage: 125, fireRate: 3.1, splash: 76, requiresArmory: true,
-        desc: 'Long-range 155mm artillery. Supports Single Salvo [F] or Continuous Loop Bombardment [G] across city blocks.'
+        // V11: range = MAXIMUM FIRE MISSION RANGE (Tactical Map + Radio); autoRange = local automatic engagement radius
+        autoRange: 420,
+        desc: 'Long-range 155mm artillery. Automatically engages visible enemies within 13 tiles (Hold Fire [H] stops that). Beyond that it fires only on radio-directed fire missions from the Tactical Map [TAB] — at any distance a radio operator observes, with slightly growing dispersion. Shells hurt friendly troops and structures too.'
     },
     silo: {
         name: 'Tactical Missile Silo',
         hotkey: 'I',
         scrap: 820, fuel: 340, size: 2, hp: 820, vision: 320, buildTime: 40,
-        requiresArmory: true,
-        desc: 'Arms supersonic Tactical Cruise Missiles [L] capable of devastating any hive or infested plaza in the city. Each launch burns ' + 150 + ' Fuel.'
+        requiresArmory: true, range: 4000,   // V11: maximum missile range (125 tiles); targets need radio coverage
+        desc: 'Arms supersonic Tactical Cruise Missiles [L]. A strike needs target coordinates observed by a unit with an equipped Radio (Tactical Map [TAB] or a map click inside radio coverage). Each launch burns ' + 150 + ' Fuel; the 155 px blast hits friend and foe alike.'
     },
     turret: {
         name: 'Sentry Auto-Turret',

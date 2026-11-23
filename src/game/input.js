@@ -85,6 +85,7 @@ defineGameMethods({
         // Update 10.1: the ∞ RESOURCES button became the developer Cheat Menu
         document.getElementById('btn-cheats').addEventListener('click', () => this.toggleCheatMenu());
         document.getElementById('btn-cheats-close').addEventListener('click', () => this.toggleCheatMenu(false));
+        this.bindTacticalMap();   // V11: Tactical Map button, canvas & side panel
         document.getElementById('btn-xfer-go').addEventListener('click', () => this.executeTransferFromModal());
         document.getElementById('btn-xfer-cancel').addEventListener('click', () => {
             document.getElementById('transfer-modal').style.display = 'none';
@@ -131,12 +132,18 @@ defineGameMethods({
                     return;
                 }
                 if (this.buildPlacementType) {
-                    if (this.buildPlacementType === 'wall' || this.buildPlacementType === 'gate') {
+                    const bt = this.buildPlacementType;
+                    if (bt === 'wall' || bt === 'gate') {
                         this.isDragBuilding = true;
                         this.dragBuildStart = {
                             x: Math.floor(wp.x / TILE_SIZE) * TILE_SIZE + TILE_SIZE / 2,
                             y: Math.floor(wp.y / TILE_SIZE) * TILE_SIZE + TILE_SIZE / 2
                         };
+                        this.updateDragBuildLine(wp.x, wp.y);
+                    } else if (!BUILDING_DEFS[bt].requiresDepot) {
+                        // V11: every other structure drags into a row too (a plain click is a row of one = the old behaviour)
+                        this.isDragBuilding = true;
+                        this.dragBuildStart = { x: Math.round(wp.x / 16) * 16, y: Math.round(wp.y / 16) * 16, clickX: wp.x, clickY: wp.y };
                         this.updateDragBuildLine(wp.x, wp.y);
                     } else {
                         this.tryPlaceBuilding(wp.x, wp.y, this.isQueueModifier(e));
@@ -279,6 +286,12 @@ defineGameMethods({
                 if (e.code === 'Escape' && this.sessionActive()) this.closeHome();
                 return;
             }
+            // V11: the Tactical Map is a planning screen — only its own keys (and pause) work while it is open
+            if (this.tacOpen) {
+                if (e.code === 'Escape' || e.code === 'Tab') { e.preventDefault(); this.closeTacticalMap(); }
+                else if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
+                return;
+            }
             if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
                 e.preventDefault();
             }
@@ -299,8 +312,12 @@ defineGameMethods({
                 this.setZoom(this.cam.zoom - 0.1);
             } else if (e.code === 'Home') {
                 this.centerOnHQ();
+            } else if (e.code === 'Tab') {
+                e.preventDefault();
+                this.toggleTacticalMap();   // V11
             } else if (e.code === 'Escape') {
                 this.toggleCheatMenu(false);
+                this._deployItemId = null;
                 this.buildPlacementType = null;
                 this.isDragBuilding = false;
                 this.dragBuildTiles = [];

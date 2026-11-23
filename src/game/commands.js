@@ -93,7 +93,8 @@ defineGameMethods({
 
     computeFormationPositions(units, destX, destY) {
         const n = units.length;
-        if (n <= 1) return [{ x: destX, y: destY }];
+        // (V11: a single unit goes through the same passability snap as a formation — no more parking next to a
+        //  building it was ordered into)
 
         const sorted = [...units].sort((a, b) => {
             const score = (u) => {
@@ -312,13 +313,12 @@ defineGameMethods({
             this.selectedIds.has(e.id) && e.faction === 'player' && e.type === 'artillery'
         );
         if (selectedArty.length > 0 && this.getSelectedMobileForces().length === 0) {
-            selectedArty.forEach(a => {
-                a.bombardTarget = { x: wx, y: wy };
-                a.bombardLoop = true;
-            });
-            this.pings.push({ x: wx, y: wy, color: '#ffa657', life: 0.7 });
-            sfx.playRadioAck('confirm');
-            this.showRadio('HOWITZER BATTERY LOCKED ON CONTINUOUS BARRAGE LOOP!');
+            // V11: main-map bombardment is limited to each battery's automatic range (long range = Tactical Map mission)
+            if (this.assignLocalBombardment(selectedArty, wx, wy, true) > 0) {
+                this.pings.push({ x: wx, y: wy, color: '#ffa657', life: 0.7 });
+                sfx.playRadioAck('confirm');
+                this.showRadio('HOWITZER BATTERY LOCKED ON CONTINUOUS BARRAGE LOOP!');
+            }
             this.updateSelectionUI();
             return;
         }
@@ -335,6 +335,12 @@ defineGameMethods({
                 targetEnt = ent;
                 break;
             }
+        }
+        // V11: an item lying at a selected unit's feet is what the click means, not the unit itself
+        if (targetEnt && mobile.includes(targetEnt)) {
+            const it = this.entities.find(e => e.category === 'item' && Math.hypot(e.x - wx, e.y - wy) <= e.radius + 10 &&
+                (this.isEntityVisible(e) || this.knownStructures.has(e.id)));
+            if (it) targetEnt = it;
         }
 
         // 0. Update 5: aircraft selected + right-click a finished Airbase -> fly there, land and store
@@ -356,6 +362,12 @@ defineGameMethods({
                 this.showRadio(`🏗 ${engs.length} ENGINEER(S) ${queue ? 'QUEUED FOR' : 'MOVING TO BUILD'} ${targetEnt.name.toUpperCase()}.`);
                 return;
             }
+        }
+
+        // 0. V11: right-click a special item lying on the ground -> the nearest compatible unit goes to pick it up
+        if (targetEnt && targetEnt.category === 'item') {
+            this.orderPickup(mobile, targetEnt, queue);
+            return;
         }
 
         // 0. Update 10: infantry + right-click a finished wall section -> climb onto it (elevated firing position)
@@ -704,6 +716,29 @@ defineGameMethods({
     },
 
     executeTargetingClick(wx, wy, queue = false) {
+        // V11: HQ Special Items Storage -> DEPLOY ITEM on open ground near the Command Center
+        if (this.targetingMode === 'deployitem') {
+            if (this.deployItemFromHq(this._deployItemId, wx, wy)) { this.targetingMode = null; this._deployItemId = null; this.updateSelectionUI(); }
+            return;
+        }
+        // V11: mechanic mounts a radio on a vehicle / aircraft
+        if (this.targetingMode === 'installitem') {
+            const mech = this.getEntityById(this._installMechId);
+            let veh = null, best = Infinity;
+            for (const e of this.entities) {
+                if (e.category !== 'vehicle' || e.faction !== 'player') continue;
+                const d = Math.hypot(e.x - wx, e.y - wy);
+                if (d <= (e.radius || 16) + 14 && d < best) { best = d; veh = e; }
+            }
+            if (!mech || !veh) { sfx.playRadioAck('alert'); this.showRadio('🔧 CLICK A FRIENDLY VEHICLE OR AIRCRAFT (RIGHT-CLICK TO CANCEL).'); return; }
+            if (this.orderInstallItem(mech, this._installItemId, veh, queue)) { this.targetingMode = null; this._installItemId = null; this.updateSelectionUI(); }
+            return;
+        }
+        // V11: A-10 strike point
+        if (this.targetingMode === 'airstrike') {
+            if (this.executeAirstrikeAt(wx, wy)) { this.targetingMode = null; this._useItemId = null; this._useUnitId = null; this.updateSelectionUI(); }
+            return;
+        }
         if (this.targetingMode === 'strict') {
             let target = null, best = Infinity;
             for (const e of this.entities) {
@@ -749,38 +784,10 @@ defineGameMethods({
             return;
         }
         if (this.targetingMode === 'missile') {
-            const readySilo = this.entities.find(e => e.category === 'building' && e.type === 'silo' && !e.underConstruction && e.missileCooldown <= 0);
-            if (!readySilo) {
-                this.showRadio('NO MISSILE SILO READY.');
-                this.targetingMode = null;
-                this.updateCommandGrid();
-                return;
-            }
-            if (this.fuel < MISSILE_LAUNCH_FUEL) {
-                sfx.playRadioAck('alert');
-                this.showRadio(`INSUFFICIENT FUEL — EACH CRUISE MISSILE LAUNCH NEEDS ${MISSILE_LAUNCH_FUEL} FUEL.`);
-                this.targetingMode = null;
-                this.updateCommandGrid();
-                return;
-            }
-            this.fuel -= MISSILE_LAUNCH_FUEL;
-            readySilo.missileCooldown = readySilo.missileMaxCooldown;
-            this.missiles.push({
-                startX: readySilo.x,
-                startY: readySilo.y,
-                targetX: wx,
-                targetY: wy,
-                progress: 0,
-                duration: 2.3
-            });
-            // BUGFIX (Update 2): this ping lives 2.3s (longer than the 1s the ping ring formula assumed).
-            // maxLife lets the renderer normalize its expansion so the ring radius never goes negative.
-            this.pings.push({ x: wx, y: wy, color: '#f85149', life: 2.3, maxLife: 2.3 });
-            sfx.playMissileLaunch();
-            this.spawnLaunchFx(readySilo, wx, wy);   // Update 10.1: flash, exhaust smoke & sparks at the launcher
-            this.showRadio('TACTICAL CRUISE MISSILE LAUNCHED — IMPACT IN 2.3 SECONDS!');
-            this.targetingMode = null;
-            this.updateSelectionUI();
+            // V11: the classic map click goes through the same radio-coverage / range / readiness checks as a
+            // Tactical Map mission (launchCruiseMissile in fire-support.js is the only place a missile leaves a silo)
+            if (this.requestMissileStrikeAt(wx, wy)) { this.targetingMode = null; this.updateSelectionUI(); }
+            else this.updateCommandGrid();   // targeting stays active so a covered spot can be picked (right-click cancels)
         } else if (this.targetingMode === 'transfer') {
             const from = this.entities.find(e => this.selectedIds.has(e.id) && e.faction === 'player' && e.supply);
             let to = null;
@@ -837,13 +844,12 @@ defineGameMethods({
         } else if (this.targetingMode === 'artillery_loop' || this.targetingMode === 'artillery_once') {
             const loop = this.targetingMode === 'artillery_loop';
             const arties = this.entities.filter(e => this.selectedIds.has(e.id) && e.type === 'artillery');
-            arties.forEach(a => {
-                a.bombardTarget = { x: wx, y: wy };
-                a.bombardLoop = loop;
-            });
-            this.pings.push({ x: wx, y: wy, color: '#ffa657', life: 0.9 });
-            sfx.playRadioAck('confirm');
-            this.showRadio(loop ? 'HOWITZER CONTINUOUS LOOP BARRAGE ENGAGED!' : 'HOWITZER SINGLE SALVO ORDERED!');
+            // V11: only batteries whose automatic range covers the point take the order
+            if (this.assignLocalBombardment(arties, wx, wy, loop) > 0) {
+                this.pings.push({ x: wx, y: wy, color: '#ffa657', life: 0.9 });
+                sfx.playRadioAck('confirm');
+                this.showRadio(loop ? 'HOWITZER CONTINUOUS LOOP BARRAGE ENGAGED!' : 'HOWITZER SINGLE SALVO ORDERED!');
+            }
             this.targetingMode = null;
             this.updateSelectionUI();
         }

@@ -32,7 +32,8 @@ defineGameMethods({
             // Update 10: command queue, Auto Pursue (off by default), Strict Targeting
             orders: [],
             autoPursue: false,
-            strictTargetId: null
+            strictTargetId: null,
+            itemIds: []          // V11: special items carried (ids of records in game.specialItems)
         };
         if (def.unarmed) u.unarmed = true;
         if (type === 'fooddelivery') { u.foodCargo = 0; u.zone = null; u.fd = { job: null, status: 'NO ZONE', scan: 0 }; }
@@ -101,6 +102,7 @@ defineGameMethods({
             autoPursue: false,
             strictTargetId: null
         };
+        v.itemIds = [];                                   // V11: special items carried
         if (def.turret) v.turretAngle = v.angle;        // independent turret starts in line with the hull
         if (def.isAir && !def.hasRotor) v.bank = 0;      // fixed-wing banking
         this.initLogistics(v);
@@ -152,6 +154,7 @@ defineGameMethods({
         // Update 10: fortifications & observation posts
         if (type === 'wall') { bld.occupants = []; bld.mountedTurret = null; bld.orient = (rotation % 2) ? 'v' : 'h'; }
         if (type === 'turret') { bld.mountedOn = null; this.initMagazine(bld); }
+        if (type === 'artillery') bld.holdFire = false;   // V11: Hold Fire toggle (automatic engagement on by default)
         if (def.elevated) bld.elevated = true;
         this.entities.push(bld);
         return bld;
@@ -231,11 +234,8 @@ defineGameMethods({
 
     placeAbandonedVehicles() {
         const T = TILE_SIZE;
-        const spots = [
-            [27, 68, 'civ_sedan'], [47, 62, 'civ_pickup'], [67, 70, 'civ_van'], [36, 57, 'civ_sedan'],
-            [58, 39, 'civ_pickup'], [27, 44, 'civ_van'], [87, 35, 'civ_sedan'], [47, 24, 'civ_pickup'],
-            [20, 21, 'civ_sedan'], [76, 7, 'civ_van']
-        ];
+        const L = this.layout || STD_LAYOUTS.classic;
+        const spots = L.abandoned;   // V11: from the layout
         spots.forEach(([c, r, type]) => {
             const t = this.findOpenTileNear(c, r, 2);
             if (!t) return;
@@ -243,7 +243,7 @@ defineGameMethods({
             const y = t.r * T + T / 2 + (Math.random() - 0.5) * 10;
             if (!this.isSpotClearOfEntities(x, y, 24)) return;
             // Parked askew across lanes, as if left in a hurry
-            const onAvenue = [26, 27, 28, 46, 47, 48, 66, 67, 68, 86, 87, 88].includes(t.c);
+            const onAvenue = L.avenues.some(([a, b]) => t.c >= a && t.c <= b);
             const angle = (onAvenue ? Math.PI / 2 : 0) + (Math.random() - 0.5) * 0.9 + (Math.random() < 0.5 ? Math.PI : 0);
             this.createAbandonedVehicle(type, x, y, angle);
         });

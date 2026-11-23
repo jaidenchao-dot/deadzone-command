@@ -90,9 +90,11 @@ defineGameMethods({
             cv.width = 96; cv.height = 64;
             const cx = cv.getContext('2d');
             const ground = md.id === 'brooklyn' ? '#2a2420' : (md.id === 'chicago' ? '#1d232c' : '#1f2329');
-            cx.fillStyle = ground; cx.fillRect(0, 0, 96, 64);
-            cx.fillStyle = md.id === 'chicago' ? '#1d4f7a' : '#14385a';
-            cx.fillRect(0, 0, 4, 64); cx.fillRect(92, 0, 4, 64); cx.fillRect(0, 61, 96, 3);
+            // V11: the preview shows the Manhattan-shaped island (water around the land outline)
+            const LI = STD_LAYOUTS[DEFAULT_STD_LAYOUT];
+            cx.fillStyle = md.id === 'chicago' ? '#1d4f7a' : '#14385a'; cx.fillRect(0, 0, 96, 64);
+            cx.fillStyle = ground;
+            for (let py = 0; py < 64; py++) for (let px = 0; px < 96; px++) if (LI.land(Math.floor(px / 96 * LI.cols), Math.floor(py / 64 * LI.rows))) cx.fillRect(px, py, 1, 1);
             cx.fillStyle = '#3a3f46';
             [8, 26, 46, 66, 86].forEach(c => cx.fillRect(c, 0, 2, 61));
             [5, 14, 25, 37, 50].forEach(r => cx.fillRect(4, r, 88, 2));
@@ -291,7 +293,11 @@ defineGameMethods({
             'dragBuildTiles', 'targetingMode', 'lastClickTime', 'lastClickedEntType', 'gridBuilt', 'gridCells', 'entityById', 'lastGridSig',
             '_baseBlds', 'settings', 'running', 'paused', 'gameOver', 'lastFrameTime', 'knownStructures', 'alertStr', 'alertX', 'alertY',
             'alertRecruits', 'alertCols', 'alertRows', 'mapDef', 'homeOpen', '_pendingConfirm', 'frameStamp', 'radioTimer',
-            'wallTiles', 'wallVis', 'wallVersion', 'zoneDrag', 'shiftDown', 'endModalPending', 'transferPair', '_hqCache', '_hqCacheFrame', '_endMenuConfirm']);
+            'wallTiles', 'wallVis', 'wallVersion', 'zoneDrag', 'shiftDown', 'endModalPending', 'transferPair', '_hqCache', '_hqCacheFrame', '_endMenuConfirm',
+            // V11: tactical map / item UI transients (the records themselves — specialItems, hqItems, fireMissions, tacOrigin — ARE saved)
+            'tacOpen', 'tac', '_tacDrag', '_tacHover', '_tacPending', '_tacSelWeapon', '_tacSel', '_tacCollapsed', '_tacMode', '_tacProbe', '_tacNote', '_tacLayer', '_tacCv', '_tacPanelSig', '_tacPanelT', '_tacZoomed',
+            '_radioOps', '_radioOpsFrame', '_selItemId', '_deployItemId', '_itemSweepT', '_installItemId', '_installMechId', '_useItemId', '_useUnitId',
+            'layout', '_tacPattern', '_miniCache', '_miniCacheAt']);
         const state = {};
         for (const key of Object.keys(this)) {
             if (skip.has(key)) continue;
@@ -429,7 +435,9 @@ defineGameMethods({
         // Update 7: rebuild the right kind of world (standard city or infinite chunk world)
         const inf = !!data.infinite;
         this.infinite = inf;
-        setWorldDimensions(inf);
+        // V11: saves remember their standard-map layout; anything older was played on the classic square city
+        this.layoutId = (data.state && STD_LAYOUTS[data.state.layoutId]) ? data.state.layoutId : 'classic';
+        setWorldDimensions(inf, STD_LAYOUTS[this.layoutId]);
         this.gridCells = null; this.gridBuilt = false; this.alertStr = null;
         this.navBlocked = null; this.navClear = null; this._navKey = null;
         this.resetFactionState();
@@ -447,12 +455,20 @@ defineGameMethods({
         }
         // Update 10.1: a save that predates bodies / wrecks / cheats must not inherit them from the previous session
         this.corpses = []; this.wrecks = []; this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false };
+        // V11: a save that predates special items / missions must not inherit them from the previous session either
+        this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this._flaresPlaced = false; this.tacOrigin = null; this.nextItemId = 1; this.nextMissionId = 1;
         // scalar & array state
         for (const [key, v] of Object.entries(data.state)) this[key] = v;
         // Update 10: older saves get defaults for the new systems; V10 saves are validated
         this.upgrades = this.upgrades || { ballistics: false, armor: false };
         this.migrateLoadedEntities(entities);
         this.entities = entities;
+        // V11: items & missions follow their records; saves older than V11 get the starting Radios in HQ storage
+        this.migrateSpecialItems(data.state.specialItems === undefined);
+        this.airstrikes = Array.isArray(this.airstrikes) ? this.airstrikes.filter(s => s && typeof s.t === 'number') : [];
+        if (this._flaresPlaced === undefined) this._flaresPlaced = this.specialItems.some(r => r.type === 'airstrike');
+        this.ensureTacticalOrigin();
+        this.closeTacticalMap(); this._tacLayer = null; this._tacPending = null; this._tacSelWeapon = null; this._tacSel = []; this._selItemId = null; this._deployItemId = null;
         this.zoneDrag = null;
         this.endModalPending = false;
         this.endKind = null;

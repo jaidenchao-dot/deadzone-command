@@ -41,8 +41,8 @@ const MAP_DEFS = {
             'River North Spore Spire Hive', 'Mag Mile Foundry Hive', 'Lincoln Park Apex Overmind Hive']
     }
 };
-const SAVE_VERSION = 2;   // Update 10 (version 1 saves still load — new fields get defaults)
-const SAVE_VERSIONS_ACCEPTED = new Set([1, 2]);
+const SAVE_VERSION = 3;   // V11 (version 1 & 2 saves still load — new fields get defaults)
+const SAVE_VERSIONS_ACCEPTED = new Set([1, 2, 3]);
 // Update 6: keys reserved exclusively for movement
 const WASD_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD']);
 // Update 6: navigation
@@ -115,4 +115,4 @@ const PLANE_TYPES = new Set(['bomber']);
 const AIRCRAFT_TYPES = new Set(['blackhawk', 'apache', 'chinook', 'chinook_transport', 'bomber']);
 
 // Update 3: categories whose last-sighted state is remembered under grey fog of war (buildings / static objects)
-const FOG_MEMORY_CATEGORIES = new Set(['hive', 'mercstruct', 'fort', 'shelter', 'crate']);
+const FOG_MEMORY_CATEGORIES = new Set(['hive', 'mercstruct', 'fort', 'shelter', 'crate', 'item']);   // V11: dropped special items are remembered too

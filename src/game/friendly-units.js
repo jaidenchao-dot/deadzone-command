@@ -112,6 +112,8 @@ defineGameMethods({
                 return;
             }
             if (Math.hypot(hq.x - ent.x, hq.y - ent.y) <= hq.radius + 34) {
+                // V11: a survivor joining the base hands any special items it carries to HQ storage
+                if (ent.itemIds && ent.itemIds.length) ent.itemIds.slice().forEach(id => this.storeItemInHq(ent, id));
                 this.removeEntityQuiet(ent);
                 this.deliverSurvivor(ent, ent.x, ent.y);
                 this.updateSelectionUI();
@@ -226,6 +228,11 @@ defineGameMethods({
             this.moveEntityToward(ent, crate.x, crate.y, dt);
             return;
         }
+
+        // V11: special items — walking to pick one up / carrying one to the Command Center
+        if (ent.state === 'pickup' && ent.targetId) { if (this.updatePickupOrder(ent, dt)) return; }
+        if (ent.state === 'storeitem' && ent.targetId) { if (this.updateStoreItemOrder(ent, dt)) return; }
+        if (ent.state === 'install' && ent.targetId) { if (this.updateInstallOrder(ent, dt)) return; }
 
         // Update 10: engineers physically build blueprints (one site at a time; queued sites follow in order)
         if (ent.state === 'build' && ent.targetId) {

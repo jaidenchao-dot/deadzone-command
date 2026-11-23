@@ -178,6 +178,32 @@ defineGameMethods({
                 };
             }
 
+            // V11: mechanic carrying an installable item -> INSTALL ON VEHICLE; infantry carrying a flare -> CALL A-10
+            const installer = selected.find(e => e.faction === 'player' && e.type === 'mechanic' && (e.itemIds || []).some(id => { const r = this.getItem(id); return r && this.itemDef(r).installable; }));
+            if (installer) {
+                const rid = installer.itemIds.find(id => { const r = this.getItem(id); return r && this.itemDef(r).installable; });
+                slots[7] = {
+                    icon: '📻', label: 'INSTALL RADIO', hotkey: 'B',
+                    title: 'Install the Radio on a vehicle or aircraft', cost: 'Then click a friendly vehicle / aircraft',
+                    desc: 'The mechanic walks to the chosen vehicle or aircraft and mounts the radio it carries. An installed radio is always on: the vehicle becomes a radio operator with its own (larger) view range. Shift-click queues it.',
+                    active: this.targetingMode === 'installitem',
+                    action: () => this.startInstallTargeting(installer, rid)
+                };
+            }
+            // (V11: a flare carried by a passenger of a selected transport can be used from inside)
+            let flareUnit = selected.find(e => e.faction === 'player' && e.category === 'unit' && (e.itemIds || []).some(id => { const r = this.getItem(id); return r && r.type === 'airstrike'; }));
+            if (!flareUnit) for (const v of selected) { if (v.category !== 'vehicle' || !v.passengers) continue; const pe = this.passengerItemEntries(v).find(e => e.rec.type === 'airstrike'); if (pe) { flareUnit = pe.owner; break; } }
+            if (flareUnit) {
+                const fid = flareUnit.itemIds.find(id => { const r = this.getItem(id); return r && r.type === 'airstrike'; });
+                slots[8] = {
+                    icon: '✈️', label: 'A-10 STRIKE', hotkey: 'N',
+                    title: 'Call an A-10 gun run (single-use flare)', cost: 'Click the strike point · the flare is consumed',
+                    desc: SPECIAL_ITEM_DEFS.airstrike.desc,
+                    active: this.targetingMode === 'airstrike',
+                    action: () => this.startAirstrikeTargeting(flareUnit, this.getItem(fid))
+                };
+            }
+
             // Update 5: supply vehicle commands
             const selSupply = selected.filter(e => e.faction === 'player' && e.supply);
             if (selSupply.length > 0) {
@@ -270,7 +296,7 @@ defineGameMethods({
                     title: `Build ${def.name}` + (locked ? ' [LOCKED]' : ''),
                     cost: `${def.scrap} Scrap` + (def.fuel ? `, ${def.fuel} Fuel` : '') + ` · ${def.buildTime}s of engineer work`,
                     desc: (locked ? (def.requiresBarracks ? 'Build Infantry Barracks [B] first. ' : 'Build Armory & Tech Lab [Y] first. ') : def.desc + ' ') +
-                          'Places a blueprint; the selected engineer(s) walk over and build it. Hold Shift to place several sites in a row.',
+                          'Places a blueprint; the selected engineer(s) walk over and build it. Click-and-drag places a whole row of them; hold Shift to keep placing.',
                     active: this.buildPlacementType === bType,
                     disabled: locked || this.scrap < def.scrap || this.fuel < def.fuel,
                     action: () => {
@@ -335,6 +361,17 @@ defineGameMethods({
                     action: () => this.queueAcrossSelectedBuildings(selectedPlayerBlds, 'engineer', 'unit')
                 };
 
+                // V11: Special Items Storage — deploy the selected (or first) stored item on open ground near the HQ
+                const stored = (this.hqItems || []).length;
+                slots[5] = {
+                    icon: '📦', label: stored ? `DEPLOY ITEM (${stored})` : 'NO ITEMS', hotkey: 'K',
+                    title: 'Deploy a Special Item from HQ storage',
+                    cost: stored ? `${stored} item(s) in storage · within ${Math.round(ITEM_RULES.hqDeployRadius / TILE_SIZE)} tiles of HQ` : 'Storage is empty',
+                    desc: 'Puts the selected stored item (see SPECIAL ITEMS STORAGE in the panel; the first one if none is selected) on the ground near the Command Center so a soldier or ground vehicle can pick it up. Right-click cancels.',
+                    active: this.targetingMode === 'deployitem',
+                    disabled: stored === 0,
+                    action: () => this.startItemDeploy(this._selItemId)
+                };
                 const silos = this.entities.filter(e => e.category === 'building' && e.type === 'silo' && !e.underConstruction);
                 if (silos.length > 0) {
                     const readySilo = silos.find(s => s.missileCooldown <= 0);
@@ -342,12 +379,12 @@ defineGameMethods({
                         icon: '🚀', label: readySilo ? 'MISSILE STRIKE' : 'SILO RELOAD', hotkey: 'L',
                         title: 'Launch Tactical Cruise Missile',
                         cost: readySilo ? `Warhead Armed — ${MISSILE_LAUNCH_FUEL} Fuel per launch` : `Reloading (${Math.ceil(silos[0].missileCooldown)}s)`,
-                        desc: `Click target coordinates anywhere in ${(this.mapDef || MAP_DEFS.manhattan).cityLong} for a supersonic Tactical Cruise Missile strike.`,
+                        desc: `Click target coordinates in ${(this.mapDef || MAP_DEFS.manhattan).cityLong} that a unit with an EQUIPPED Radio can see (V11) for a supersonic Tactical Cruise Missile strike — or plan it on the Tactical Map [TAB].`,
                         active: this.targetingMode === 'missile',
                         disabled: !readySilo || this.fuel < MISSILE_LAUNCH_FUEL,
                         action: () => {
                             this.targetingMode = (this.targetingMode === 'missile') ? null : 'missile';
-                            this.showRadio('CLICK ANY LOCATION ON MAP OR MINIMAP FOR CRUISE MISSILE STRIKE.');
+                            this.showRadio('CLICK RADIO-COVERED COORDINATES ON THE MAP OR MINIMAP FOR A CRUISE MISSILE STRIKE (OR USE THE TACTICAL MAP [TAB]).');
                             this.updateCommandGrid();
                         }
                     };
@@ -443,10 +480,11 @@ defineGameMethods({
                     } : { icon: '⬚', label: `RUNWAY ${i + 1}`, title: `Runway bay ${i + 1} (empty)`, cost: 'Empty', desc: 'Right-click this Airbase with a plane selected to land & park it here. Planes can only land at an Airbase runway.', disabled: true };
                 }
             } else if (sharedBldType === 'artillery') {
+                const autoTiles = Math.round(this.artilleryAutoRange() / TILE_SIZE);
                 slots[0] = {
                     icon: '🔁', label: 'BARRAGE LOOP', hotkey: 'G',
-                    title: `Continuous Area Bombardment Loop${countBadge}`, cost: 'Hotkey: G (or Right-Click Map)',
-                    desc: 'Bombard a target zone repeatedly on an infinite loop until ordered to Cease Fire.',
+                    title: `Continuous Area Bombardment Loop${countBadge}`, cost: `Hotkey: G (or Right-Click Map) · within ${autoTiles} tiles`,
+                    desc: `Bombard a target zone repeatedly on an infinite loop until ordered to Cease Fire. V11: only within the battery's local range (${autoTiles} tiles) — longer shots need a radio-directed fire mission on the Tactical Map [T].`,
                     active: this.targetingMode === 'artillery_loop',
                     action: () => {
                         this.targetingMode = (this.targetingMode === 'artillery_loop') ? null : 'artillery_loop';
@@ -456,8 +494,8 @@ defineGameMethods({
                 };
                 slots[1] = {
                     icon: '🎯', label: 'SINGLE SALVO', hotkey: 'F',
-                    title: `Single Area Salvo${countBadge}`, cost: 'Hotkey: F',
-                    desc: 'Fire a single 155mm shell at the designated coordinates.',
+                    title: `Single Area Salvo${countBadge}`, cost: `Hotkey: F · within ${autoTiles} tiles`,
+                    desc: `Fire a single 155mm shell at the designated coordinates (local range ${autoTiles} tiles; accuracy drops with distance).`,
                     active: this.targetingMode === 'artillery_once',
                     action: () => {
                         this.targetingMode = (this.targetingMode === 'artillery_once') ? null : 'artillery_once';
@@ -476,20 +514,46 @@ defineGameMethods({
                         this.updateSelectionUI();
                     }
                 };
+                // V11: Hold Fire toggle & Tactical Map shortcut
+                const allHold = selectedPlayerBlds.every(a => a.holdFire);
+                slots[3] = {
+                    icon: allHold ? '🛑' : '💣', label: `HOLD FIRE: ${allHold ? 'ON' : (selectedPlayerBlds.some(a => a.holdFire) ? 'MIXED' : 'OFF')}`, hotkey: 'H',
+                    title: 'Hold Fire ' + (allHold ? 'ON' : 'OFF'),
+                    cost: allHold ? 'No automatic engagement — fire missions only' : `Automatic engagement within ${autoTiles} tiles`,
+                    desc: 'Hold Fire OFF: the battery automatically attacks visible enemies within its local range. It avoids shots whose expected blast area threatens friendly BUILDINGS, but it does NOT account for nearby friendly troops — friendly units may be hit by artillery explosions. ' +
+                          'Hold Fire ON: the battery will not automatically engage enemies; radio-directed fire missions from the Tactical Map still work.',
+                    active: allHold,
+                    action: () => this.toggleHoldFire(selectedPlayerBlds)
+                };
+                slots[4] = {
+                    icon: '🗺', label: 'TACTICAL MAP', hotkey: 'T',
+                    title: 'Open the Tactical Operations Map', cost: 'Fire missions at any distance a radio operator observes',
+                    desc: 'Opens the military planning map: select this battery, pick SINGLE SALVO or FIRE FOR EFFECT, click coordinates that a unit with an EQUIPPED Radio can see, confirm. Long-range fire is only possible this way; dispersion grows slightly with distance.',
+                    active: !!this.tacOpen,
+                    action: () => this.toggleTacticalMap()
+                };
             } else if (sharedBldType === 'silo') {
                 const readySilo = selectedPlayerBlds.find(s => s.missileCooldown <= 0);
                 slots[0] = {
                     icon: '🚀', label: readySilo ? 'LAUNCH MISSILE' : `RELOAD ${Math.ceil(selectedPlayerBlds[0].missileCooldown)}s`, hotkey: 'L',
                     title: 'Launch Tactical Cruise Missile',
                     cost: readySilo ? `Warhead Armed — ${MISSILE_LAUNCH_FUEL} Fuel per launch` : `Cooldown: ${Math.ceil(selectedPlayerBlds[0].missileCooldown)}s`,
-                    desc: 'Click target coordinates anywhere in the city to launch a high-explosive Tactical Cruise Missile.',
+                    desc: 'Click target coordinates that a unit with an EQUIPPED Radio can see (V11) to launch a high-explosive Tactical Cruise Missile — or plan the strike on the Tactical Map [TAB]. The 155 px blast hits friend and foe.',
                     active: this.targetingMode === 'missile',
                     disabled: !readySilo || this.fuel < MISSILE_LAUNCH_FUEL,
                     action: () => {
                         this.targetingMode = (this.targetingMode === 'missile') ? null : 'missile';
-                        this.showRadio('CLICK ANY LOCATION ON MAP OR MINIMAP FOR CRUISE MISSILE STRIKE.');
+                        this.showRadio('CLICK RADIO-COVERED COORDINATES ON THE MAP OR MINIMAP FOR A CRUISE MISSILE STRIKE (OR USE THE TACTICAL MAP [TAB]).');
                         this.updateCommandGrid();
                     }
+                };
+                // V11: the silo is a Tactical Map fire support asset
+                slots[1] = {
+                    icon: '🗺', label: 'TACTICAL MAP', hotkey: 'T',
+                    title: 'Open the Tactical Operations Map', cost: `Missile range ${Math.round(this.siloMaxRange(selectedPlayerBlds[0]) / TILE_SIZE)} tiles · needs a radio operator`,
+                    desc: 'Opens the military planning map: select this silo, click coordinates inside a radio operator\'s view range, confirm the cruise missile strike.',
+                    active: !!this.tacOpen,
+                    action: () => this.toggleTacticalMap()
                 };
             } else if (sharedBldType === 'gate') {
                 slots[0] = {

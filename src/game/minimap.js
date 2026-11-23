@@ -15,30 +15,40 @@ defineGameMethods({
         const sx = mw / M.cols;
         const sy = mh / M.rows;
 
-        for (let r = M.r0; r < M.r0 + M.rows; r++) {
-            const tRow = this.terrain[r], fRow = this.fog[r];
-            if (!tRow || !fRow) continue;
-            for (let c = M.c0; c < M.c0 + M.cols; c++) {
-                const t = tRow[c];
-                if (t === undefined) continue;
-                if (t === 'water') {
-                    mctx.fillStyle = '#0e1d2b';
-                    mctx.fillRect((c - M.c0) * sx, (r - M.r0) * sy, sx + 0.5, sy + 0.5);
-                    continue;
+        // V11: the terrain / fog / structure base is cached and refreshed a few times a second (the larger island
+        // map would otherwise cost ~20k fillRects per frame); everything that moves is drawn live below.
+        const now = performance.now();
+        const key = M.c0 + ':' + M.r0 + ':' + mw + ':' + mh;
+        if (!this._miniCache || this._miniCache.key !== key || now - this._miniCacheAt > 350) {
+            if (!this._miniCache || this._miniCache.key !== key) { const cv = document.createElement('canvas'); cv.width = mw; cv.height = mh; this._miniCache = { key, cv }; }
+            const bc = this._miniCache.cv.getContext('2d');
+            bc.fillStyle = '#06090d'; bc.fillRect(0, 0, mw, mh);
+            for (let r = M.r0; r < M.r0 + M.rows; r++) {
+                const tRow = this.terrain[r], fRow = this.fog[r];
+                if (!tRow || !fRow) continue;
+                for (let c = M.c0; c < M.c0 + M.cols; c++) {
+                    const t = tRow[c];
+                    if (t === undefined) continue;
+                    if (t === 'water') {
+                        bc.fillStyle = '#0e1d2b';
+                        bc.fillRect((c - M.c0) * sx, (r - M.r0) * sy, sx + 0.5, sy + 0.5);
+                        continue;
+                    }
+                    if (!fRow[c]) continue;
+                    bc.fillStyle = t === 'road' ? '#363d47' :
+                                   (t === 'park' ? '#243622' :
+                                   (t === 'rubble' ? '#4f433c' : '#262c34'));
+                    bc.fillRect((c - M.c0) * sx, (r - M.r0) * sy, sx + 0.5, sy + 0.5);
                 }
-                if (!fRow[c]) continue;
-                mctx.fillStyle = t === 'road' ? '#363d47' :
-                                 (t === 'park' ? '#243622' :
-                                 (t === 'rubble' ? '#4f433c' : '#262c34'));
-                mctx.fillRect((c - M.c0) * sx, (r - M.r0) * sy, sx + 0.5, sy + 0.5);
             }
+            // City skyscrapers & buildings on radar
+            for (const b of this.cityStructures) {
+                bc.fillStyle = '#57606a';
+                bc.fillRect((b.c - M.c0) * sx, (b.r - M.r0) * sy, b.w * sx, b.h * sy);
+            }
+            this._miniCacheAt = now;
         }
-
-        // City skyscrapers & buildings on radar
-        for (const b of this.cityStructures) {
-            mctx.fillStyle = '#57606a';
-            mctx.fillRect((b.c - M.c0) * sx, (b.r - M.r0) * sy, b.w * sx, b.h * sy);
-        }
+        mctx.drawImage(this._miniCache.cv, 0, 0);
 
         // Subtle District Borders on Minimap
         for (const d of this.districts) {
@@ -95,6 +105,9 @@ defineGameMethods({
                 mctx.fillRect(mx - 1.5, my - 1.5, 3, 3);
             } else if (snap.category === 'shelter' && !snap.opened) {
                 mctx.fillStyle = '#56d4dd';
+                mctx.fillRect(mx - 1.5, my - 1.5, 3, 3);
+            } else if (snap.category === 'item') {   // V11: special items on the ground
+                mctx.fillStyle = '#d2a8ff';
                 mctx.fillRect(mx - 1.5, my - 1.5, 3, 3);
             } else if (snap.abandoned) {
                 mctx.fillStyle = '#8b949e';

@@ -159,6 +159,29 @@ defineGameMethods({
                 if (!this.hasZoneDuty(u) || !o.zone) return false;
                 this.setDeliveryZone(u, o.zone, true);
                 return false; // completes instantly — carry on with the next queued order
+            // V11: special items — walk to a ground item and take it / carry an item to the Command Center
+            case 'pickup': {
+                const it = live(o.targetId, e => e.category === 'item');
+                if (!it) return false;
+                const rec = this.getItem(it.itemId);
+                if (!rec || rec.state !== 'ground' || !this.canCarryItem(u, rec).ok) return false;
+                u.state = 'pickup'; u.targetId = it.id; u.targetPos = null;
+                return true;
+            }
+            case 'install': {
+                const veh = live(o.targetId, e => e.category === 'vehicle');
+                const rec = this.getItem(o.itemId);
+                if (!veh || !this.canInstallItem(u, rec, veh).ok) return false;
+                u.state = 'install'; u.targetId = veh.id; u.targetPos = null; u.installItemId = rec.id;
+                return true;
+            }
+            case 'storeitem': {
+                const hq = live(o.targetId, e => e.type === 'hq' && e.faction === 'player');
+                const rec = this.getItem(o.itemId);
+                if (!hq || !rec || rec.state !== 'carried' || rec.holderId !== u.id) return false;
+                u.state = 'storeitem'; u.targetId = hq.id; u.targetPos = null; u.storeItemId = rec.id;
+                return true;
+            }
             default:
                 return false;
         }

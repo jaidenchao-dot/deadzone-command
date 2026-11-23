@@ -202,7 +202,7 @@ defineGameMethods({
         }
         // anything that drifted onto ground that is now solid (e.g. a horde crossing while this chunk was unloaded)
         this.forEachInRadius((cx + 0.5) * N * TILE_SIZE, (cy + 0.5) * N * TILE_SIZE, N * TILE_SIZE * 0.72, (e) => {
-            if (e.isAir || e.faction === 'player' || NAV_STRUCTURE_CATS.has(e.category) || e.category === 'crate') return;
+            if (e.isAir || e.faction === 'player' || NAV_STRUCTURE_CATS.has(e.category) || e.category === 'crate' || e.category === 'item') return;
             if (this.chunkKeyAt(e.x, e.y) !== k) return;
             const tc = Math.floor(e.x / TILE_SIZE), tr = Math.floor(e.y / TILE_SIZE);
             if (this.isTileOpen(tc, tr)) return;
@@ -340,6 +340,7 @@ defineGameMethods({
                 if (dist >= 7 && rnd() < 0.18) ht = 'hive_apex';
                 const arch = HIVE_ARCHETYPES[ht];
                 const hv = this.createHive(t.c * T + 16, t.r * T + 16, ht, `${district.name} ${arch.name}`);
+                if (!this._flaresPlaced) this.grantAirstrikeFlares(hv);   // V11: the first hive the world generates gets the A-10 flares
                 // its guards stay as live entities only while the chunk is active
                 if (!this.activeChunks.has(this.chunkKey(cx, cy))) {
                     const guards = this.entities.filter(e => e.category === 'zombie' && !e.waveGroupId && Math.hypot(e.x - hv.x, e.y - hv.y) < 160);
@@ -623,6 +624,8 @@ defineGameMethods({
         const hqX = (O * N + 16) * T, hqY = (O * N + 17) * T;
         this.loadChunk(O, O);
         this.createBuilding('hq', hqX, hqY, true);
+        this.setTacticalOrigin(hqX, hqY);   // V11: coordinate origin stays fixed however far the world streams
+        this.grantStartingItems();
         const dep = this.createSupplyDepot(hqX + 6 * T, hqY + 4 * T, 16, 6);
         const col = this.createBuilding('collector', dep.x, dep.y, true);
         col.depotId = dep.id; col.scrapRate = dep.scrapRate; col.fuelRate = dep.fuelRate; dep.claimedBy = col.id;
@@ -683,7 +686,11 @@ defineGameMethods({
 
     // minimap frame: the whole map in the standard game; a 128-tile window around the camera in infinite mode
     minimapFrame() {
-        if (!this.infinite) return { ox: 0, oy: 0, W: MAP_WIDTH, H: MAP_HEIGHT, c0: 0, r0: 0, cols: MAP_COLS, rows: MAP_ROWS };
+        if (!this.infinite) {
+            // V11: the standard map is no longer square — show it letterboxed inside the square radar
+            const S = Math.max(MAP_COLS, MAP_ROWS), c0 = Math.floor((MAP_COLS - S) / 2), r0 = Math.floor((MAP_ROWS - S) / 2);
+            return { ox: c0 * TILE_SIZE, oy: r0 * TILE_SIZE, W: S * TILE_SIZE, H: S * TILE_SIZE, c0, r0, cols: S, rows: S };
+        }
         const z = this.cam.zoom || 1;
         const ccx = Math.floor((this.cam.x + this.canvas.width / (2 * z)) / TILE_SIZE), ccy = Math.floor((this.cam.y + this.canvas.height / (2 * z)) / TILE_SIZE);
         const S = 128;

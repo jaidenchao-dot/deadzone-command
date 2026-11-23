@@ -39,27 +39,16 @@ defineGameMethods({
     // NYC URBAN MAP GENERATION (AVENUES, BLOCKS, SKYSCRAPERS, INFRASTRUCTURE)
     // ========================================================================
     generateNYCMap() {
+        // V11: everything comes from the active layout (classic 96x96 or the Manhattan-shaped island)
+        const L = this.layout = STD_LAYOUTS[this.layoutId] || STD_LAYOUTS[DEFAULT_STD_LAYOUT];
+        this.layoutId = L.id;
         this.terrain = [];
         this.blockedGrid = [];
         this.fog = [];
         this.cityStructures = [];
         this.cityProps = [];
 
-        const avenues = [
-            [8, 10],   // West Side Hwy
-            [26, 28],  // 7th Ave / Broadway
-            [46, 48],  // 5th Ave
-            [66, 68],  // Park Ave
-            [86, 88]   // FDR Drive
-        ];
-        const streets = [
-            [6, 7],    // 72nd St
-            [20, 22],  // 59th St (Central Park South)
-            [38, 40],  // 34th St
-            [56, 58],  // 14th / Houston St
-            [74, 76]   // Canal St
-        ];
-
+        const avenues = L.avenues, streets = L.streets;
         const isAv = (c) => avenues.some(([a, b]) => c >= a && c <= b);
         const isSt = (r) => streets.some(([a, b]) => r >= a && r <= b);
         const isSidewalk = (c, r) => {
@@ -67,6 +56,7 @@ defineGameMethods({
             return avenues.some(([a, b]) => c === a - 1 || c === b + 1) ||
                    streets.some(([a, b]) => r === a - 1 || r === b + 1);
         };
+        const inRect = (q, c, r) => c >= q.c1 && c <= q.c2 && r >= q.r1 && r <= q.r2;
 
         for (let r = 0; r < MAP_ROWS; r++) {
             const tRow = [];
@@ -75,23 +65,19 @@ defineGameMethods({
             for (let c = 0; c < MAP_COLS; c++) {
                 let tile = 'plaza';
                 let blocked = false;
-
-                // Hudson River (West) & East River / Harbor (South & East edges)
-                if (c <= 3 || c >= 92 || r >= 92 || r <= 1) {
+                if (!L.land(c, r)) {
+                    // Hudson River, East River & the Harbor
                     tile = 'water';
                     blocked = true;
                 } else if (isAv(c) || isSt(r)) {
                     tile = 'road';
                 } else if (isSidewalk(c, r)) {
                     tile = 'sidewalk';
-                } else if (r >= 8 && r <= 19 && c >= 29 && c <= 65) {
-                    // Central Park
-                    tile = 'park';
-                } else if (r >= 77 && r <= 90 && c >= 5 && c <= 25) {
-                    // Battery Park LZ Compound
-                    tile = (c >= 8 && c <= 22 && r >= 79 && r <= 89) ? 'plaza' : 'park';
+                } else if (L.parks.some(p => inRect(p, c, r))) {
+                    tile = 'park';                                            // Central Park
+                } else if (inRect(L.lz.park, c, r)) {
+                    tile = inRect(L.lz.plaza, c, r) ? 'plaza' : 'park';       // Battery Park LZ compound
                 }
-
                 tRow.push(tile);
                 bRow.push(blocked);
                 fRow.push(0);
@@ -101,57 +87,8 @@ defineGameMethods({
             this.fog.push(fRow);
         }
 
-        // Define the 6 NYC Reclamation Districts
-        this.districts = [
-            {
-                id: 'battery',
-                name: 'Battery Park LZ',
-                shortName: 'BATTERY PARK',
-                c1: 4, r1: 76, c2: 27, r2: 91,
-                rewardScrap: 150, rewardFuel: 50,
-                status: 'reclaimed', hivesAlive: 0, zombiesAlive: 0
-            },
-            {
-                id: 'financial',
-                name: 'Financial District',
-                shortName: 'FINANCIAL DIST',
-                c1: 28, r1: 76, c2: 91, r2: 91,
-                rewardScrap: 260, rewardFuel: 95,
-                status: 'infested', hivesAlive: 0, zombiesAlive: 0
-            },
-            {
-                id: 'soho',
-                name: 'SoHo & Greenwich Village',
-                shortName: 'SOHO & VILLAGE',
-                c1: 4, r1: 58, c2: 46, r2: 75,
-                rewardScrap: 240, rewardFuel: 85,
-                status: 'infested', hivesAlive: 0, zombiesAlive: 0
-            },
-            {
-                id: 'les',
-                name: 'Lower East Side',
-                shortName: 'LOWER EAST SIDE',
-                c1: 47, r1: 58, c2: 91, r2: 75,
-                rewardScrap: 260, rewardFuel: 95,
-                status: 'infested', hivesAlive: 0, zombiesAlive: 0
-            },
-            {
-                id: 'midtown',
-                name: 'Midtown & Times Square',
-                shortName: 'MIDTOWN',
-                c1: 4, r1: 22, c2: 91, r2: 57,
-                rewardScrap: 360, rewardFuel: 140,
-                status: 'infested', hivesAlive: 0, zombiesAlive: 0
-            },
-            {
-                id: 'centralpark',
-                name: 'Central Park & Upper East',
-                shortName: 'CENTRAL PARK N',
-                c1: 4, r1: 2, c2: 91, r2: 21,
-                rewardScrap: 420, rewardFuel: 165,
-                status: 'infested', hivesAlive: 0, zombiesAlive: 0
-            }
-        ];
+        // The 6 Reclamation Districts
+        this.districts = L.districts.map(d => Object.assign({ hivesAlive: 0, zombiesAlive: 0 }, d));
 
         // Update 5: map variant — district names
         const md = this.mapDef || MAP_DEFS.manhattan;
@@ -163,13 +100,14 @@ defineGameMethods({
         }
 
         // Populate City Blocks with Skyscrapers, Smaller Buildings, Abandoned Structures & Ruined Infrastructure
+        const kc = L.lz.keepClear;
         const addBuildingBlock = (c, r, w, h, kind, label, wallCol, roofCol, heightPx) => {
             // Keep avenues, cross-streets, and Battery Park LZ HQ clear
             for (let rr = r; rr < r + h; rr++) {
                 for (let cc = c; cc < c + w; cc++) {
                     if (rr < 2 || rr >= MAP_ROWS - 4 || cc < 4 || cc >= MAP_COLS - 4) return;
                     if (this.terrain[rr][cc] === 'road' || this.terrain[rr][cc] === 'water') return;
-                    if (cc >= 8 && cc <= 23 && rr >= 79 && rr <= 89) return;
+                    if (cc >= kc.c1 && cc <= kc.c2 && rr >= kc.r1 && rr <= kc.r2) return;
                 }
             }
             for (let rr = r; rr < r + h; rr++) {
@@ -191,54 +129,8 @@ defineGameMethods({
             });
         };
 
-        // Structured Manhattan Blocks (leaving generous alleys & plazas inside blocks for tactical movement & base building)
-        const blockCoords = [
-            // Financial District (rows 78-89)
-            { c: 30, r: 78, w: 5, h: 4, kind: 'skyscraper', label: 'ONE WALL TOWER', wall: '#24303e', roof: '#344457', hPx: 26 },
-            { c: 30, r: 85, w: 4, h: 4, kind: 'office', label: 'EXCHANGE ANNEX', wall: '#373e47', roof: '#48525e', hPx: 14 },
-            { c: 50, r: 78, w: 5, h: 5, kind: 'skyscraper', label: 'LIBERTY PLAZA', wall: '#202b38', roof: '#2f3f52', hPx: 30 },
-            { c: 58, r: 84, w: 6, h: 4, kind: 'office', label: 'FEDERAL RESERVE', wall: '#3d3a36', roof: '#524e48', hPx: 16 },
-            { c: 70, r: 78, w: 4, h: 4, kind: 'brownstone', label: 'FULTON BLOCK', wall: '#4d322c', roof: '#634139', hPx: 10 },
-            { c: 70, r: 85, w: 5, h: 4, kind: 'warehouse', label: 'PIER 11 DEPOT', wall: '#2f353d', roof: '#3f4752', hPx: 12 },
-
-            // SoHo & Greenwich Village (rows 60-72)
-            { c: 12, r: 60, w: 4, h: 4, kind: 'brownstone', label: 'WEST VILLAGE', wall: '#54362f', roof: '#6b453c', hPx: 10 },
-            { c: 19, r: 68, w: 5, h: 4, kind: 'office', label: 'HUDSON LOFTS', wall: '#373e47', roof: '#49525e', hPx: 14 },
-            { c: 30, r: 60, w: 4, h: 3, kind: 'brownstone', label: 'SOHO CAST-IRON', wall: '#473b35', roof: '#5c4d45', hPx: 11 },
-            { c: 37, r: 68, w: 5, h: 4, kind: 'office', label: 'NYU SCIENCE HALL', wall: '#2b3847', roof: '#3b4c61', hPx: 16 },
-
-            // Lower East Side (rows 60-72)
-            { c: 50, r: 60, w: 5, h: 4, kind: 'brownstone', label: 'BOWERY FLATS', wall: '#52342d', roof: '#69433a', hPx: 10 },
-            { c: 50, r: 68, w: 4, h: 4, kind: 'office', label: 'DELANCEY PLAZA', wall: '#363d47', roof: '#48515e', hPx: 13 },
-            { c: 70, r: 60, w: 4, h: 4, kind: 'warehouse', label: 'EAST RIVER YARD', wall: '#30363d', roof: '#424a54', hPx: 12 },
-            { c: 79, r: 68, w: 5, h: 4, kind: 'office', label: 'BRIDGE TOWER', wall: '#253140', roof: '#354659', hPx: 18 },
-
-            // Midtown South (rows 42-54)
-            { c: 12, r: 42, w: 5, h: 4, kind: 'warehouse', label: 'CHELSEA PIERS', wall: '#2e353d', roof: '#3e4752', hPx: 12 },
-            { c: 18, r: 49, w: 5, h: 5, kind: 'office', label: 'POSTAL SORTING', wall: '#3b3934', roof: '#4f4c45', hPx: 15 },
-            { c: 30, r: 42, w: 5, h: 4, kind: 'skyscraper', label: 'HERALD TOWER', wall: '#222e3d', roof: '#324359', hPx: 26 },
-            { c: 40, r: 50, w: 4, h: 4, kind: 'skyscraper', label: 'EMPIRE SPIRE', wall: '#1f2b3a', roof: '#304257', hPx: 34 },
-            { c: 50, r: 42, w: 6, h: 4, kind: 'skyscraper', label: 'METLIFE RUIN', wall: '#253242', roof: '#364961', hPx: 28 },
-            { c: 59, r: 50, w: 5, h: 4, kind: 'office', label: 'MURRAY HILL', wall: '#4d352e', roof: '#63443b', hPx: 12 },
-            { c: 70, r: 42, w: 5, h: 4, kind: 'skyscraper', label: 'CHRYSLER ANNEX', wall: '#283545', roof: '#3a4c63', hPx: 28 },
-            { c: 79, r: 50, w: 5, h: 4, kind: 'office', label: 'UN SECRETARIAT', wall: '#213342', roof: '#2f485e', hPx: 22 },
-
-            // Midtown North / Times Square (rows 24-36)
-            { c: 12, r: 24, w: 5, h: 4, kind: 'warehouse', label: 'HELLS KITCHEN', wall: '#383430', roof: '#4a4540', hPx: 12 },
-            { c: 18, r: 31, w: 5, h: 5, kind: 'office', label: 'PORT AUTHORITY', wall: '#323942', roof: '#434d59', hPx: 16 },
-            { c: 30, r: 24, w: 4, h: 4, kind: 'skyscraper', label: 'ONE TIMES SQ', wall: '#1e2938', roof: '#2f4057', hPx: 30 },
-            { c: 40, r: 32, w: 4, h: 4, kind: 'skyscraper', label: 'ROCKEFELLER CTR', wall: '#263240', roof: '#38495e', hPx: 28 },
-            { c: 50, r: 24, w: 5, h: 4, kind: 'skyscraper', label: 'ST. PATRICK BLK', wall: '#2a3440', roof: '#3b4859', hPx: 24 },
-            { c: 60, r: 32, w: 4, h: 4, kind: 'office', label: 'LEXINGTON TOWER', wall: '#23303e', roof: '#334559', hPx: 22 },
-            { c: 70, r: 24, w: 5, h: 4, kind: 'skyscraper', label: 'CITIGROUP SPIRE', wall: '#212d3b', roof: '#324459', hPx: 28 },
-            { c: 80, r: 32, w: 4, h: 4, kind: 'brownstone', label: 'TURTLE BAY', wall: '#4f352e', roof: '#66453c', hPx: 11 },
-
-            // Upper West & Upper East Side flanking Central Park (rows 9-18)
-            { c: 12, r: 9, w: 5, h: 4, kind: 'brownstone', label: 'LINCOLN TOWERS', wall: '#4d352e', roof: '#63453c', hPx: 14 },
-            { c: 18, r: 15, w: 5, h: 4, kind: 'office', label: 'DAKOTA ANNEX', wall: '#3b3632', roof: '#4f4843', hPx: 16 },
-            { c: 70, r: 9, w: 5, h: 4, kind: 'office', label: 'MET MUSEUM', wall: '#3e3b36', roof: '#545049', hPx: 14 },
-            { c: 79, r: 15, w: 5, h: 4, kind: 'skyscraper', label: '5TH AVE PENTHOUSE', wall: '#24303e', roof: '#35475c', hPx: 22 }
-        ];
+        // hand-placed landmark blocks (classic) or a procedurally filled grid (island)
+        const blockCoords = L.blocks ? L.blocks.map(b => Object.assign({}, b)) : this.generateIslandBlocks(L, md);
 
         // Update 5: map variant — skyline, building mix, palette and landmark names
         if (md.id !== 'manhattan') {
@@ -253,15 +145,7 @@ defineGameMethods({
         blockCoords.forEach(b => addBuildingBlock(b.c, b.r, b.w, b.h, b.kind, b.label, b.wall, b.roof, b.hPx));
 
         // Destroyed Infrastructure & Rubble Choke Points (collapsed overpasses & cratered ruins)
-        const rubbleClusters = [
-            [27, 74], [28, 74], // Partially collapsed Canal St overpass (leaves lane open!)
-            [47, 56], [48, 56], // 14th St & 5th Ave cratered barricade
-            [67, 38], [67, 39], // 34th & Park Ave collapsed scaffolding
-            [42, 16], [43, 16], [42, 17], // Central Park ruined stone arch
-            [82, 58], [83, 58], // FDR Drive collapsed ramp
-            [15, 36], [16, 36]  // West Side rubble pile
-        ];
-        rubbleClusters.forEach(([c, r]) => {
+        L.rubble.forEach(([c, r]) => {
             if (this.terrain[r] && this.terrain[r][c] && this.terrain[r][c] !== 'water') {
                 this.terrain[r][c] = 'rubble';
                 this.blockedGrid[r][c] = true;
@@ -269,26 +153,79 @@ defineGameMethods({
         });
 
         // Urban Street Props (Abandoned Yellow Taxis, NYPD Cruisers, Burnt Buses, Subway Entrances)
-        const propPlacements = [
-            { type: 'taxi', x: 27 * 32 + 12, y: 71 * 32, rot: 1.57 },
-            { type: 'nypd', x: 25 * 32 + 16, y: 75 * 32 + 10, rot: 0.2 },
-            { type: 'bus',  x: 47 * 32 + 16, y: 70 * 32, rot: 1.45 },
-            { type: 'taxi', x: 45 * 32 + 10, y: 57 * 32 + 14, rot: -0.15 },
-            { type: 'nypd', x: 67 * 32 + 12, y: 54 * 32, rot: 1.65 },
-            { type: 'taxi', x: 27 * 32 + 18, y: 36 * 32, rot: 1.3 },
-            { type: 'bus',  x: 47 * 32 + 12, y: 34 * 32, rot: 1.72 },
-            { type: 'nypd', x: 35 * 32, y: 21 * 32 + 14, rot: 0.1 },
-            { type: 'taxi', x: 67 * 32 + 14, y: 18 * 32, rot: 1.57 },
-            { type: 'subway', x: 25 * 32, y: 63 * 32, rot: 0 },
-            { type: 'subway', x: 45 * 32, y: 45 * 32, rot: 0 },
-            { type: 'subway', x: 65 * 32, y: 27 * 32, rot: 0 }
-        ];
-        propPlacements.forEach(p => this.cityProps.push(p));
+        L.props.forEach(p => {
+            if (!L.land(p.c, p.r)) return;
+            this.cityProps.push({ type: p.type, x: p.c * TILE_SIZE + (p.dx || 0), y: p.r * TILE_SIZE + (p.dy || 0), rot: p.rot || 0 });
+        });
+    },
+
+    // V11: fills every city block of the island layout with 1-4 buildings (deterministic per city), keeping the
+    // objectives (HQ compound, hives, depots, outposts, camps, shelters, crates) and the parks clear.
+    generateIslandBlocks(L, md) {
+        let seed = 0;
+        for (const ch of String(md.id || 'manhattan')) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+        seed = seed || 7;
+        const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+        const reserved = [];
+        reserved.push({ c: L.hq.c, r: L.hq.r, rad: 6 });
+        reserved.push({ c: L.startDepot.c, r: L.startDepot.r, rad: 3 });
+        L.depots.forEach(([c, r]) => reserved.push({ c, r, rad: 3 }));
+        L.hives.forEach(h => reserved.push({ c: h.c, r: h.r, rad: 4 }));
+        L.outposts.forEach(o => reserved.push({ c: o.c, r: o.r, rad: 4 }));
+        L.camps.forEach(cp => reserved.push({ c: cp.c, r: cp.r, rad: 5 }));
+        L.shelters.forEach(s => reserved.push({ c: s.c, r: s.r, rad: 2 }));
+        L.crates.forEach(([c, r]) => reserved.push({ c, r, rad: 1 }));
+        const isReserved = (c, r) => reserved.some(q => Math.max(Math.abs(q.c - c), Math.abs(q.r - r)) <= q.rad);
+        const labels = CLASSIC_BLOCKS.map(b => b.label).concat(LANDMARK_NAMES);
+        const colRanges = [], rowRanges = [];
+        const av = L.avenues, st = L.streets;
+        colRanges.push([2, av[0][0] - 2]);
+        for (let i = 0; i < av.length - 1; i++) colRanges.push([av[i][1] + 2, av[i + 1][0] - 2]);
+        colRanges.push([av[av.length - 1][1] + 2, L.cols - 3]);
+        rowRanges.push([2, st[0][0] - 2]);
+        for (let i = 0; i < st.length - 1; i++) rowRanges.push([st[i][1] + 2, st[i + 1][0] - 2]);
+        rowRanges.push([st[st.length - 1][1] + 2, L.rows - 3]);
+        const out = [];
+        let li = 0;
+        const free = (c, r) => this.terrain[r] && this.terrain[r][c] === 'plaza' && !isReserved(c, r);
+        for (const [r0, r1] of rowRanges) {
+            for (const [c0, c1] of colRanges) {
+                const cw = c1 - c0 + 1, chh = r1 - r0 + 1;
+                if (cw < 5 || chh < 4) continue;
+                let open = 0;
+                for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (free(c, r)) open++;
+                if (open < 18) continue;
+                const band = (r0 + r1) / 2 / L.rows;
+                const kinds = band < 0.24 ? ['brownstone', 'office', 'brownstone', 'office']
+                            : (band < 0.62 ? ['skyscraper', 'office', 'skyscraper', 'brownstone'] : ['skyscraper', 'office', 'warehouse', 'brownstone']);
+                const want = 1 + Math.floor(rnd() * 2) + (cw * chh > 170 ? 1 : 0) + (cw * chh > 260 ? 1 : 0);
+                const placed = [];
+                for (let n = 0; n < want; n++) {
+                    for (let t = 0; t < 14; t++) {
+                        const w = 4 + Math.floor(rnd() * 3), h = 3 + Math.floor(rnd() * 3);
+                        if (w > cw || h > chh) continue;
+                        const c = c0 + Math.floor(rnd() * (cw - w + 1)), r = r0 + Math.floor(rnd() * (chh - h + 1));
+                        let ok = true;
+                        for (let rr = r; rr < r + h && ok; rr++) for (let cc = c; cc < c + w; cc++) if (!free(cc, rr)) { ok = false; break; }
+                        if (!ok) continue;
+                        if (placed.some(p => c < p.c + p.w + 1 && c + w + 1 > p.c && r < p.r + p.h + 1 && r + h + 1 > p.r)) continue;
+                        const kind = kinds[Math.floor(rnd() * kinds.length)];
+                        const pal = KIND_PALETTES[kind][Math.floor(rnd() * KIND_PALETTES[kind].length)];
+                        const hPx = kind === 'skyscraper' ? 24 + Math.floor(rnd() * 11) : (kind === 'office' ? 12 + Math.floor(rnd() * 11) : (kind === 'brownstone' ? 9 + Math.floor(rnd() * 6) : 11 + Math.floor(rnd() * 4)));
+                        const b = { c, r, w, h, kind, label: labels[li] || ('BLOCK ' + (li + 1)), wall: pal[0], roof: pal[1], hPx };
+                        li++;
+                        placed.push(b); out.push(b);
+                        break;
+                    }
+                }
+            }
+        }
+        return out;
     },
 
     populateCityInfestation() {
-        // Place zombie packs occupying streets, intersections, alleys, and building courtyards
-        const streetPacks = [
+        // Place zombie packs occupying streets, intersections, alleys, and building courtyards (V11: from the layout)
+        const streetPacks = (this.layout && this.layout.packs) || [
             // Financial District
             { c: 34, r: 75, count: 5, mix: ['walker', 'runner'] },
             { c: 48, r: 81, count: 6, mix: ['walker', 'walker', 'spitter'] },
@@ -338,13 +275,13 @@ defineGameMethods({
 
     // Update 4: keep the extra infestation clear of the player's LZ and of bandit camps / survivor outposts
     isInSpawnExclusion(x, y) {
-        const T = TILE_SIZE;
-        if (Math.hypot(x - 14 * T, y - 84 * T) < 900) return true; // Battery Park LZ
-        for (const [c, r] of [[14, 50], [58, 64], [53, 50], [35, 53], [55, 34]]) {
-            if (Math.hypot(x - (c * T + 16), y - (r * T + 16)) < 650) return true;
+        const T = TILE_SIZE, L = this.layout || STD_LAYOUTS.classic;
+        if (Math.hypot(x - L.hq.c * T, y - L.hq.r * T) < L.lzExclusionRadius) return true; // Battery Park LZ
+        for (const p of L.camps.concat(L.outposts)) {
+            if (Math.hypot(x - (p.c * T + 16), y - (p.r * T + 16)) < 650) return true;
         }
-        for (const [c, r] of [[13, 64], [23, 33], [69, 79], [72, 13]]) {
-            if (Math.hypot(x - (c * T + 16), y - (r * T + 16)) < 110) return true;
+        for (const p of L.shelters) {
+            if (Math.hypot(x - (p.c * T + 16), y - (p.r * T + 16)) < 110) return true;
         }
         return false;
     },
@@ -356,16 +293,16 @@ defineGameMethods({
         let count = this.entities.filter(e => e.category === 'zombie').length;
         let attempts = 0;
         while (count < target && attempts++ < 6000) {
-            const c = 5 + Math.floor(Math.random() * 86);
-            const r = 3 + Math.floor(Math.random() * 88);
+            const c = 5 + Math.floor(Math.random() * (MAP_COLS - 10));
+            const r = 3 + Math.floor(Math.random() * (MAP_ROWS - 8));
             if (!this.isTileOpen(c, r)) continue;
             const cx = c * T + T / 2, cy = r * T + T / 2;
             if (this.isInSpawnExclusion(cx, cy)) continue;
             const dist = this.getDistrictAtWorld(cx, cy);
             if (!dist || dist.id === 'battery') continue;
             // Deeper (northern) districts hold nastier strains
-            const mix = r < 22 ? { walker: 0.45, runner: 0.25, spitter: 0.15, brute: 0.15 }
-                      : (r < 58 ? { walker: 0.55, runner: 0.25, spitter: 0.13, brute: 0.07 }
+            const mix = r < MAP_ROWS * 0.23 ? { walker: 0.45, runner: 0.25, spitter: 0.15, brute: 0.15 }
+                      : (r < MAP_ROWS * 0.6 ? { walker: 0.55, runner: 0.25, spitter: 0.13, brute: 0.07 }
                                 : { walker: 0.65, runner: 0.25, spitter: 0.08, brute: 0.02 });
             const size = Math.min(target - count, 6 + Math.floor(Math.random() * 7));
             for (let i = 0; i < size; i++) {

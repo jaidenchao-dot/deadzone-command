@@ -33,6 +33,16 @@ class DeadzoneRTSGame {
         this.kbList = [];
         this.shake = { mag: 0, t: 0, dur: 0.35 };
         this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false };
+        // V11: special items (records are the single source of truth), HQ item storage, fire missions, tactical origin
+        this.specialItems = [];
+        this.hqItems = [];
+        this.fireMissions = [];
+        this.airstrikes = [];
+        this.nextItemId = 1;
+        this.nextMissionId = 1;
+        this.tacOrigin = null;
+        this.tacOpen = false;
+        this.tacCommand = 'fire';
 
         this.selectedIds = new Set();
         this.controlGroups = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
@@ -175,7 +185,8 @@ class DeadzoneRTSGame {
     applyGameSettings() {
         // Update 7: standard campaign vs Infinite Map Mode (world size, spatial hash & alert grid follow the mode)
         this.infinite = this.settings.worldMode === 'infinite';
-        setWorldDimensions(this.infinite);
+        this.layoutId = DEFAULT_STD_LAYOUT;   // V11: new standard games use the Manhattan-shaped island
+        setWorldDimensions(this.infinite, STD_LAYOUTS[this.layoutId]);
         this.gridCells = null; this.gridBuilt = false;
         this.alertStr = null;
         this.navBlocked = null; this.navClear = null; this._navKey = null;
@@ -198,6 +209,11 @@ class DeadzoneRTSGame {
         this.missiles = [];
         this.corpses = []; this.wrecks = []; this.corpseActive = []; this.kbList = [];
         this.shake = { mag: 0, t: 0, dur: 0.35 };
+        // V11
+        this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this._flaresPlaced = false; this.nextItemId = 1; this.nextMissionId = 1;
+        this.tacOrigin = null; this._tacLayer = null; this._tacPending = null; this._tacSelWeapon = null; this._tacSel = []; this._tacZoomed = false; this.tac = null;
+        this._selItemId = null; this._deployItemId = null;
+        this.closeTacticalMap();
         this.selectedIds.clear();
         this.controlGroups = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
 
@@ -239,13 +255,17 @@ class DeadzoneRTSGame {
 
         this.generateNYCMap();
 
-        // 1. Player Starting Base in Battery Park LZ (SW Manhattan)
-        const hqX = 14 * TILE_SIZE;
-        const hqY = 84 * TILE_SIZE;
+        // 1. Player Starting Base in Battery Park LZ (V11: position from the layout)
+        const LY = this.layout;
+        const hqX = LY.hq.c * TILE_SIZE;
+        const hqY = LY.hq.r * TILE_SIZE;
         this.createBuilding('hq', hqX, hqY, true);
+        // V11: the starting HQ is the origin (0,0) of the tactical coordinate grid; its storage holds the first Radios
+        this.setTacticalOrigin(hqX, hqY);
+        this.grantStartingItems();
 
         // Pre-claimed Battery Pier Supply Depot for immediate passive income
-        const alphaDepot = this.createSupplyDepot(21 * TILE_SIZE, 87 * TILE_SIZE, 16, 6);
+        const alphaDepot = this.createSupplyDepot(LY.startDepot.c * TILE_SIZE, LY.startDepot.r * TILE_SIZE, LY.startDepot.scrap, LY.startDepot.fuel);
         const alphaCol = this.createBuilding('collector', alphaDepot.x, alphaDepot.y, true);
         alphaCol.depotId = alphaDepot.id;
         alphaCol.scrapRate = alphaDepot.scrapRate;
@@ -253,14 +273,8 @@ class DeadzoneRTSGame {
         alphaDepot.claimedBy = alphaCol.id;
 
         // Strategic Urban Supply Depots across NYC Districts
-        this.createSupplyDepot(13 * TILE_SIZE, 67 * TILE_SIZE, 18, 7);   // SoHo ConEd Substation
-        this.createSupplyDepot(38 * TILE_SIZE, 83 * TILE_SIZE, 20, 8);   // Wall St Plaza Depot
-        this.createSupplyDepot(74 * TILE_SIZE, 82 * TILE_SIZE, 22, 9);   // South St Seaport Depot
-        this.createSupplyDepot(62 * TILE_SIZE, 66 * TILE_SIZE, 22, 9);   // Lower East Side Depot
-        this.createSupplyDepot(37 * TILE_SIZE, 48 * TILE_SIZE, 24, 10);  // Penn Station Fuel Cache
-        this.createSupplyDepot(57 * TILE_SIZE, 30 * TILE_SIZE, 26, 12);  // Grand Central Depot
-        this.createSupplyDepot(21 * TILE_SIZE, 14 * TILE_SIZE, 26, 12);  // Columbus Circle Depot
-        this.createSupplyDepot(76 * TILE_SIZE, 14 * TILE_SIZE, 28, 14);  // Upper East Side Depot
+        // (SoHo ConEd, Wall St Plaza, South St Seaport, Lower East Side, Penn Station, Grand Central, Columbus Circle, Upper East Side)
+        LY.depots.forEach(([c, r, s, f]) => this.createSupplyDepot(c * TILE_SIZE, r * TILE_SIZE, s, f));
 
         // Starting Tactical Strike Squad at Battery Park LZ
         const startUnits = [
@@ -276,13 +290,7 @@ class DeadzoneRTSGame {
         this.assignControlGroup(1, false);
 
         // Abandoned Military Supply Crates in NYC Checkpoints & Triage Zones
-        const crateCoords = [
-            [23, 79], [31, 86], [54, 84], [81, 86],
-            [17, 63], [36, 66], [56, 68], [78, 64],
-            [18, 46], [37, 32], [56, 48], [77, 46],
-            [35, 13], [56, 12], [80, 28]
-        ];
-        crateCoords.forEach(([c, r]) => {
+        LY.crates.forEach(([c, r]) => {
             this.entities.push({
                 id: this.nextEntityId++,
                 category: 'crate',
@@ -298,18 +306,11 @@ class DeadzoneRTSGame {
         });
 
         // 7 Mutated Hives (4 Distinct Archetypes integrated across NYC Districts)
-        const hivePlacements = [
-            { type: 'hive_subway',  c: 44, r: 83, label: 'Wall St Subway Breach Hive' },
-            { type: 'hive_spore',   c: 81, r: 81, label: 'Liberty Spire Spore Hive' },
-            { type: 'hive_subway',  c: 32, r: 65, label: 'Canal-Broadway Subway Hive' },
-            { type: 'hive_foundry', c: 76, r: 65, label: 'Williamsburg Bridge Foundry Hive' },
-            { type: 'hive_spore',   c: 36, r: 30, label: 'Times Square Spore Spire Hive' },
-            { type: 'hive_foundry', c: 75, r: 32, label: 'Midtown East Foundry Hive' },
-            { type: 'hive_apex',    c: 52, r: 12, label: 'Central Park Apex Overmind Hive' }
-        ];
-        hivePlacements.forEach((hp, i) => {
+        LY.hives.forEach((hp, i) => {
             const lbl = (this.mapDef && this.mapDef.hiveLabels && this.mapDef.hiveLabels[i]) || hp.label;
-            this.createHive(hp.c * TILE_SIZE, hp.r * TILE_SIZE, hp.type, lbl);
+            // V11: on the island a hive sits on the nearest open ground to its projected spot
+            const t = LY.blocks ? { c: hp.c, r: hp.r } : (this.findOpenTileNear(hp.c, hp.r, 5) || { c: hp.c, r: hp.r });
+            this.createHive(t.c * TILE_SIZE, t.r * TILE_SIZE, hp.type, lbl);
         });
 
         // Heavy Urban Zombie Infestation occupying streets, intersections & buildings
@@ -320,6 +321,8 @@ class DeadzoneRTSGame {
 
         // Update 4: a handful of abandoned civilian vehicles left on the streets
         this.placeAbandonedVehicles();
+        // V11: three A-10 Airstrike Flares lie next to the hive nearest the LZ
+        this.grantAirstrikeFlares();
 
         // Update 4: 10x infestation fill (after camps/outposts exist so they aren't overrun at deployment)
         this.populateDenseInfestation();
@@ -404,6 +407,7 @@ class DeadzoneRTSGame {
             sfx.listener = { x: this.cam.x + this.canvas.width / (2 * lz), y: this.cam.y + this.canvas.height / (2 * lz), range: 1300 / Math.min(1, lz) };
             this.render();
             this.renderMinimap();
+            if (this.tacOpen) this.renderTacticalMap();   // V11: planning map (only while open)
         } catch (err) {
             // Safety net only — errors are still reported to the console instead of silently freezing the game.
             console.error('[DEADZONE] Frame error:', err);
@@ -589,7 +593,7 @@ class DeadzoneRTSGame {
             m.progress += dt / m.duration;
             this.updateMissileFx(m, dt);       // Update 10.1: exhaust trail follows the real flight path
             if (m.progress >= 1.0) {
-                this.detonateCruiseMissile(m.targetX, m.targetY);
+                this.detonateCruiseMissile(m.targetX, m.targetY, m.missionId || null);
                 this.missiles.splice(i, 1);
             }
         }
@@ -599,6 +603,10 @@ class DeadzoneRTSGame {
         // Update 10.1: blast knockback on living units, thrown bodies, crashing aircraft, wreck smoke, corpse expiry
         this.updateKnockback(dt);
         this.updateCorpses(dt);
+        // V11: special item ownership sweep & fire mission bookkeeping
+        this.updateSpecialItems(dt);
+        this.updateFireMissions(dt);
+        this.updateAirstrikes(dt);
 
         for (let i = this.pings.length - 1; i >= 0; i--) {
             this.pings[i].life -= dt;

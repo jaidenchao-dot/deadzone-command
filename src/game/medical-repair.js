@@ -195,6 +195,7 @@ defineGameMethods({
 
     transformInfected(ent, alreadyRemoved = false) {
         if (!alreadyRemoved) this.removeEntityQuiet(ent);
+        if (ent.itemIds && ent.itemIds.length) this.dropItemsOnDeath(ent);   // V11: the turned soldier drops its gear
         const heavy = ent.type === 'heavy' || ent.type === 'gunner';
         const zType = heavy && Math.random() < 0.4 ? 'brute' : (Math.random() < 0.25 ? 'runner' : 'walker');
         const z = this.createZombie(zType, ent.x, ent.y, false);

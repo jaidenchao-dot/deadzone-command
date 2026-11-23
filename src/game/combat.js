@@ -39,6 +39,7 @@ defineGameMethods({
     },
 
     applyProjectileImpact(p) {
+        if (p.missionId) this.onMissionImpact(p.missionId, p.x, p.y);   // V11: fire mission feedback (real impact point)
         if (p.splash > 0) {
             const heavy = HEAVY_EXPLOSIVE_WEAPONS.has(p.weapon);
             if (heavy) {
@@ -50,7 +51,8 @@ defineGameMethods({
             }
             const hits = [];
             this.forEachInRadius(p.x, p.y, p.splash + MAX_ENTITY_RADIUS, (ent) => {
-                if (!this.areHostile(p.faction, ent.faction)) return;
+                // V11: artillery shells hurt friendly troops, vehicles & structures too (same falloff, once per blast)
+                if (!this.areHostile(p.faction, ent.faction) && !this.blastHitsFriendly(p.weapon, p.faction, ent)) return;
                 const d = Math.hypot(ent.x - p.x, ent.y - p.y);
                 if (d <= p.splash + ent.radius) hits.push([ent, d]);
             });
@@ -76,7 +78,7 @@ defineGameMethods({
             }
             if (blast) this.applyBlastKnockback(p.x, p.y, p.splash, p.weapon, hits);
         } else {
-            const sparkCol = p.faction === 'player' ? '#f2cc60' : (p.faction === 'merc' ? '#ff8e5a' : (p.faction === 'survivor' ? '#a5d6ff' : '#7ee787'));
+            const sparkCol = p.weapon === 'strafe' ? '#ffd166' : (p.faction === 'player' ? '#f2cc60' : (p.faction === 'merc' ? '#ff8e5a' : (p.faction === 'survivor' ? '#a5d6ff' : '#7ee787')));
             this.spawnImpactParticles(p.x, p.y, sparkCol, 4);
             let hit = null, hitD = Infinity;
             this.forEachInRadius(p.x, p.y, 14 + MAX_ENTITY_RADIUS, (ent) => {
@@ -88,7 +90,7 @@ defineGameMethods({
         }
     },
 
-    detonateCruiseMissile(wx, wy) {
+    detonateCruiseMissile(wx, wy, missionId = null) {
         const blastRadius = 155;
         // Update 10.1: the biggest explosion in the game (global: always drawn & heard), deep crater, camera shake
         this.spawnExplosion(wx, wy, blastRadius, 'missile', { global: true });
@@ -99,7 +101,8 @@ defineGameMethods({
         for (let i = this.entities.length - 1; i >= 0; i--) {
             const ent = this.entities[i];
             // Hits every faction hostile to the player (zombies, hives, mercenaries & bandit structures)
-            if (ent && this.areHostile('player', ent.faction)) {
+            // V11: ... and the player's own forces / structures and allied survivors caught in the blast (friendly fire)
+            if (ent && (this.areHostile('player', ent.faction) || this.blastHitsFriendly('missile', 'player', ent))) {
                 const d = Math.hypot(ent.x - wx, ent.y - wy);
                 if (d <= blastRadius + ent.radius) hits.push([ent, d]);
             }
@@ -116,6 +119,7 @@ defineGameMethods({
             this._blast = null;
         }
         this.applyBlastKnockback(wx, wy, blastRadius, 'missile', hits);
+        if (missionId) this.onMissionImpact(missionId, wx, wy);   // V11
         this.showRadio('💥 TACTICAL CRUISE MISSILE IMPACT CONFIRMED!');
     },
 
@@ -150,6 +154,8 @@ defineGameMethods({
         const byPlayer = !srcFaction || srcFaction === 'player';
         // Update 10: nobody keeps a queued order that pointed at the dead entity
         this.purgeOrdersFor(ent.id);
+        // V11: special items the casualty carried fall to the ground next to it (recoverable, never duplicated)
+        if (ent.itemIds && ent.itemIds.length) this.dropItemsOnDeath(ent);
         // Update 10.1: everything destroyed leaves something behind — a body (thrown / mutilated by blasts), a
         // type-specific wreck (aircraft fall first) or rubble. Pure visuals: no AI, no collision, no gameplay state.
         const blast = this._blast || null;

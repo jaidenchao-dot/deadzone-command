@@ -3,7 +3,7 @@
 // ============================================================================
 // Update 10.1: single source of truth for the displayed version (home screen title, page title, HUD tag)
 const GAME_TITLE = 'DEADZONE COMMAND';
-const GAME_VERSION = 'V10';
+const GAME_VERSION = 'V11';   // V11: special items, Radio, Tactical Map & fire support
 const TILE_SIZE = 32;
 let MAP_COLS = 96;
 let MAP_ROWS = 96;
@@ -133,10 +133,12 @@ let GRID_COLS = Math.ceil(MAP_WIDTH / GRID_CELL);
 let GRID_ROWS = Math.ceil(MAP_HEIGHT / GRID_CELL);
 let GRID_WRAP = false;
 
-function setWorldDimensions(infinite) {
-    const tiles = infinite ? INF_WORLD_TILES : STD_MAP_TILES;
-    MAP_COLS = tiles; MAP_ROWS = tiles;
-    MAP_WIDTH = tiles * TILE_SIZE; MAP_HEIGHT = tiles * TILE_SIZE;
+// V11: the standard campaign is no longer square — `layout` (STD_LAYOUTS entry) supplies its size
+function setWorldDimensions(infinite, layout = null) {
+    const cols = infinite ? INF_WORLD_TILES : (layout ? layout.cols : STD_MAP_TILES);
+    const rows = infinite ? INF_WORLD_TILES : (layout ? layout.rows : STD_MAP_TILES);
+    MAP_COLS = cols; MAP_ROWS = rows;
+    MAP_WIDTH = cols * TILE_SIZE; MAP_HEIGHT = rows * TILE_SIZE;
     GRID_WRAP = !!infinite;
     GRID_COLS = infinite ? INF_GRID_WRAP : Math.ceil(MAP_WIDTH / GRID_CELL);
     GRID_ROWS = infinite ? INF_GRID_WRAP : Math.ceil(MAP_HEIGHT / GRID_CELL);

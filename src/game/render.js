@@ -56,8 +56,8 @@ defineGameMethods({
 
                 if (tile === 'road') {
                     // Avenue centerlines & intersection crosswalk stripes
-                    const isAvCenter = this.infinite ? (c % INF_CHUNK === 1) : (c === 9 || c === 27 || c === 47 || c === 67 || c === 87);
-                    const isStCenter = this.infinite ? (r % INF_CHUNK === 1) : (r === 6 || r === 21 || r === 39 || r === 57 || r === 75);
+                    const isAvCenter = this.infinite ? (c % INF_CHUNK === 1) : this.layout.avenueCenters.includes(c);
+                    const isStCenter = this.infinite ? (r % INF_CHUNK === 1) : this.layout.streetCenters.includes(r);
                     if (isAvCenter && !isStCenter && r % 2 === 0) {
                         ctx.fillStyle = 'rgba(210, 153, 34, 0.45)';
                         ctx.fillRect(px + 14, py + 4, 2, 10);
@@ -283,7 +283,7 @@ defineGameMethods({
             if (ve.x < cx0 || ve.x > cx1 || ve.y < cy0 || ve.y > cy1) visibleEntities.splice(vi, 1);
         }
         // soldiers on (or climbing) a wall sort below the wall rows they stand on, so no section ever covers them
-        const sortY = (e) => e.isAir ? 99999 : ((e.onWall || e.climbT > 0) ? e.y + 24 : (e.category === 'building' && e.mountedOn ? e.y + 0.5 : e.y));
+        const sortY = (e) => e.isAir ? 99999 : (e.category === 'item' ? 99998 : ((e.onWall || e.climbT > 0) ? e.y + 24 : (e.category === 'building' && e.mountedOn ? e.y + 0.5 : e.y)));   // V11: ground items draw above crowds, below aircraft
         visibleEntities.sort((a, b) => sortY(a) - sortY(b));
 
         for (const ent of visibleEntities) {
@@ -385,6 +385,10 @@ defineGameMethods({
                 ctx.fillText(ent.bombardLoop ? 'ARTY LOOP' : 'ARTY SALVO', ent.bombardTarget.x - 24, ent.bombardTarget.y - 68);
             }
         }
+        // 9b. V11: artillery ranges, fire mission markers, radio coverage of selected operators, HQ deploy ring
+        this.renderFireSupportOverlay(ctx);
+        // 9c. V11: A-10 gun runs (jet, tracers, strafed strip) and the strike-point preview
+        this.renderAirstrikes(ctx);
 
         // 10. Tactical Order Waypoint Lines (Update 10: + queued orders, strict targets, delivery zones)
         for (const ent of this.entities) {
@@ -503,7 +507,8 @@ defineGameMethods({
 
             if (this.isDragBuilding && this.dragBuildTiles.length > 0) {
                 this.dragBuildTiles.forEach(t => {
-                    const valid = this.canPlaceBuildingAt(this.buildPlacementType, t.x, t.y);
+                    const mw = this.buildPlacementType === 'turret' ? this.findMountableWallAt(t.x, t.y) : null;   // V11: rows of turrets can sit on walls
+                    const valid = this.canPlaceBuildingAt(this.buildPlacementType, mw ? mw.x : t.x, mw ? mw.y : t.y, mw);
                     ctx.fillStyle = valid ? 'rgba(63, 185, 80, 0.35)' : 'rgba(248, 81, 73, 0.35)';
                     ctx.strokeStyle = valid ? '#3fb950' : '#f85149';
                     ctx.lineWidth = 2;
@@ -547,9 +552,9 @@ defineGameMethods({
         }
 
         // 14. Targeting Reticle (Cruise Missile / Artillery / Update 10: strict target & delivery zone)
-        if (this.targetingMode && this.targetingMode !== 'zone') {
-            const rad = this.targetingMode === 'missile' ? 155 : ((this.targetingMode === 'treat' || this.targetingMode === 'repair' || this.targetingMode === 'strict') ? 18 : 64);
-            ctx.strokeStyle = this.targetingMode === 'missile' ? '#f85149' : (this.targetingMode === 'treat' ? '#7ee787' : (this.targetingMode === 'repair' ? '#58a6ff' : (this.targetingMode === 'strict' ? '#ff7b72' : '#ffa657')));
+        if (this.targetingMode && this.targetingMode !== 'zone' && this.targetingMode !== 'airstrike') {
+            const rad = this.targetingMode === 'missile' ? 155 : ((this.targetingMode === 'treat' || this.targetingMode === 'repair' || this.targetingMode === 'strict' || this.targetingMode === 'installitem') ? 18 : (this.targetingMode === 'deployitem' ? 12 : 64));
+            ctx.strokeStyle = this.targetingMode === 'missile' ? '#f85149' : (this.targetingMode === 'treat' ? '#7ee787' : (this.targetingMode === 'repair' || this.targetingMode === 'installitem' ? '#58a6ff' : (this.targetingMode === 'strict' ? '#ff7b72' : (this.targetingMode === 'deployitem' ? '#d2a8ff' : '#ffa657'))));
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.arc(this.mouseWorld.x, this.mouseWorld.y, rad, 0, Math.PI * 2);

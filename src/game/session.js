@@ -32,6 +32,10 @@ defineGameMethods({
         this.endShown = { defeat: false, victory: false };
         this.infiniteResources = false;
         this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false };
+        // V11
+        this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this._flaresPlaced = false; this.tacOrigin = null; this._tacLayer = null; this._tacPending = null; this._tacSelWeapon = null; this._tacSel = []; this.tac = null; this._tacZoomed = false;
+        this._selItemId = null; this._deployItemId = null;
+        this.closeTacticalMap();
         this.corpses = []; this.wrecks = []; this.corpseActive = []; this.kbList = [];
         this.shake = { mag: 0, t: 0, dur: 0.35 };
         this.toggleCheatMenu(false);
@@ -119,6 +123,8 @@ defineGameMethods({
                 if (e.autoPursue === undefined) e.autoPursue = false;
                 if (e.strictTargetId === undefined) e.strictTargetId = null;
                 if (e.strictTargetId && !byId.has(e.strictTargetId)) e.strictTargetId = null;
+                if (!Array.isArray(e.itemIds)) e.itemIds = [];   // V11 (reconciled against the item records afterwards)
+                if (e.state === 'pickup' || e.state === 'storeitem') { if (!byId.has(e.targetId)) { e.state = 'idle'; e.targetId = null; } }
                 if (e.faction === 'player' && e.category === 'unit' && UNIT_DEFS[e.type] && UNIT_DEFS[e.type].unarmed) e.unarmed = true;
                 if (e.category === 'vehicle') {
                     const def = VEHICLE_DEFS[e.type];
@@ -157,6 +163,8 @@ defineGameMethods({
                 if (e.type === 'wall') { if (!Array.isArray(e.occupants)) e.occupants = []; e.occupants = e.occupants.filter(id => byId.has(id)); if (e.mountedTurret && !byId.has(e.mountedTurret)) e.mountedTurret = null; }
                 if (e.type === 'turret') { if (e.mountedOn && !byId.has(e.mountedOn)) { e.mountedOn = null; e.elevated = false; } this.initMagazine(e); }
                 if (e.type === 'watchtower') { e.elevated = true; e.vision = BUILDING_DEFS.watchtower.vision; }   // Update 10.1 fix: 70% sight line applies to old saves too
+                if (e.type === 'artillery') { if (e.holdFire === undefined) e.holdFire = false; e._unsafe = null; e.range = BUILDING_DEFS.artillery.range; }   // V11
+                if (e.type === 'silo' && (e.range === undefined || e.range === 0)) e.range = BUILDING_DEFS.silo.range;   // V11
                 if (e.type === 'airbase') (e.storedHelis || []).concat(e.storedPlanes || []).forEach(a => { if (!Array.isArray(a.orders)) a.orders = []; if (a.autoPursue === undefined) a.autoPursue = false; this.initMagazine(a); });
             }
         }

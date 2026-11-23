@@ -2,7 +2,7 @@
 
 A pixel-art zombie real-time-strategy game that runs entirely in the browser (HTML5 canvas + WebAudio, no
 libraries, no assets — every sprite and sound is generated in code). It started as one big HTML file and was
-updated through numbered "UPDATE" prompts (V2 → V10). It is now split into ~40 source files; the build turns them
+updated through numbered "UPDATE" prompts (V2 → V11). It is now split into ~45 source files; the build turns them
 back into one self-contained `dist/index.html`, which GitHub Pages publishes.
 
 ## The owner's standing rules (apply to EVERY update)
@@ -22,9 +22,9 @@ back into one self-contained `dist/index.html`, which GitHub Pages publishes.
 |---|---|
 | `npm run dev` | Local play-test server at http://localhost:5173 — saving any file reloads the game |
 | `npm run build` | Writes the single-file game to `dist/index.html` |
-| `npm test` | Builds, then runs `tests/smoke.mjs` + `tests/v10.mjs` + `tests/fx-cheats.mjs` in headless Chromium (needs `npm install` + `npx playwright install chromium` once) |
+| `npm test` | Builds, then runs `tests/smoke.mjs` + `tests/v10.mjs` + `tests/fx-cheats.mjs` + `tests/v11.mjs` in headless Chromium (needs `npm install` + `npx playwright install chromium` once) |
 | `npm run test:perf` | Builds, then prints ms per `updateSimulation` for a 3-minute simulated battle (`tests/perf.mjs`) |
-| `npm run test:shots` | Builds, then screenshots a staged V10 scene to `dist/shot.png` (`tests/shots.mjs`) and a staged combat / effects scene to `dist/shot_fx.png` (`tests/shots-fx.mjs`; add `ui` as 2nd arg for the cheat menu & collapsed panels) |
+| `npm run test:shots` | Builds, then screenshots a staged V10 scene to `dist/shot.png` (`tests/shots.mjs`) and a staged combat / effects scene to `dist/shot_fx.png` (`tests/shots-fx.mjs`; add `ui` as 2nd arg for the cheat menu & collapsed panels), and the V11 item scene / HQ storage / Tactical Map to `dist/shot_items.png`, `dist/shot_hq_items.png`, `dist/shot_tacmap.png` (`tests/shots-v11.mjs`) |
 | `npm run test:gallery` | Builds, then renders every sprite group at 3x to `dist/gallery_*.png` (`tests/gallery.mjs units|zombies|vehicles|buildings|corpses`) — the way to eyeball art changes |
 
 `index.html` can also be opened directly by double-clicking (no server needed). Pushing to `main` publishes to
@@ -49,10 +49,11 @@ GitHub Pages automatically (`.github/workflows/deploy.yml`).
   automatically.
 - `src/main.js` creates `window.game = new DeadzoneRTSGame()` on page load.
 - Some world constants are **mutable** `let`s: `MAP_COLS/ROWS/WIDTH/HEIGHT`, `GRID_COLS/ROWS/WRAP`
-  (changed by `setWorldDimensions()` for Infinite mode) and `ZOMBIE_POP_MULT`, `HIVE_POP_CAP` (density setting).
+  (changed by `setWorldDimensions(infinite, layout)` — V11: the standard map is no longer square, `MAP_COLS !== MAP_ROWS`) and `ZOMBIE_POP_MULT`, `HIVE_POP_CAP` (density setting).
 - **Version label:** `GAME_TITLE` / `GAME_VERSION` in `src/data/config.js` are the only place the displayed version
-  lives (home-screen title, page title, HUD tag via `applyVersionLabels()`). The owner considers the game **still V10**;
-  the graphics / effects / cheats work is tagged `// Update 10.1:` in the code.
+  lives (home-screen title, page title, HUD tag via `applyVersionLabels()`). **The owner numbers versions one behind the
+  update prompts:** the "V11 graphics overhaul" prompt stayed V10 (code tagged `// Update 10.1:`), the "V12 special items /
+  tactical radio" prompt became **V11** (code tagged `// V11:`). Ask before bumping the version on your own.
 - Source files use **CRLF** line endings (git `core.autocrlf=true`); exact-string patch scripts must normalise.
 
 ## Where things live
@@ -62,13 +63,18 @@ GitHub Pages automatically (`.github/workflows/deploy.yml`).
 | `src/styles.css` | All CSS |
 | `src/data/config.js` | World / map size constants, `setWorldDimensions`, `UNIT_DEFS`, ammo (`AMMO_DEFS`, `LOADOUTS`), fuel, hunger, `DIFFICULTY_PRESETS` |
 | `src/data/settings.js` | `MAP_DEFS` (Manhattan / Brooklyn / Chicago), save constants, `WASD_CODES`, nav & horde constants, `MOVE_PROFILES` (physics), `DEFAULT_SETTINGS`, aircraft type sets |
+| `src/data/layouts.js` | **V11** standard-map layouts: `STD_LAYOUTS.classic` (the original 96x96 square city — every hand-placed table: blocks, depots, crates, hives, districts, packs, shelters, outposts, camps, abandoned cars, props, rubble) and `STD_LAYOUTS.island` (128x160 Manhattan-shaped island derived from it: `ISLAND_SHAPE` outline, objectives projected into the land band, procedural blocks). `DEFAULT_STD_LAYOUT` = island; `game.layoutId` is saved, so pre-V11 saves keep the classic world |
 | `src/data/definitions.js` | `VEHICLE_DEFS`, `BUILDING_DEFS`, `BATTALION_DEFS`, `UPGRADE_DEFS`, `ZOMBIE_DEFS`, `WAVE_TYPES`, `HIVE_ARCHETYPES`, `MERC_DEFS`, `SURVIVOR_DEFS`, Spitter acid / puddle tuning, hoist time |
 | `src/engine/sound.js` | `TacticalSoundEngine` + global `sfx` |
 | `src/engine/sprites.js` | `SpriteBank`, `createPixelCanvas`, `initSprites` (V9 pixel art: tiles, props, hives, walls, watchtower + the original unit art the HD pass overrides) |
 | `src/engine/sprites-hd.js` | **Update 10.1** `initSpritesHD`: high-detail infantry / vehicle / aircraft / zombie / building sprites (same keys & sizes), `_body` layers for walking animation, `SpriteBank.zombieVariants[type][0..2]`, `SpriteBank.corpses[key][pose]`, `SpriteBank.wrecks[type]`, missile bodies, `SOLDIER_BOOT` / `zombieFeet` anchors |
 | `src/game/game.js` | Class core: constructor, `startNewGame`, `applyGameSettings`, `loop`, `updateCamera`, `updateSimulation` (per-frame order of every system) |
 | `src/game/fx.js` | **Update 10.1** `FX` constants + explosions (`spawnExplosion` staged by weapon kind, particle budget `addParticle` / `fxBudget`), `blastFalloff` (artillery & missile damage), knockback (`applyBlastKnockback`, `updateKnockback` — never touches orders / state), corpses & wrecks (`spawnCorpse`, `spawnWreck`, `updateCorpses`, `renderCorpses`, caps & expiry), camera shake (render-only), missile flight state & exhaust trails, `updateParticles` / `renderParticle` |
-| `src/game/cheats-ui.js` | **Update 10.1** developer Cheat Menu (`this.cheats.instantBuild / instantProduction` + the V4 `infiniteResources`; `cheatOn`, `setCheat`, `syncCheatUI`), collapsible UI panels (`UI_PANELS`, `togglePanel`, state in localStorage) and `applyVersionLabels` |
+| `src/game/special-items.js` | **V11** universal special items: `SPECIAL_ITEM_DEFS` (Radio only so far — compatibility, size, description, equippable), `ITEM_RULES`; item records in `this.specialItems` (single source of truth: state `ground` / `carried` / `hq`, `holderId`, `entId`, `equipped`), ground entities of category `item`, pickup orders (`orderPickup`, `updatePickupOrder`), `equipItem` / `unequipItem`, `dropItem`, `storeItemInHq` + `updateStoreItemOrder`, HQ storage `this.hqItems` + `deployItemFromHq`, `dropItemsOnDeath`, ownership sweep `updateSpecialItems`, save reconciliation `migrateSpecialItems`, radio coverage (`radioOperators`, `isRadioCovered`), item sprite / indicators / inventory panel (`renderItemPanel`) |
+| `src/game/fire-support.js` | **V11** `FIRE_SUPPORT`, `FIRE_MISSION_KINDS`; artillery auto range vs max range, distance dispersion (`artilleryImpactPoint`), `updateArtillery` (missions → local bombardment → building-safe auto engagement, `holdFire`), `assignLocalBombardment`, fire missions (`missionChecks`, `createFireMission`, `activeMissionFor`, `onMissionImpact`, `updateFireMissions`), `launchCruiseMissile` (the only launch site), `requestMissileStrikeAt`, friendly fire rule `blastHitsFriendly`, main-map overlay `renderFireSupportOverlay` |
+| `src/game/tactical-map.js` | **V11** Tactical Operations Map: `TAC_STYLE`, `TAC_COMMANDS` registry (fire missions now; future categories plug in here), HQ-origin coordinates (`setTacticalOrigin`, `worldToGrid`, `formatGrid`), own camera & input (`bindTacticalMap`, `tacClick`, `tacDesignate`, `tacConfirm`), cached 1-px-per-tile terrain layer, symbol renderer `drawTacSymbol`, mission markers, side panel `refreshTacPanel` |
+| `src/game/airstrike.js` | **V11** A-10 Airstrike Flare (first consumable item): `AIRSTRIKE` tuning, strike targeting (`startAirstrikeTargeting`, `executeAirstrikeAt`), the run itself in `this.airstrikes` (`updateAirstrikes`: jet flight, GAU-8 sweep of weapon `strafe` impacts through `applyProjectileImpact`), procedural A-10 sprite & `renderAirstrikes` (jet, shadow, tracers, strip, targeting preview) |
+| `src/game/cheats-ui.js` | **Update 10.1** developer Cheat Menu (V11: ALL CHEATS button, `setAllCheats`) (`this.cheats.instantBuild / instantProduction` + the V4 `infiniteResources`; `cheatOn`, `setCheat`, `syncCheatUI`), collapsible UI panels (`UI_PANELS`, `togglePanel`, state in localStorage) and `applyVersionLabels` |
 | `src/game/command-queue.js` | **V10** universal Shift command queue: `issueOrders`, `applyOrder` (every order kind → the unit's `state` fields), `advanceOrderQueue`, `purgeOrdersFor` |
 | `src/game/combat-control.js` | **V10** magazines & reloading (`weaponReady`, `tryFire`, `spendMagRound`), Auto Pursue, Strict Targeting, `selectCombatTarget` (priority 1-4, cached), turret aiming (`aimAt`, `muzzlePoint`, `TURRET_PIVOTS`), wall line-of-sight (`hasFireLine`) |
 | `src/game/engineering.js` | **V10** blueprints: engineer `build` state, `countActiveWorkers`, `constructionRate` (diminishing returns), auto-assign / auto-join, `evictFromFootprint`, refunds |
@@ -167,6 +173,22 @@ Tip: comments tagged `// Update N:` mark which update introduced a piece of logi
   `veh_X_turret` is still the complete sprite) with the gun clipped at the mantlet face; the defence turret, artillery and
   bandit tower barrels are procedural. Flamethrower and rocket pod do not recoil. Orders, aiming and `muzzlePoint` are untouched.
 
+- **V11 (special items, Radio, Tactical Map, fire support):** universal **special items** — unique records (never two homes), picked up by
+  right-click (unit must reach the item, works with Shift queues), **unequipped by default**, EQUIP / UNEQUIP / DROP / STORE IN HQ in the
+  selection panel (`#item-inv`), HQ **Special Items Storage** with DEPLOY ITEM (ring of 7 tiles, `targetingMode 'deployitem'`), items dropped
+  by destroyed carriers, remembered under fog, never inside footprints; infantry carry 2 size points; vehicles & aircraft hold radios only when a **Combat Mechanic installs** them (order kind `install`, `rec.installed` = always on, crews can only drop / store them). **A-10 Airstrike Flares**: 3 single-use items next to the hive nearest the HQ (`grantAirstrikeFlares`; first generated hive in infinite mode), USE → click → gun run (airstrike.js). **Drag placement** works for every structure (`dragBuildPathSized`, rows spaced by footprint; a drag of one = classic placement). **ALL CHEATS** button in the cheat menu. **Island map** (V11): new standard games are a 128x160 Manhattan-shaped island (`src/data/layouts.js`, `generateIslandBlocks` in world-map.js, minimap letterboxed + cached base layer); old saves stay on the classic 96x96 world. **Fire patterns (sheafs)** on the Tactical Map: CONVERGE / SATURATE (hex-packed: centre + rings, spacing `areaSpread × patternSpacing` so zones overlap — no blind spot) / LINE (across the line of fire) / COLUMN (along it) / RING (encirclement, ring radius = zone radius). Every aim point of a spread pattern scatters within `areaSpread` (`mission.spread`, `missionAimPoint`); **only the centre of the sheaf needs radio coverage** (`missionChecks(…, { coverAt })`). **Embarked troops** keep radios and flares usable from inside transports (`radioOperators()` entries carry x/y + `embarked`; `passengerItemEntries`, `itemUserPos`).
+  The **Radio** (5 in HQ storage at the start, also granted to older saves; HQ command DEPLOY ITEM [K]) makes an equipped carrier a radio operator whose observation
+  radius is its own `entityVision`. **Coordinates** relative to the starting HQ (`tacOrigin`, 1 unit = 1 tile, +X east, +Y north) and the
+  **Tactical Map [Tab]** (`#tacmap-modal`): fire support assets, mission types (SINGLE SALVO, FIRE FOR EFFECT ×6, CRUISE MISSILE), several assets selectable at once (Shift-click / ALL — each valid one gets its own mission), fold-out asset groups & sections, target
+  validation (radio coverage + weapon range + readiness, friendly-fire warning), confirmation, mission markers with real impacts. **Artillery
+  rebalance:** `autoRange` 420 (visible targets only) is the ONLY artillery range — radio-directed missions reach any observed point
+  (`artilleryMaxRange` = Infinity); [F] / [G] / right-click bombardment limited to the auto range; dispersion grows slightly with distance,
+  capped at 46 px (damage always at the real impact point); **Hold Fire [H]** per battery (missions still fire);
+  automatic shots skip targets whose blast would hit a friendly BUILDING but never protect friendly troops. **Friendly fire** for artillery
+  shells and the cruise missile (player + survivor units, vehicles, structures; once per blast, same falloff / knockback). Silo range 4000
+  (`BUILDING_DEFS.silo.range`); map-click missile strikes need radio coverage too. Saves: `SAVE_VERSION` 3 (1 and 2 still load). Tests:
+  `tests/v11.mjs`, screenshots `tests/shots-v11.mjs`.
+
 ## Testing approach
 - `npm test` = smoke test (standard + infinite, orders, waves, save / load, no JS errors) + `tests/v10.mjs` + `tests/fx-cheats.mjs`
   (Update 10.1: falloff numbers, knockback incl. walls, corpses / wrecks / caps, missiles, all three cheats alone and
@@ -176,6 +198,10 @@ Tip: comments tagged `// Update N:` mark which update introduced a piece of logi
   watchtower, endgame & menu, old-save migration, infinite mode). When a test creates entities by hand it must call
   `g.buildSpatialGrid()` before any radius query (the game does this every frame), and mark tiles explored before
   placing buildings.
+- V11 harness gotchas: `issueRightClickOrder` resolves to the FIRST entity under the cursor, so place test items on clear ground
+  (`isSpotClearOfEntities`) and away from parked vehicles; objects created mid-test are only clickable after `g.updateFogOfWar()` (fog memory);
+  count howitzer shells by wrapping `g.fireArtilleryRound` rather than counting `g.projectiles` (bandit fights elsewhere also shoot);
+  single-unit move orders now snap to passable ground like formation moves (V11); the island LZ compound (~26x23 tiles around the HQ) is kept free of buildings, so HQ-relative test coordinates within ±400 px stay on open ground.
 - For deeper checks, drive the game from Playwright: pause it (`game.paused = true`) and step the simulation
   manually (`game.updateSimulation(0.05)` × N) so tests are fast and repeatable; inspect `game.entities`.
 - For refactors, prove "no behaviour change" by seeding `Math.random`, stubbing `requestAnimationFrame`,

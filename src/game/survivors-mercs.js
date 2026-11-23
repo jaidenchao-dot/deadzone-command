@@ -5,12 +5,7 @@ defineGameMethods({
         const T = TILE_SIZE;
 
         // ---- A. UNARMED SURVIVORS sealed inside locked rooms (door tile adjacent to a city building)
-        const shelterSpots = [
-            { c: 13, r: 64, label: 'West Village Brownstone Basement', occupants: ['civilian', 'civilian', 'medic'] },
-            { c: 23, r: 33, label: 'Port Authority Ticket Office',     occupants: ['civilian', 'mechanic'] },
-            { c: 69, r: 79, label: 'Fulton Block Pharmacy',            occupants: ['civilian', 'medic'] },
-            { c: 72, r: 13, label: 'Met Museum Storage Vault',         occupants: ['civilian', 'civilian', 'mechanic'] }
-        ];
+        const shelterSpots = (this.layout || STD_LAYOUTS.classic).shelters;   // V11: from the layout
         const shelters = [];
         shelterSpots.forEach(sp => {
             const t = this.findOpenTileNear(sp.c, sp.r, 2);
@@ -37,10 +32,7 @@ defineGameMethods({
         });
 
         // ---- B. ARMED SURVIVORS holding fortified outposts
-        const outpostSpots = [
-            { c: 35, r: 53, name: 'Penn Station Holdouts', militia: 3, extras: ['civilian'] },
-            { c: 55, r: 34, name: 'Grand Central Militia', militia: 3, extras: ['mechanic'] }
-        ];
+        const outpostSpots = (this.layout || STD_LAYOUTS.classic).outposts;
         outpostSpots.forEach(sp => {
             const op = {
                 id: this.nextEntityId++,
@@ -96,11 +88,7 @@ defineGameMethods({
         });
 
         // ---- C. HOSTILE MERCENARY TERRITORIES (fortified bandit camps)
-        const campSpots = [
-            { c: 14, r: 50, name: 'Chelsea Scrapyard Gang',   raiders: 3, gunners: 1, marksmen: 1, towers: 1, maxMembers: 6, lootScrap: 320, lootFuel: 120 },
-            { c: 58, r: 64, name: 'Delancey Toll Crew',       raiders: 4, gunners: 1, marksmen: 1, towers: 1, maxMembers: 7, lootScrap: 360, lootFuel: 140 },
-            { c: 53, r: 50, name: 'Murray Hill Warlord Camp', raiders: 4, gunners: 2, marksmen: 2, towers: 2, maxMembers: 9, lootScrap: 480, lootFuel: 200 }
-        ];
+        const campSpots = (this.layout || STD_LAYOUTS.classic).camps;
         campSpots.forEach(sp => this.createMercCamp(sp));
 
         // ---- D. ESTIMATED SURVIVOR INTEL (offset zones + false leads)

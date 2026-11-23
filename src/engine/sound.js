@@ -365,6 +365,60 @@ class TacticalSoundEngine {
             osc.stop(now + 0.42);
         } catch (e) {}
     }
+
+    // V11: A-10 fly-by — a turbofan whine that swells, passes with a doppler drop and fades (about 5 s, global)
+    playJetFlyby() {
+        if (!this.canPlay('jet', 1.5)) return;
+        try {
+            const now = this.ctx.currentTime, dur = 5.2;
+            // roaring fan noise with a sweeping band-pass (approach brightens, pass darkens)
+            const size = Math.floor(this.ctx.sampleRate * dur);
+            const buf = this.ctx.createBuffer(1, size, this.ctx.sampleRate);
+            const d = buf.getChannelData(0);
+            for (let i = 0; i < size; i++) d[i] = (Math.random() * 2 - 1);
+            const src = this.ctx.createBufferSource(); src.buffer = buf;
+            const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.8;
+            f.frequency.setValueAtTime(380, now); f.frequency.exponentialRampToValueAtTime(1900, now + 1.7); f.frequency.exponentialRampToValueAtTime(420, now + 3.4); f.frequency.exponentialRampToValueAtTime(220, now + dur);
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.004, now); g.gain.exponentialRampToValueAtTime(0.16, now + 1.6); g.gain.setValueAtTime(0.16, now + 2.0); g.gain.exponentialRampToValueAtTime(0.03, now + 3.6); g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+            src.connect(f); f.connect(g); g.connect(this.ctx.destination); src.start(now); src.stop(now + dur);
+            // turbine whine: two detuned sawtooths with a doppler pitch drop at the pass
+            for (const [f0, f1, f2, v] of [[170, 290, 120, 0.05], [255, 430, 180, 0.03]]) {
+                const o = this.ctx.createOscillator(), og = this.ctx.createGain();
+                o.type = 'sawtooth';
+                o.frequency.setValueAtTime(f0, now); o.frequency.exponentialRampToValueAtTime(f1, now + 1.8); o.frequency.setValueAtTime(f1, now + 2.1); o.frequency.exponentialRampToValueAtTime(f2, now + 3.2); o.frequency.exponentialRampToValueAtTime(f2 * 0.7, now + dur);
+                og.gain.setValueAtTime(0.002, now); og.gain.exponentialRampToValueAtTime(v, now + 1.7); og.gain.setValueAtTime(v, now + 2.2); og.gain.exponentialRampToValueAtTime(0.001, now + dur);
+                const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400;
+                o.connect(lp); lp.connect(og); og.connect(this.ctx.destination); o.start(now); o.stop(now + dur);
+            }
+        } catch (e) {}
+    }
+
+    // V11: GAU-8 Avenger burst — ~65 rounds/s pulses of noise + a 65 Hz fundamental, low-passed (the "BRRRT"), with
+    // the echo that reaches the ground after the burst
+    playGau8() {
+        const att = this.takeAtt();
+        if (att < 0.05 || !this.canPlay('gau8', 0.5)) return;
+        try {
+            const now = this.ctx.currentTime, dur = 1.35, rate = 65;
+            const sr = this.ctx.sampleRate, size = Math.floor(sr * dur);
+            const buf = this.ctx.createBuffer(1, size, sr);
+            const d = buf.getChannelData(0);
+            for (let i = 0; i < size; i++) {
+                const t = i / sr, ph = (t * rate) % 1;
+                const pulse = ph < 0.42 ? Math.exp(-ph * 9) : 0.08;                  // sharp per-round transient
+                const env = Math.min(1, t * 18) * (t > dur - 0.25 ? (dur - t) / 0.25 : 1);
+                d[i] = ((Math.random() * 2 - 1) * 0.75 + Math.sin(2 * Math.PI * rate * t) * 0.6 + Math.sin(2 * Math.PI * rate * 2 * t) * 0.25) * pulse * env;
+            }
+            const src = this.ctx.createBufferSource(); src.buffer = buf;
+            const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1500; f.Q.value = 0.7;
+            const g = this.ctx.createGain(); g.gain.value = Math.min(0.5, 0.42 * att);
+            src.connect(f); f.connect(g); g.connect(this.ctx.destination); src.start(now);
+            // rolling echo off the city after the burst
+            this.noiseBurst(0.9, 'lowpass', 500, 120, 0.09 * att, dur - 0.1);
+            this.tone('sine', 60, 38, 0.8, 0.12 * att, dur - 0.15);
+        } catch (e) {}
+    }
 }
 
 const sfx = new TacticalSoundEngine();

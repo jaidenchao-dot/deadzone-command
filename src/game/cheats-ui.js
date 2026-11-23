@@ -50,6 +50,13 @@ defineGameMethods({
         this.syncCheatUI();
     },
 
+    // V11: every cheat on / off with one click
+    setAllCheats(on) {
+        for (const def of CHEAT_DEFS) this.setCheat(def.key, !!on);
+        this.showRadio(on ? '⚡ ALL CHEATS ENABLED.' : '⚡ ALL CHEATS DISABLED — NORMAL GAMEPLAY.');
+        this.syncCheatUI();
+    },
+
     toggleCheatMenu(force) {
         const panel = document.getElementById('cheat-panel');
         if (!panel) return;
@@ -68,6 +75,14 @@ defineGameMethods({
         if (!rows.dataset.built) {
             rows.dataset.built = '1';
             rows.innerHTML = '';
+            // V11: one button for everything
+            const allRow = document.createElement('div');
+            allRow.className = 'cheat-row cheat-all';
+            allRow.innerHTML = '<div><span class="set-label">⚡ ALL CHEATS</span><span class="set-help">Switch every cheat below on (or off) at once.</span></div>';
+            const allBtn = document.createElement('button');
+            allBtn.className = 'cheat-all-btn'; allBtn.id = 'btn-cheats-all';
+            allBtn.addEventListener('click', () => this.setAllCheats(!CHEAT_DEFS.every(d => this.cheatOn(d.key))));
+            allRow.appendChild(allBtn); rows.appendChild(allRow);
             for (const def of CHEAT_DEFS) {
                 const row = document.createElement('div');
                 row.className = 'cheat-row';
@@ -87,6 +102,8 @@ defineGameMethods({
             tg.textContent = on ? 'ON' : 'OFF';
             tg.classList.toggle('on', on);
         });
+        const allBtn = document.getElementById('btn-cheats-all');
+        if (allBtn) { const allOn = active === CHEAT_DEFS.length; allBtn.textContent = allOn ? 'ALL OFF' : 'ALL ON'; allBtn.classList.toggle('on', allOn); }
         if (btn) {
             btn.textContent = active ? `🛠 CHEATS: ${active} ON` : '🛠 CHEAT MENU';
             btn.classList.toggle('infinite-on', active > 0);

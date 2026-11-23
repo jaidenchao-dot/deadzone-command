@@ -694,13 +694,14 @@ html, body {
 #cheat-panel .cheat-head .tactical-btn { padding: 0 7px; font-size: 15px; }
 .cheat-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px dashed #21262d; }
 .cheat-row .set-label { color: #e6edf3; font-size: 17px; }
+.cheat-row.cheat-all { background: #1a1708; border: 1px dashed #d29922; border-radius: 4px; padding: 5px 6px; margin-bottom: 3px; }   /* V11 */
 .cheat-row .set-help { color: #8b949e; font-size: 13px; display: block; line-height: 1.1; }
-.cheat-toggle {
+.cheat-toggle, .cheat-all-btn {
     min-width: 54px; font-family: 'VT323', monospace; font-size: 17px; letter-spacing: 1px; cursor: pointer;
     background: #161b22; color: #8b949e; border: 1px solid #484f58; border-radius: 4px; padding: 2px 8px;
 }
-.cheat-toggle:hover { border-color: #8b949e; color: #e6edf3; }
-.cheat-toggle.on { background: #1c3826; border-color: #3fb950; color: #7ee787; box-shadow: 0 0 8px rgba(63,185,80,0.5); }
+.cheat-toggle:hover, .cheat-all-btn:hover { border-color: #8b949e; color: #e6edf3; }
+.cheat-toggle.on, .cheat-all-btn.on { background: #1c3826; border-color: #3fb950; color: #7ee787; box-shadow: 0 0 8px rgba(63,185,80,0.5); }
 #cheat-active-note { font-size: 13px; color: #8b949e; text-align: right; margin-top: 4px; letter-spacing: 0.5px; }
 
 /* collapse arrows (every collapsible panel is position: relative so the arrow sits in its corner) */
@@ -729,3 +730,90 @@ html, body {
 #res-group.collapsed > .res-pill, #status-group.collapsed > .res-pill { display: none; }
 #res-group.collapsed::before { content: 'RESOURCES'; font-size: 13px; color: #484f58; letter-spacing: 1px; }
 #status-group.collapsed::before { content: 'STATUS'; font-size: 13px; color: #484f58; letter-spacing: 1px; }
+
+/* ===== V11: special items panel, tactical map button & Tactical Operations Map ===== */
+#item-inv { display: none; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 3px; padding: 3px 6px; max-height: 58px; overflow-y: auto; flex-shrink: 0;
+    background: #17112a; border: 1px solid #6b4a9e; border-radius: 4px; }
+#item-inv.hq { border-color: #a371f7; box-shadow: 0 0 6px rgba(163, 113, 247, 0.35); }
+.item-btn.deploy { background: linear-gradient(180deg, #4b2e7a 0%, #2a1d3a 100%); border-color: #a371f7; color: #f0e6ff; font-size: 15px; padding: 1px 10px; }
+.item-btn.deploy:hover { filter: brightness(1.15); }
+.item-head { font-size: 15px; color: #e9d5ff; letter-spacing: 0.5px; margin-right: 4px; }
+.item-empty { font-size: 13px; color: #6e7681; }
+.item-chip { background: #1b1326; border: 1px solid #6b4a9e; border-radius: 3px; padding: 0 6px; font-size: 13px; color: #d2a8ff; cursor: pointer; }
+.item-chip:hover { border-color: #d2a8ff; color: #fff; }
+.item-chip.equipped { border-color: #3fb950; background: #122418; color: #7ee787; }
+.item-chip.selected { box-shadow: 0 0 0 1px #d2a8ff inset; }
+.item-desc { flex-basis: 100%; font-size: 13px; color: #8b949e; line-height: 1.1; }
+.item-actions { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.item-btn { font-family: 'VT323', monospace; font-size: 13px; background: #161b22; color: #c9d1d9; border: 1px solid #484f58; border-radius: 3px; padding: 0 7px; cursor: pointer; }
+.item-btn:hover { border-color: #d2a8ff; color: #fff; }
+.item-btn.active { border-color: #d2a8ff; background: #2a1d3a; color: #e9d5ff; }
+.item-btn.disabled { opacity: 0.4; cursor: not-allowed; }
+#btn-tacmap.active-tac { background: #123224; border-color: #7ee787; color: #a5f3c0; box-shadow: 0 0 8px rgba(126, 231, 135, 0.5); }
+
+#tacmap-modal { position: fixed; inset: 0; background: rgba(4, 9, 7, 0.9); z-index: 45; display: flex; align-items: center; justify-content: center; padding: 10px; }
+#tac-frame { width: 100%; height: 100%; max-width: 1500px; display: flex; flex-direction: column; background: #07110c; border: 2px solid #2d7a4a; border-radius: 6px; box-shadow: 0 0 0 1px #0f2a1a, 0 18px 50px rgba(0, 0, 0, 0.85); overflow: hidden; }
+#tac-head { height: 40px; min-height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 12px; background: linear-gradient(180deg, #0f2318 0%, #0a1810 100%); border-bottom: 1px solid #2d7a4a; color: #9fe0b0; font-size: 17px; letter-spacing: 1px; }
+#tac-head .tac-title { color: #d7f5de; font-size: 20px; letter-spacing: 2px; text-shadow: 0 0 6px rgba(126, 231, 135, 0.4); }
+#tac-coords { min-width: 300px; color: #4f7a5c; font-size: 16px; }
+#tac-note { flex: 1; color: #ffd166; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tac-toggle { font-size: 14px; color: #9fe0b0; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.tac-toggle input { accent-color: #3fb950; }
+#tac-head .tactical-btn { border-color: #2d7a4a; color: #9fe0b0; }
+#tac-body { flex: 1; display: flex; min-height: 0; }
+#tacmap-canvas { flex: 1; display: block; background: #07110c; cursor: crosshair; min-width: 0; }
+#tac-side { width: 320px; min-width: 320px; background: #0a1711; border-left: 1px solid #1f4a30; overflow-y: auto; padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; }
+.tac-sec { background: #0d1d14; border: 1px solid #1f4a30; border-radius: 4px; padding: 5px 7px; }
+.tac-sec-title { font-size: 14px; color: #6fbf85; letter-spacing: 1.5px; border-bottom: 1px dashed #1f4a30; margin-bottom: 4px; padding-bottom: 2px; }
+.tac-empty { font-size: 14px; color: #4f7a5c; }
+.tac-asset { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; font-family: 'VT323', monospace; background: #0f2419; color: #ffb547; border: 1px solid #3d5a2e; border-radius: 3px; padding: 2px 6px; margin-bottom: 3px; cursor: pointer; }
+.tac-asset:hover { border-color: #ffb547; }
+.tac-asset.selected { background: #2a2210; border-color: #ffd166; box-shadow: inset 0 0 8px rgba(255, 181, 71, 0.35); }
+.tac-asset.busy .ta-name { color: #a0855a; }
+.tac-asset .ta-name { font-size: 16px; }
+.tac-asset .ta-meta { font-size: 13px; color: #8fb59a; }
+.tac-mode { font-family: 'VT323', monospace; font-size: 15px; background: #0f2419; color: #d7f5de; border: 1px solid #3d5a2e; border-radius: 3px; padding: 1px 7px; margin: 0 3px 3px 0; cursor: pointer; }
+.tac-mode:hover { border-color: #9fe0b0; }
+.tac-mode.selected { background: #123224; border-color: #7ee787; color: #a5f3c0; }
+.tac-tgt { font-size: 18px; color: #ffd166; letter-spacing: 1px; }
+.tac-sub { font-size: 13px; color: #8fb59a; }
+.tac-chk { font-size: 14px; }
+.tac-chk.ok { color: #7ee787; }
+.tac-chk.bad { color: #ff7b72; }
+.tac-chk.warn { color: #ffd166; border: 1px dashed #d29922; border-radius: 3px; padding: 1px 4px; margin-top: 3px; }
+.tac-btn-row { display: flex; gap: 6px; margin-top: 5px; }
+.tac-confirm { flex: 1; font-family: 'VT323', monospace; font-size: 17px; letter-spacing: 1px; background: linear-gradient(180deg, #8a4b12 0%, #5a2e08 100%); color: #fff3c4; border: 1px solid #ffb547; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+.tac-confirm:hover { filter: brightness(1.15); }
+.tac-confirm.disabled { background: #1c2128; border-color: #484f58; color: #8b949e; cursor: not-allowed; }
+.tac-cancel { font-family: 'VT323', monospace; font-size: 15px; background: #161b22; color: #c9d1d9; border: 1px solid #484f58; border-radius: 4px; padding: 2px 8px; cursor: pointer; }
+.tac-cancel:hover { border-color: #ff7b72; color: #fff; }
+.tac-cancel.small { padding: 0 5px; font-size: 13px; margin-left: 4px; }
+.tac-mission, .tac-radio { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 14px; color: #ffb547; padding: 1px 0; border-bottom: 1px dotted #1f4a30; cursor: pointer; }
+.tac-radio { color: #7ee787; }
+.tac-mission.done { color: #6e7681; }
+.tac-mission .tm-status, .tac-radio .tm-status { color: #8fb59a; font-size: 13px; white-space: nowrap; }
+.tac-legend { font-size: 12px; color: #6fbf85; line-height: 1.35; }
+.tac-legend .lg { font-size: 13px; }
+.lg-friend { color: #58c4ff; } .lg-fire { color: #ffb547; } .lg-radio { color: #7ee787; } .lg-enemy { color: #ff5a5a; } .lg-merc { color: #ffa657; } .lg-surv { color: #56d4dd; } .lg-item { color: #d2a8ff; }
+@media (max-width: 1000px) { #tac-side { width: 250px; min-width: 250px; } #tac-coords { min-width: 180px; } }
+
+/* V11 follow-up: fold-out sections & asset groups on the Tactical Map, per-weapon mission checks */
+.tac-sec-title[data-key] { cursor: pointer; user-select: none; }
+.tac-sec-title[data-key]::before { content: attr(data-arrow) ' '; color: #9fe0b0; }
+.tac-sec.collapsed > :not(.tac-sec-title) { display: none; }
+.tac-sec.collapsed .tac-sec-title { margin-bottom: 0; border-bottom: none; padding-bottom: 0; }
+.tac-group { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 2px 0 3px; padding: 1px 0; border-bottom: 1px dotted #1f4a30; }
+.tac-group .tg-title { font-size: 14px; color: #9fe0b0; letter-spacing: 1px; cursor: pointer; }
+.tac-group .tg-title:hover { color: #d7f5de; }
+.tac-mode.small { font-size: 13px; padding: 0 6px; margin: 0; }
+.tac-pattern-row { display: flex; align-items: center; gap: 4px; margin-top: 3px; }
+.tac-wep { border-left: 2px solid #3d5a2e; padding-left: 5px; margin: 3px 0; }
+.tac-wep.ok { border-left-color: #ffb547; }
+.tac-wep.bad { border-left-color: #ff7b72; }
+
+/* V11 fix: the console row must never grow past its 168 px to fit a long description — the panel content scrolls instead
+   (otherwise the bottom of the selection panel is pushed off the screen) */
+#bottom-console { grid-template-rows: minmax(0, 1fr); }
+#selection-panel { min-height: 0; }
+#details-box { min-height: 0; }
+#sel-desc { min-height: 0; flex-shrink: 1; }

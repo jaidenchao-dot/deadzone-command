@@ -178,9 +178,32 @@ defineGameMethods({
     // Update 10: horizontal, vertical or L-shaped drag (bends get a corner piece); orientation follows the drag
     updateDragBuildLine(wx, wy) {
         if (!this.dragBuildStart) return;
+        const type = this.buildPlacementType;
+        if (type !== 'wall' && type !== 'gate') {
+            // V11: a row of same-size structures (spacing = footprint), straight or L-shaped like a wall drag
+            this.dragBuildTiles = this.dragBuildPathSized(this.dragBuildStart, Math.round(wx / 16) * 16, Math.round(wy / 16) * 16, BUILDING_DEFS[type].size || 1);
+            return;
+        }
         const endX = Math.floor(wx / TILE_SIZE) * TILE_SIZE + TILE_SIZE / 2;
         const endY = Math.floor(wy / TILE_SIZE) * TILE_SIZE + TILE_SIZE / 2;
         this.dragBuildTiles = this.dragBuildPath(this.dragBuildStart, endX, endY);
+    },
+
+    // V11: positions for a drag of `size`-tile structures (first at the start point, then every size*TILE px along the
+    // major axis, bending once into the minor axis); at most 16 per drag
+    dragBuildPathSized(start, endX, endY, size) {
+        const step = Math.max(1, size) * TILE_SIZE;
+        const dx = endX - start.x, dy = endY - start.y;
+        const nx = Math.round(Math.abs(dx) / step), ny = Math.round(Math.abs(dy) / step);
+        const sx = dx >= 0 ? step : -step, sy = dy >= 0 ? step : -step;
+        const horizFirst = nx >= ny;
+        const major = Math.min(15, horizFirst ? nx : ny);
+        const minor = (horizFirst ? ny : nx) >= 1 ? Math.min(15 - major, horizFirst ? ny : nx) : 0;
+        const pts = [{ x: start.x, y: start.y }];
+        let x = start.x, y = start.y;
+        for (let i = 0; i < major; i++) { if (horizFirst) x += sx; else y += sy; pts.push({ x, y }); }
+        for (let i = 0; i < minor; i++) { if (horizFirst) y += sy; else x += sx; pts.push({ x, y }); }
+        return pts;
     },
 
     // Update 10: every segment is a blueprint; the selected engineers build them in order (nearest end first)
@@ -188,21 +211,32 @@ defineGameMethods({
         const type = this.buildPlacementType;
         if (!type || this.dragBuildTiles.length === 0) return;
         const def = BUILDING_DEFS[type];
+        const generic = type !== 'wall' && type !== 'gate';
+        // V11: a non-wall drag of one = the classic single placement (depot snapping, wall mounting, messages)
+        if (generic && this.dragBuildTiles.length === 1) {
+            const st = this.dragBuildStart || this.dragBuildTiles[0];
+            this.tryPlaceBuilding(st.clickX !== undefined ? st.clickX : st.x, st.clickY !== undefined ? st.clickY : st.y, queue);
+            return;
+        }
         let builtCount = 0;
         const placed = [];
         const dragged = this.dragBuildTiles.length > 1;
 
         for (const tile of this.dragBuildTiles) {
             if (this.scrap < def.scrap || this.fuel < def.fuel) break;
-            if (this.canPlaceBuildingAt(type, tile.x, tile.y)) {
+            // V11: a turret in the row lands on a finished wall section when one is under it
+            const mountWall = (generic && type === 'turret') ? this.findMountableWallAt(tile.x, tile.y) : null;
+            const px = mountWall ? mountWall.x : tile.x, py = mountWall ? mountWall.y : tile.y;
+            if (this.canPlaceBuildingAt(type, px, py, mountWall)) {
                 this.scrap -= def.scrap;
                 this.fuel -= def.fuel;
                 // a dragged gate / wall takes the drag direction; a single click keeps the manual [R] rotation
                 let rot = this.placementRotation;
-                if (dragged && tile.orient === 'v') rot = 1;
-                else if (dragged && tile.orient === 'h') rot = 0;
-                const b = this.createBuilding(type, tile.x, tile.y, true, rot);
+                if (!generic && dragged && tile.orient === 'v') rot = 1;
+                else if (!generic && dragged && tile.orient === 'h') rot = 0;
+                const b = this.createBuilding(type, px, py, true, rot);
                 if (type === 'wall') b.orient = tile.orient === 'v' ? 'v' : 'h';
+                if (mountWall) { b.mountedOn = mountWall.id; b.elevated = true; mountWall.mountedTurret = b.id; }
                 this.startConstruction(b);
                 if (this.cheatOn('instantBuild')) this.completeConstruction(b, true);   // Update 10.1
                 placed.push(b);
@@ -235,6 +269,8 @@ defineGameMethods({
             this._navCheckT = 0;
             this.updateSelectionUI();
         }
+        // V11: a dragged row of ordinary structures leaves placement mode like a single placement does (Shift keeps it)
+        if (generic && !queue) { this.buildPlacementType = null; this.updateRotateButtonUI(); this.updateCommandGrid(); }
     },
 
     dismantleSelectedBuildings() {
@@ -477,6 +513,7 @@ defineGameMethods({
         this.releaseSiteWorkers(bld);
         this.purgeOrdersFor(bld.id);        // queued "build this" orders for a finished site are moot
         this.evictFromFootprint(bld);
+        this.evictItemsFromFootprint(bld);   // V11: special items never end up inside a structure
         this._navCheckT = 0;               // collision / nav / wall index pick the finished structure up at once
         this.spawnImpactParticles(bld.x, bld.y, '#3fb950', 12);
         if (bld.type !== 'wall' && bld.type !== 'gate' && !instant) {
@@ -574,32 +611,8 @@ defineGameMethods({
         }
 
         if (bld.type === 'artillery') {
-            if (bld.bombardTarget) {
-                const spreadX = bld.bombardTarget.x + (Math.random() - 0.5) * 58;
-                const spreadY = bld.bombardTarget.y + (Math.random() - 0.5) * 58;
-                bld.angle = Math.atan2(spreadY - bld.y, spreadX - bld.x);
-                if (bld.cooldown <= 0) {
-                    bld.cooldown = bld.fireRate;
-                    bld.muzzleFlash = 0.14;
-                    bld.recoilAt = this.elapsedTime;   // Update 10.1: barrel recoil animation
-                    this.fireProjectile(bld, spreadX, spreadY, 'artillery');
-                    if (!bld.bombardLoop) {
-                        bld.bombardTarget = null;
-                        this.updateSelectionUI();
-                    }
-                }
-            } else {
-                const target = this.findNearestEnemy(bld.x, bld.y, bld.range, true);
-                if (target) {
-                    bld.angle = Math.atan2(target.y - bld.y, target.x - bld.x);
-                    if (bld.cooldown <= 0) {
-                        bld.cooldown = bld.fireRate;
-                        bld.muzzleFlash = 0.14;
-                        bld.recoilAt = this.elapsedTime;   // Update 10.1: barrel recoil animation
-                        this.fireProjectile(bld, target.x, target.y, 'artillery');
-                    }
-                }
-            }
+            // V11: fire missions, local bombardment, Hold Fire & building-safe automatic engagement (fire-support.js)
+            this.updateArtillery(bld, dt);
             return;
         }
 

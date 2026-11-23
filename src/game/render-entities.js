@@ -63,6 +63,12 @@ defineGameMethods({
             return;
         }
 
+        // V11: a special item lying on the ground (live or remembered under fog)
+        if (ent.category === 'item') {
+            this.renderGroundItem(ctx, ent, isSelected);
+            return;
+        }
+
         // ===== Update 2: Survivor shelters, outposts, survivors & mercenaries =====
         if (ent.category === 'shelter') {
             ctx.drawImage(ent.opened ? SpriteBank.shelter_open : SpriteBank.shelter_locked, ent.x - 16, ent.y - 16);
@@ -464,6 +470,7 @@ defineGameMethods({
                 }
             }
             if (ent.infected) this.renderInfectionMarker(ctx, ent);
+            this.renderItemIndicators(ctx, ent, lift);   // V11: special item / radio operator markers
             this.renderLogisticsMarkers(ctx, ent, isSelected);
             return;
         }
@@ -556,6 +563,7 @@ defineGameMethods({
                     ctx.fillRect(t.x - 10, by + 1, 20 * f, 2);
                 }
             }
+            this.renderItemIndicators(ctx, ent, 0);   // V11
             this.renderLogisticsMarkers(ctx, ent, isSelected);
             return;
         }

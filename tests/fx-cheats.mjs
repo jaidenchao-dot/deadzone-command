@@ -129,6 +129,8 @@ await run('Explosions: distance falloff, knockback, corpses, wrecks, missiles', 
     o['explosion particles expire'] = g.particles.length < 200;
     // --- missile flight & launcher ---
     const silo = g.createBuilding('silo', hq.x + 200, hq.y - 200, true); silo.missileCooldown = 0; g.fuel = 999999; sync();
+    // V11: a missile strike needs the target inside the view range of a unit with an EQUIPPED Radio
+    const ro = g.createUnit('rifleman', hq.x + 700, hq.y - 700); const rr = g.createSpecialItem('radio'); rr.state = 'carried'; rr.holderId = ro.id; rr.equipped = true; ro.itemIds = [rr.id]; sync();
     g.targetingMode = 'missile'; g.executeTargetingClick(hq.x + 700, hq.y - 700, false);
     o['launching spawns a physical missile with a heading'] = g.missiles.length === 1 && typeof g.missileState(g.missiles[0]).heading === 'number';
     const ms0 = g.missileState(g.missiles[0]); step(0.5); const ms1 = g.missileState(g.missiles[0]);
@@ -238,9 +240,9 @@ await run('Developer cheats: Infinite Resources, Instant Build, Instant Troop Pr
 await run('Interface: version label, collapsible panels, animation & sprite coverage, old saves', {}, `
     const hq = g.getHqEntity();
     clearZone(hq.x, hq.y, 1200);
-    o['central version constant'] = GAME_VERSION === 'V10' && GAME_TITLE === 'DEADZONE COMMAND';
-    o['home screen title shows DEADZONE COMMAND V10'] = document.querySelector('#start-modal .modal-title').textContent.replace(/\\s+/g, ' ').trim() === 'DEADZONE COMMAND V10';
-    o['page title and HUD tag carry the version'] = document.title.startsWith('DEADZONE COMMAND V10') && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V10';
+    o['central version constant'] = GAME_VERSION === 'V11' && GAME_TITLE === 'DEADZONE COMMAND';
+    o['home screen title shows DEADZONE COMMAND V11'] = document.querySelector('#start-modal .modal-title').textContent.replace(/\\s+/g, ' ').trim() === 'DEADZONE COMMAND V11';
+    o['page title and HUD tag carry the version'] = document.title.startsWith('DEADZONE COMMAND V11') && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V11';
     // panels
     const toggles = document.querySelectorAll('.panel-toggle');
     o['collapse arrows exist on the console, selection, commands, minimap, squads and resource panels'] = toggles.length === 7;
@@ -496,7 +498,7 @@ await run('Gun recoil animation: tanks, turrets, artillery', {}, `
     const tankRec = g.recoilOffset(tank, RECOIL_PROFILES.abrams);
     o['tank barrel is at full recoil 50 ms after the shot (' + tankRec.toFixed(2) + ' px)'] = Math.abs(tankRec - 5) < 0.01;
     const ta = g.entities.find(e => e.type === 'artillery') || (() => { const b = g.createBuilding('artillery', hq.x - 320, hq.y + 320); b.underConstruction = false; b.buildProgress = b.buildTime; return b; })();
-    ta.bombardTarget = { x: ta.x + 600, y: ta.y }; ta.bombardLoop = false; ta.cooldown = 0; ta.recoilAt = null;
+    ta.bombardTarget = { x: ta.x + 300, y: ta.y }; ta.bombardLoop = false; ta.cooldown = 0; ta.recoilAt = null;
     g.buildSpatialGrid(); g.updateBuilding(ta, 0.05);
     o['artillery stamps recoilAt when it fires a salvo'] = ta.recoilAt !== null && ta.recoilAt !== undefined;
     // rendering with recoil active draws without errors, and the frame differs from the at-rest frame

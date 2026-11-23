@@ -90,6 +90,11 @@ defineGameMethods({
                 parts.push(`<span style="color:#ff7b72">🎯 STRICT TARGET: ${st ? st.name.toUpperCase() : '—'}</span>`);
             }
         }
+        // V11: radio operator status & item errands
+        if ((ent.category === 'unit' || ent.category === 'vehicle') && this.hasRadioEquipped(ent)) parts.push(`<span style="color:#7ee787">📻 RADIO OPERATOR — OBSERVES ${Math.round(this.entityVision(ent))} PX (${Math.round(this.entityVision(ent) / TILE_SIZE)} TILES) FOR FIRE MISSIONS</span>`);
+        if (ent.state === 'pickup') parts.push('<span style="color:#d2a8ff">🎒 MOVING TO PICK UP AN ITEM</span>');
+        if (ent.state === 'storeitem') parts.push('<span style="color:#d2a8ff">🏭 DELIVERING AN ITEM TO HQ</span>');
+        if (ent.state === 'install') { const v = this.getEntityById(ent.targetId); parts.push(`<span style="color:#79c0ff">🔧 INSTALLING A RADIO ON ${v ? v.name.toUpperCase() : 'A VEHICLE'}</span>`); }
         if (ent.orders && ent.orders.length) parts.push(`<span style="color:#56d4dd">⏭ ${ent.orders.length} QUEUED ORDER${ent.orders.length > 1 ? 'S' : ''}</span>`);
         if (ent.onWall) parts.push('<span style="color:#d4bc90">🧱 ON WALL — ELEVATED (+15% RANGE, FIRES OVER WALLS)</span>');
         if (ent.state === 'build' && ent.targetId) {
@@ -182,6 +187,9 @@ defineGameMethods({
             if (e.zone) sig += 'Z';
             if (e.landed) sig += 'L';
             if (e.mountedTurret) sig += 'T';
+            // V11
+            if (e.holdFire) sig += 'F';
+            if (e.bombardTarget) sig += 'b';
         }
         sig += '|' + this.entities.some(e => e.faction === 'player' && e.type === 'mechanic');
         sig += '|' + this.entities.some(e => e.faction === 'player' && e.type === 'medic' && e.treatCharges > 0);
@@ -246,6 +254,8 @@ defineGameMethods({
         qCont.style.display = 'none';
         const sInv = document.getElementById('supply-inv');
         if (sInv) { sInv.style.display = 'none'; sInv.innerHTML = ''; }
+        const iInv = document.getElementById('item-inv');   // V11: special item inventory / HQ storage panel
+        if (iInv) { iInv.style.display = 'none'; iInv.innerHTML = ''; }
 
         if (selected.length === 0) {
             portraitBox.style.display = 'none';
@@ -326,7 +336,7 @@ defineGameMethods({
                           (ent.category === 'survivor' ? this.getSurvivorSpriteKey(ent) :
                           (ent.category === 'shelter' ? (ent.opened ? 'shelter_open' : 'shelter_locked') :
                           (ent.category === 'fort' ? 'fort_barricade' : ent.type))))))))));
-            const spr = SpriteBank[spKey];
+            const spr = ent.category === 'item' ? this.itemSprite(ent.type) : SpriteBank[spKey];   // V11
             if (spr) pctx.drawImage(spr, 6, 6, 44, 44);
 
             const hpPct = ent.maxHp ? Math.max(0, (ent.hp / ent.maxHp) * 100) : 100;
@@ -340,6 +350,7 @@ defineGameMethods({
                     `<span id="sel-live"></span>`;
                 document.getElementById('sel-desc').textContent = UNIT_DEFS[ent.type].desc;
                 this.refreshLiveStatus();
+                this.renderItemPanel(ent);   // V11
             } else if (ent.category === 'vehicle') {
                 const capText = ent.capacity > 0 ? `PASSENGERS: ${this.passengerLoad(ent)}/${ent.capacity}${this.isTransportVehicle(ent) ? ' SEATS' : ''}` : 'PASSENGERS: 0/0 (TANK CREW)';
                 document.getElementById('sel-stats').innerHTML =
@@ -349,6 +360,7 @@ defineGameMethods({
                     `<span id="sel-live"></span>`;
                 document.getElementById('sel-desc').textContent = VEHICLE_DEFS[ent.type].desc + (ent.abandoned ? '' : '');
                 this.refreshLiveStatus();
+                this.renderItemPanel(ent);   // V11
 
                 if (ent.passengers && ent.passengers.length > 0) {
                     paxBay.style.display = 'flex';
@@ -392,16 +404,21 @@ defineGameMethods({
                     const list = ent.storedHelis.concat(ent.storedPlanes).map(a => `${VEHICLE_DEFS[a.type].shortLabel || a.type} ${Math.round(a.fuel / a.fuelMax * 100) || 100}%`).join(', ');
                     document.getElementById('sel-desc').textContent = (list ? `STORED (fuel): ${list}. ` : 'No aircraft stored. ') + BUILDING_DEFS.airbase.desc;
                 } else if (ent.type === 'artillery') {
-                    const mode = ent.bombardTarget ? (ent.bombardLoop ? 'LOOP BARRAGE ACTIVE' : 'SINGLE SALVO TARGETED') : 'AUTO-DEFENSE';
+                    // V11: fire mission / local bombardment / auto-defence / hold fire, plus both ranges
+                    const fm = this.activeMissionFor(ent);
+                    const mode = fm ? `FIRE MISSION FM${fm.id} — ${this.missionStatusText(fm)}` : (ent.bombardTarget ? (ent.bombardLoop ? 'LOCAL LOOP BARRAGE' : 'LOCAL SINGLE SALVO') : (ent.holdFire ? 'HOLD FIRE — MISSIONS ONLY' : 'AUTO-DEFENSE (LOCAL RANGE)'));
                     document.getElementById('sel-stats').innerHTML =
                         `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
-                        `<span style="color:#ffa657">MODE: ${mode}</span>`;
+                        `<span style="color:#ffa657">MODE: ${mode}</span>` +
+                        `<span style="color:#ffb547">AUTO RANGE ${Math.round(this.artilleryAutoRange(ent) / TILE_SIZE)} TILES · FIRE MISSIONS: ANY RADIO-OBSERVED TARGET (DISPERSION GROWS SLIGHTLY WITH DISTANCE)</span>` +
+                        `<span style="color:${ent.holdFire ? '#ff7b72' : '#8b949e'}">${ent.holdFire ? '🛑 HOLD FIRE ON' : '💣 HOLD FIRE OFF — FRIENDLY TROOPS NOT PROTECTED'}</span>`;
                     document.getElementById('sel-desc').textContent = BUILDING_DEFS.artillery.desc;
                 } else {
                     document.getElementById('sel-stats').innerHTML = `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
                         (ent.type === 'watchtower' ? `<span style="color:#79c0ff">👁 SIGHT RANGE: ${ent.vision} px</span>` : '') + `<span id="sel-live"></span>`;
                     document.getElementById('sel-desc').textContent = BUILDING_DEFS[ent.type].desc;
                     this.refreshLiveStatus();
+                    if (ent.type === 'hq') this.renderItemPanel(ent);   // V11: Special Items Storage
                 }
 
                 if (ent.queue && ent.queue.length > 0) {
@@ -423,6 +440,11 @@ defineGameMethods({
                     `<span style="color:#f2cc60">YIELD: +${ent.scrapRate} SCRAP, +${ent.fuelRate} FUEL / 5s</span>` +
                     `<span>STATUS: ${ent.claimedBy ? 'CLAIMED' : 'UNCLAIMED'}</span>`;
                 document.getElementById('sel-desc').textContent = 'Select a Combat Engineer and build a Resource Collector [R] (or right-click this depot) to automate urban resource extraction.';
+            } else if (ent.category === 'item') {
+                // V11: a special item lying in the world
+                const rec = this.getItem(ent.itemId), def = this.itemDef(rec);
+                document.getElementById('sel-stats').innerHTML = `<span style="color:#d2a8ff">${def ? def.icon + ' ' + def.category.toUpperCase() : 'SPECIAL ITEM'}</span><span>ON THE GROUND AT ${this.formatGrid(ent.x, ent.y)}</span>`;
+                document.getElementById('sel-desc').textContent = (def ? def.desc + ' ' : '') + 'Right-click it with a compatible unit to pick it up — it arrives in the inventory unequipped.';
             } else if (ent.category === 'crate') {
                 document.getElementById('sel-stats').innerHTML = `<span style="color:#f2cc60">+${ent.scrapValue} SCRAP, +${ent.fuelValue} FUEL</span>`;
                 document.getElementById('sel-desc').textContent = 'Right-click with any unit to scavenge these emergency CEDA military supplies.';

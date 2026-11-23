@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DEADZONE COMMAND V10 — NYC Reclamation Tactical RTS</title>
+    <title>DEADZONE COMMAND V11 — NYC Reclamation Tactical RTS</title>
     <link rel="stylesheet" href="src/styles.css">
 </head>
 <body>
@@ -29,9 +29,10 @@
             <button id="btn-rotate" class="tactical-btn" style="display:none; border-color:#d29922; color:#ffd166;" title="Rotate Structure [R]">ROTATE [R]</button>
             <button id="btn-pause" class="tactical-btn" title="Toggle Tactical Pause [Space]">PAUSE [SPACE]</button>
             <button id="btn-center-hq" class="tactical-btn" title="Center Camera on HQ [Home]">HQ</button>
+            <button id="btn-tacmap" class="tactical-btn" style="border-color:#2d7a4a; color:#9fe0b0;" title="Tactical Operations Map — coordinates, radio coverage &amp; fire missions [Tab] (V11)">🗺 TAC MAP [TAB]</button>
             <button id="btn-mute" class="tactical-btn" title="Toggle Tactical Audio">SFX: ON</button>
             <button id="btn-help" class="tactical-btn" title="Mission Briefing & Hotkeys">?</button>
-            <span id="version-tag" title="Game version">DEADZONE COMMAND V10</span>
+            <span id="version-tag" title="Game version">DEADZONE COMMAND V11</span>
         </div>
     </div>
 
@@ -90,6 +91,7 @@
                 <div id="district-overview-list"></div>
                 <div id="passenger-bay"></div>
                 <div id="supply-inv"></div>
+                <div id="item-inv"></div>
                 <div id="queue-container">
                     <span id="queue-label" style="font-size:15px; color:#f2cc60;">TRAINING...</span>
                     <div id="queue-progress-bg"><div id="queue-progress-fill"></div></div>
@@ -137,7 +139,8 @@
             • <strong>Movement &amp; Infinite Map:</strong> Soldiers and vehicles now have <em>momentum</em> — they build up speed, brake and turn like the real thing (tanks pivot, trucks need room to stop). Pick <strong>∞ INFINITE MAP MODE</strong> on the City Map tab for an endless city that streams in around your forces.<br>
             • <strong>V10 — Command &amp; Control:</strong> Hold <strong>Shift</strong> while giving ANY order to <em>queue</em> it (move waypoints, attacks, boarding, several blueprints…). <strong>AUTO PURSUE [P]</strong> is OFF by default: units hold their ground and shoot everything in range but never chase. <strong>STRICT TARGET [V]</strong> locks a unit onto one enemy. Weapons reload from magazines (watch the amber bar); tank turrets and roof guns rotate independently of the hull.<br>
             • <strong>V10 — Engineering &amp; Fortifications:</strong> Buildings start as <em>blueprints</em> — Combat Engineers must walk to the site and build them (more engineers = faster, with diminishing returns). Walls drag horizontally, vertically or in an L and join up with corners; nothing phases through them. Right-click a finished wall with infantry to man it from above; build a <strong>Turret</strong> on a wall for an elevated gun. New: <strong>Watchtower [O]</strong> (long sight line) and <strong>Food Delivery Personnel</strong> (Barracks) with <strong>SET DELIVERY ZONE [Z]</strong>. Supply trucks carry 75% of their old cargo and serve 6 troops + 1 vehicle at a time. Planes never hover: they circle objectives and fly bombing passes.<br>
-            • <strong>Controls:</strong> <strong>W A S D / Arrow Keys</strong> Move camera &bull; <strong>Shift</strong> Queue orders &bull; <strong>X</strong> Stop &bull; <strong>H</strong> Hold &bull; <strong>U</strong> Unload &bull; <strong>P</strong> Auto Pursue &bull; <strong>V</strong> Strict Target &bull; <strong>Mouse Wheel / +/-</strong> Zoom &bull; <strong>Space</strong> Tactical Pause &bull; <strong>F1–F4</strong> Formations &bull; <strong>[1]–[6]</strong> Squads &bull; <strong>💾</strong> Save / Load &bull; <strong>⏏</strong> Return to Main Menu (in the menu).
+            • <strong>V11 — Radios, Tactical Map &amp; Fire Support:</strong> Your HQ holds 5 <strong>Radios</strong> (select HQ → SPECIAL ITEMS STORAGE → DEPLOY ITEM, then right-click the radio with a soldier or ground vehicle to pick it up and <em>EQUIP</em> it). An equipped radio operator observes everything in its own view range; open the <strong>🗺 TACTICAL MAP [Tab]</strong>, select a Howitzer or Missile Silo, pick a mission type and click coordinates <em>inside radio coverage</em> to confirm a fire mission. Artillery now only engages automatically within 13 tiles (toggle <strong>HOLD FIRE [H]</strong>); radio-directed missions reach any observed point with slightly growing dispersion, and its shells — like cruise missiles — <em>hit your own troops and buildings</em>. Coordinates are measured from the HQ at (0,0). Items can be dropped, stored at HQ, and are left behind when their carrier dies. Vehicles and aircraft get radios only from a <em>Combat Mechanic</em> (INSTALL RADIO [B]). Three single-use <strong>A-10 Airstrike Flares</strong> lie beside the hive nearest your LZ: pick one up with a soldier and call a GAU-8 gun run. Click-and-drag now places rows of any structure.<br>
+            • <strong>Controls:</strong> <strong>W A S D / Arrow Keys</strong> Move camera &bull; <strong>Shift</strong> Queue orders &bull; <strong>X</strong> Stop &bull; <strong>H</strong> Hold &bull; <strong>U</strong> Unload &bull; <strong>P</strong> Auto Pursue &bull; <strong>V</strong> Strict Target &bull; <strong>Tab</strong> Tactical Map &bull; <strong>Mouse Wheel / +/-</strong> Zoom &bull; <strong>Space</strong> Tactical Pause &bull; <strong>F1–F4</strong> Formations &bull; <strong>[1]–[6]</strong> Squads &bull; <strong>💾</strong> Save / Load &bull; <strong>⏏</strong> Return to Main Menu (in the menu).
         </div>
         </div>
         <div class="home-panel" data-panel="map" style="display:none">
@@ -188,6 +191,34 @@
     </div>
 </div>
 
+<!-- V11: Tactical Operations Map (planning display: coordinates, radio coverage, fire missions) -->
+<div id="tacmap-modal" style="display:none;">
+    <div id="tac-frame">
+        <div id="tac-head">
+            <span class="tac-title">▣ TACTICAL OPERATIONS MAP</span>
+            <span id="tac-coords">CURSOR —</span>
+            <span id="tac-note" title="Status">SELECT A FIRE SUPPORT ASSET, A MISSION TYPE, THEN CLICK THE TARGET COORDINATES.</span>
+            <label class="tac-toggle" title="Show the observation radius of every equipped Radio"><input type="checkbox" id="tac-show-coverage" checked> RADIO COVERAGE</label>
+            <button id="btn-tac-close" class="tactical-btn" title="Close the Tactical Map [Tab / Esc]">CLOSE [TAB]</button>
+        </div>
+        <div id="tac-body">
+            <canvas id="tacmap-canvas"></canvas>
+            <div id="tac-side">
+                <div class="tac-sec"><div class="tac-sec-title" data-key="assets">FIRE SUPPORT ASSETS</div><div id="tac-assets"></div></div>
+                <div class="tac-sec"><div class="tac-sec-title" data-key="mission">FIRE MISSION</div><div id="tac-modes"></div><div id="tac-pending"></div></div>
+                <div class="tac-sec"><div class="tac-sec-title" data-key="active">ACTIVE MISSIONS</div><div id="tac-active"></div></div>
+                <div class="tac-sec"><div class="tac-sec-title" data-key="radios">RADIO NET</div><div id="tac-radios"></div></div>
+                <div class="tac-sec tac-legend">
+                    <div class="tac-sec-title" data-key="legend">LEGEND</div>
+                    <span class="lg lg-friend">▣</span> FRIENDLY (X = INFANTRY, ◯ = VEHICLE, ^ = AIRCRAFT) &nbsp; <span class="lg lg-fire">■</span> HOWITZER / SILO &nbsp; <span class="lg lg-radio">◎</span> RADIO OPERATOR + COVERAGE<br>
+                    <span class="lg lg-enemy">◆</span> HIVE / INFECTED (DETECTED ONLY) &nbsp; <span class="lg lg-merc">▲</span> BANDITS &nbsp; <span class="lg lg-surv">○</span> SURVIVORS &nbsp; <span class="lg lg-item">■</span> SPECIAL ITEM<br>
+                    GRID: 1 UNIT = 1 TILE · ORIGIN (0,0) = STARTING HQ · +X EAST, +Y NORTH &nbsp; DRAG / MIDDLE-DRAG = PAN · WHEEL = ZOOM · SHIFT-CLICK ASSETS = SELECT SEVERAL (ALL FIRE) · RIGHT-CLICK = CANCEL · CLICK A SECTION TITLE TO FOLD IT
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Update 5: Supply Transfer Modal -->
 <div id="transfer-modal" class="modal-backdrop" style="display:none;">
     <div class="modal-card" style="max-width:620px; border-color:#d29922;">
@@ -223,6 +254,7 @@
 <!-- GAME SCRIPTS — loaded in this order (the build inlines them, in the same order, into dist/index.html) -->
     <script src="src/data/config.js"></script>
     <script src="src/data/settings.js"></script>
+    <script src="src/data/layouts.js"></script>
     <script src="src/data/definitions.js"></script>
     <script src="src/engine/sound.js"></script>
     <script src="src/engine/sprites.js"></script>
@@ -232,6 +264,11 @@
     <!-- Update 10.1 systems -->
     <script src="src/game/fx.js"></script>
     <script src="src/game/cheats-ui.js"></script>
+    <!-- V11 systems -->
+    <script src="src/game/special-items.js"></script>
+    <script src="src/game/fire-support.js"></script>
+    <script src="src/game/tactical-map.js"></script>
+    <script src="src/game/airstrike.js"></script>
     <script src="src/game/command-queue.js"></script>
     <script src="src/game/combat-control.js"></script>
     <script src="src/game/engineering.js"></script>
