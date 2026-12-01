@@ -100,6 +100,8 @@ defineGameMethods({
     navIsBig(ent) { return ent.category === 'vehicle' && (ent.radius || 0) >= 16; },
 
     navPassable(i, ent, big) {
+        // V11.2: a mover locked into an operating zone (mechanic repair zone) treats every tile outside it as solid
+        if (ent._bnd) { const b = ent._bnd, c = i % MAP_COLS, r = (i - c) / MAP_COLS; if (c < b.c0 || c > b.c1 || r < b.r0 || r > b.r1) return false; }
         const v = this.navV(i);
         if (v === 1 || v === 3) return false;
         if (v === 2 && !ent.tracked) return false;

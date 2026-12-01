@@ -441,6 +441,13 @@ html, body {
     background: #f2cc60;
 }
 
+/* V11.2: production queue chips (click the x to cancel that order; its cost is refunded) */
+#queue-list { display: none; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.q-chip { font-family: 'VT323', monospace; font-size: 14px; background: #161b22; border: 1px solid #30363d; border-radius: 3px; padding: 0 4px; color: #c9d1d9; display: inline-flex; gap: 5px; align-items: center; }
+.q-chip.first { border-color: #f2cc60; color: #f2cc60; }
+.q-chip .q-x { color: #ff7b72; cursor: pointer; font-weight: bold; padding: 0 2px; }
+.q-chip .q-x:hover { color: #fff; background: #5a1e1e; border-radius: 2px; }
+
 #multi-grid {
     display: none;
     flex: 1;

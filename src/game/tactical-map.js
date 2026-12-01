@@ -6,7 +6,8 @@
 // without touching the renderer. Nothing here runs while the map is closed.
 const TAC_STYLE = {
     bg: '#07110c', paper: '#0b1711', unexplored: '#07110c', explored: '#0f1b15', dim: 'rgba(4, 9, 7, 0.38)',
-    tiles: { road: '#1d2b27', sidewalk: '#17221e', plaza: '#152019', park: '#11301d', rubble: '#2a2521', water: '#0b2236' },
+    tiles: { road: '#1d2b27', sidewalk: '#17221e', plaza: '#152019', park: '#11301d', rubble: '#2a2521', water: '#0b2236',
+             quay: '#1a2622', bridge: '#2b3a33', mainland: '#0c1a14', checkpoint: '#4a3020' },   // V11.1
     struct: '#2c3b37', structLine: '#4a6058',
     grid: 'rgba(120, 200, 140, 0.16)', gridMajor: 'rgba(140, 230, 160, 0.34)', axis: 'rgba(240, 230, 140, 0.55)',
     text: '#9fe0b0', textDim: '#4f7a5c', label: '#d7f5de',
@@ -28,8 +29,8 @@ const TAC_COMMANDS = {
         patterns: [
             { key: 'converge', label: 'CONVERGE', icon: '◎', desc: 'Every selected weapon fires at the same coordinates (point target).' },
             { key: 'saturate', label: 'SATURATE', icon: '⁜', desc: 'Hex-packed sheaf: the first weapon takes the centre, the others fill the rings around it — overlapping zones, no blind spot (area target).' },
-            { key: 'line', label: 'LINE', icon: '═', desc: 'Linear sheaf across the line of fire: aim points side by side, perpendicular to the direction from the guns — a wall of fire across an approach.' },
-            { key: 'column', label: 'COLUMN', icon: '║', desc: 'Aim points one behind the other along the line of fire — covers a street or corridor in depth.' },
+            { key: 'line', label: 'LINE', icon: '═', desc: 'Linear sheaf across the line of fire: aim points side by side, perpendicular to the direction from the guns — a wall of fire across an approach. Hold R and move the mouse to turn the line around the target (release R to keep the orientation).' },
+            { key: 'column', label: 'COLUMN', icon: '║', desc: 'Aim points one behind the other along the line of fire — covers a street or corridor in depth. Hold R and move the mouse to turn the column around the target.' },
             { key: 'ring', label: 'RING', icon: '◯', desc: 'Encirclement: aim points on a tight ring whose zones meet in the middle — seals off a position without a gap.' }
         ]
     }
@@ -99,6 +100,7 @@ defineGameMethods({
             const r = cv.getBoundingClientRect();
             const sx = e.clientX - r.left, sy = e.clientY - r.top;
             this._tacHover = (sx >= 0 && sy >= 0 && sx <= r.width && sy <= r.height) ? this.tacS2W(sx, sy) : null;
+            if (this.rot && this.rot.held && this.rot.kind === 'tac') this.updateRotation();   // V11.2: hold-R turns the sheaf
             const d = this._tacDrag;
             if (d) {
                 const dx = sx - d.lx, dy = sy - d.ly;
@@ -110,7 +112,7 @@ defineGameMethods({
         window.addEventListener('mouseup', (e) => {
             if (!this.tacOpen || !this._tacDrag) return;
             const d = this._tacDrag; this._tacDrag = null;
-            if (e.button === 0 && !d.moved && !d.pan) this.tacClick(d.sx, d.sy, d.add);
+            if (e.button === 0 && !d.moved && !d.pan && !(this.rot && this.rot.held)) this.tacClick(d.sx, d.sy, d.add);   // (no re-designation while rotating)
         });
         cv.addEventListener('wheel', (e) => {
             if (!this.tacOpen) return;
@@ -135,15 +137,17 @@ defineGameMethods({
             const cx = this.cam.x + this.canvas.width / (2 * z), cy = this.cam.y + this.canvas.height / (2 * z);
             this.tac = { cx, cy, zoom: 7 };
         }
-        // fit the standard city on first open; the infinite map opens around the camera
-        const cv = document.getElementById('tacmap-canvas');
-        const h = (cv && cv.parentElement && cv.parentElement.clientHeight) || 600;
-        if (!this._tacZoomed) { this.tac.zoom = Math.max(TAC_RULES.minZoom, Math.min(TAC_RULES.maxZoom, h / (this.infinite ? TAC_RULES.defaultTiles : Math.max(MAP_COLS, MAP_ROWS) + 10))); this._tacZoomed = true; }
         if (this.tacShowCoverage === undefined) this.tacShowCoverage = true;
         const cov = document.getElementById('tac-show-coverage'); if (cov) cov.checked = this.tacShowCoverage !== false;
         this.tacOpen = true;
         this._tacPanelSig = null;
         modal.style.display = 'flex';
+        // V11.2: frame the DISCOVERED part of the world on every open (manual zoom / pan stay free afterwards); the main
+        // camera's WASD keys are released so they cannot keep scrolling under the map
+        this.tacKeys = {}; this._tacKeyT = 0;
+        WASD_CODES.forEach(k => { this.keys[k] = false; });
+        this.tacFrameDiscovered();
+        this._tacZoomed = true;
         const b = document.getElementById('btn-tacmap'); if (b) b.classList.add('active-tac');
         // the main-map targeting / placement modes do not carry over into the planning map
         if (this.targetingMode === 'deployitem') this.targetingMode = null;
@@ -157,6 +161,7 @@ defineGameMethods({
         if (!this.tacOpen) return;
         this.tacOpen = false;
         this._tacDrag = null; this._tacHover = null;
+        this.tacKeys = {}; if (this.rot && this.rot.kind === 'tac') this.rot.held = false;   // V11.2
         const b = document.getElementById('btn-tacmap'); if (b) b.classList.remove('active-tac');
         sfx.playRadioAck('select');
     },
@@ -185,6 +190,55 @@ defineGameMethods({
     },
 
     tacCenterOn(x, y) { if (this.tac) { this.tac.cx = x; this.tac.cy = y; } },
+
+    // V11.2: frame the discovered area — standard map: every explored tile; infinite: the loaded chunks and the
+    // records of explored ones (never the theoretical world). A little padding, zoom clamped to the usual limits.
+    tacFrameDiscovered() {
+        const cv = this.tacCanvas();
+        if (!cv || !this.tac) return;
+        let c0 = Infinity, r0 = Infinity, c1 = -Infinity, r1 = -Infinity;
+        const add = (c, r) => { if (c < c0) c0 = c; if (c > c1) c1 = c; if (r < r0) r0 = r; if (r > r1) r1 = r; };
+        if (this.infinite) {
+            const N = INF_CHUNK;
+            if (this.chunks) for (const rec of this.chunks.values()) if (rec.fog || rec.gen) { add(rec.cx * N, rec.cy * N); add(rec.cx * N + N - 1, rec.cy * N + N - 1); }
+            if (this.chunkRT) for (const rt of this.chunkRT.values()) { add(rt.cx * N, rt.cy * N); add(rt.cx * N + N - 1, rt.cy * N + N - 1); }
+        } else if (this.fogRevealed()) {
+            add(0, 0); add(MAP_COLS - 1, MAP_ROWS - 1);
+        } else {
+            for (let r = 0; r < this.fog.length; r++) { const row = this.fog[r]; if (!row) continue; for (let c = 0; c < row.length; c++) if (row[c] > 0) add(c, r); }
+        }
+        if (!isFinite(c0)) {   // nothing explored yet: the HQ at the default scale
+            const hq = this.getHqEntity();
+            if (hq) this.tacCenterOn(hq.x, hq.y);
+            this.tac.zoom = Math.max(TAC_RULES.minZoom, Math.min(TAC_RULES.maxZoom, cv.height / TAC_RULES.defaultTiles));
+            return;
+        }
+        const pad = 5;
+        const w = c1 - c0 + 1 + pad * 2, h = r1 - r0 + 1 + pad * 2;
+        this.tac.zoom = Math.max(TAC_RULES.minZoom, Math.min(TAC_RULES.maxZoom, Math.min(cv.width / w, cv.height / h)));
+        this.tac.cx = (c0 + c1 + 1) / 2 * TILE_SIZE; this.tac.cy = (r0 + r1 + 1) / 2 * TILE_SIZE;
+        this._tacLayer = null;
+    },
+
+    // V11.2: WASD pans the planning map while it is open (constant screen speed, so the same feel at every zoom)
+    tacApplyKeys() {
+        const now = performance.now();
+        const dt = this._tacKeyT ? Math.min(0.05, (now - this._tacKeyT) / 1000) : 0;
+        this._tacKeyT = now;
+        const k = this.tacKeys;
+        if (!k || !dt || !this.tac) return;
+        const step = 560 * dt * TILE_SIZE / this.tac.zoom;
+        if (k.KeyW) this.tac.cy -= step;
+        if (k.KeyS) this.tac.cy += step;
+        if (k.KeyA) this.tac.cx -= step;
+        if (k.KeyD) this.tac.cx += step;
+    },
+
+    // the line-of-fire angle a LINE / COLUMN sheaf is built from: the player's rotation if set, else guns -> target
+    tacLineAngle(x, y, from) {
+        if (typeof this._tacLineAngle === 'number') return this._tacLineAngle;
+        return from ? Math.atan2(y - from.y, x - from.x) : 0;
+    },
 
     // ------------------------------------------------------------------ interaction -----------------------------
     tacClick(sx, sy, add = false) {
@@ -280,7 +334,8 @@ defineGameMethods({
             return pts;
         }
         // LINE (perpendicular to the line of fire) / COLUMN (along it), evenly spaced and centred on the point
-        const ang = from ? Math.atan2(y - from.y, x - from.x) : 0;
+        // (V11.2: the player can turn the sheaf around its centre by holding R — tacLineAngle)
+        const ang = this.tacLineAngle(x, y, from);
         const ux = pat === 'column' ? Math.cos(ang) : -Math.sin(ang), uy = pat === 'column' ? Math.sin(ang) : Math.cos(ang);
         for (let k = 0; k < n; k++) { const t = (k - (n - 1) / 2) * d; pts.push({ x: x + ux * t, y: y + uy * t }); }
         return pts;
@@ -300,6 +355,7 @@ defineGameMethods({
 
     tacSetPattern(key) {
         this._tacPattern = key;
+        this._tacLineAngle = null;   // V11.2: a new pattern starts in the default orientation
         if (this._tacPending) this._tacPending = this.tacBuildPending(this._tacPending.x, this._tacPending.y);
         this._tacPanelSig = null;
         sfx.playRadioAck('select');
@@ -338,11 +394,11 @@ defineGameMethods({
             const m = cmd.execute(this, w, p.mode, ax, ay, opts);
             if (m) made.push(m);
         }
-        if (made.length) { this._tacPending = null; this._tacPanelSig = null; this.showTacNote(`${made.length} FIRE MISSION${made.length > 1 ? 'S' : ''} ACCEPTED (FM${made.map(m => m.id).join(', FM')}) — ${this.formatGrid(p.x, p.y)}.`); }
+        if (made.length) { this._tacPending = null; this._tacLineAngle = null; this._tacPanelSig = null; this.showTacNote(`${made.length} FIRE MISSION${made.length > 1 ? 'S' : ''} ACCEPTED (FM${made.map(m => m.id).join(', FM')}) — ${this.formatGrid(p.x, p.y)}.`); }
         else { this._tacPending = this.tacBuildPending(p.x, p.y); this._tacPanelSig = null; }
     },
 
-    tacCancelPending() { this._tacPending = null; this._tacPanelSig = null; sfx.playRadioAck('select'); },
+    tacCancelPending() { this._tacPending = null; this._tacLineAngle = null; this._tacPanelSig = null; if (this.rot && this.rot.kind === 'tac') this.rot.held = false; sfx.playRadioAck('select'); },
 
     // ---- collapsible side-panel sections & asset groups ----
     tacToggleSection(key) {
@@ -383,6 +439,7 @@ defineGameMethods({
             for (let c = 0; c < cols; c++) {
                 const wc = c0 + c;
                 let f = fRow ? fRow[wc] : undefined;
+                if (f !== undefined && this.fogRevealed()) f = 2;   // V11.2: Fog of War cheat shows every generated tile
                 if (f === undefined && this.infinite) {
                     // unloaded chunk: its record remembers which tiles were explored
                     const rec = this.chunks && this.chunks.get(this.chunkKey(Math.floor(wc / N), Math.floor(wr / N)));
@@ -415,6 +472,7 @@ defineGameMethods({
         const cv = this.tacCanvas();
         if (!cv) return;
         this._tacCv = cv;
+        this.tacApplyKeys();   // V11.2: WASD camera
         const ctx = cv.getContext('2d');
         const W = cv.width, H = cv.height, t = this.tac, z = t.zoom;
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -535,6 +593,15 @@ defineGameMethods({
             ctx.fillText(`${ok ? 'TGT' : 'INVALID'} ${this.formatGrid(p.x, p.y)}${(p.items || []).length > 1 ? ` · ${nOk}/${p.items.length} ASSETS` : ''}`, s.x + 14, s.y - 6);
             const fr = (p.items || []).some(i => i.chk.friendly && (i.chk.friendly.units + i.chk.friendly.buildings));
             if (fr) { ctx.fillStyle = TAC_STYLE.warn; ctx.fillText(`⚠ FRIENDLIES IN BLAST AREA`, s.x + 14, s.y + 8); }
+            // V11.2: LINE / COLUMN sheafs show their orientation and the rotation hint (steering line while R is held)
+            if (p.pattern === 'line' || p.pattern === 'column') {
+                const rotating = this.rotationActive() && this.rot.kind === 'tac';
+                const ang = this.tacLineAngle(p.x, p.y, this.tacWeaponCentroid(this.tacSelected()));
+                const deg = Math.round(((((p.pattern === 'line' ? ang + Math.PI / 2 : ang) * 180 / Math.PI) % 360) + 360) % 360);
+                ctx.fillStyle = rotating ? TAC_STYLE.warn : TAC_STYLE.textDim;
+                ctx.fillText(`${p.pattern.toUpperCase()} ${deg}° · ${rotating ? 'RELEASE R TO KEEP' : 'HOLD R + MOUSE: ROTATE'}`, s.x + 14, s.y + (fr ? 22 : 8));
+                if (rotating && this._tacHover) { const hv = this.tacW2S(this._tacHover.x, this._tacHover.y); ctx.strokeStyle = 'rgba(255, 209, 102, 0.5)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(hv.x, hv.y); ctx.stroke(); ctx.setLineDash([]); }
+            }
         }
         // 10. probe marker
         if (this._tacProbe && performance.now() - this._tacProbe.t < 2500) {
@@ -699,7 +766,7 @@ defineGameMethods({
         const sel = this.tacSelected();
         let pend = this._tacPending;
         if (pend) { pend = this._tacPending = this.tacBuildPending(pend.x, pend.y); }
-        const sig = [assets.map(a => a.id + ':' + this.weaponReadyState(a).why + (a.holdFire ? 'H' : '')).join(','), sel.map(w => w.id).join(','), this._tacMode, this._tacPattern,
+        const sig = [assets.map(a => a.id + ':' + this.weaponReadyState(a).why + (a.holdFire ? 'H' : '')).join(','), sel.map(w => w.id).join(','), this._tacMode, this._tacPattern, typeof this._tacLineAngle === 'number' ? this._tacLineAngle.toFixed(2) : '-',
             pend ? [pend.x | 0, pend.y | 0, pend.ok, pend.items.map(i => i.chk.ok + i.chk.why.join('|') + i.chk.friendly.units + ':' + i.chk.friendly.buildings).join(';')].join(':') : '',
             (this.fireMissions || []).map(m => m.id + m.status + m.fired + (m.doneAt ? 'd' : '')).join(','), ops.map(o => o.ent.id + ':' + Math.round(o.r)).join(','),
             JSON.stringify(this._tacCollapsed || {})].join('#');
@@ -767,7 +834,8 @@ defineGameMethods({
         else {
             const row = (ok, txt) => `<div class="tac-chk ${ok ? 'ok' : 'bad'}">${ok ? '✔' : '✖'} ${txt}</div>`;
             let html = `<div class="tac-tgt">TARGET ${this.formatGrid(pend.x, pend.y)}${pend.pattern && pend.pattern !== 'converge' ? ' · ' + pend.pattern.toUpperCase() + ' SHEAF' : ''}</div>` +
-                (pend.pattern && pend.pattern !== 'converge' && pend.items.length > 1 ? '<div class="tac-sub">RADIO COVERAGE IS CHECKED AT THE CENTRE OF THE SHEAF ONLY</div>' : '');
+                (pend.pattern && pend.pattern !== 'converge' && pend.items.length > 1 ? '<div class="tac-sub">RADIO COVERAGE IS CHECKED AT THE CENTRE OF THE SHEAF ONLY</div>' : '') +
+                ((pend.pattern === 'line' || pend.pattern === 'column') ? `<div class="tac-sub">${typeof this._tacLineAngle === 'number' ? 'SHEAF ROTATED BY YOU' : 'SHEAF ALIGNED TO THE LINE OF FIRE'} — HOLD R + MOVE THE MOUSE TO TURN IT, RELEASE TO KEEP · Q CANCELS</div>` : '');   // V11.2
             let anyFriendly = false;
             for (const it of pend.items) {
                 const w = this.getEntityById(it.weaponId), c = it.chk;

@@ -146,7 +146,7 @@ await run('Developer cheats: Infinite Resources, Instant Build, Instant Troop Pr
     clearZone(hq.x, hq.y, 1500);
     o['Cheat Menu button replaces the ∞ Resources button'] = !!document.getElementById('btn-cheats') && !document.getElementById('btn-infinite');
     g.toggleCheatMenu(true);
-    o['cheat panel opens with the four toggles'] = document.getElementById('cheat-panel').style.display === 'block' && document.querySelectorAll('#cheat-rows .cheat-toggle').length === 4;
+    o['cheat panel opens with the five toggles (V11.2: + Fog of War)'] = document.getElementById('cheat-panel').style.display === 'block' && document.querySelectorAll('#cheat-rows .cheat-toggle').length === 5;
     o['all cheats start OFF'] = !g.cheatOn('infiniteResources') && !g.cheatOn('instantBuild') && !g.cheatOn('instantProduction') && !g.cheatOn('infinitePop');
     // infinite resources
     g.scrap = 420; g.fuel = 150;
@@ -227,7 +227,7 @@ await run('Developer cheats: Infinite Resources, Instant Build, Instant Troop Pr
     g.buildPlacementType = 'motorpool'; g.tryPlaceBuilding(mpSpot.x, mpSpot.y, false);
     const mp = g.entities.find(e => e.type === 'motorpool');
     g.queueUnitProduction(mp, 'humvee', 'vehicle');
-    o['all three cheats work together (instant motor pool + instant Humvee, ∞ resources)'] = !!mp && !mp.underConstruction && g.entities.filter(e => e.type === 'humvee').length === 2 && g.infiniteResources === true && document.getElementById('btn-cheats').textContent.includes('3');
+    o['all three cheats work together (instant motor pool + instant Humvee, ∞ resources)'] = !!mp && !mp.underConstruction && g.entities.filter(e => e.type === 'humvee').length === 3 && g.infiniteResources === true && document.getElementById('btn-cheats').textContent.includes('3');   // V11.2: 2 starting Humvees + 1 produced
     // save / load keeps cheats; new session clears them
     g.openHome('saves'); g.saveToSlot('slot1', false);
     g.setCheat('instantBuild', false); g.setCheat('instantProduction', false); g.setCheat('infiniteResources', false);
@@ -425,6 +425,8 @@ await run('Follow-up fixes: throw distance, watchtower, infinite pop, transport 
     g.setDeliveryZone(runner, { x1: ws.x - 200, y1: ws.y - 200, x2: ws.x + 200, y2: ws.y + 200 }, true);
     for (let i = 0; i < 1200 && sol.food < 70; i++) g.updateSimulation(0.05);
     o['a soldier standing on a wall gets fed'] = sol.onWall === wall.id && sol.food >= 70;
+    // the runner must not be standing on the tile the next wall section goes on (a click there would select the runner)
+    g.clearDeliveryZone(runner); runner.x = rs.x; runner.y = rs.y; runner.state = 'idle'; runner.targetPos = null; sync();
     // --- wall-mounted turret selection ---
     g.selectedIds.clear(); g.selectedIds.add(eng.id);
     g.buildPlacementType = 'wall'; g.tryPlaceBuilding(ws.x + TILE_SIZE, ws.y, false);

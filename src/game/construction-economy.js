@@ -66,8 +66,9 @@ defineGameMethods({
 
         for (let r = rMin; r <= rMax; r++) {
             for (let c = cMin; c <= cMax; c++) {
-                if (!this.fog[r] || this.fog[r][c] === 0) return false;
+                if (!this.fog[r] || (this.fog[r][c] === 0 && !this.cheatOn('noFog'))) return false;
                 if (this.blockedGrid[r] && this.blockedGrid[r][c]) return false;
+                if (!this.bridgeBuildAllowed(c, r)) return false;   // V11.2: nothing past the midpoint of a bridge
             }
         }
 
@@ -392,6 +393,22 @@ defineGameMethods({
         return true;
     },
 
+    // V11.2: cancel ONE pending production order. Its price was paid when it was queued, so exactly that is refunded
+    // (once — the item is gone from the queue afterwards); the rest of the queue is untouched and, if the item in
+    // production was cancelled, the next order starts on the normal cycle.
+    cancelQueuedProduction(bld, index) {
+        if (!bld || !Array.isArray(bld.queue) || index < 0 || index >= bld.queue.length) return false;
+        const [item] = bld.queue.splice(index, 1);
+        const def = item.isBattalion ? BATTALION_DEFS[item.unitType] : (item.isVehicle ? VEHICLE_DEFS[item.unitType] : UNIT_DEFS[item.unitType]);
+        if (def && !item.refunded) { item.refunded = true; this.scrap += def.scrap || 0; this.fuel += def.fuel || 0; }
+        sfx.playRadioAck('select');
+        this.showRadio(`❎ PRODUCTION CANCELLED: ${def ? def.name.toUpperCase() : 'ORDER'}${def ? ` — +${def.scrap} SCRAP${def.fuel ? `, +${def.fuel} FUEL` : ''} REFUNDED` : ''}.`);
+        this.recalcPopulation();
+        this.updateHUDReadouts();
+        this.updateSelectionUI();
+        return true;
+    },
+
     // Update 10.1: every queued item is produced now (one spawn per item, each paid for exactly once at queue time)
     flushProductionQueue(bld) {
         if (!bld || bld._removed || bld.underConstruction || !bld.queue) return 0;
@@ -631,7 +648,7 @@ defineGameMethods({
     },
 
     getCollectorYieldMult() {
-        return 1 + Math.min(0.5, this.rescued.mechanic * 0.10);
+        return COLLECTOR_YIELD_MULT * (1 + Math.min(0.5, this.rescued.mechanic * 0.10));   // V11.2: x1.5 base output
     },
 
     recalcPopulation() {

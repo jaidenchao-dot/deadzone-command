@@ -144,6 +144,7 @@ function setWorldDimensions(infinite, layout = null) {
     GRID_ROWS = infinite ? INF_GRID_WRAP : Math.ceil(MAP_HEIGHT / GRID_CELL);
 }
 const MAX_ENTITY_RADIUS = 48;
+const COLLECTOR_YIELD_MULT = 1.5;      // V11.2: every Resource Collector's output x1.5 (early-game economy); rescued mechanics stack on top
 const HEAVY_EXPLOSIVE_WEAPONS = new Set(['artillery', 'cannon', 'rockets', 'bomb', 'hellfire']);
 let ZOMBIE_POP_MULT = 10;              // 10x infestation vs. Update 3 (Update 5: adjustable in Game Settings)
 let HIVE_POP_CAP = 130 * ZOMBIE_POP_MULT;
@@ -236,6 +237,13 @@ const SUPPLY_MIN_TIME = 1.2;                        // seconds — even a single
 const FOOD_DELIVERY = { maxRecipients: 5, handoverTime: 1.6, needBelow: 70, carry: 12, scanInterval: 0.7, reach: 44 };
 // Update 10: wall occupation & construction
 const WALL_SLOTS = 2;                 // infantry positions on top of one wall section
+// V11.2: three sequential wall upgrades — tier k has 2^k x the base section health (base = BUILDING_DEFS.wall.hp);
+// tier 3 draws the armoured plating sprites, tiers 1-2 keep the original art. Costs are per section.
+const WALL_UPGRADES = [
+    { scrap: 45,  fuel: 0,  name: 'Reinforced Footing' },
+    { scrap: 70,  fuel: 15, name: 'Steel Core' },
+    { scrap: 110, fuel: 30, name: 'Armoured Plating' }
+];
 const WALL_RANGE_BONUS = 1.15;        // elevated firing position
 const WALL_VISION_BONUS = 1.35;
 const BUILD_REACH = 26;               // engineer must be this close (beyond radii) to contribute work

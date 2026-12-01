@@ -32,7 +32,7 @@ class DeadzoneRTSGame {
         this.corpseActive = [];
         this.kbList = [];
         this.shake = { mag: 0, t: 0, dur: 0.35 };
-        this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false };
+        this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false, noFog: false };
         // V11: special items (records are the single source of truth), HQ item storage, fire missions, tactical origin
         this.specialItems = [];
         this.hqItems = [];
@@ -185,7 +185,10 @@ class DeadzoneRTSGame {
     applyGameSettings() {
         // Update 7: standard campaign vs Infinite Map Mode (world size, spatial hash & alert grid follow the mode)
         this.infinite = this.settings.worldMode === 'infinite';
-        this.layoutId = DEFAULT_STD_LAYOUT;   // V11: new standard games use the Manhattan-shaped island
+        this.mapId = MAP_DEFS[this.settings.mapId] ? this.settings.mapId : 'manhattan';
+        this.mapDef = MAP_DEFS[this.mapId];
+        // V11: new standard games use a Manhattan-shaped island; V11.1: New York gets the designed `nyc` island
+        this.layoutId = defaultLayoutFor(this.mapId);
         setWorldDimensions(this.infinite, STD_LAYOUTS[this.layoutId]);
         this.gridCells = null; this.gridBuilt = false;
         this.alertStr = null;
@@ -193,8 +196,6 @@ class DeadzoneRTSGame {
         const dens = [1, 5, 10].includes(+this.settings.density) ? +this.settings.density : 10;
         ZOMBIE_POP_MULT = dens;
         HIVE_POP_CAP = 130 * dens;
-        this.mapId = MAP_DEFS[this.settings.mapId] ? this.settings.mapId : 'manhattan';
-        this.mapDef = MAP_DEFS[this.mapId];
     }
 
     startNewGame() {
@@ -226,7 +227,7 @@ class DeadzoneRTSGame {
         }
         this.syncInfiniteUI();
         this.applyInfiniteResources();
-        if (!this.cheats) this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false };
+        if (!this.cheats) this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false, noFog: false };
         this.syncCheatUI();
         this.upgrades = { ballistics: false, armor: false };
         this.surgeTimer = 90;
@@ -284,7 +285,9 @@ class DeadzoneRTSGame {
             this.createUnit('shotgunner', hqX + 94, hqY - 12),
             this.createVehicle('humvee', hqX + 114, hqY + 34),
             // Update 5: a starting supply truck so the logistics chain exists from minute one
-            this.createVehicle('supplytruck', hqX + 70, hqY + 96)
+            this.createVehicle('supplytruck', hqX + 70, hqY + 96),
+            // V11.2: a second Humvee (early-game rebalance) on a clear spot beside the first
+            this.createStartVehicle('humvee', hqX, hqY, [[152, -8], [158, 34], [60, 150], [-120, 40], [-60, 120]])
         ];
         startUnits.forEach(u => this.selectedIds.add(u.id));
         this.assignControlGroup(1, false);
@@ -418,10 +421,15 @@ class DeadzoneRTSGame {
         const z = this.cam.zoom || 1.0;
         const camSpeed = (580 / z) * dt;
         // Update 6: WASD moves the camera exactly like the arrow keys (and does nothing else)
-        if (this.keys['ArrowUp'] || this.keys['KeyW'] || (this.mouseScreen.y >= 0 && this.mouseScreen.y < 12)) this.cam.y -= camSpeed;
-        if (this.keys['ArrowDown'] || this.keys['KeyS'] || (this.mouseScreen.y <= this.canvas.height && this.mouseScreen.y > this.canvas.height - 12)) this.cam.y += camSpeed;
-        if (this.keys['ArrowLeft'] || this.keys['KeyA'] || (this.mouseScreen.x >= 0 && this.mouseScreen.x < 12)) this.cam.x -= camSpeed;
-        if (this.keys['ArrowRight'] || this.keys['KeyD'] || (this.mouseScreen.x <= this.canvas.width && this.mouseScreen.x > this.canvas.width - 12)) this.cam.x += camSpeed;
+        // V11.2: edge scrolling removed — the cursor touching a screen edge (or a UI panel beside it) never moves the
+        // camera; keyboard, minimap, middle-drag panning and zoom are the camera controls. While the Tactical Map is
+        // open its own WASD camera takes the keys.
+        if (!this.tacOpen) {
+            if (this.keys['ArrowUp'] || this.keys['KeyW']) this.cam.y -= camSpeed;
+            if (this.keys['ArrowDown'] || this.keys['KeyS']) this.cam.y += camSpeed;
+            if (this.keys['ArrowLeft'] || this.keys['KeyA']) this.cam.x -= camSpeed;
+            if (this.keys['ArrowRight'] || this.keys['KeyD']) this.cam.x += camSpeed;
+        }
 
         const viewW = this.canvas.width / z;
         const viewH = this.canvas.height / z;

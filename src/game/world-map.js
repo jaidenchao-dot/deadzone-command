@@ -65,7 +65,13 @@ defineGameMethods({
             for (let c = 0; c < MAP_COLS; c++) {
                 let tile = 'plaza';
                 let blocked = false;
-                if (!L.land(c, r)) {
+                if (L.tiles) {
+                    // V11.1: the designed island comes with its tile classes prebuilt (water, quay, ring highway,
+                    // streets, bridges, far shores, checkpoints)
+                    const code = L.tiles[r * MAP_COLS + c];
+                    tile = L.tileNames[code];
+                    blocked = code === NYC_TILE.water || code === NYC_TILE.mainland || code === NYC_TILE.checkpoint;
+                } else if (!L.land(c, r)) {
                     // Hudson River, East River & the Harbor
                     tile = 'water';
                     blocked = true;
@@ -130,7 +136,7 @@ defineGameMethods({
         };
 
         // hand-placed landmark blocks (classic) or a procedurally filled grid (island)
-        const blockCoords = L.blocks ? L.blocks.map(b => Object.assign({}, b)) : this.generateIslandBlocks(L, md);
+        const blockCoords = L.blocks ? L.blocks.map(b => Object.assign({}, b)) : (L.cityBlocks ? this.generateNycBlocks(L, md) : this.generateIslandBlocks(L, md));
 
         // Update 5: map variant — skyline, building mix, palette and landmark names
         if (md.id !== 'manhattan') {
@@ -146,6 +152,8 @@ defineGameMethods({
 
         // Destroyed Infrastructure & Rubble Choke Points (collapsed overpasses & cratered ruins)
         L.rubble.forEach(([c, r]) => {
+            // V11.1: on the designed island rubble never lands on a road, bridge or quay (roads stay connected)
+            if (L.tiles && (!['plaza', 'sidewalk', 'park'].includes((this.terrain[r] || [])[c]) || this.blockedGrid[r][c])) return;
             if (this.terrain[r] && this.terrain[r][c] && this.terrain[r][c] !== 'water') {
                 this.terrain[r][c] = 'rubble';
                 this.blockedGrid[r][c] = true;
@@ -157,6 +165,9 @@ defineGameMethods({
             if (!L.land(p.c, p.r)) return;
             this.cityProps.push({ type: p.type, x: p.c * TILE_SIZE + (p.dx || 0), y: p.r * TILE_SIZE + (p.dy || 0), rot: p.rot || 0 });
         });
+
+        // V11.1: structural validation before play (road network, bridges, HQ, reachability) — see nyc-map.js
+        this.mapReport = L.tiles ? this.validateStandardMap() : null;
     },
 
     // V11: fills every city block of the island layout with 1-4 buildings (deterministic per city), keeping the
@@ -296,6 +307,7 @@ defineGameMethods({
             const c = 5 + Math.floor(Math.random() * (MAP_COLS - 10));
             const r = 3 + Math.floor(Math.random() * (MAP_ROWS - 8));
             if (!this.isTileOpen(c, r)) continue;
+            if (this.layout && this.layout.tiles && (!this.layout.land(c, r) || this.terrain[r][c] === 'bridge')) continue;   // V11.1: island streets only
             const cx = c * T + T / 2, cy = r * T + T / 2;
             if (this.isInSpawnExclusion(cx, cy)) continue;
             const dist = this.getDistrictAtWorld(cx, cy);

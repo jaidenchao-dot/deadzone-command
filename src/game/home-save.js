@@ -91,8 +91,35 @@ defineGameMethods({
             const cx = cv.getContext('2d');
             const ground = md.id === 'brooklyn' ? '#2a2420' : (md.id === 'chicago' ? '#1d232c' : '#1f2329');
             // V11: the preview shows the Manhattan-shaped island (water around the land outline)
-            const LI = STD_LAYOUTS[DEFAULT_STD_LAYOUT];
+            const LI = STD_LAYOUTS[defaultLayoutFor(md.id)];
             cx.fillStyle = md.id === 'chicago' ? '#1d4f7a' : '#14385a'; cx.fillRect(0, 0, 96, 64);
+            if (LI.tiles) {
+                // V11.1: the designed New York island — its real tiles, letterboxed (far shores, ring road, bridges)
+                const sc = Math.min(96 / LI.cols, 64 / LI.rows), ox = (96 - LI.cols * sc) / 2, oy = (64 - LI.rows * sc) / 2;
+                const colr = { plaza: ground, sidewalk: ground, park: '#2f5a2a', road: '#3a3f46', quay: '#4a5058', bridge: '#8a929c', mainland: '#101418', checkpoint: '#b4552d' };
+                for (let r = 0; r < LI.rows; r++) for (let c = 0; c < LI.cols; c++) {
+                    const t = LI.tileNames[LI.tiles[r * LI.cols + c]];
+                    if (t === 'water') continue;
+                    cx.fillStyle = colr[t] || ground;
+                    cx.fillRect(ox + c * sc, oy + r * sc, sc + 0.3, sc + 0.3);
+                }
+                cx.fillStyle = '#3fb950'; cx.fillRect(ox + LI.hq.c * sc - 2, oy + LI.hq.r * sc - 2, 4, 4);
+                card.appendChild(cv);
+                const nm0 = document.createElement('div'); nm0.className = 'mc-name'; nm0.textContent = md.name + (md.id === 'manhattan' ? ' (Default)' : '');
+                const sb0 = document.createElement('div'); sb0.className = 'mc-sub'; sb0.textContent = 'LZ: ' + md.lz;
+                const ds0 = document.createElement('div'); ds0.className = 'mc-desc'; ds0.textContent = md.blurb;
+                card.appendChild(nm0); card.appendChild(sb0); card.appendChild(ds0);
+                card.addEventListener('click', () => {
+                    this.settings.mapId = md.id;
+                    this.saveSettings();
+                    sfx.playRadioAck('select');
+                    this.buildMapCards();
+                    if (!this.running) this.refreshCityText(); else this.refreshHomeButtons();
+                    this.setHomeNote(this.gameInProgress() ? `${md.name.toUpperCase()} selected — it will be used for your next NEW GAME.` : `${md.name.toUpperCase()} selected.`);
+                });
+                wrap.appendChild(card);
+                return;
+            }
             cx.fillStyle = ground;
             for (let py = 0; py < 64; py++) for (let px = 0; px < 96; px++) if (LI.land(Math.floor(px / 96 * LI.cols), Math.floor(py / 64 * LI.rows))) cx.fillRect(px, py, 1, 1);
             cx.fillStyle = '#3a3f46';
@@ -297,7 +324,9 @@ defineGameMethods({
             // V11: tactical map / item UI transients (the records themselves — specialItems, hqItems, fireMissions, tacOrigin — ARE saved)
             'tacOpen', 'tac', '_tacDrag', '_tacHover', '_tacPending', '_tacSelWeapon', '_tacSel', '_tacCollapsed', '_tacMode', '_tacProbe', '_tacNote', '_tacLayer', '_tacCv', '_tacPanelSig', '_tacPanelT', '_tacZoomed',
             '_radioOps', '_radioOpsFrame', '_selItemId', '_deployItemId', '_itemSweepT', '_installItemId', '_installMechId', '_useItemId', '_useUnitId',
-            'layout', '_tacPattern', '_miniCache', '_miniCacheAt']);
+            'layout', '_tacPattern', '_miniCache', '_miniCacheAt',
+            // V11.2: rotation controls, formation preview, tactical-map keys & line angle, airstrike heading
+            'rot', 'formPreview', '_formCache', '_tacLineAngle', 'tacKeys', '_tacKeyT', '_airstrikeAngle', '_rTapAt']);
         const state = {};
         for (const key of Object.keys(this)) {
             if (skip.has(key)) continue;
@@ -454,7 +483,7 @@ defineGameMethods({
             for (let r = 0; r < rows.length; r++) for (let c = 0; c < this.fog[r].length; c++) this.fog[r][c] = +(rows[r][c] || 0);
         }
         // Update 10.1: a save that predates bodies / wrecks / cheats must not inherit them from the previous session
-        this.corpses = []; this.wrecks = []; this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false };
+        this.corpses = []; this.wrecks = []; this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false, noFog: false };
         // V11: a save that predates special items / missions must not inherit them from the previous session either
         this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this._flaresPlaced = false; this.tacOrigin = null; this.nextItemId = 1; this.nextMissionId = 1;
         // scalar & array state
@@ -484,7 +513,7 @@ defineGameMethods({
         this.corpseActive = []; this.kbList = [];
         this.shake = { mag: 0, t: 0, dur: 0.35 };
         const ch = (this.cheats && typeof this.cheats === 'object') ? this.cheats : {};
-        this.cheats = { instantBuild: !!ch.instantBuild, instantProduction: !!ch.instantProduction, infinitePop: !!ch.infinitePop };
+        this.cheats = { instantBuild: !!ch.instantBuild, instantProduction: !!ch.instantProduction, infinitePop: !!ch.infinitePop, noFog: !!ch.noFog };   // V11.2
         for (const e of entities) if (e.kbx || e.kby) { e.kbx = 0; e.kby = 0; e._kbIn = false; }
         this.knownStructures = new Map((data.known || []).map(([id, snap]) => [id, snap]));
         this.resetAlertGrid();

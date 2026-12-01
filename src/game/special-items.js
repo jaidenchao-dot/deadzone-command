@@ -602,6 +602,21 @@ defineGameMethods({
         const key = 'item_' + type;
         if (SpriteBank[key]) return SpriteBank[key];
         SpriteBank[key] = createPixelCanvas(16, 16, (c) => {
+            if (type === 'airstrike') {
+                // V11.2: signal flare — red tube with white bands, orange striker cap, burning tip & a smoke wisp
+                c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(2, 13, 12, 2);
+                c.fillStyle = '#5a1414'; c.fillRect(1, 7, 12, 6);                 // outline / shadow side
+                c.fillStyle = '#d93025'; c.fillRect(2, 8, 10, 4);                 // tube
+                c.fillStyle = '#ff6b5c'; c.fillRect(2, 8, 10, 1);                 // highlight
+                c.fillStyle = '#f0f0f0'; c.fillRect(4, 8, 1, 4); c.fillRect(8, 8, 1, 4);   // white bands
+                c.fillStyle = '#ff9f1c'; c.fillRect(12, 7, 3, 6);                 // striker cap
+                c.fillStyle = '#ffd166'; c.fillRect(13, 8, 1, 4);
+                c.fillStyle = '#1c2128'; c.fillRect(0, 9, 2, 2);                  // end cap
+                c.fillStyle = '#fff3c4'; c.fillRect(14, 4, 2, 3);                 // burning tip
+                c.fillStyle = '#ffa657'; c.fillRect(13, 5, 1, 2); c.fillRect(15, 3, 1, 1);
+                c.fillStyle = 'rgba(200, 200, 200, 0.55)'; c.fillRect(14, 1, 1, 2); c.fillRect(15, 0, 1, 1);   // smoke wisp
+                return;
+            }
             // field radio: olive case, dark face, dial, handset cord, whip antenna
             c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(3, 13, 11, 2);
             c.fillStyle = '#3b4a2a'; c.fillRect(3, 6, 10, 8);

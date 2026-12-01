@@ -91,7 +91,8 @@ defineGameMethods({
         this.showRadio(`FORMATION SET: ${formName.toUpperCase()}`);
     },
 
-    computeFormationPositions(units, destX, destY) {
+    // V11.2: `facing` (radians) overrides the default heading (units' centre -> destination) — set by the rotated preview
+    computeFormationPositions(units, destX, destY, facing = null) {
         const n = units.length;
         // (V11: a single unit goes through the same passability snap as a formation — no more parking next to a
         //  building it was ordered into)
@@ -108,7 +109,7 @@ defineGameMethods({
 
         const avgX = sorted.reduce((s, u) => s + u.x, 0) / n;
         const avgY = sorted.reduce((s, u) => s + u.y, 0) / n;
-        const heading = Math.atan2(destY - avgY, destX - avgX);
+        const heading = typeof facing === 'number' ? facing : Math.atan2(destY - avgY, destX - avgX);
         const fwdX = Math.cos(heading);
         const fwdY = Math.sin(heading);
         const rightX = -fwdY;
@@ -242,7 +243,7 @@ defineGameMethods({
 
                 const tc = Math.floor(clicked.x / TILE_SIZE);
                 const tr = Math.floor(clicked.y / TILE_SIZE);
-                if (clicked.faction === 'player' || (this.fog[tr] && this.fog[tr][tc] > 0)) {
+                if (clicked.faction === 'player' || this.fogRevealed() || (this.fog[tr] && this.fog[tr][tc] > 0)) {
                     if (isDoubleClick && clicked.faction === 'player') {
                         const z = this.cam.zoom || 1.0;
                         const viewW = this.canvas.width / z;
@@ -575,8 +576,17 @@ defineGameMethods({
             sfx.playRadioAck('alert');
         }
 
-        // 6. Standard Tactical Formation Move Order (Update 10: Shift appends a waypoint)
-        const slots = this.computeFormationPositions(mobile, wx, wy);
+        // 6. Standard Tactical Formation Move Order (Update 10: Shift appends a waypoint; V11.2: a rotated formation
+        //    preview, if one is active, supplies the facing and is consumed by the order)
+        const fp = this.formPreview;
+        this.issueFormationMove(mobile, wx, wy, queue, fp && typeof fp.facing === 'number' ? fp.facing : null);
+        if (fp && !queue) { this.formPreview = null; this._formCache = null; }
+        else if (fp) { fp.x = wx; fp.y = wy; }
+    },
+
+    // V11.2: the formation move itself (shared by the right-click order and the formation preview's click)
+    issueFormationMove(mobile, wx, wy, queue, facing = null) {
+        const slots = this.computeFormationPositions(mobile, wx, wy, facing);
         this.issueOrders(mobile, (u, idx) => ({ kind: 'move', x: slots[idx].x, y: slots[idx].y }), queue);
         this.pings.push({ x: wx, y: wy, color: queue ? '#56d4dd' : '#3fb950', life: 0.55 });
         if (mobile.some(u => u.category === 'vehicle' && !u.canFly)) sfx.playEngine();
@@ -736,7 +746,7 @@ defineGameMethods({
         }
         // V11: A-10 strike point
         if (this.targetingMode === 'airstrike') {
-            if (this.executeAirstrikeAt(wx, wy)) { this.targetingMode = null; this._useItemId = null; this._useUnitId = null; this.updateSelectionUI(); }
+            if (this.executeAirstrikeAt(wx, wy)) { this.targetingMode = null; this._useItemId = null; this._useUnitId = null; this._airstrikeAngle = null; if (this.rot) this.rot.held = false; this.updateSelectionUI(); }
             return;
         }
         if (this.targetingMode === 'strict') {

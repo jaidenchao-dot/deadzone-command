@@ -23,8 +23,9 @@ defineGameMethods({
         if (!ent || !rec || rec.type !== 'airstrike' || rec.state !== 'carried' || rec.holderId !== ent.id) return false;
         this.buildPlacementType = null; this.updateRotateButtonUI();
         this._useItemId = rec.id; this._useUnitId = ent.id;
+        this._airstrikeAngle = null;   // V11.2: default run direction until the player rotates the strip (hold R)
         this.targetingMode = this.targetingMode === 'airstrike' ? null : 'airstrike';
-        if (this.targetingMode) { sfx.playRadioAck('select'); this.showRadio('✈ CLICK THE STRIKE POINT — THE A-10 RUNS IN FROM THE CARRIER\'S SIDE AND STRAFES A STRIP THROUGH IT (RIGHT-CLICK TO CANCEL).'); }
+        if (this.targetingMode) { sfx.playRadioAck('select'); this.showRadio('✈ CLICK THE STRIKE POINT — HOLD R AND MOVE THE MOUSE TO TURN THE RUN DIRECTION (RELEASE R TO KEEP IT); Q / RIGHT-CLICK CANCELS.'); }
         this.updateCommandGrid();
         return true;
     },
@@ -34,12 +35,18 @@ defineGameMethods({
         return Math.atan2(wy - (unit ? unit.y : wy - 1), wx - (unit ? unit.x : wx - 1));
     },
 
+    // V11.2: the heading actually used — the player's rotation (hold R) when one was chosen, else the carrier's line
+    airstrikeHeading(unit, wx, wy) {
+        return typeof this._airstrikeAngle === 'number' ? this._airstrikeAngle : this.airstrikeAngle(unit, wx, wy);
+    },
+
     executeAirstrikeAt(wx, wy) {
         const rec = this.getItem(this._useItemId);
         const up = rec ? this.itemUserPos(rec) : null;   // V11: the carrier may be riding inside a transport
         const unit = up ? up.ent : null;
         if (!unit || !rec || rec.state !== 'carried' || rec.holderId !== unit.id || unit.id !== this._useUnitId) { sfx.playRadioAck('alert'); this.showRadio('✈ THE FLARE IS NO LONGER AVAILABLE.'); return false; }
-        const a = this.airstrikeAngle(up, wx, wy);
+        const a = this.airstrikeHeading(up, wx, wy);   // V11.2: follows the rotated preview exactly
+        this._airstrikeAngle = null;
         const id = (this.nextMissionId = (this.nextMissionId || 1)) ; this.nextMissionId++;
         if (!this.airstrikes) this.airstrikes = [];
         this.airstrikes.push({ id, x: wx, y: wy, a, t: 0, swept: 0, fired: false, done: false, hits: 0, impacts: [], tracers: [], callerId: unit.id });
@@ -125,10 +132,17 @@ defineGameMethods({
         if (this.targetingMode === 'airstrike') {
             const rec = this.getItem(this._useItemId);
             const u = rec ? this.itemUserPos(rec) : this.getEntityById(this._useUnitId);
-            const a = this.airstrikeAngle(u, this.mouseWorld.x, this.mouseWorld.y);
-            this.drawStrip(ctx, this.mouseWorld.x, this.mouseWorld.y, a, 'rgba(255, 209, 102, 0.85)', 'rgba(255, 209, 102, 0.12)', true);
+            // V11.2: while R is held the strip pivots on its anchor and the mouse sets the run direction
+            const rotating = this.rotationActive() && this.rot.kind === 'airstrike';
+            const cx = rotating ? this.rot.anchor.x : this.mouseWorld.x, cy = rotating ? this.rot.anchor.y : this.mouseWorld.y;
+            const a = this.airstrikeHeading(u, cx, cy);
+            this.drawStrip(ctx, cx, cy, a, rotating ? 'rgba(255, 240, 180, 0.95)' : 'rgba(255, 209, 102, 0.85)', 'rgba(255, 209, 102, 0.12)', true);
+            if (rotating) { ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(255, 209, 102, 0.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(this.mouseWorld.x, this.mouseWorld.y); ctx.stroke(); ctx.restore(); }
+            const deg = Math.round((((a * 180 / Math.PI) % 360) + 360) % 360);
             ctx.font = 'bold 13px VT323, monospace'; ctx.fillStyle = '#ffd166';
-            ctx.fillText(`A-10 GUN RUN ${this.formatGrid(this.mouseWorld.x, this.mouseWorld.y)} — EVERYTHING IN THE STRIP IS HIT`, this.mouseWorld.x - 120, this.mouseWorld.y - AIRSTRIKE.width / 2 - 14);
+            ctx.fillText(`A-10 GUN RUN ${this.formatGrid(cx, cy)} · HEADING ${deg}° — EVERYTHING IN THE STRIP IS HIT`, cx - 120, cy - AIRSTRIKE.width / 2 - 26);
+            ctx.fillStyle = rotating ? '#fff3c4' : 'rgba(255, 209, 102, 0.8)';
+            ctx.fillText(rotating ? 'ROTATING — RELEASE R TO KEEP THIS DIRECTION, CLICK TO STRIKE' : 'HOLD R + MOVE MOUSE: ROTATE · CLICK: STRIKE · Q: CANCEL', cx - 120, cy - AIRSTRIKE.width / 2 - 12);
         }
         if (!this.airstrikes || !this.airstrikes.length) return;
         const spr = this.jetSprite();

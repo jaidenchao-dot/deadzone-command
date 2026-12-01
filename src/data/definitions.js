@@ -212,8 +212,8 @@ const BUILDING_DEFS = {
     wall: {
         name: 'Sandbag Barricade',
         hotkey: 'L',
-        scrap: 30, fuel: 0, size: 1, hp: 440, vision: 140, buildTime: 3,
-        desc: 'Draggable reinforced street barricade. Click and drag horizontally, vertically or in an L-shape; corners and junctions connect automatically. Solid: nothing walks through it. Right-click a finished section with infantry to put 2 soldiers on top (elevated fire); build a Turret on it for a wall-mounted gun.'
+        scrap: 30, fuel: 0, size: 1, hp: 2200, vision: 140, buildTime: 3,   // V11.2: 5x the V10 section (440) — build time, cost & speed unchanged
+        desc: 'Draggable reinforced street barricade. Click and drag horizontally, vertically or in an L-shape; corners and junctions connect automatically. Solid: nothing walks through it. Right-click a finished section with infantry to put 2 soldiers on top (elevated fire); build a Turret on it for a wall-mounted gun. Select finished sections and UPGRADE WALL [U] up to three times — each tier doubles their maximum health (tier 3 = armoured plating).'
     },
     gate: {
         name: 'Reinforced Blast Gate',

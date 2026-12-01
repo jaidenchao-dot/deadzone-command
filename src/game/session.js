@@ -31,7 +31,7 @@ defineGameMethods({
         this.targetingMode = null; this.zoneDrag = null;
         this.endShown = { defeat: false, victory: false };
         this.infiniteResources = false;
-        this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false };
+        this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false, noFog: false };
         // V11
         this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this._flaresPlaced = false; this.tacOrigin = null; this._tacLayer = null; this._tacPending = null; this._tacSelWeapon = null; this._tacSel = []; this.tac = null; this._tacZoomed = false;
         this._selItemId = null; this._deployItemId = null;
@@ -155,12 +155,19 @@ defineGameMethods({
                 if (e.onWall && !byId.has(e.onWall)) { e.onWall = null; e.mountSlot = null; }
                 if (e._svJob && !byId.has(e._svJob)) e._svJob = null;
                 if (e.type === 'fooddelivery') { if (e.foodCargo === undefined) e.foodCargo = 0; if (e.zone === undefined) e.zone = null; if (!e.fd) e.fd = { job: null, status: 'WAITING', scan: 0 }; }
+                if (e.type === 'mechanic') { if (e.zone === undefined) e.zone = null; e._badJobs = null; this.syncZoneBounds(e); }   // V11.2: zone lock from the saved zone
                 if (e.passengers) e.passengers.forEach(p => { if (!Array.isArray(p.orders)) p.orders = []; if (p.autoPursue === undefined) p.autoPursue = false; if (p.faction === 'player') this.initMagazine(p); });
             } else if (e.category === 'zombie') {
                 if (e.variant === undefined) e.variant = e.id % 3;   // Update 10.1: palette variant
             } else if (e.category === 'building') {
                 if (e.underConstruction) { if (!Array.isArray(e.workers)) e.workers = []; e.blueprint = true; }
-                if (e.type === 'wall') { if (!Array.isArray(e.occupants)) e.occupants = []; e.occupants = e.occupants.filter(id => byId.has(id)); if (e.mountedTurret && !byId.has(e.mountedTurret)) e.mountedTurret = null; }
+                if (e.type === 'wall') {
+                    if (!Array.isArray(e.occupants)) e.occupants = []; e.occupants = e.occupants.filter(id => byId.has(id)); if (e.mountedTurret && !byId.has(e.mountedTurret)) e.mountedTurret = null;
+                    // V11.2: tiers — a pre-V11.2 section is tier 0; its health scales to the new maximum (5x) keeping its damage proportion
+                    if (e.tier === undefined || e.tier === null) e.tier = 0;
+                    const wm = this.wallMaxHp(e.tier);
+                    if (e.maxHp !== wm && e.maxHp > 0) { e.hp = Math.min(wm, Math.round(Math.max(1, e.hp) * wm / e.maxHp)); e.maxHp = wm; }
+                }
                 if (e.type === 'turret') { if (e.mountedOn && !byId.has(e.mountedOn)) { e.mountedOn = null; e.elevated = false; } this.initMagazine(e); }
                 if (e.type === 'watchtower') { e.elevated = true; e.vision = BUILDING_DEFS.watchtower.vision; }   // Update 10.1 fix: 70% sight line applies to old saves too
                 if (e.type === 'artillery') { if (e.holdFire === undefined) e.holdFire = false; e._unsafe = null; e.range = BUILDING_DEFS.artillery.range; }   // V11

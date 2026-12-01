@@ -152,7 +152,7 @@ defineGameMethods({
         if (type === 'airbase') { bld.storedHelis = []; bld.storedPlanes = []; }
         if (type === 'medictent') { bld.healRadius = def.healRadius; bld.healRate = def.healRate; bld.healTargetId = null; }
         // Update 10: fortifications & observation posts
-        if (type === 'wall') { bld.occupants = []; bld.mountedTurret = null; bld.orient = (rotation % 2) ? 'v' : 'h'; }
+        if (type === 'wall') { bld.occupants = []; bld.mountedTurret = null; bld.orient = (rotation % 2) ? 'v' : 'h'; bld.tier = 0; }   // V11.2: upgrade tier
         if (type === 'turret') { bld.mountedOn = null; this.initMagazine(bld); }
         if (type === 'artillery') bld.holdFire = false;   // V11: Hold Fire toggle (automatic engagement on by default)
         if (def.elevated) bld.elevated = true;
@@ -222,6 +222,20 @@ defineGameMethods({
         return z;
     },
 
+    // V11.2: a starting vehicle on the first offset from the HQ that is open ground and clear of the other starters
+    createStartVehicle(type, hqX, hqY, offsets) {
+        const pad = (VEHICLE_DEFS[type].radius || 18) + 6;
+        for (const [dx, dy] of offsets) {
+            const x = hqX + dx, y = hqY + dy;
+            if (!this.isTileOpen(Math.floor(x / TILE_SIZE), Math.floor(y / TILE_SIZE))) continue;
+            if (!this.isSpotClearOfEntities(x, y, pad)) continue;
+            return this.createVehicle(type, x, y);
+        }
+        const [dx, dy] = offsets[0];
+        const spot = this.findEjectSpot({ x: hqX + dx, y: hqY + dy, radius: 20 }, [], 0);
+        return this.createVehicle(type, spot.x, spot.y);
+    },
+
     createAbandonedVehicle(type, x, y, angle) {
         const v = this.createVehicle(type, x, y);
         v.faction = 'neutral';
@@ -247,6 +261,14 @@ defineGameMethods({
             const angle = (onAvenue ? Math.PI / 2 : 0) + (Math.random() - 0.5) * 0.9 + (Math.random() < 0.5 ? Math.PI : 0);
             this.createAbandonedVehicle(type, x, y, angle);
         });
+        // V11.2: a few cars left on the bridge decks (nyc2 layout) — outer lanes only, so every deck keeps a clear lane;
+        // same abandoned-vehicle behaviour as the street cars (neutral, boardable, remembered under fog)
+        for (const car of (L.bridgeCars || [])) {
+            if ((this.terrain[car.r] || [])[car.c] !== 'bridge' || !this.isTileOpen(car.c, car.r)) continue;
+            const x = car.c * T + T / 2 + (Math.random() - 0.5) * 6, y = car.r * T + T / 2 + (Math.random() - 0.5) * 6;
+            if (!this.isSpotClearOfEntities(x, y, 20)) continue;
+            this.createAbandonedVehicle(car.type, x, y, car.angle);
+        }
     },
 
     removeEntityQuiet(ent) {

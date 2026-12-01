@@ -59,6 +59,7 @@ defineGameMethods({
     applyOrder(u, o) {
         if (!o || !u || u._removed) return false;
         const live = (id, pred) => { const e = this.getEntityById(id); return e && !e._removed && (!pred || pred(e)) ? e : null; };
+        if (this.zoneRejectsOrder(u, o)) return false;   // V11.2: a zoned mechanic never takes an order outside its zone
         // leaving an elevated wall position first climbs down (handled by the climb timer)
         if (u.onWall && o.kind !== 'mount' && o.kind !== 'hold' && o.kind !== 'setzone' && o.kind !== 'stop') {
             this.dismountFromWall(u, o.x !== undefined ? o : null);

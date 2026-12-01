@@ -87,6 +87,68 @@ function initSprites() {
         ctx.fillRect(14, 10, 6, 1);
     });
 
+    // V11.1: waterfront quay (concrete esplanade with bollards)
+    SpriteBank.tile_quay = createPixelCanvas(32, 32, (ctx) => {
+        ctx.fillStyle = '#4a515b';
+        ctx.fillRect(0, 0, 32, 32);
+        ctx.fillStyle = '#3a4049';
+        ctx.fillRect(0, 10, 32, 1);
+        ctx.fillRect(0, 21, 32, 1);
+        ctx.fillRect(10, 0, 1, 32);
+        ctx.fillRect(21, 0, 1, 32);
+        ctx.fillStyle = '#58606b';
+        ctx.fillRect(2, 2, 7, 7);
+        ctx.fillRect(13, 13, 7, 7);
+        ctx.fillRect(24, 24, 6, 6);
+        // iron bollard & a weathered mooring ring
+        ctx.fillStyle = '#1f2328';
+        ctx.fillRect(14, 4, 4, 4);
+        ctx.fillStyle = '#6b4a2a';
+        ctx.fillRect(25, 12, 3, 2);
+    });
+    // V11.1: highway bridge deck (concrete with lane markings; _h runs east-west, _v north-south)
+    const deck = (vertical) => createPixelCanvas(32, 32, (ctx) => {
+        ctx.fillStyle = '#2a2f37';
+        ctx.fillRect(0, 0, 32, 32);
+        ctx.fillStyle = '#23282f';
+        for (let i = 0; i < 18; i++) ctx.fillRect((i * 13) % 30, (i * 7) % 30, 2, 1);
+        ctx.fillStyle = '#3a414b';
+        if (vertical) { ctx.fillRect(0, 0, 32, 1); ctx.fillRect(0, 16, 32, 1); } else { ctx.fillRect(0, 0, 1, 32); ctx.fillRect(16, 0, 1, 32); }
+        ctx.fillStyle = 'rgba(230, 237, 243, 0.35)';
+        if (vertical) { ctx.fillRect(15, 3, 2, 10); ctx.fillRect(15, 19, 2, 10); } else { ctx.fillRect(3, 15, 10, 2); ctx.fillRect(19, 15, 10, 2); }
+    });
+    SpriteBank.tile_bridge_h = deck(false);
+    SpriteBank.tile_bridge_v = deck(true);
+    // V11.1: far shores beyond the rivers — dim, unreachable ground with building silhouettes (3 variants)
+    SpriteBank.tile_mainland = [0, 1, 2].map(v => createPixelCanvas(32, 32, (ctx) => {
+        ctx.fillStyle = '#141a20';
+        ctx.fillRect(0, 0, 32, 32);
+        ctx.fillStyle = '#10151a';
+        for (let i = 0; i < 12; i++) ctx.fillRect((i * 11 + v * 5) % 30, (i * 17 + v * 3) % 30, 2, 2);
+        ctx.fillStyle = '#1b2128';
+        if (v === 0) { ctx.fillRect(4, 6, 10, 9); ctx.fillRect(18, 14, 9, 12); }
+        else if (v === 1) { ctx.fillRect(6, 16, 14, 10); ctx.fillRect(22, 4, 7, 8); }
+        else { ctx.fillRect(3, 3, 7, 14); ctx.fillRect(14, 8, 15, 6); ctx.fillRect(18, 20, 10, 8); }
+        ctx.fillStyle = '#222a33';
+        ctx.fillRect(v * 9 + 2, 28, 5, 1);
+    }));
+    // V11.1: quarantine checkpoint at a bridge's far end — concrete barriers, striped barricade, sandbags
+    SpriteBank.tile_checkpoint = createPixelCanvas(32, 32, (ctx) => {
+        ctx.fillStyle = '#2a2f37';
+        ctx.fillRect(0, 0, 32, 32);
+        ctx.fillStyle = '#8b949e';
+        ctx.fillRect(2, 2, 28, 7);
+        ctx.fillStyle = '#6e7681';
+        ctx.fillRect(2, 7, 28, 3);
+        for (let x = 2; x < 30; x += 8) { ctx.fillStyle = '#f2cc60'; ctx.fillRect(x, 3, 4, 4); ctx.fillStyle = '#161b22'; ctx.fillRect(x + 4, 3, 4, 4); }
+        ctx.fillStyle = '#5a4a2e';
+        ctx.fillRect(3, 14, 10, 6); ctx.fillRect(8, 20, 10, 6); ctx.fillRect(19, 14, 10, 6);
+        ctx.fillStyle = '#7a6440';
+        ctx.fillRect(4, 15, 8, 2); ctx.fillRect(9, 21, 8, 2); ctx.fillRect(20, 15, 8, 2);
+        ctx.fillStyle = '#f85149';
+        ctx.fillRect(14, 27, 4, 3);
+    });
+
     SpriteBank.tile_rubble = createPixelCanvas(32, 32, (ctx) => {
         ctx.fillStyle = '#1a1d22';
         ctx.fillRect(0, 0, 32, 32);
@@ -1450,6 +1512,86 @@ function initSprites() {
     SpriteBank.wall_lone_v = wallPiece(0, 'v');
     SpriteBank.wall_mask[0] = SpriteBank.wall_lone_h;
     SpriteBank.bld_wall = SpriteBank.wall_lone_h;   // portrait / legacy references keep working
+
+    // ========================================================================
+    // V11.2: TIER-3 ARMOURED WALL — the same 16 neighbour masks + lone h / v, same 32x32 footprint and tile-edge joins,
+    // but bulkier: thicker steel-clad runs with rivet rows and weld seams, heavier rails, a bolted blast-plate pillar
+    // at bends / junctions / ends and the same ladder on the outer face. Lower tiers keep the original pieces.
+    // ========================================================================
+    const wallPieceArmored = (arms, orient) => createPixelCanvas(32, 32, (ctx) => {
+        const T = 13; // half thickness: a horizontal run spans y 3..29 (the plain wall spans 5..27)
+        if (arms === 0) arms = orient === 'v' ? 5 : 10;
+        const runs = [];
+        if (arms & 1) runs.push([16 - T, 0, 2 * T, 16 + T, 'v']);
+        if (arms & 4) runs.push([16 - T, 16 - T, 2 * T, 16 + T, 'v']);
+        if (arms & 8) runs.push([0, 16 - T, 16 + T, 2 * T, 'h']);
+        if (arms & 2) runs.push([16 - T, 16 - T, 16 + T, 2 * T, 'h']);
+        const layer = (col, inset) => {
+            ctx.fillStyle = col;
+            for (const [x, y, w, h] of runs) ctx.fillRect(x + inset, y + inset, Math.max(0, w - 2 * inset), Math.max(0, h - 2 * inset));
+        };
+        layer('#0f1318', 0);   // footing / shadow outline
+        layer('#2f3741', 1);   // armour side faces
+        layer('#4a5563', 3);   // plate rim
+        layer('#5f6b7a', 5);   // plated walkway
+        layer('#6b788a', 7);   // centre strip (slightly lighter: worn plating)
+        // weld seams across the plating, rivet rows along both edges
+        for (const [x, y, w, h, d] of runs) {
+            ctx.fillStyle = '#242b34';
+            if (d === 'h') { for (let jx = 8; jx < 32; jx += 8) if (jx >= x && jx < x + w) ctx.fillRect(jx, y + 4, 1, h - 8); }
+            else { for (let jy = 8; jy < 32; jy += 8) if (jy >= y && jy < y + h) ctx.fillRect(x + 4, jy, w - 8, 1); }
+            ctx.fillStyle = '#aab4bf';
+            if (d === 'h') { for (let rx = 2; rx < 32; rx += 4) if (rx >= x && rx < x + w) { ctx.fillRect(rx, y + 6, 1, 1); ctx.fillRect(rx, y + h - 7, 1, 1); } }
+            else { for (let ry = 2; ry < 32; ry += 4) if (ry >= y && ry < y + h) { ctx.fillRect(x + 6, ry, 1, 1); ctx.fillRect(x + w - 7, ry, 1, 1); } }
+        }
+        // heavy rails (two-pixel steel) with thick posts along both long edges
+        ctx.fillStyle = '#e6edf3';
+        for (const [x, y, w, h, d] of runs) {
+            if (d === 'h') {
+                ctx.fillRect(x, y + 1, w, 2); ctx.fillRect(x, y + h - 3, w, 2);
+                ctx.fillStyle = '#c9d1d9';
+                for (let px = 1; px < 32; px += 6) if (px >= x && px + 3 <= x + w) { ctx.fillRect(px, y, 3, 4); ctx.fillRect(px, y + h - 4, 3, 4); }
+                ctx.fillStyle = '#e6edf3';
+            } else {
+                ctx.fillRect(x + 1, y, 2, h); ctx.fillRect(x + w - 3, y, 2, h);
+                ctx.fillStyle = '#c9d1d9';
+                for (let py = 1; py < 32; py += 6) if (py >= y && py + 3 <= y + h) { ctx.fillRect(x, py, 4, 3); ctx.fillRect(x + w - 4, py, 4, 3); }
+                ctx.fillStyle = '#e6edf3';
+            }
+        }
+        const straight = arms === 5 || arms === 10;
+        if (!straight) {
+            // bolted blast-plate pillar at bends / junctions / ends; rails close every side without a wall
+            ctx.fillStyle = '#0f1318'; ctx.fillRect(2, 2, 28, 28);
+            ctx.fillStyle = '#2f3741'; ctx.fillRect(3, 3, 26, 26);
+            ctx.fillStyle = '#4a5563'; ctx.fillRect(5, 5, 22, 22);
+            ctx.fillStyle = '#5f6b7a'; ctx.fillRect(7, 7, 18, 18);
+            ctx.fillStyle = '#242b34'; ctx.fillRect(15, 7, 2, 18); ctx.fillRect(7, 15, 18, 2);
+            ctx.fillStyle = '#aab4bf'; for (const [bx, by] of [[8, 8], [22, 8], [8, 22], [22, 22]]) ctx.fillRect(bx, by, 2, 2);
+            ctx.fillStyle = '#e6edf3';
+            if (!(arms & 1)) { ctx.fillRect(4, 4, 24, 2); ctx.fillStyle = '#c9d1d9'; for (let px = 4; px <= 26; px += 6) ctx.fillRect(px, 3, 3, 4); ctx.fillStyle = '#e6edf3'; }
+            if (!(arms & 4)) { ctx.fillRect(4, 26, 24, 2); ctx.fillStyle = '#c9d1d9'; for (let px = 4; px <= 26; px += 6) ctx.fillRect(px, 25, 3, 4); ctx.fillStyle = '#e6edf3'; }
+            if (!(arms & 8)) { ctx.fillRect(4, 4, 2, 24); ctx.fillStyle = '#c9d1d9'; for (let py = 4; py <= 26; py += 6) ctx.fillRect(3, py, 4, 3); ctx.fillStyle = '#e6edf3'; }
+            if (!(arms & 2)) { ctx.fillRect(26, 4, 2, 24); ctx.fillStyle = '#c9d1d9'; for (let py = 4; py <= 26; py += 6) ctx.fillRect(25, py, 4, 3); ctx.fillStyle = '#e6edf3'; }
+            // hazard chevron plate on the pillar
+            ctx.fillStyle = '#d29922'; ctx.fillRect(13, 13, 6, 6);
+            ctx.fillStyle = '#161b22'; ctx.fillRect(13, 13, 2, 2); ctx.fillRect(17, 17, 2, 2); ctx.fillRect(15, 15, 2, 2);
+        } else {
+            // the same steel access ladder on the outer face (infantry climbs here)
+            ctx.fillStyle = '#c9d1d9';
+            if (arms === 10) { ctx.fillRect(12, 29, 1, 3); ctx.fillRect(21, 29, 1, 3); for (let y = 29; y <= 31; y += 2) ctx.fillRect(13, y, 8, 1); }
+            else { ctx.fillRect(29, 12, 3, 1); ctx.fillRect(29, 21, 3, 1); for (let x = 29; x <= 31; x += 2) ctx.fillRect(x, 13, 1, 8); }
+            // hazard stripes along the inner face so the armoured tier reads at a glance
+            ctx.fillStyle = '#d29922';
+            if (arms === 10) { for (let x = 2; x < 32; x += 8) ctx.fillRect(x, 4, 4, 1); }
+            else { for (let y = 2; y < 32; y += 8) ctx.fillRect(4, y, 1, 4); }
+        }
+    });
+    SpriteBank.wall_mask_t3 = [];
+    for (let m = 1; m < 16; m++) SpriteBank.wall_mask_t3[m] = wallPieceArmored(m, 'h');
+    SpriteBank.wall_lone_h_t3 = wallPieceArmored(0, 'h');
+    SpriteBank.wall_lone_v_t3 = wallPieceArmored(0, 'v');
+    SpriteBank.wall_mask_t3[0] = SpriteBank.wall_lone_h_t3;
 
     // Update 10: Watchtower (32 wide, 48 tall — the frame rises above its 1-tile footprint)
     SpriteBank.bld_watchtower = createPixelCanvas(32, 48, (ctx) => {

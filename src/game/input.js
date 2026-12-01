@@ -128,7 +128,14 @@ defineGameMethods({
                     return;
                 }
                 if (this.targetingMode) {
-                    this.executeTargetingClick(wp.x, wp.y, this.isQueueModifier(e));
+                    const pt = this.rotationPoint(wp.x, wp.y);   // V11.2: while R is held the strike lands on the anchor
+                    this.executeTargetingClick(pt.x, pt.y, this.isQueueModifier(e));
+                    return;
+                }
+                // V11.2: a formation preview (hold R) is confirmed with a click
+                if (this.formPreview && !this.buildPlacementType) {
+                    const pt = this.rotationPoint(wp.x, wp.y);
+                    this.confirmFormationPreview(pt.x, pt.y, this.isQueueModifier(e));
                     return;
                 }
                 if (this.buildPlacementType) {
@@ -161,6 +168,7 @@ defineGameMethods({
                 if (this.targetingMode) {
                     this.targetingMode = null;
                     this.zoneDrag = null;
+                    this._airstrikeAngle = null; if (this.rot) this.rot.held = false;   // V11.2
                     this.showRadio('TARGETING CANCELLED.');
                     this.updateCommandGrid();
                     return;
@@ -173,7 +181,9 @@ defineGameMethods({
                     this.updateCommandGrid();
                     return;
                 }
-                this.issueRightClickOrder(wp.x, wp.y, this.isQueueModifier(e));
+                // V11.2: right-click confirms a rotated formation preview at its anchor (the normal move order otherwise)
+                const pt = this.rotationPoint(wp.x, wp.y);
+                this.issueRightClickOrder(pt.x, pt.y, this.isQueueModifier(e));
             }
         });
 
@@ -194,6 +204,9 @@ defineGameMethods({
             const wp = this.screenToWorld(this.mouseScreen.x, this.mouseScreen.y);
             this.mouseWorld.x = wp.x;
             this.mouseWorld.y = wp.y;
+            // V11.2: hold-R rotation steers the active preview; a released formation preview follows the cursor
+            if (this.rot && this.rot.held && this.rot.kind !== 'tac') this.updateRotation();
+            else if (this.formPreview && !this.tacOpen) { this.formPreview.x = wp.x; this.formPreview.y = wp.y; }
 
             if (this.isPanningMiddle) {
                 const z = this.cam.zoom || 1.0;
@@ -287,9 +300,13 @@ defineGameMethods({
                 return;
             }
             // V11: the Tactical Map is a planning screen — only its own keys (and pause) work while it is open
+            // V11.2: + WASD moves its camera, R rotates a LINE / COLUMN sheaf, Q cancels the pending target
             if (this.tacOpen) {
                 if (e.code === 'Escape' || e.code === 'Tab') { e.preventDefault(); this.closeTacticalMap(); }
                 else if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
+                else if (WASD_CODES.has(e.code)) { e.preventDefault(); if (!e.ctrlKey && !e.metaKey && !e.altKey) (this.tacKeys || (this.tacKeys = {}))[e.code] = true; }
+                else if (e.code === 'KeyR' && !e.repeat) this.beginRotation();
+                else if (e.code === 'KeyQ') this.cancelActiveAction();
                 return;
             }
             if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
@@ -323,13 +340,22 @@ defineGameMethods({
                 this.dragBuildTiles = [];
                 this.targetingMode = null;
                 this.zoneDrag = null;
+                this.formPreview = null; this._formCache = null; this._airstrikeAngle = null; if (this.rot) this.rot.held = false;   // V11.2
                 this.updateRotateButtonUI();
                 this.updateCommandGrid();
             } else if (e.code === 'KeyJ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
                 this.toggleIntel();
+            } else if (e.code === 'KeyQ' && !e.ctrlKey && !e.metaKey && !e.altKey && this.cancelActiveAction()) {
+                // V11.2: Q cancelled the active placement / targeting / rotation / preview (with nothing active it is the
+                // ordinary Q hotkey below)
+            } else if (e.key.toUpperCase() === 'R' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && this.beginRotation()) {
+                // V11.2: hold-R rotation of the A-10 strip / a formation preview started; a quick tap without moving
+                // the mouse falls back to the R hotkey when the key comes up
             } else if (e.key.toUpperCase() === 'R' && this.buildPlacementType) {
                 this.rotatePlacement();
                 return;
+            } else if (e.key.toUpperCase() === 'R' && this.rot && (this.rot.held || e.repeat)) {
+                // key repeat while rotating: nothing else
             } else if (e.code === 'F1') {
                 e.preventDefault();
                 this.setFormation('line');
@@ -358,10 +384,20 @@ defineGameMethods({
 
         window.addEventListener('keyup', (e) => {
             this.keys[e.code] = false;
+            if (this.tacKeys) this.tacKeys[e.code] = false;
             if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.shiftDown = false;
+            // V11.2: releasing R keeps the chosen orientation; a quick tap is the ordinary R hotkey instead
+            if (e.code === 'KeyR' && this.rot && this.rot.held) {
+                const tap = this.endRotation();
+                const tag = e.target && e.target.tagName;
+                if (tap && this.running && !this.gameOver && !this.homeOpen && !this.tacOpen && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
+                    const btn = document.querySelector('.cmd-btn[data-hotkey="R"]:not(.disabled)');
+                    if (btn) btn.click();
+                }
+            }
         });
         // releasing focus (alt-tab, clicking into a menu field) must never leave the camera scrolling
-        window.addEventListener('blur', () => { WASD_CODES.forEach(k => { this.keys[k] = false; }); this.shiftDown = false; });
+        window.addEventListener('blur', () => { WASD_CODES.forEach(k => { this.keys[k] = false; }); this.shiftDown = false; this.tacKeys = {}; if (this.rot) this.rot.held = false; });
         document.addEventListener('focusin', (e) => {
             const t = e.target && e.target.tagName;
             if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') WASD_CODES.forEach(k => { this.keys[k] = false; });

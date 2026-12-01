@@ -1,11 +1,17 @@
 'use strict';
 // Spatial grid queries and fog of war / enemy intel memory
 defineGameMethods({
-    isWorldPointVisible(x, y) {
+    // `real` = ignore the Fog of War cheat (used for what the player has genuinely seen: intel memory)
+    isWorldPointVisible(x, y, real = false) {
         const tc = Math.floor(x / TILE_SIZE);
         const tr = Math.floor(y / TILE_SIZE);
-        return !!(this.fog[tr] && this.fog[tr][tc] === 2);
+        const row = this.fog[tr];
+        if (!real && this.cheats && this.cheats.noFog) return !!(row && row[tc] !== undefined);   // V11.2: every generated tile
+        return !!(row && row[tc] === 2);
     },
+
+    // V11.2: Fog of War cheat active — rendering & UI show everything that exists in the generated world
+    fogRevealed() { return !!(this.cheats && this.cheats.noFog); },
 
     // ========================================================================
     // UPDATE 4: SPATIAL GRID (performance for the 10x infestation)
@@ -144,15 +150,15 @@ defineGameMethods({
         return FOG_MEMORY_CATEGORIES.has(e.category) || (e.abandoned === true && e.faction === 'neutral');
     },
 
-    isEntityVisible(ent) {
+    isEntityVisible(ent, real = false) {
         if (!ent) return false;
         if (ent.faction === 'player') return true;
-        if (this.isWorldPointVisible(ent.x, ent.y)) return true;
+        if (this.isWorldPointVisible(ent.x, ent.y, real)) return true;
         const r = ent.radius || 0;
         if (r > 20) {
             const o = r * 0.6;
-            return this.isWorldPointVisible(ent.x + o, ent.y) || this.isWorldPointVisible(ent.x - o, ent.y) ||
-                   this.isWorldPointVisible(ent.x, ent.y + o) || this.isWorldPointVisible(ent.x, ent.y - o);
+            return this.isWorldPointVisible(ent.x + o, ent.y, real) || this.isWorldPointVisible(ent.x - o, ent.y, real) ||
+                   this.isWorldPointVisible(ent.x, ent.y + o, real) || this.isWorldPointVisible(ent.x, ent.y - o, real);
         }
         return false;
     },
@@ -164,7 +170,7 @@ defineGameMethods({
         for (const e of this.entities) {
             if (!this.isMemoryEntity(e)) continue;
             liveIds.add(e.id);
-            if (this.isEntityVisible(e)) {
+            if (this.isEntityVisible(e, true)) {   // V11.2: memory records only what was genuinely seen (never the cheat view)
                 const snap = Object.assign({}, e);
                 snap.isGhost = true;
                 snap.muzzleFlash = 0;
@@ -173,7 +179,7 @@ defineGameMethods({
             }
         }
         for (const [id, snap] of this.knownStructures) {
-            if (!liveIds.has(id) && this.isEntityVisible(snap)) this.knownStructures.delete(id);
+            if (!liveIds.has(id) && this.isEntityVisible(snap, true)) this.knownStructures.delete(id);
         }
         // Commandeered vehicles are live player units now — drop their old memory
         for (const e of this.entities) {
@@ -182,11 +188,11 @@ defineGameMethods({
         // Bandit camp status is only updated when the stronghold's site is in view
         for (const camp of this.mercCamps) {
             if (camp.knownAlive === undefined) camp.knownAlive = true;
-            if (this.isWorldPointVisible(camp.x, camp.y)) camp.knownAlive = camp.alive;
+            if (this.isWorldPointVisible(camp.x, camp.y, true)) camp.knownAlive = camp.alive;
         }
         // Blood, craters and acid stains appear only once the spot is seen
         for (const d of this.decals) {
-            if (!d.revealed && this.isWorldPointVisible(d.x, d.y)) d.revealed = true;
+            if (!d.revealed && this.isWorldPointVisible(d.x, d.y, true)) d.revealed = true;
         }
         // Non-player selections are dropped as soon as they leave live vision
         let dropped = false;

@@ -570,6 +570,20 @@ defineGameMethods({
                         this.updateSelectionUI();
                     }
                 };
+            } else if (sharedBldType === 'wall' && !hasMobile) {
+                // V11.2: three sequential durability upgrades, one tier at a time per section (tier 3 = armoured plating)
+                const upgradable = selectedPlayerBlds.filter(w => (w.tier || 0) < WALL_UPGRADES.length);
+                const lowest = upgradable.length ? Math.min(...upgradable.map(w => w.tier || 0)) : WALL_UPGRADES.length;
+                const next = upgradable.length ? WALL_UPGRADES[lowest] : null;
+                const tot = upgradable.reduce((a, w) => { const c = WALL_UPGRADES[w.tier || 0]; a.s += c.scrap; a.f += c.fuel; return a; }, { s: 0, f: 0 });
+                slots[1] = {
+                    icon: next ? '⬆️' : '⭐', label: next ? `UPGRADE WALL${countBadge}` : 'MAX TIER (3)', hotkey: 'U',
+                    title: next ? `Wall Upgrade — tier ${lowest + 1}: ${next.name}` : 'Wall sections at maximum tier',
+                    cost: next ? `${next.scrap} Scrap${next.fuel ? `, ${next.fuel} Fuel` : ''} per section (all selected: ${tot.s} Scrap${tot.f ? `, ${tot.f} Fuel` : ''})` : 'Armoured plating — 8x base health',
+                    desc: 'Each tier doubles a section\'s maximum health (tier 1 x2, tier 2 x4, tier 3 x8 with armoured plating sprites). Tiers are bought in order, one per section per click; the damage proportion is kept (no free repair). Applies to every selected finished section as far as resources allow.',
+                    disabled: !next || this.scrap < next.scrap || this.fuel < next.fuel,
+                    action: () => this.upgradeWalls(selectedPlayerBlds)
+                };
             } else if (singleBld && singleBld.type === 'collector') {
                 const maxed = singleBld.level >= 3;
                 const upgScrap = singleBld.level === 1 ? 240 : 380;

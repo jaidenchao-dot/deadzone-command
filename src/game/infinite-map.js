@@ -635,7 +635,8 @@ defineGameMethods({
             this.createUnit('rifleman', hqX + 76, hqY - 40),
             this.createUnit('shotgunner', hqX + 94, hqY - 12),
             this.createVehicle('humvee', hqX + 114, hqY + 34),
-            this.createVehicle('supplytruck', hqX + 70, hqY + 96)
+            this.createVehicle('supplytruck', hqX + 70, hqY + 96),
+            this.createStartVehicle('humvee', hqX, hqY, [[152, -8], [158, 34], [60, 150], [-120, 40], [-60, 120]])   // V11.2: second Humvee
         ];
         startUnits.forEach(u => this.selectedIds.add(u.id));
         this.assignControlGroup(1, false);

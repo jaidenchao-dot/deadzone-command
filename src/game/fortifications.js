@@ -53,6 +53,45 @@ defineGameMethods({
         return 'x'; // corner / junction
     },
 
+    // ---- V11.2: wall upgrades -------------------------------------------------------------------------------
+    // Maximum health of a section at `tier` (0-3): base x 2^tier, with the Armory's +25% plating like every structure
+    wallMaxHp(tier) {
+        const hpMult = this.upgrades && this.upgrades.armor ? 1.25 : 1.0;
+        const t = Math.max(0, Math.min(WALL_UPGRADES.length, tier || 0));
+        return Math.round(BUILDING_DEFS.wall.hp * Math.pow(2, t) * hpMult);
+    },
+
+    // Moves a section to a tier keeping its damage proportion (no free repair, never above the new maximum)
+    setWallTier(w, tier) {
+        const frac = w.maxHp > 0 ? Math.max(0, Math.min(1, w.hp / w.maxHp)) : 1;
+        w.tier = Math.max(0, Math.min(WALL_UPGRADES.length, tier));
+        w.maxHp = this.wallMaxHp(w.tier);
+        w.hp = Math.min(w.maxHp, Math.max(1, Math.round(w.maxHp * frac)));
+        w._maskV = -1;   // sprite set may change (tier 3)
+    },
+
+    // UPGRADE WALL: every selected finished section goes up ONE tier (lowest tiers first) while resources last
+    upgradeWalls(walls) {
+        const list = (walls || []).filter(w => w && w.type === 'wall' && w.faction === 'player' && !w.underConstruction && !w._removed && (w.tier || 0) < WALL_UPGRADES.length)
+            .sort((a, b) => (a.tier || 0) - (b.tier || 0));
+        if (!list.length) { sfx.playRadioAck('alert'); this.showRadio('🧱 NO SELECTED WALL SECTION CAN BE UPGRADED FURTHER.'); return 0; }
+        let n = 0, spentS = 0, spentF = 0, top = 0;
+        for (const w of list) {
+            const cost = WALL_UPGRADES[w.tier || 0];
+            if (this.scrap < cost.scrap || this.fuel < cost.fuel) break;
+            this.scrap -= cost.scrap; this.fuel -= cost.fuel; spentS += cost.scrap; spentF += cost.fuel;
+            this.setWallTier(w, (w.tier || 0) + 1);
+            top = Math.max(top, w.tier);
+            this.spawnImpactParticles(w.x, w.y, w.tier >= 3 ? '#c9d1d9' : '#8b949e', 6);
+            n++;
+        }
+        if (!n) { sfx.playRadioAck('alert'); this.showRadio('INSUFFICIENT SCRAP OR FUEL FOR THE WALL UPGRADE.'); return 0; }
+        sfx.playRadioAck('build');
+        this.showRadio(`🧱 ${n} WALL SECTION(S) UPGRADED (TIER ${top}: ${WALL_UPGRADES[top - 1].name.toUpperCase()}, MAX HP ${this.wallMaxHp(top)}) — ${spentS} SCRAP${spentF ? `, ${spentF} FUEL` : ''}${n < list.length ? ` · ${list.length - n} LEFT (RESOURCES)` : ''}.`);
+        this.updateSelectionUI();
+        return n;
+    },
+
     isMountableWall(e) {
         return !!e && e.category === 'building' && e.type === 'wall' && e.faction === 'player' && !e.underConstruction && !e.mountedTurret && !e._removed;
     },
@@ -144,12 +183,36 @@ defineGameMethods({
         if (this.canClimbFrom(u, w)) { this.startClimb(u, w); return true; }
         const pts = this.wallAccessPoints(w, u);
         if (pts.length === 0) { u.state = 'idle'; u.targetId = null; this.showRadio(`⚠ ${u.name.toUpperCase()}: NO WAY UP ONTO THAT WALL (NO OPEN GROUND BESIDE IT).`); return false; }
-        const a = pts[0];
+        const a = this.pickWallAccess(w, pts, u);   // V11.2: from the soldier's own side of the barrier
         // stuck short of the access tile for a while (crowd in the way): still fine if we are touching the wall
         u._mountT = (u._mountT || 0) + dt;
         if (u._mountT > 6 && Math.hypot(w.x - u.x, w.y - u.y) < 60) { this.startClimb(u, w); return true; }
         this.moveEntityToward(u, a.x, a.y, dt);
         return true;
+    },
+
+    // V11.2: wall access from any direction. The ladder tile is chosen on the SOLDIER'S side of the barrier whenever
+    // that side has open ground (the plain nearest tile could lie across the wall, sending the soldier the long way
+    // round or leaving it pushing against the barrier), and must be walkable: straight line first, else a real route.
+    // The choice is kept for a moment so it cannot flip from frame to frame. Nothing ever passes through a wall tile.
+    pickWallAccess(w, pts, u) {
+        if (pts.length === 1) return pts[0];
+        if (u._mountPt && u._mountWall === w.id && this.elapsedTime - (u._mountPtAt || 0) < 1.5 && pts.some(p => p.x === u._mountPt.x && p.y === u._mountPt.y)) return u._mountPt;
+        const o = this.wallOrientation(w);
+        let side = pts;
+        if (o === 'h') { const s = Math.sign(u.y - w.y); const same = pts.filter(p => Math.abs(p.y - w.y) > 8 && Math.sign(p.y - w.y) === s); if (same.length) side = same; }
+        else if (o === 'v') { const s = Math.sign(u.x - w.x); const same = pts.filter(p => Math.abs(p.x - w.x) > 8 && Math.sign(p.x - w.x) === s); if (same.length) side = same; }
+        let pick = null;
+        for (const p of side) { if (this.navLineClear(u, u.x, u.y, p.x, p.y)) { pick = p; break; } }
+        if (!pick) {
+            for (const p of side.concat(pts.filter(q => !side.includes(q)))) {
+                const path = this.navFindPath(u, u.x, u.y, p.x, p.y, 3000);
+                if (path && path.length && Math.hypot(path[path.length - 1][0] - p.x, path[path.length - 1][1] - p.y) < 20) { pick = p; break; }
+            }
+        }
+        if (!pick) pick = side[0];
+        u._mountPt = pick; u._mountWall = w.id; u._mountPtAt = this.elapsedTime;
+        return pick;
     },
 
     startClimb(u, w) {

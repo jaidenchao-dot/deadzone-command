@@ -67,14 +67,22 @@ defineGameMethods({
         // Update 4: Medic passive healing (separate from the 6-charge infection treatment)
         if (ent.type === 'medic') this.updateMedicPassiveHeal(ent, dt);
 
+        // V11.2: a mechanic with a repair zone is locked inside it once it stands there (hard boundary for routes,
+        // straight moves and pushes); outside the rectangle it only ever walks IN
+        if (ent.type === 'mechanic' && ent.zone) {
+            if (ent._zoneLocked) this.clampToZone(ent); else this.syncZoneBounds(ent);
+        }
         // Update 4: idle mechanics automatically fix nearby damaged friendly equipment
         if (ent.type === 'mechanic' && ent.state === 'idle' && !ent.holdPosition && !ent.onWall) {
             ent.autoRepairScan = (ent.autoRepairScan || 0) - dt;
-            if (ent.autoRepairScan <= 0) {
+            if (ent.autoRepairScan <= 0 && (!ent.zone || ent._zoneLocked)) {
                 ent.autoRepairScan = 1.0;
                 // Update 10.1 fix: with a repair zone set, the mechanic services everything inside the zone (any distance)
                 // and otherwise walks back to it; without one it keeps the V4 260 px auto-repair radius
-                const job = ent.zone ? this.findRepairJob(ent.x, ent.y, 1e9, ent.zone) : this.findRepairJob(ent.x, ent.y, 260);
+                // V11.2: zone jobs must also be reachable without leaving the zone (unreachable ones are skipped for 20 s)
+                const skip = ent.zone ? (e => ent._badJobs && ent._badJobs[e.id] > this.elapsedTime) : null;
+                let job = ent.zone ? this.findRepairJob(ent.x, ent.y, 1e9, ent.zone, skip) : this.findRepairJob(ent.x, ent.y, 260);
+                for (let guard = 0; job && ent.zone && !this.zoneTaskReachable(ent, job) && guard < 4; guard++) job = this.findRepairJob(ent.x, ent.y, 1e9, ent.zone, skip);
                 if (job) {
                     ent.state = 'repair';
                     ent.targetId = job.id;
@@ -82,7 +90,8 @@ defineGameMethods({
                 }
             }
             if (ent.state === 'idle' && ent.zone && !(ent.orders && ent.orders.length) && !this.inZone(ent.zone, ent.x, ent.y)) {
-                this.moveEntityToward(ent, (ent.zone.x1 + ent.zone.x2) / 2, (ent.zone.y1 + ent.zone.y2) / 2, dt);
+                const p = this.zoneEntryPoint(ent);
+                this.moveEntityToward(ent, p.x, p.y, dt);
                 return;
             }
         }

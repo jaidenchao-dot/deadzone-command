@@ -49,9 +49,10 @@ await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
     // an engineer half-way through a barracks blueprint, and a silo arming its next missile
     g.infiniteResources = true; g.applyInfiniteResources();
     const eng = g.entities.find(e => e.type === 'engineer'); g.selectedIds.clear(); g.selectedIds.add(eng.id);
-    g.buildPlacementType = 'barracks'; g.tryPlaceBuilding(cx + 300, cy + 300, false);
+    // V11.1: the New York HQ sits at the Battery tip — the staged sites stay inside the LZ compound (west of cx)
+    g.buildPlacementType = 'barracks'; g.tryPlaceBuilding(cx - 500, cy + 250, false);
     const bl = g.entities.find(e => e.type === 'barracks'); bl.buildProgress = bl.buildTime * 0.55; bl.workerCount = 1;
-    g.buildPlacementType = 'silo'; g.tryPlaceBuilding(cx - 330, cy - 200, false);
+    g.buildPlacementType = 'silo'; g.tryPlaceBuilding(cx - 330, cy - 160, false);
     const si = g.entities.find(e => e.type === 'silo'); si.underConstruction = false; si.blueprint = false; si.missileCooldown = 20;
     eng.state = 'idle'; eng.orders = []; g.buildPlacementType = null;
     g.selectedIds.clear(); g.selectedIds.add(tank.id);

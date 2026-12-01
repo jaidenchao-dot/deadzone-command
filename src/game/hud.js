@@ -132,7 +132,7 @@ defineGameMethods({
             const tg = ent.state === 'repair' ? this.getEntityById(ent.targetId) : null;
             parts.push(tg
                 ? `<span style="color:#79c0ff">🔧 ${ent.repairing ? 'REPAIRING' : 'EN ROUTE TO'} ${tg.name.toUpperCase()}: ${Math.ceil(tg.hp)}/${tg.maxHp} HP</span>`
-                : (ent.zone ? '<span style="color:#79c0ff">🔧 REPAIR ZONE SET — SERVICES EVERYTHING INSIDE IT</span>' : '<span style="color:#8b949e">🔧 IDLE — AUTO-REPAIRS NEARBY DAMAGED EQUIPMENT (SET A REPAIR ZONE [Z])</span>'));
+                : (ent.zone ? (ent._zoneLocked ? '<span style="color:#79c0ff">🔧 REPAIR ZONE — LOCKED INSIDE IT, SERVICES EVERYTHING THERE</span>' : '<span style="color:#79c0ff">🔧 REPAIR ZONE SET — WALKING INTO IT</span>') : '<span style="color:#8b949e">🔧 IDLE — AUTO-REPAIRS NEARBY DAMAGED EQUIPMENT (SET A REPAIR ZONE [Z])</span>'));
         }
         if (ent.type === 'medic') {
             const pt = ent.healTargetId ? this.getEntityById(ent.healTargetId) : null;
@@ -190,6 +190,7 @@ defineGameMethods({
             // V11
             if (e.holdFire) sig += 'F';
             if (e.bombardTarget) sig += 'b';
+            if (e.type === 'wall') sig += 't' + (e.tier || 0);   // V11.2
         }
         sig += '|' + this.entities.some(e => e.faction === 'player' && e.type === 'mechanic');
         sig += '|' + this.entities.some(e => e.faction === 'player' && e.type === 'medic' && e.treatCharges > 0);
@@ -252,6 +253,8 @@ defineGameMethods({
         distList.style.display = 'none';
         distList.innerHTML = '';
         qCont.style.display = 'none';
+        const qList = document.getElementById('queue-list');   // V11.2
+        if (qList) { qList.style.display = 'none'; qList.innerHTML = ''; }
         const sInv = document.getElementById('supply-inv');
         if (sInv) { sInv.style.display = 'none'; sInv.innerHTML = ''; }
         const iInv = document.getElementById('item-inv');   // V11: special item inventory / HQ storage panel
@@ -384,7 +387,8 @@ defineGameMethods({
             } else if (ent.category === 'building') {
                 if (ent.type === 'collector') {
                     const ym = this.getCollectorYieldMult();
-                    const bonusTxt = ym > 1 ? ` <span style="color:#56d4dd">(+${Math.round((ym - 1) * 100)}% MECHANICS)</span>` : '';
+                    const mb = Math.min(0.5, this.rescued.mechanic * 0.10);   // V11.2: base x1.5, rescued mechanics on top
+                    const bonusTxt = ` <span style="color:#56d4dd">(x${COLLECTOR_YIELD_MULT} REFINING${mb > 0 ? `, +${Math.round(mb * 100)}% MECHANICS` : ''})</span>`;
                     document.getElementById('sel-stats').innerHTML =
                         `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
                         `<span style="color:#f2cc60">TIER: LVL ${ent.level}/3</span>` +
@@ -415,7 +419,9 @@ defineGameMethods({
                     document.getElementById('sel-desc').textContent = BUILDING_DEFS.artillery.desc;
                 } else {
                     document.getElementById('sel-stats').innerHTML = `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
-                        (ent.type === 'watchtower' ? `<span style="color:#79c0ff">👁 SIGHT RANGE: ${ent.vision} px</span>` : '') + `<span id="sel-live"></span>`;
+                        (ent.type === 'watchtower' ? `<span style="color:#79c0ff">👁 SIGHT RANGE: ${ent.vision} px</span>` : '') +
+                        (ent.type === 'wall' ? `<span style="color:#d4bc90">🧱 TIER ${ent.tier || 0}/${WALL_UPGRADES.length}${(ent.tier || 0) >= WALL_UPGRADES.length ? ' — ARMOURED PLATING' : ` — UPGRADE [U]: ${WALL_UPGRADES[ent.tier || 0].name.toUpperCase()} (MAX HP x2)`}</span>` : '') +   // V11.2
+                        `<span id="sel-live"></span>`;
                     document.getElementById('sel-desc').textContent = BUILDING_DEFS[ent.type].desc;
                     this.refreshLiveStatus();
                     if (ent.type === 'hq') this.renderItemPanel(ent);   // V11: Special Items Storage
@@ -429,6 +435,21 @@ defineGameMethods({
                     document.getElementById('queue-label').textContent = `BUILDING ${itemName.toUpperCase()}`;
                     document.getElementById('queue-progress-fill').style.width = `${(item.progress / item.totalTime) * 100}%`;
                     document.getElementById('queue-count').textContent = `x${ent.queue.length}`;
+                    // V11.2: one chip per pending order, each with a cancel button (refunds that order's cost)
+                    if (qList) {
+                        qList.style.display = 'flex';
+                        ent.queue.forEach((q, i) => {
+                            const d = q.isBattalion ? BATTALION_DEFS[q.unitType] : (q.isVehicle ? VEHICLE_DEFS[q.unitType] : UNIT_DEFS[q.unitType]);
+                            const chip = document.createElement('span');
+                            chip.className = 'q-chip' + (i === 0 ? ' first' : '');
+                            chip.title = `${d ? d.name : q.unitType}${i === 0 ? ' — in production' : ' — waiting'} · cancel refunds ${d ? d.scrap : 0} Scrap${d && d.fuel ? ` + ${d.fuel} Fuel` : ''}`;
+                            chip.innerHTML = `<span>${i + 1}. ${(d ? (d.shortLabel || d.name) : q.unitType).toUpperCase()}</span>`;
+                            const x = document.createElement('span'); x.className = 'q-x'; x.textContent = '✕'; x.title = 'Cancel this order (cost refunded)';
+                            x.addEventListener('click', (ev) => { ev.stopPropagation(); this.cancelQueuedProduction(ent, i); });
+                            chip.appendChild(x);
+                            qList.appendChild(chip);
+                        });
+                    }
                 } else if (ent.type === 'silo' && ent.missileCooldown > 0) {
                     qCont.style.display = 'flex';
                     document.getElementById('queue-label').textContent = `SILO RELOADING (${Math.ceil(ent.missileCooldown)}s)`;
@@ -437,7 +458,7 @@ defineGameMethods({
                 }
             } else if (ent.category === 'depot') {
                 document.getElementById('sel-stats').innerHTML =
-                    `<span style="color:#f2cc60">YIELD: +${ent.scrapRate} SCRAP, +${ent.fuelRate} FUEL / 5s</span>` +
+                    `<span style="color:#f2cc60">YIELD: +${Math.round(ent.scrapRate * this.getCollectorYieldMult())} SCRAP, +${Math.round(ent.fuelRate * this.getCollectorYieldMult())} FUEL / 5s (WITH A COLLECTOR)</span>` +
                     `<span>STATUS: ${ent.claimedBy ? 'CLAIMED' : 'UNCLAIMED'}</span>`;
                 document.getElementById('sel-desc').textContent = 'Select a Combat Engineer and build a Resource Collector [R] (or right-click this depot) to automate urban resource extraction.';
             } else if (ent.category === 'item') {

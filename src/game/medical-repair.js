@@ -9,11 +9,12 @@ defineGameMethods({
             !e.underConstruction && e.hp < e.maxHp;
     },
 
-    findRepairJob(x, y, range, zone = null) {
+    findRepairJob(x, y, range, zone = null, skip = null) {
         let best = null, bestScore = Infinity;
         for (const e of this.entities) {
             if (!this.isRepairable(e)) continue;
             if (zone && !this.inZone(zone, e.x, e.y)) continue;   // Update 10.1 fix: mechanic repair zone
+            if (skip && skip(e)) continue;                          // V11.2: unreachable inside the zone (remembered)
             const d = Math.hypot(e.x - x, e.y - y);
             if (d > range) continue;
             const score = d + (e.hp / e.maxHp) * 150; // prefer badly damaged, nearby equipment

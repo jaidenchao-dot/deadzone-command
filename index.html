@@ -50,7 +50,7 @@
         <div id="intel-hud">
             <button id="btn-intel" class="tactical-btn" style="border-color:#1b5e63; color:#56d4dd;" title="Toggle Survivor Intel Overlay — estimated survivor signal zones [J]">📡 INTEL [J]</button>
             <div class="res-pill res-survivors" id="pill-survivors" title="Survivors rescued and delivered to HQ, Barracks or Battalion HQ">SURVIVORS: <span id="ui-survivors">0</span></div>
-            <button id="btn-cheats" class="tactical-btn" title="Developer Cheat Menu: Infinite Resources, Instant Build, Instant Troop Production (Update 10.1)">🛠 CHEAT MENU</button>
+            <button id="btn-cheats" class="tactical-btn" title="Developer Cheat Menu: Infinite Resources, Instant Build, Instant Troop Production, Infinite Population, Fog of War (Update 10.1 / V11.2)">🛠 CHEAT MENU</button>
             <button id="btn-saveload" class="tactical-btn" style="border-color:#1f6feb; color:#a5d6ff;" title="Save / Load Game (game pauses while the menu is open)">💾 SAVE / LOAD</button>
         </div>
     </div>
@@ -97,6 +97,8 @@
                     <div id="queue-progress-bg"><div id="queue-progress-fill"></div></div>
                     <span id="queue-count" style="font-size:15px; color:#c9d1d9;">x1</span>
                 </div>
+                <!-- V11.2: every pending production order with its own cancel button -->
+                <div id="queue-list"></div>
             </div>
 
             <div id="multi-grid"></div>
@@ -140,7 +142,8 @@
             • <strong>V10 — Command &amp; Control:</strong> Hold <strong>Shift</strong> while giving ANY order to <em>queue</em> it (move waypoints, attacks, boarding, several blueprints…). <strong>AUTO PURSUE [P]</strong> is OFF by default: units hold their ground and shoot everything in range but never chase. <strong>STRICT TARGET [V]</strong> locks a unit onto one enemy. Weapons reload from magazines (watch the amber bar); tank turrets and roof guns rotate independently of the hull.<br>
             • <strong>V10 — Engineering &amp; Fortifications:</strong> Buildings start as <em>blueprints</em> — Combat Engineers must walk to the site and build them (more engineers = faster, with diminishing returns). Walls drag horizontally, vertically or in an L and join up with corners; nothing phases through them. Right-click a finished wall with infantry to man it from above; build a <strong>Turret</strong> on a wall for an elevated gun. New: <strong>Watchtower [O]</strong> (long sight line) and <strong>Food Delivery Personnel</strong> (Barracks) with <strong>SET DELIVERY ZONE [Z]</strong>. Supply trucks carry 75% of their old cargo and serve 6 troops + 1 vehicle at a time. Planes never hover: they circle objectives and fly bombing passes.<br>
             • <strong>V11 — Radios, Tactical Map &amp; Fire Support:</strong> Your HQ holds 5 <strong>Radios</strong> (select HQ → SPECIAL ITEMS STORAGE → DEPLOY ITEM, then right-click the radio with a soldier or ground vehicle to pick it up and <em>EQUIP</em> it). An equipped radio operator observes everything in its own view range; open the <strong>🗺 TACTICAL MAP [Tab]</strong>, select a Howitzer or Missile Silo, pick a mission type and click coordinates <em>inside radio coverage</em> to confirm a fire mission. Artillery now only engages automatically within 13 tiles (toggle <strong>HOLD FIRE [H]</strong>); radio-directed missions reach any observed point with slightly growing dispersion, and its shells — like cruise missiles — <em>hit your own troops and buildings</em>. Coordinates are measured from the HQ at (0,0). Items can be dropped, stored at HQ, and are left behind when their carrier dies. Vehicles and aircraft get radios only from a <em>Combat Mechanic</em> (INSTALL RADIO [B]). Three single-use <strong>A-10 Airstrike Flares</strong> lie beside the hive nearest your LZ: pick one up with a soldier and call a GAU-8 gun run. Click-and-drag now places rows of any structure.<br>
-            • <strong>Controls:</strong> <strong>W A S D / Arrow Keys</strong> Move camera &bull; <strong>Shift</strong> Queue orders &bull; <strong>X</strong> Stop &bull; <strong>H</strong> Hold &bull; <strong>U</strong> Unload &bull; <strong>P</strong> Auto Pursue &bull; <strong>V</strong> Strict Target &bull; <strong>Tab</strong> Tactical Map &bull; <strong>Mouse Wheel / +/-</strong> Zoom &bull; <strong>Space</strong> Tactical Pause &bull; <strong>F1–F4</strong> Formations &bull; <strong>[1]–[6]</strong> Squads &bull; <strong>💾</strong> Save / Load &bull; <strong>⏏</strong> Return to Main Menu (in the menu).
+            • <strong>V11.2 — Bridges, Rotation &amp; Walls:</strong> New York's ten bridges are longer and sit 1 north / 4 west / 5 east, with abandoned cars on the decks; you may build on a bridge only from the island up to its <em>midpoint</em> (a red line shows the limit while placing). <strong>Hold R</strong> and move the mouse to rotate the <em>A-10 strip</em>, a <em>LINE / COLUMN</em> fire-mission sheaf on the Tactical Map, or a <em>troop formation</em> (select 2+ units, hold R over the destination, release to keep the facing, click to confirm); a quick tap of R is still the normal hotkey. <strong>Q</strong> cancels any placement, targeting or preview. The Tactical Map opens framed on what you have discovered and pans with <strong>WASD</strong>; edge scrolling is gone. Walls have <em>5x</em> health and three <strong>UPGRADE WALL [U]</strong> tiers (each doubles max HP; tier 3 shows armoured plating), and soldiers climb a wall from whichever side they approach. Production queues show every order with a cancel button (cost refunded). You start with two Humvees, collectors yield 1.5x, a Combat Mechanic with a repair zone never leaves it, and the Cheat Menu gained a <strong>Fog of War</strong> toggle.<br>
+            • <strong>Controls:</strong> <strong>W A S D / Arrow Keys</strong> Move camera (also pans the Tactical Map) &bull; <strong>Hold R</strong> Rotate strike / sheaf / formation &bull; <strong>Q</strong> Cancel placement / targeting &bull; <strong>Shift</strong> Queue orders &bull; <strong>X</strong> Stop &bull; <strong>H</strong> Hold &bull; <strong>U</strong> Unload / Upgrade wall &bull; <strong>P</strong> Auto Pursue &bull; <strong>V</strong> Strict Target &bull; <strong>Tab</strong> Tactical Map &bull; <strong>Mouse Wheel / +/-</strong> Zoom &bull; <strong>Space</strong> Tactical Pause &bull; <strong>F1–F4</strong> Formations &bull; <strong>[1]–[6]</strong> Squads &bull; <strong>💾</strong> Save / Load &bull; <strong>⏏</strong> Return to Main Menu (in the menu).
         </div>
         </div>
         <div class="home-panel" data-panel="map" style="display:none">
@@ -212,7 +215,7 @@
                     <div class="tac-sec-title" data-key="legend">LEGEND</div>
                     <span class="lg lg-friend">▣</span> FRIENDLY (X = INFANTRY, ◯ = VEHICLE, ^ = AIRCRAFT) &nbsp; <span class="lg lg-fire">■</span> HOWITZER / SILO &nbsp; <span class="lg lg-radio">◎</span> RADIO OPERATOR + COVERAGE<br>
                     <span class="lg lg-enemy">◆</span> HIVE / INFECTED (DETECTED ONLY) &nbsp; <span class="lg lg-merc">▲</span> BANDITS &nbsp; <span class="lg lg-surv">○</span> SURVIVORS &nbsp; <span class="lg lg-item">■</span> SPECIAL ITEM<br>
-                    GRID: 1 UNIT = 1 TILE · ORIGIN (0,0) = STARTING HQ · +X EAST, +Y NORTH &nbsp; DRAG / MIDDLE-DRAG = PAN · WHEEL = ZOOM · SHIFT-CLICK ASSETS = SELECT SEVERAL (ALL FIRE) · RIGHT-CLICK = CANCEL · CLICK A SECTION TITLE TO FOLD IT
+                    GRID: 1 UNIT = 1 TILE · ORIGIN (0,0) = STARTING HQ · +X EAST, +Y NORTH &nbsp; DRAG / MIDDLE-DRAG / WASD = PAN · WHEEL = ZOOM · SHIFT-CLICK ASSETS = SELECT SEVERAL (ALL FIRE) · HOLD R = ROTATE A LINE / COLUMN SHEAF · Q / RIGHT-CLICK = CANCEL · CLICK A SECTION TITLE TO FOLD IT
                 </div>
             </div>
         </div>
@@ -255,6 +258,7 @@
     <script src="src/data/config.js"></script>
     <script src="src/data/settings.js"></script>
     <script src="src/data/layouts.js"></script>
+    <script src="src/data/layouts-nyc.js"></script>
     <script src="src/data/definitions.js"></script>
     <script src="src/engine/sound.js"></script>
     <script src="src/engine/sprites.js"></script>
@@ -269,6 +273,7 @@
     <script src="src/game/fire-support.js"></script>
     <script src="src/game/tactical-map.js"></script>
     <script src="src/game/airstrike.js"></script>
+    <script src="src/game/rotation-controls.js"></script>
     <script src="src/game/command-queue.js"></script>
     <script src="src/game/combat-control.js"></script>
     <script src="src/game/engineering.js"></script>
@@ -277,6 +282,7 @@
     <script src="src/game/food-delivery.js"></script>
     <script src="src/game/session.js"></script>
     <script src="src/game/world-map.js"></script>
+    <script src="src/game/nyc-map.js"></script>
     <script src="src/game/infinite-map.js"></script>
     <script src="src/game/entities.js"></script>
     <script src="src/game/survivors-mercs.js"></script>

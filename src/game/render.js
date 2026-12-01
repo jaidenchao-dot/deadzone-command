@@ -28,6 +28,7 @@ defineGameMethods({
         const endCol = Math.min(MAP_COLS - 1, Math.ceil((this.cam.x + viewW) / TILE_SIZE));
         const startRow = Math.max(0, Math.floor(this.cam.y / TILE_SIZE));
         const endRow = Math.min(MAP_ROWS - 1, Math.ceil((this.cam.y + viewH) / TILE_SIZE));
+        const reveal = this.fogRevealed();   // V11.2: Fog of War cheat — draw every generated tile, no fog layer
 
         ctx.save();
         ctx.scale(z, z);
@@ -41,7 +42,7 @@ defineGameMethods({
             const fRow = this.fog[r];
             if (!fRow) continue;
             for (let c = startCol; c <= endCol; c++) {
-                if (!fRow[c]) continue;
+                if (!fRow[c] && !(reveal && fRow[c] !== undefined)) continue;
                 const tile = this.terrain[r][c];
                 const px = c * TILE_SIZE;
                 const py = r * TILE_SIZE;
@@ -51,10 +52,57 @@ defineGameMethods({
                     ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
                     continue;
                 }
-                const spr = SpriteBank['tile_' + tile];
+                // V11.1: the designed island carries per-tile render metadata (lane markings, deck direction)
+                const meta = (!this.infinite && this.layout.meta) ? this.layout.meta[r * MAP_COLS + c] : -1;
+                const spr = tile === 'bridge' ? (meta === NYC_META.deckV ? SpriteBank.tile_bridge_v : SpriteBank.tile_bridge_h)
+                          : (tile === 'mainland' ? SpriteBank.tile_mainland[(c * 7 + r * 13) % SpriteBank.tile_mainland.length] : SpriteBank['tile_' + tile]);
                 if (spr) ctx.drawImage(spr, px, py);
 
-                if (tile === 'road') {
+                if (tile === 'water' || tile === 'quay') {
+                    // V11.1: shoreline — a pale lapping edge on the water side of the island and far shores, a dark
+                    // seawall cap on the quay side
+                    const tRow = this.terrain[r], up = this.terrain[r - 1], dn = this.terrain[r + 1];
+                    const isW = (v) => v === 'water';
+                    if (tile === 'water') {
+                        ctx.fillStyle = 'rgba(120, 170, 200, 0.22)';
+                        if (up && !isW(up[c]) && up[c] !== undefined) ctx.fillRect(px, py, TILE_SIZE, 2);
+                        if (dn && !isW(dn[c]) && dn[c] !== undefined) ctx.fillRect(px, py + TILE_SIZE - 2, TILE_SIZE, 2);
+                        if (!isW(tRow[c - 1]) && tRow[c - 1] !== undefined) ctx.fillRect(px, py, 2, TILE_SIZE);
+                        if (!isW(tRow[c + 1]) && tRow[c + 1] !== undefined) ctx.fillRect(px + TILE_SIZE - 2, py, 2, TILE_SIZE);
+                    } else {
+                        ctx.fillStyle = '#20262d';
+                        if (up && isW(up[c])) ctx.fillRect(px, py, TILE_SIZE, 3);
+                        if (dn && isW(dn[c])) ctx.fillRect(px, py + TILE_SIZE - 3, TILE_SIZE, 3);
+                        if (isW(tRow[c - 1])) ctx.fillRect(px, py, 3, TILE_SIZE);
+                        if (isW(tRow[c + 1])) ctx.fillRect(px + TILE_SIZE - 3, py, 3, TILE_SIZE);
+                    }
+                } else if (tile === 'road' && meta >= 0) {
+                    if (meta === NYC_META.avC && r % 2 === 0) {
+                        ctx.fillStyle = 'rgba(210, 153, 34, 0.45)';
+                        ctx.fillRect(px + 14, py + 4, 2, 10); ctx.fillRect(px + 17, py + 4, 2, 10);
+                    } else if (meta === NYC_META.stC && c % 2 === 0) {
+                        ctx.fillStyle = 'rgba(210, 153, 34, 0.45)';
+                        ctx.fillRect(px + 4, py + 14, 10, 2); ctx.fillRect(px + 4, py + 17, 10, 2);
+                    } else if (meta === NYC_META.avE && r % 2 === 0) {
+                        ctx.fillStyle = 'rgba(210, 153, 34, 0.4)';
+                        ctx.fillRect(px + 30, py + 4, 2, 10);
+                    } else if (meta === NYC_META.stE && c % 2 === 0) {
+                        ctx.fillStyle = 'rgba(210, 153, 34, 0.4)';
+                        ctx.fillRect(px + 4, py + 30, 10, 2);
+                    } else if (meta === NYC_META.cross) {
+                        // crosswalk bars at the intersection's edges
+                        ctx.fillStyle = 'rgba(230, 237, 243, 0.16)';
+                        const up = this.terrain[r - 1], dn = this.terrain[r + 1], tRow = this.terrain[r];
+                        if (up && up[c] !== 'road') ctx.fillRect(px + 3, py + 1, 26, 3);
+                        if (dn && dn[c] !== 'road') ctx.fillRect(px + 3, py + TILE_SIZE - 4, 26, 3);
+                        if (tRow[c - 1] !== 'road') ctx.fillRect(px + 1, py + 3, 3, 26);
+                        if (tRow[c + 1] !== 'road') ctx.fillRect(px + TILE_SIZE - 4, py + 3, 3, 26);
+                    } else if (meta === NYC_META.ring && (c + r) % 2 === 0) {
+                        // ring highway: faint lane edge studs
+                        ctx.fillStyle = 'rgba(230, 237, 243, 0.08)';
+                        ctx.fillRect(px + 15, py + 15, 2, 2);
+                    }
+                } else if (tile === 'road') {
                     // Avenue centerlines & intersection crosswalk stripes
                     const isAvCenter = this.infinite ? (c % INF_CHUNK === 1) : this.layout.avenueCenters.includes(c);
                     const isStCenter = this.infinite ? (r % INF_CHUNK === 1) : this.layout.streetCenters.includes(r);
@@ -75,6 +123,9 @@ defineGameMethods({
                 }
             }
         }
+
+        // V11.1: bridge structures (rails, piers, towers, cables, checkpoint signs) sit on the terrain
+        this.renderBridges(ctx, this.cam.x, this.cam.y, this.cam.x + viewW, this.cam.y + viewH);
 
         // Update 5: per-city ground palette (Manhattan unchanged)
         if (this.mapDef && this.mapDef.tint) {
@@ -100,7 +151,7 @@ defineGameMethods({
 
             const midC = Math.floor((d.c1 + d.c2) / 2);
             const midR = Math.floor((d.r1 + d.r2) / 2);
-            if (this.fog[midR] && this.fog[midR][midC] > 0) {
+            if (reveal || (this.fog[midR] && this.fog[midR][midC] > 0)) {
                 ctx.font = 'bold 18px VT323, monospace';
                 ctx.fillStyle = d.status === 'reclaimed' ? 'rgba(126, 231, 135, 0.32)' : 'rgba(201, 209, 217, 0.22)';
                 ctx.fillText(`${d.name.toUpperCase()} [${d.status.toUpperCase()}]`, x1 + 14, y1 + 22);
@@ -161,7 +212,7 @@ defineGameMethods({
         for (const prop of this.cityProps) {
             const tc = Math.floor(prop.x / TILE_SIZE);
             const tr = Math.floor(prop.y / TILE_SIZE);
-            if (!this.fog[tr] || !this.fog[tr][tc]) continue;
+            if (!this.fog[tr] || (!this.fog[tr][tc] && !(reveal && this.fog[tr][tc] !== undefined))) continue;
             if (this.infinite && !this.renderChunks.has(prop._ck)) continue;
             const spr = SpriteBank['prop_' + prop.type];
             if (!spr) continue;
@@ -175,7 +226,7 @@ defineGameMethods({
         // 5. NYC Skyscrapers, Brownstones, Warehouses & Ruined Buildings (2.5D Pixel Art)
         for (const b of this.cityStructures) {
             if (b.x + b.pxW < this.cam.x || b.x > this.cam.x + viewW || b.y + b.pxH < this.cam.y || b.y > this.cam.y + viewH) continue;
-            let anyExplored = false;
+            let anyExplored = reveal && !!this.fog[b.r] && this.fog[b.r][b.c] !== undefined;
             for (let rr = b.r; rr < b.r + b.h && !anyExplored; rr++) {
                 for (let cc = b.c; cc < b.c + b.w; cc++) {
                     if (this.fog[rr] && this.fog[rr][cc] > 0) { anyExplored = true; break; }
@@ -500,10 +551,14 @@ defineGameMethods({
             ctx.stroke();
         }
 
+        // 12b. V11.2: formation preview (hold R to rotate it, click to confirm, Q to cancel)
+        if (this.formPreview && !this.tacOpen) this.renderFormationPreview(ctx);
+
         // 13. Building Placement Ghost & Draggable Wall/Gate Preview
         if (this.buildPlacementType) {
             const def = BUILDING_DEFS[this.buildPlacementType];
             const half = (def.size * TILE_SIZE) / 2;
+            this.renderBridgeBoundaries(ctx);   // V11.2: the construction limit of any bridge near the cursor
 
             if (this.isDragBuilding && this.dragBuildTiles.length > 0) {
                 this.dragBuildTiles.forEach(t => {
@@ -561,8 +616,8 @@ defineGameMethods({
             ctx.stroke();
         }
 
-        // 15. Fog of War Layer
-        for (let r = startRow; r <= endRow; r++) {
+        // 15. Fog of War Layer (V11.2: skipped while the Fog of War cheat reveals the map)
+        for (let r = reveal ? endRow + 1 : startRow; r <= endRow; r++) {
             for (let c = startCol; c <= endCol; c++) {
                 const state = this.fog[r][c];
                 if (state === 0) {

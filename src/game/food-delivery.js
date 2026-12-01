@@ -17,7 +17,15 @@ defineGameMethods({
         const tiles = `${Math.round((u.zone.x2 - u.zone.x1) / TILE_SIZE)}x${Math.round((u.zone.y2 - u.zone.y1) / TILE_SIZE)} TILES`;
         if (u.type === 'mechanic') {
             u.autoRepairScan = 0;
-            if (!quiet) { sfx.playRadioAck('confirm'); this.showRadio(`🔧 ${u.name.toUpperCase()}: REPAIR ZONE SET (${tiles}) — REPAIRS EVERYTHING INSIDE IT.`); }
+            // V11.2: the zone is a hard boundary — drop a job outside the new rectangle, forget unreachable-task memory,
+            // and lock the mechanic in as soon as it stands inside (it walks in first if the zone was drawn elsewhere)
+            u._badJobs = null;
+            if (u.state === 'repair' && u.targetId) { const t = this.getEntityById(u.targetId); if (!t || !this.inZone(u.zone, t.x, t.y)) { u.state = 'idle'; u.targetId = null; u.repairing = false; } }
+            if (u.state === 'move' && u.targetPos && !this.inZone(u.zone, u.targetPos.x, u.targetPos.y)) { u.state = 'idle'; u.targetPos = null; }
+            if (u.orders) u.orders = u.orders.filter(o => { const p = this.orderPoint(o); return !p || this.inZone(u.zone, p.x, p.y) || o.kind === 'setzone' || o.kind === 'hold'; });
+            if (u.nav) { u.nav.path = null; u.nav.losT = 0; }
+            this.syncZoneBounds(u);
+            if (!quiet) { sfx.playRadioAck('confirm'); this.showRadio(`🔧 ${u.name.toUpperCase()}: REPAIR ZONE SET (${tiles}) — STAYS INSIDE IT AND REPAIRS EVERYTHING THERE.`); }
             return;
         }
         u.fd = { job: null, status: 'WAITING', scan: 0 };
@@ -31,11 +39,63 @@ defineGameMethods({
     clearDeliveryZone(u) {
         if (!u) return;
         u.zone = null;
+        u._bnd = null; u._zoneLocked = false; u._badJobs = null;   // V11.2
         if (u.fd) this.fdReleaseClaims(u);
         u.fd = { job: null, status: 'NO ZONE', scan: 0 };
     },
 
     inZone(z, x, y) { return !!z && x >= z.x1 && x <= z.x2 && y >= z.y1 && y <= z.y2; },
+
+    // ---- V11.2: strict operating zone (mechanic) -------------------------------------------------------------
+    // Once the mechanic stands inside its rectangle it is LOCKED in: pathfinding, straight-line moves and formation
+    // snapping treat every tile outside as solid (ent._bnd, see navPassable) and its body is clamped to the zone each
+    // frame, so it can neither chase a job across the boundary nor be pushed out. A mechanic outside a freshly drawn
+    // zone is not locked yet — it walks in first (the idle logic in updateFriendlyMobile), then the lock engages.
+    syncZoneBounds(u) {
+        if (!u || u.type !== 'mechanic' || !u.zone) { if (u) { u._bnd = null; u._zoneLocked = false; } return false; }
+        if (!this.inZone(u.zone, u.x, u.y)) { u._bnd = null; u._zoneLocked = false; return false; }
+        const z = u.zone;
+        u._bnd = { c0: Math.floor(z.x1 / TILE_SIZE), r0: Math.floor(z.y1 / TILE_SIZE), c1: Math.floor((z.x2 - 1) / TILE_SIZE), r1: Math.floor((z.y2 - 1) / TILE_SIZE) };
+        u._zoneLocked = true;
+        return true;
+    },
+
+    // keep a locked mechanic's whole body inside the rectangle (collision pushes never carry it across the line)
+    clampToZone(u) {
+        if (!u._zoneLocked || !u.zone) return;
+        const z = u.zone, r = u.radius || 9;
+        const nx = Math.max(z.x1 + r, Math.min(z.x2 - r, u.x)), ny = Math.max(z.y1 + r, Math.min(z.y2 - r, u.y));
+        if (nx !== u.x || ny !== u.y) { u.x = nx; u.y = ny; u.vx = 0; u.vy = 0; u._fs = 0; }
+    },
+
+    // the point an out-of-zone mechanic walks to: the open tile nearest the zone's centre
+    zoneEntryPoint(u) {
+        const z = u.zone, cx = (z.x1 + z.x2) / 2, cy = (z.y1 + z.y2) / 2;
+        const i = this.navNearestPassable(Math.floor(cx / TILE_SIZE), Math.floor(cy / TILE_SIZE), u, false, 6);
+        return i >= 0 ? { x: (i % MAP_COLS) * TILE_SIZE + 16, y: Math.floor(i / MAP_COLS) * TILE_SIZE + 16 } : { x: cx, y: cy };
+    },
+
+    // can the mechanic reach `target` without leaving its zone? Unreachable targets are remembered for a while so the
+    // same impossible job is not re-tried every scan
+    zoneTaskReachable(u, target) {
+        if (!u._zoneLocked) return true;
+        if (u._badJobs && u._badJobs[target.id] > this.elapsedTime) return false;
+        const path = this.navFindPath(u, u.x, u.y, target.x, target.y, 4000);
+        const end = path && path.length ? path[path.length - 1] : null;
+        const ok = !!end && Math.hypot(end[0] - target.x, end[1] - target.y) <= (target.radius || 14) + u.radius + 40;
+        if (!ok) { if (!u._badJobs) u._badJobs = {}; u._badJobs[target.id] = this.elapsedTime + 20; }
+        return ok;
+    },
+
+    // an order aimed outside a zoned mechanic's rectangle is refused (direct and Shift-queued alike)
+    zoneRejectsOrder(u, o) {
+        if (!u || u.type !== 'mechanic' || !u.zone || !o) return false;
+        if (o.kind === 'hold' || o.kind === 'stop' || o.kind === 'setzone') return false;
+        const p = this.orderPoint(o);
+        if (!p || this.inZone(u.zone, p.x, p.y)) return false;
+        if (this.elapsedTime - (u._zoneMsgAt || -9) > 2) { u._zoneMsgAt = this.elapsedTime; sfx.playRadioAck('alert'); this.showRadio(`🔧 ${u.name.toUpperCase()}: THAT IS OUTSIDE ITS REPAIR ZONE — ORDER REFUSED (MOVE THE ZONE [Z] TO SEND IT THERE).`); }
+        return true;
+    },
 
     // Food sources inside the zone: supply vehicles carrying rations, and the Command Center (buys rations for scrap)
     fdSources(u) {

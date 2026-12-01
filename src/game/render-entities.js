@@ -179,7 +179,9 @@ defineGameMethods({
                 } else if (ent.type === 'wall') {
                     // Update 10: connected wall pieces (corners / junctions / ladders follow the neighbour mask)
                     const m = this.wallMask(ent);
-                    const spr = m === 0 ? (this.wallOrientation(ent) === 'v' ? SpriteBank.wall_lone_v : SpriteBank.wall_lone_h) : SpriteBank.wall_mask[m];
+                    // V11.2: tier 3 draws the armoured plating set (same keys / masks / footprint); tiers 0-2 the original art
+                    const t3 = (ent.tier || 0) >= 3 && SpriteBank.wall_mask_t3;
+                    const spr = m === 0 ? (this.wallOrientation(ent) === 'v' ? (t3 ? SpriteBank.wall_lone_v_t3 : SpriteBank.wall_lone_v) : (t3 ? SpriteBank.wall_lone_h_t3 : SpriteBank.wall_lone_h)) : (t3 ? SpriteBank.wall_mask_t3[m] : SpriteBank.wall_mask[m]);
                     ctx.drawImage(spr, ent.x - 16, ent.y - 16);
                 } else if (ent.type === 'watchtower') {
                     const spr = SpriteBank.bld_watchtower;

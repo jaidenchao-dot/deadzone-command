@@ -9,7 +9,9 @@ const CHEAT_DEFS = [
     { key: 'infiniteResources', label: '∞ INFINITE RESOURCES', desc: 'Scrap & Fuel never run out. The real stockpile is restored when switched off.' },
     { key: 'instantBuild', label: '🏗 INSTANT BUILD', desc: 'Newly placed buildings are finished at once — no engineers, no construction time. Costs still apply. Existing blueprints keep their progress.' },
     { key: 'instantProduction', label: '⚡ INSTANT TROOP PRODUCTION', desc: 'Queued troops, battalions & vehicles are produced immediately (costs, population & armory requirements still apply).' },
-    { key: 'infinitePop', label: '👥 INFINITE POPULATION', desc: 'The command limit never blocks production (POP shows ∞). Switching it off restores the normal limit; nothing is deleted.' }
+    { key: 'infinitePop', label: '👥 INFINITE POPULATION', desc: 'The command limit never blocks production (POP shows ∞). Switching it off restores the normal limit; nothing is deleted.' },
+    // V11.2: the toggle shows the FOG state (ON = normal visibility, OFF = the playable map is revealed for testing)
+    { key: 'noFog', label: '🌫 FOG OF WAR', fogToggle: true, desc: 'ON: normal exploration & visibility. OFF (cheat active): the whole playable map is shown without fog — units, buildings and terrain included. Exploration data is untouched and radio coverage is NOT granted; switching back ON restores the normal rules at once.' }
 ];
 // Panels that get a collapse arrow. `axis`: which way the panel folds (for the arrow glyph).
 const UI_PANELS = [
@@ -36,10 +38,14 @@ defineGameMethods({
             if (this.infiniteResources !== on) this.toggleInfiniteResources();
             return;
         }
-        if (!this.cheats) this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false };
+        if (!this.cheats) this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false, noFog: false };
         if (this.cheats[key] === on) return;
         this.cheats[key] = on;
         sfx.playRadioAck('select');
+        if (key === 'noFog') {   // V11.2: the real fog data is kept; only what is DISPLAYED / targetable changes
+            this._tacLayer = null; this._miniCache = null;
+            this.showRadio(on ? '🌫 FOG OF WAR OFF — THE PLAYABLE MAP IS REVEALED (DEVELOPMENT VIEW; RADIO COVERAGE UNCHANGED).' : '🌫 FOG OF WAR ON — NORMAL VISIBILITY RESTORED.');
+        }
         if (key === 'infinitePop') { this.showRadio(on ? '👥 INFINITE POPULATION ENABLED — COMMAND LIMIT LIFTED.' : '👥 INFINITE POPULATION DISABLED — NORMAL COMMAND LIMIT RESTORED.'); if (this.running) { this.recalcPopulation(); this.updateHUDReadouts(); } }
         if (key === 'instantBuild') this.showRadio(on ? '🏗 INSTANT BUILD ENABLED — NEW BLUEPRINTS COMPLETE IMMEDIATELY.' : '🏗 INSTANT BUILD DISABLED — ENGINEERS BUILD BLUEPRINTS AGAIN.');
         if (key === 'instantProduction') {
@@ -98,8 +104,10 @@ defineGameMethods({
         let active = 0;
         rows.querySelectorAll('.cheat-toggle').forEach(tg => {
             const on = this.cheatOn(tg.dataset.cheat);
+            const def = CHEAT_DEFS.find(d => d.key === tg.dataset.cheat);
             if (on) active++;
-            tg.textContent = on ? 'ON' : 'OFF';
+            // V11.2: the Fog of War row reads as the fog state (cheat active = fog OFF)
+            tg.textContent = def && def.fogToggle ? (on ? 'OFF' : 'ON') : (on ? 'ON' : 'OFF');
             tg.classList.toggle('on', on);
         });
         const allBtn = document.getElementById('btn-cheats-all');

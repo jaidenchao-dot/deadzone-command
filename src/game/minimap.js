@@ -18,7 +18,8 @@ defineGameMethods({
         // V11: the terrain / fog / structure base is cached and refreshed a few times a second (the larger island
         // map would otherwise cost ~20k fillRects per frame); everything that moves is drawn live below.
         const now = performance.now();
-        const key = M.c0 + ':' + M.r0 + ':' + mw + ':' + mh;
+        const reveal = this.fogRevealed();   // V11.2
+        const key = M.c0 + ':' + M.r0 + ':' + mw + ':' + mh + (reveal ? ':R' : '');
         if (!this._miniCache || this._miniCache.key !== key || now - this._miniCacheAt > 350) {
             if (!this._miniCache || this._miniCache.key !== key) { const cv = document.createElement('canvas'); cv.width = mw; cv.height = mh; this._miniCache = { key, cv }; }
             const bc = this._miniCache.cv.getContext('2d');
@@ -29,15 +30,18 @@ defineGameMethods({
                 for (let c = M.c0; c < M.c0 + M.cols; c++) {
                     const t = tRow[c];
                     if (t === undefined) continue;
-                    if (t === 'water') {
-                        bc.fillStyle = '#0e1d2b';
+                    if (t === 'water' || t === 'mainland') {
+                        bc.fillStyle = t === 'water' ? '#0e1d2b' : '#141a20';   // V11.1: far shores
                         bc.fillRect((c - M.c0) * sx, (r - M.r0) * sy, sx + 0.5, sy + 0.5);
                         continue;
                     }
-                    if (!fRow[c]) continue;
+                    if (!fRow[c] && !(reveal && fRow[c] !== undefined)) continue;
                     bc.fillStyle = t === 'road' ? '#363d47' :
                                    (t === 'park' ? '#243622' :
-                                   (t === 'rubble' ? '#4f433c' : '#262c34'));
+                                   (t === 'rubble' ? '#4f433c' :
+                                   (t === 'bridge' ? '#6e7681' :     // V11.1
+                                   (t === 'quay' ? '#3a4048' :
+                                   (t === 'checkpoint' ? '#b4552d' : '#262c34')))));
                     bc.fillRect((c - M.c0) * sx, (r - M.r0) * sy, sx + 0.5, sy + 0.5);
                 }
             }
@@ -73,14 +77,14 @@ defineGameMethods({
             } else if (ent.faction === 'zombie') {
                 const tc = Math.floor(ent.x / TILE_SIZE);
                 const tr = Math.floor(ent.y / TILE_SIZE);
-                if (this.fog[tr] && this.fog[tr][tc] === 2) {
+                if (reveal ? this.isWorldPointVisible(ent.x, ent.y) : (this.fog[tr] && this.fog[tr][tc] === 2)) {
                     mctx.fillStyle = '#f85149';
                     mctx.fillRect(mx - 1, my - 1, 2, 2);
                 }
             } else if (ent.faction === 'merc' || ent.faction === 'survivor' || ent.category === 'shelter') {
                 const tc = Math.floor(ent.x / TILE_SIZE);
                 const tr = Math.floor(ent.y / TILE_SIZE);
-                const f = this.fog[tr] ? this.fog[tr][tc] : 0;
+                const f = reveal ? (this.isWorldPointVisible(ent.x, ent.y) ? 2 : 0) : (this.fog[tr] ? this.fog[tr][tc] : 0);
                 if (ent.category === 'merc' && f === 2) {
                     mctx.fillStyle = '#ffa657';
                     mctx.fillRect(mx - 1, my - 1, 2, 2);
