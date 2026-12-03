@@ -32,6 +32,7 @@ defineGameMethods({
             if (d < bestD) { bestD = d; best = m; }
         }
         if (!best) return null;
+        best._autoBlock = null;   // a player order lifts the STOP memory
         best.state = 'repair';
         best.targetId = target.id;
         best.targetPos = null;
@@ -45,36 +46,56 @@ defineGameMethods({
             p.hp > 0 && p.hp < p.maxHp;
     },
 
-    // Update 6: Medic Tent — most-injured friendly human in range is treated until full, then the next one
+    // Update 6: Medic Tent — the most-injured friendly humans in range are treated until full, then the next ones.
+    // V11.3: several beds at once (medicTentSpec: 3 at tier 0, 5 / 8 after the upgrades) at the tier's rate; a patient
+    // keeps its bed until healed or out of reach (no flicker), the free beds are refilled on the scan timer only, and a
+    // soldier standing between two tents is treated by ONE of them per frame (no stacked healing).
     updateMedicTent(tent, dt) {
         const R = tent.healRadius || BUILDING_DEFS.medictent.healRadius;
-        let patient = tent.healTargetId ? this.getEntityById(tent.healTargetId) : null;
-        if (patient && (!this.isHealable(tent, patient) || patient.hoistTimer > 0 || Math.hypot(patient.x - tent.x, patient.y - tent.y) > R + 10)) {
-            patient = null;
-            tent.healTargetId = null;
+        const spec = this.medicTentSpec(tent);
+        const rate = spec.rate;
+        if (!Array.isArray(tent.healTargetIds)) tent.healTargetIds = tent.healTargetId ? [tent.healTargetId] : [];
+        const ids = tent.healTargetIds;
+        // 1. validate the occupied beds
+        let k = 0;
+        for (let i = 0; i < ids.length; i++) {
+            const p = this.getEntityById(ids[i]);
+            if (!p || !this.isHealable(tent, p) || p.hoistTimer > 0 || Math.hypot(p.x - tent.x, p.y - tent.y) > R + 10) continue;
+            if (ids.indexOf(ids[i]) !== i) continue;   // never the same patient twice
+            ids[k++] = ids[i];
         }
-        if (!patient) {
+        ids.length = Math.min(k, spec.slots);
+        // 2. free beds: look for the most injured troops in range (not every frame)
+        if (ids.length < spec.slots) {
             tent.healScan = (tent.healScan || 0) - dt;
-            if (tent.healScan > 0) return;
-            tent.healScan = MEDIC_TENT_HEAL_SCAN;
-            let best = null, bestRatio = 1;
-            this.forEachInRadius(tent.x, tent.y, R, (e) => {
-                if (!this.isHealable(tent, e)) return;
-                if (Math.hypot(e.x - tent.x, e.y - tent.y) > R) return;
-                const ratio = e.hp / e.maxHp;
-                if (ratio < bestRatio) { bestRatio = ratio; best = e; }
-            });
-            if (!best) return;
-            patient = best;
-            tent.healTargetId = best.id;
+            if (tent.healScan <= 0) {
+                tent.healScan = MEDIC_TENT_HEAL_SCAN;
+                const cands = [];
+                this.forEachInRadius(tent.x, tent.y, R, (e) => {
+                    if (!this.isHealable(tent, e) || e.hoistTimer > 0 || ids.includes(e.id)) return;
+                    if (Math.hypot(e.x - tent.x, e.y - tent.y) > R) return;
+                    cands.push(e);
+                });
+                cands.sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp));
+                for (const e of cands) { if (ids.length >= spec.slots) break; ids.push(e.id); }
+            }
         }
-        patient.hp = Math.min(patient.maxHp, patient.hp + (tent.healRate || BUILDING_DEFS.medictent.healRate) * dt);
+        tent.healTargetId = ids.length ? ids[0] : null;   // legacy field (older saves / displays)
+        if (!ids.length) return;
+        // 3. treat every patient in a bed
         tent.healFx = (tent.healFx || 0) + dt;
-        if (tent.healFx >= 0.6) {
-            tent.healFx = 0;
-            this.particles.push({ x: patient.x + (Math.random() - 0.5) * 10, y: patient.y - 12, vy: -16, text: '+', color: '#ff7b72', life: 0.7, maxLife: 0.7 });
+        const fx = tent.healFx >= 0.6;
+        if (fx) tent.healFx = 0;
+        for (let i = ids.length - 1; i >= 0; i--) {
+            const p = this.getEntityById(ids[i]);
+            if (!p) { ids.splice(i, 1); continue; }
+            if (p._tentHealFrame === this.frameStamp) continue;   // another tent already treated them this frame
+            p._tentHealFrame = this.frameStamp;
+            p.hp = Math.min(p.maxHp, p.hp + rate * dt);
+            if (fx) this.particles.push({ x: p.x + (Math.random() - 0.5) * 10, y: p.y - 12, vy: -16, text: '+', color: '#ff7b72', life: 0.7, maxLife: 0.7 });
+            if (p.hp >= p.maxHp) ids.splice(i, 1);
         }
-        if (patient.hp >= patient.maxHp) tent.healTargetId = null;
+        tent.healTargetId = ids.length ? ids[0] : null;
     },
 
     updateMedicPassiveHeal(medic, dt) {

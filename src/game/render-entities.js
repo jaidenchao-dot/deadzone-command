@@ -165,7 +165,15 @@ defineGameMethods({
         if (ent.category === 'building') {
             const pxSize = ent.size * TILE_SIZE;
             const mounted = ent.type === 'turret' && ent.mountedOn;   // Update 10: wall-mounted turret sits above its wall
-            const lift = mounted ? 9 : 0;
+            // V11.3: a mounted turret is centred on its wall section's mount point (the same geometry for horizontal,
+            // vertical and upgraded sections — no fixed 9 px offset that only suited one orientation); its elevation is
+            // shown by a drop shadow and a small lift, not by sliding it off the wall
+            const mp = mounted ? this.turretMountPoint(ent) : null;
+            const lift = mounted ? mp.lift : 0;
+            if (mounted) {
+                ctx.fillStyle = 'rgba(0,0,0,0.35)';
+                ctx.beginPath(); ctx.ellipse(mp.x + 1, mp.y + 3, 13, 6, 0, 0, Math.PI * 2); ctx.fill();
+            }
             // Update 10.1: the structure's art is drawn by one closure so a blueprint can show it as a ghost that
             // fills in from the ground up as engineers work (see drawBlueprint)
             const drawBody = () => {
@@ -173,7 +181,9 @@ defineGameMethods({
                     ctx.save();
                     ctx.translate(ent.x, ent.y);
                     ctx.rotate((ent.rotation || 0) * (Math.PI / 2));
-                    const gSpr = ent.isOpen ? SpriteBank.bld_gate_open : SpriteBank.bld_gate_closed;
+                    // V11.3: a tier-3 gate draws the armoured set (matches the tier-3 walls); lower tiers keep the original art
+                    const t3 = (ent.tier || 0) >= 3 && SpriteBank.bld_gate_closed_t3;
+                    const gSpr = ent.isOpen ? (t3 ? SpriteBank.bld_gate_open_t3 : SpriteBank.bld_gate_open) : (t3 ? SpriteBank.bld_gate_closed_t3 : SpriteBank.bld_gate_closed);
                     ctx.drawImage(gSpr, -16, -16);
                     ctx.restore();
                 } else if (ent.type === 'wall') {
@@ -190,13 +200,13 @@ defineGameMethods({
                     const spr = SpriteBank['bld_' + ent.type];
                     if (spr) {
                         ctx.save();
-                        ctx.translate(ent.x, ent.y - lift);
+                        ctx.translate(mounted ? mp.x : ent.x, (mounted ? mp.y : ent.y) - lift);
                         if (mounted) {
-                            // steel firing platform bolted onto the wall top
+                            // steel firing platform bolted onto the wall top (centred on the section like the gun)
                             ctx.fillStyle = '#30363d';
-                            ctx.fillRect(-13, -13 + lift, 26, 26);
+                            ctx.fillRect(-13, -13, 26, 26);
                             ctx.fillStyle = '#484f58';
-                            ctx.fillRect(-11, -11 + lift, 22, 22);
+                            ctx.fillRect(-11, -11, 22, 22);
                         }
                         if (ent.rotation && ent.type !== 'turret' && ent.type !== 'artillery') {
                             ctx.rotate(ent.rotation * (Math.PI / 2));
@@ -230,9 +240,12 @@ defineGameMethods({
                     ctx.fillStyle = 'rgba(255, 123, 114, 0.05)';
                     ctx.fill();
                 }
-                const pt = ent.healTargetId ? this.getEntityById(ent.healTargetId) : null;
-                if (pt) {
-                    const pulse = 0.5 + Math.sin(performance.now() * 0.01) * 0.5;
+                // V11.3: a treatment link to every patient in a bed (the tent treats several at once)
+                const pts = Array.isArray(ent.healTargetIds) && ent.healTargetIds.length ? ent.healTargetIds : (ent.healTargetId ? [ent.healTargetId] : []);
+                for (const pid of pts) {
+                    const pt = this.getEntityById(pid);
+                    if (!pt) continue;
+                    const pulse = 0.5 + Math.sin(performance.now() * 0.01 + pid) * 0.5;
                     ctx.strokeStyle = `rgba(255, 123, 114, ${0.3 + pulse * 0.4})`;
                     ctx.lineWidth = 2;
                     ctx.setLineDash([3, 4]);
@@ -247,29 +260,58 @@ defineGameMethods({
                     ctx.fillRect(pt.x - 1, pt.y - 24, 3, 7);
                     ctx.fillRect(pt.x - 3, pt.y - 22, 7, 3);
                 }
+                if ((ent.tier || 0) > 0 || isSelected) {
+                    ctx.font = 'bold 12px VT323, monospace'; ctx.fillStyle = '#ff7b72';
+                    const ms = this.medicTentSpec(ent);
+                    ctx.fillText(`${pts.length}/${ms.slots} BEDS${ms.tier ? ` · T${ms.tier}` : ''}`, ent.x - 26, ent.y - pxSize / 2 - 10);
+                }
             }
             if (ent.type === 'turret' || ent.type === 'artillery') {
                 ctx.save();
-                ctx.translate(ent.x, ent.y - lift);
+                ctx.translate(mounted ? mp.x : ent.x, (mounted ? mp.y : ent.y) - lift);
                 ctx.rotate(ent.angle);
                 if (ent.underConstruction) ctx.globalAlpha = 0.35;
                 // Update 10.1: detailed guns with smooth recoil (fast kick back, slow counter-recoil — RECOIL_PROFILES)
                 const arty = ent.type === 'artillery';
-                const rec = -this.recoilOffset(ent, RECOIL_PROFILES[ent.type]);
-                if (arty) {
+                const spec = arty ? this.artillerySpec(ent) : null;
+                const dual = !!(spec && spec.dual);
+                const rec = dual ? 0 : -this.recoilOffset(ent, RECOIL_PROFILES[ent.type]);
+                if (arty && dual) {
+                    // V11.3: TWIN-BARREL mount (tier 2) — one wider shield, two 155mm barrels side by side, each with its OWN
+                    // recoil (the barrel that fired slides back through the shield while the other stays put) and its own
+                    // muzzle flash; both turn with the mount
+                    ctx.fillStyle = '#3a3f46'; ctx.fillRect(-7, -13, 12, 26);           // wide gun shield
+                    ctx.fillStyle = '#4a525c'; ctx.fillRect(-6, -12, 10, 1); ctx.fillRect(-6, 11, 10, 1);
+                    ctx.fillStyle = '#5a626c'; ctx.fillRect(-6, -1, 10, 2);              // centre rib
+                    const rb = Array.isArray(ent.recoilAtB) ? ent.recoilAtB : [null, null];
+                    for (let b = 0; b < 2; b++) {
+                        const oy = b === 0 ? -5 : 5;
+                        const rk = -this.recoilOffset({ recoilAt: rb[b] }, RECOIL_PROFILES.artillery);
+                        ctx.fillStyle = '#161b22'; ctx.fillRect(rk, oy - 3, 28, 6);        // barrel
+                        ctx.fillStyle = '#2d333b'; ctx.fillRect(rk, oy - 3, 28, 2);
+                        ctx.fillStyle = '#1c2128'; ctx.fillRect(rk + 22, oy - 4, 6, 8);    // muzzle brake
+                        ctx.fillStyle = '#30363d'; ctx.fillRect(rk + 23, oy - 3, 4, 6);
+                        if (ent.muzzleFlash > 0 && (ent.flashBarrel || 0) === b) {
+                            ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(30 + rk, oy, 6, 0, Math.PI * 2); ctx.fill();
+                            ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.arc(30 + rk, oy, 3, 0, Math.PI * 2); ctx.fill();
+                        }
+                    }
+                    ctx.fillStyle = '#d29922'; ctx.fillRect(-6, -11, 2, 2); ctx.fillRect(-6, 9, 2, 2);   // tier marks
+                } else if (arty) {
                     ctx.fillStyle = '#3a3f46'; ctx.fillRect(-6, -9, 10, 18);            // gun shield
                     ctx.fillStyle = '#4a525c'; ctx.fillRect(-5, -8, 8, 1);
                     ctx.fillStyle = '#161b22'; ctx.fillRect(rec, -4, 28, 8);            // 155mm barrel
                     ctx.fillStyle = '#2d333b'; ctx.fillRect(rec, -4, 28, 2);
                     ctx.fillStyle = '#1c2128'; ctx.fillRect(rec + 22, -5, 6, 10);       // muzzle brake
                     ctx.fillStyle = '#30363d'; ctx.fillRect(rec + 23, -4, 4, 8);
+                    if (spec && spec.tier >= 1) { ctx.fillStyle = '#d29922'; ctx.fillRect(-5, -7, 2, 2); }   // V11.3: fire-control upgrade mark
                 } else {
                     ctx.fillStyle = '#30363d'; ctx.fillRect(-4, -4, 8, 8);              // cradle
                     ctx.fillStyle = '#161b22'; ctx.fillRect(rec, -2, 16, 4);            // 7.62mm barrel
                     ctx.fillStyle = '#3a414a'; ctx.fillRect(rec, -2, 16, 1);
                     ctx.fillStyle = '#1c2128'; ctx.fillRect(rec + 13, -3, 3, 6);        // flash hider
                 }
-                if (ent.muzzleFlash > 0) {
+                if (ent.muzzleFlash > 0 && !dual) {
                     ctx.fillStyle = '#ffd166';
                     ctx.beginPath();
                     ctx.arc((arty ? 30 : 18) + rec, 0, arty ? 6 : 4, 0, Math.PI * 2);

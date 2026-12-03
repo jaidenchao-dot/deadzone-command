@@ -197,6 +197,7 @@ await run('Supply: slots, progressive hand-over, fullness, cargo', {}, `
     const hq = g.getHqEntity();
     g.entities.filter(e => e.faction === 'zombie' && Math.hypot(e.x - hq.x, e.y - hq.y) < 1200).forEach(z => g.removeEntityQuiet(z));
     const sv = g.entities.find(e => e.type === 'supplytruck');
+    g.infiniteResources = false; g.scrap = 0; g.fuel = 0; g.entities.filter(e => e.type === 'collector').forEach(c => g.removeEntityQuiet(c));   // V11.3: the HQ restocks parked trucks automatically (paid) — this test needs a fixed stock
     o['supply truck starts with 750 cargo and a full plan within capacity'] = sv.cargoCapacity === 750 && g.cargoWeight(sv) <= 750 + 1;
     const troops = []; for (let i = 0; i < 9; i++) { const t = g.createUnit('rifleman', sv.x + 60 + (i % 3) * 30, sv.y - 60 + Math.floor(i / 3) * 30); t.ammo.rifle = 0; t.mag = 0; t.food = 30; troops.push(t); }
     const veh = g.createVehicle('humvee', sv.x - 80, sv.y); veh.ammo.hmg = 0; veh.fuel = 10;
@@ -337,6 +338,9 @@ await run('Aircraft, Food Delivery, Watchtower', {}, `
     const fd = g.createUnit('fooddelivery', hq.x + 200, hq.y + 200);
     o['Food Delivery Personnel exists, is unarmed and controllable'] = fd && fd.unarmed === true && fd.category === 'unit' && UNIT_DEFS.fooddelivery.pop === 1;
     g.settings.hunger = false;   // so the conservation sum below is exact (no drain during the run)
+    // V11.3: the truck parks inside the HQ's automatic resupply radius (4 rifle ranges = 740 px); that restock is switched off
+    // for this conservation check so the only food movement is the runner's (the automatic refill has its own checks in tests/v11-3.mjs)
+    g.updateHqAutoResupply = () => {};
     const sv = g.entities.find(e => e.type === 'supplytruck'); sv.x = hq.x + 300; sv.y = hq.y + 260; sv.inventory.food = 40;
     const hungry = []; for (let i = 0; i < 7; i++) { const t = g.createUnit('rifleman', hq.x + 500 + i * 22, hq.y + 220); t.food = 20; hungry.push(t); }
     sync();
@@ -355,6 +359,7 @@ await run('Aircraft, Food Delivery, Watchtower', {}, `
     o['never more than 5 recipients at a time'] = maxSimul > 0 && maxSimul <= 5;
     o['food is conserved: rations handed out equal rations taken (no duplication)'] = !created && Math.abs((food0 - sv.inventory.food) - fedTotal - (fd.foodCargo || 0)) < 1.01;
     // watchtower
+    g.infiniteResources = true; g.applyInfiniteResources();
     const eng = g.entities.find(e => e.type === 'engineer');
     g.selectedIds.clear(); g.selectedIds.add(eng.id);
     g.buildPlacementType = 'watchtower'; g.tryPlaceBuilding(hq.x - 200, hq.y - 300, false);

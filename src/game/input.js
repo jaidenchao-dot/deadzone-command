@@ -345,9 +345,11 @@ defineGameMethods({
                 this.updateCommandGrid();
             } else if (e.code === 'KeyJ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
                 this.toggleIntel();
-            } else if (e.code === 'KeyQ' && !e.ctrlKey && !e.metaKey && !e.altKey && this.cancelActiveAction()) {
-                // V11.2: Q cancelled the active placement / targeting / rotation / preview (with nothing active it is the
-                // ordinary Q hotkey below)
+            } else if (e.code === 'KeyQ') {
+                // V11.2: Q cancels the active placement / targeting / rotation / preview.
+                // V11.3: Q is reserved EXCLUSIVELY for that — it never reaches a command button (no command carries the
+                // Q hotkey any more) and does nothing at all when no action is pending
+                if (!e.ctrlKey && !e.metaKey && !e.altKey) this.cancelActiveAction();
             } else if (e.key.toUpperCase() === 'R' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && this.beginRotation()) {
                 // V11.2: hold-R rotation of the A-10 strip / a formation preview started; a quick tap without moving
                 // the mouse falls back to the R hotkey when the key comes up
@@ -363,8 +365,7 @@ defineGameMethods({
                 e.preventDefault();
                 this.setFormation('wedge');
             } else if (e.code === 'F3') {
-                e.preventDefault();
-                this.setFormation('column');
+                e.preventDefault();   // V11.3: the Column formation was removed (rotate a LINE with hold-R instead); F3 is free
             } else if (e.code === 'F4') {
                 e.preventDefault();
                 this.setFormation('perimeter');
@@ -377,6 +378,7 @@ defineGameMethods({
                 }
             } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
                 const keyChar = e.key.toUpperCase();
+                if (keyChar === 'Q') return;   // V11.3: never a command hotkey
                 const btn = document.querySelector(`.cmd-btn[data-hotkey="${keyChar}"]:not(.disabled)`);
                 if (btn) btn.click();
             }

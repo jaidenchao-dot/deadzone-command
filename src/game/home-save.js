@@ -490,6 +490,9 @@ defineGameMethods({
         for (const [key, v] of Object.entries(data.state)) this[key] = v;
         // Update 10: older saves get defaults for the new systems; V10 saves are validated
         this.upgrades = this.upgrades || { ballistics: false, armor: false };
+        // V11.3: the Column formation no longer exists — a save that was using it continues with a LINE (rotate it with R)
+        if (!['line', 'wedge', 'perimeter'].includes(this.activeFormation)) this.activeFormation = 'line';
+        document.querySelectorAll('.form-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.formation === this.activeFormation));
         this.migrateLoadedEntities(entities);
         this.entities = entities;
         // V11: items & missions follow their records; saves older than V11 get the starting Radios in HQ storage

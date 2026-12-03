@@ -126,6 +126,7 @@ defineGameMethods({
             const used = this.cargoWeight(ent);
             const jobs = ent.jobs || [];
             parts.push(`<span style="color:#f2cc60">📦 CARGO ${Math.round(used)}/${ent.cargoCapacity}</span>`);
+            if (ent._hqAuto) parts.push('<span style="color:#f2cc60">🏭 RESTOCKING FROM HQ (AUTOMATIC)</span>');   // V11.3
             parts.push(`<span style="color:#f2cc60">🤝 SERVING ${jobs.filter(j => j.kind === 'unit').length}/${SUPPLY_SLOTS.units} TROOPS · ${jobs.filter(j => j.kind === 'vehicle').length}/${SUPPLY_SLOTS.vehicles} VEHICLE${(ent.pending && ent.pending.length) ? ` · ${ent.pending.length} WAITING` : ''}</span>`);
         }
         if (ent.type === 'mechanic') {
@@ -190,7 +191,8 @@ defineGameMethods({
             // V11
             if (e.holdFire) sig += 'F';
             if (e.bombardTarget) sig += 'b';
-            if (e.type === 'wall') sig += 't' + (e.tier || 0);   // V11.2
+            if (e.category === 'building' && e.tier !== undefined) sig += 't' + (e.tier || 0);   // V11.2 walls, V11.3 gates / tents / batteries / housing
+            if (e.rappelAll) sig += 'A';   // V11.3
         }
         sig += '|' + this.entities.some(e => e.faction === 'player' && e.type === 'mechanic');
         sig += '|' + this.entities.some(e => e.faction === 'player' && e.type === 'medic' && e.treatCharges > 0);
@@ -396,9 +398,12 @@ defineGameMethods({
                     document.getElementById('sel-desc').textContent = BUILDING_DEFS.collector.desc;
                 } else if (ent.type === 'gate') {
                     const st = ent.manualGateState ? `MANUAL (${ent.manualGateState.toUpperCase()})` : (ent.isOpen ? 'AUTO-OPEN' : 'SEALED');
+                    const rc = this.fortRepairCost(ent);   // V11.3
                     document.getElementById('sel-stats').innerHTML =
                         `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
-                        `<span style="color:${ent.isOpen ? '#3fb950' : '#d29922'}">GATE: ${st}</span>`;
+                        `<span style="color:${ent.isOpen ? '#3fb950' : '#d29922'}">GATE: ${st}</span>` +
+                        `<span style="color:#d4bc90">🚧 TIER ${ent.tier || 0}/${GATE_UPGRADES.length}${(ent.tier || 0) >= GATE_UPGRADES.length ? ' — ARMOURED PLATING' : ` — UPGRADE [U]: ${GATE_UPGRADES[ent.tier || 0].name.toUpperCase()} (MAX HP x2)`}</span>` +
+                        (rc.missing > 0 ? `<span style="color:#79c0ff">🔩 REPAIR [Y]: ${rc.scrap} SCRAP${rc.fuel ? `, ${rc.fuel} FUEL` : ''} FOR +${Math.round(rc.missing)} HP</span>` : '');
                     document.getElementById('sel-desc').textContent = BUILDING_DEFS.gate.desc;
                 } else if (ent.type === 'airbase') {
                     document.getElementById('sel-stats').innerHTML =
@@ -411,16 +416,23 @@ defineGameMethods({
                     // V11: fire mission / local bombardment / auto-defence / hold fire, plus both ranges
                     const fm = this.activeMissionFor(ent);
                     const mode = fm ? `FIRE MISSION FM${fm.id} — ${this.missionStatusText(fm)}` : (ent.bombardTarget ? (ent.bombardLoop ? 'LOCAL LOOP BARRAGE' : 'LOCAL SINGLE SALVO') : (ent.holdFire ? 'HOLD FIRE — MISSIONS ONLY' : 'AUTO-DEFENSE (LOCAL RANGE)'));
+                    const as = this.artillerySpec(ent);   // V11.3
                     document.getElementById('sel-stats').innerHTML =
                         `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
                         `<span style="color:#ffa657">MODE: ${mode}</span>` +
+                        `<span style="color:#f2cc60">⬆ TIER ${as.tier}/${ARTILLERY_UPGRADES.length}${as.dual ? ' — TWIN BARREL (ALTERNATING, x2 RATE)' : (as.tier ? ' — FIRE CONTROL' : '')} · DMG ${ent.damage} · ${ent.fireRate}s${as.dual ? ' PER BARREL' : ''} · DISPERSION x${as.dispersion.toFixed(2)}${as.tier < ARTILLERY_UPGRADES.length ? ` · UPGRADE [U]: ${ARTILLERY_UPGRADES[as.tier].name.toUpperCase()}` : ''}</span>` +
                         `<span style="color:#ffb547">AUTO RANGE ${Math.round(this.artilleryAutoRange(ent) / TILE_SIZE)} TILES · FIRE MISSIONS: ANY RADIO-OBSERVED TARGET (DISPERSION GROWS SLIGHTLY WITH DISTANCE)</span>` +
                         `<span style="color:${ent.holdFire ? '#ff7b72' : '#8b949e'}">${ent.holdFire ? '🛑 HOLD FIRE ON' : '💣 HOLD FIRE OFF — FRIENDLY TROOPS NOT PROTECTED'}</span>`;
                     document.getElementById('sel-desc').textContent = BUILDING_DEFS.artillery.desc;
                 } else {
+                    const rc = ent.type === 'wall' ? this.fortRepairCost(ent) : null;   // V11.3
+                    const ms = ent.type === 'medictent' ? this.medicTentSpec(ent) : null;
                     document.getElementById('sel-stats').innerHTML = `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
                         (ent.type === 'watchtower' ? `<span style="color:#79c0ff">👁 SIGHT RANGE: ${ent.vision} px</span>` : '') +
                         (ent.type === 'wall' ? `<span style="color:#d4bc90">🧱 TIER ${ent.tier || 0}/${WALL_UPGRADES.length}${(ent.tier || 0) >= WALL_UPGRADES.length ? ' — ARMOURED PLATING' : ` — UPGRADE [U]: ${WALL_UPGRADES[ent.tier || 0].name.toUpperCase()} (MAX HP x2)`}</span>` : '') +   // V11.2
+                        (rc && rc.missing > 0 ? `<span style="color:#79c0ff">🔩 REPAIR [Y]: ${rc.scrap} SCRAP${rc.fuel ? `, ${rc.fuel} FUEL` : ''} FOR +${Math.round(rc.missing)} HP</span>` : '') +   // V11.3
+                        (ms ? `<span style="color:#ff7b72">✚ TIER ${ms.tier}/${MEDIC_TENT_UPGRADES.length} · ${ms.slots} BEDS AT ${ms.rate} HP/s · TREATING ${(ent.healTargetIds || []).length}${ms.tier < MEDIC_TENT_UPGRADES.length ? ` · UPGRADE [U]: ${MEDIC_TENT_UPGRADES[ms.tier].name.toUpperCase()} (${MEDIC_TENT_UPGRADES[ms.tier].slots} BEDS, ${MEDIC_TENT_UPGRADES[ms.tier].rate} HP/s)` : ''}</span>` : '') +   // V11.3
+                        (ent.type === 'housing' ? `<span style="color:#7ee787">👥 +${this.housingPopBonus(ent)} COMMAND POP · TIER ${ent.tier || 0}/${HOUSING_UPGRADES.length}${(ent.tier || 0) < HOUSING_UPGRADES.length ? ` · UPGRADE [U]: ${HOUSING_UPGRADES[ent.tier || 0].name.toUpperCase()} (+${HOUSING_UPGRADES[ent.tier || 0].pop})` : ''}</span>` : '') +   // V11.3
                         `<span id="sel-live"></span>`;
                     document.getElementById('sel-desc').textContent = BUILDING_DEFS[ent.type].desc;
                     this.refreshLiveStatus();

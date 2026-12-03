@@ -5,18 +5,21 @@
 // steers its orientation (full circle); releasing R keeps that orientation and the mouse positions the preview
 // again; clicking confirms through the action's own rules. Three previews plug in through `rotationKind()`:
 //   • 'airstrike'  — the A-10 gun-run strip (airstrike.js): heading stored in `_airstrikeAngle`
-//   • 'tac'        — a LINE / COLUMN fire-mission sheaf on the Tactical Map: `_tacLineAngle` (tactical-map.js)
+//   • 'tac'        — a shaped fire-mission sheaf on the Tactical Map: `_tacLineAngle` (tactical-map.js). V11.3: EVERY
+//                    shaped pattern rotates — LINE, COLUMN, SATURATE (the hex sheaf turns around its centre) and RING;
+//                    only CONVERGE (a single point) has no orientation
 //   • 'formation'  — a troop formation preview (`formPreview`: anchor + facing) confirmed with a click
 // A quick TAP of R with no mouse movement is not a rotation: it falls back to the R command hotkey (COLLECTOR,
 // RETURN TO HQ…) so nothing existing changes. Q cancels the most immediate active preview / placement / targeting
-// (never a completed order); with nothing active Q stays the ordinary hotkey.
+// (never a completed order); V11.3: Q is reserved for that alone — with nothing active it does nothing.
 const ROTATION = { tapMs: 240, minPivotPx: 6 };
+const TAC_ROTATABLE = new Set(['line', 'column', 'saturate', 'ring']);   // V11.3: patterns with an orientation
 
 defineGameMethods({
     // which rotatable preview is active right now (null = none)
     rotationKind() {
         if (!this.running) return null;
-        if (this.tacOpen) return (this._tacPending && (this._tacPattern === 'line' || this._tacPattern === 'column')) ? 'tac' : null;
+        if (this.tacOpen) return (this._tacPending && TAC_ROTATABLE.has(this._tacPattern || 'converge')) ? 'tac' : null;
         if (this.targetingMode === 'airstrike') return 'airstrike';
         if (this.targetingMode || this.buildPlacementType || this.isDragBuilding) return null;
         if (this.formPreview) return 'formation';
@@ -52,7 +55,8 @@ defineGameMethods({
 
     applyRotationAngle(kind, a) {
         if (kind === 'tac') {
-            // the mouse points along the LINE itself (a COLUMN runs along the line of fire, a LINE across it)
+            // the mouse points along the LINE itself (a COLUMN runs along the line of fire, a LINE across it);
+            // V11.3: for SATURATE / RING the mouse direction is the sheaf's own orientation (first ring point / spoke)
             this._tacLineAngle = this._tacPattern === 'line' ? a - Math.PI / 2 : a;
             if (this._tacPending) { this._tacPending = this.tacBuildPending(this._tacPending.x, this._tacPending.y); this._tacPanelSig = null; }
         } else if (kind === 'airstrike') {

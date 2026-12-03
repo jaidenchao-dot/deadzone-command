@@ -53,43 +53,102 @@ defineGameMethods({
         return 'x'; // corner / junction
     },
 
-    // ---- V11.2: wall upgrades -------------------------------------------------------------------------------
-    // Maximum health of a section at `tier` (0-3): base x 2^tier, with the Armory's +25% plating like every structure
-    wallMaxHp(tier) {
+    // ---- V11.2: wall upgrades (V11.3: gates share the whole tier system through GATE_UPGRADES) ---------------
+    fortUpgradeTable(type) { return type === 'gate' ? GATE_UPGRADES : WALL_UPGRADES; },
+
+    // Maximum health of a wall / gate section at `tier` (0-3): base x 2^tier, with the Armory's +25% plating like every structure
+    fortMaxHp(type, tier) {
         const hpMult = this.upgrades && this.upgrades.armor ? 1.25 : 1.0;
-        const t = Math.max(0, Math.min(WALL_UPGRADES.length, tier || 0));
-        return Math.round(BUILDING_DEFS.wall.hp * Math.pow(2, t) * hpMult);
+        const table = this.fortUpgradeTable(type);
+        const t = Math.max(0, Math.min(table.length, tier || 0));
+        return Math.round(BUILDING_DEFS[type === 'gate' ? 'gate' : 'wall'].hp * Math.pow(2, t) * hpMult);
     },
 
-    // Moves a section to a tier keeping its damage proportion (no free repair, never above the new maximum)
+    wallMaxHp(tier) { return this.fortMaxHp('wall', tier); },
+    gateMaxHp(tier) { return this.fortMaxHp('gate', tier); },
+
+    // Moves a section (wall or gate) to a tier keeping its damage proportion (no free repair, never above the new maximum)
     setWallTier(w, tier) {
         const frac = w.maxHp > 0 ? Math.max(0, Math.min(1, w.hp / w.maxHp)) : 1;
-        w.tier = Math.max(0, Math.min(WALL_UPGRADES.length, tier));
-        w.maxHp = this.wallMaxHp(w.tier);
+        const table = this.fortUpgradeTable(w.type);
+        w.tier = Math.max(0, Math.min(table.length, tier));
+        w.maxHp = this.fortMaxHp(w.type, w.tier);
         w.hp = Math.min(w.maxHp, Math.max(1, Math.round(w.maxHp * frac)));
         w._maskV = -1;   // sprite set may change (tier 3)
     },
 
-    // UPGRADE WALL: every selected finished section goes up ONE tier (lowest tiers first) while resources last
+    // UPGRADE WALL / GATE: every selected finished section goes up ONE tier (lowest tiers first) while resources last.
+    // V11.3: gates are upgraded by the same command with their own price list (GATE_UPGRADES); walls and gates may be
+    // selected together.
     upgradeWalls(walls) {
-        const list = (walls || []).filter(w => w && w.type === 'wall' && w.faction === 'player' && !w.underConstruction && !w._removed && (w.tier || 0) < WALL_UPGRADES.length)
+        const list = (walls || []).filter(w => w && (w.type === 'wall' || w.type === 'gate') && w.category === 'building' && w.faction === 'player' && !w.underConstruction && !w._removed && (w.tier || 0) < this.fortUpgradeTable(w.type).length)
             .sort((a, b) => (a.tier || 0) - (b.tier || 0));
-        if (!list.length) { sfx.playRadioAck('alert'); this.showRadio('🧱 NO SELECTED WALL SECTION CAN BE UPGRADED FURTHER.'); return 0; }
-        let n = 0, spentS = 0, spentF = 0, top = 0;
+        if (!list.length) { sfx.playRadioAck('alert'); this.showRadio('🧱 NO SELECTED WALL OR GATE SECTION CAN BE UPGRADED FURTHER.'); return 0; }
+        let n = 0, spentS = 0, spentF = 0, top = 0, topType = 'wall', gates = 0;
         for (const w of list) {
-            const cost = WALL_UPGRADES[w.tier || 0];
+            const cost = this.fortUpgradeTable(w.type)[w.tier || 0];
             if (this.scrap < cost.scrap || this.fuel < cost.fuel) break;
             this.scrap -= cost.scrap; this.fuel -= cost.fuel; spentS += cost.scrap; spentF += cost.fuel;
             this.setWallTier(w, (w.tier || 0) + 1);
-            top = Math.max(top, w.tier);
+            if (w.tier >= top) { top = w.tier; topType = w.type; }
+            if (w.type === 'gate') gates++;
             this.spawnImpactParticles(w.x, w.y, w.tier >= 3 ? '#c9d1d9' : '#8b949e', 6);
             n++;
         }
-        if (!n) { sfx.playRadioAck('alert'); this.showRadio('INSUFFICIENT SCRAP OR FUEL FOR THE WALL UPGRADE.'); return 0; }
+        if (!n) { sfx.playRadioAck('alert'); this.showRadio('INSUFFICIENT SCRAP OR FUEL FOR THE UPGRADE.'); return 0; }
         sfx.playRadioAck('build');
-        this.showRadio(`🧱 ${n} WALL SECTION(S) UPGRADED (TIER ${top}: ${WALL_UPGRADES[top - 1].name.toUpperCase()}, MAX HP ${this.wallMaxHp(top)}) — ${spentS} SCRAP${spentF ? `, ${spentF} FUEL` : ''}${n < list.length ? ` · ${list.length - n} LEFT (RESOURCES)` : ''}.`);
+        const what = gates === n ? 'GATE' : (gates ? 'WALL / GATE' : 'WALL');
+        this.showRadio(`🧱 ${n} ${what} SECTION(S) UPGRADED (TIER ${top}: ${this.fortUpgradeTable(topType)[top - 1].name.toUpperCase()}, MAX HP ${this.fortMaxHp(topType, top)}) — ${spentS} SCRAP${spentF ? `, ${spentF} FUEL` : ''}${n < list.length ? ` · ${list.length - n} LEFT (RESOURCES)` : ''}.`);
         this.updateSelectionUI();
         return n;
+    },
+
+    // ---- V11.3: paid repair of walls & gates ---------------------------------------------------------------
+    // Scrap (and a little fuel) per 1000 missing HP, dearer for higher tiers; 0 at full health. Instant, never above max.
+    fortRepairCost(w) {
+        if (!w || (w.type !== 'wall' && w.type !== 'gate') || w.underConstruction || w._removed || !(w.maxHp > 0)) return { scrap: 0, fuel: 0, missing: 0 };
+        const missing = Math.max(0, w.maxHp - w.hp);
+        if (missing <= 0) return { scrap: 0, fuel: 0, missing: 0 };
+        const mult = 1 + FORT_REPAIR.tierMult * (w.tier || 0);
+        return { scrap: Math.max(1, Math.ceil(missing / 1000 * FORT_REPAIR.scrapPer1000 * mult)), fuel: Math.ceil(missing / 1000 * FORT_REPAIR.fuelPer1000 * mult), missing };
+    },
+
+    // REPAIR: every selected damaged finished wall / gate is restored to full health, most damaged first, while the
+    // player can pay. Tiers, mounted turrets and soldiers on top are untouched; destroyed sections cannot be repaired.
+    repairFortifications(walls) {
+        const list = (walls || []).filter(w => w && (w.type === 'wall' || w.type === 'gate') && w.category === 'building' && w.faction === 'player' && !w.underConstruction && !w._removed && w.hp < w.maxHp)
+            .sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp));
+        if (!list.length) { sfx.playRadioAck('alert'); this.showRadio('🧱 THE SELECTED SECTIONS ARE ALREADY AT FULL HEALTH.'); return 0; }
+        let n = 0, spentS = 0, spentF = 0, hpTotal = 0;
+        for (const w of list) {
+            const c = this.fortRepairCost(w);
+            if (this.scrap < c.scrap || this.fuel < c.fuel) break;
+            this.scrap -= c.scrap; this.fuel -= c.fuel; spentS += c.scrap; spentF += c.fuel; hpTotal += c.missing;
+            w.hp = w.maxHp;
+            this.spawnImpactParticles(w.x, w.y, '#58a6ff', 5);
+            this.particles.push({ x: w.x, y: w.y - 18, vy: -16, text: `+${Math.round(c.missing)}`, color: '#58a6ff', life: 0.9, maxLife: 0.9 });
+            n++;
+        }
+        if (!n) { sfx.playRadioAck('alert'); this.showRadio('INSUFFICIENT SCRAP OR FUEL TO REPAIR THE SELECTED SECTION(S).'); return 0; }
+        sfx.playRadioAck('build');
+        this.showRadio(`🧱 ${n} SECTION(S) REPAIRED (+${Math.round(hpTotal)} HP) — ${spentS} SCRAP${spentF ? `, ${spentF} FUEL` : ''}${n < list.length ? ` · ${list.length - n} LEFT (RESOURCES)` : ''}.`);
+        this.updateSelectionUI();
+        return n;
+    },
+
+    // ---- V11.3: wall-mounted turret geometry ----------------------------------------------------------------
+    // Where a turret mounted on `w` stands and fires from: the centre of the section's walkway (the same point for a
+    // horizontal, vertical or upgraded section — the sprites are symmetric about the tile centre), raised by the
+    // walkway height so rounds leave the gun above the barrier. No orientation-specific pixel offsets.
+    wallMountPoint(w) {
+        if (!w) return null;
+        return { x: w.x, y: w.y, lift: 2 };
+    },
+
+    // A mounted turret is drawn and fires from its wall's mount point (the entity itself sits on the wall's tile centre)
+    turretMountPoint(t) {
+        const w = t && t.mountedOn ? this.getEntityById(t.mountedOn) : null;
+        return w ? this.wallMountPoint(w) : { x: t.x, y: t.y, lift: 0 };
     },
 
     isMountableWall(e) {

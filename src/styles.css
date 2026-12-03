@@ -492,6 +492,14 @@ html, body {
     border-radius: 5px;
     padding: 5px;
 }
+/* V11.3: dynamic command layout — buttons never overlap: a selection that needs more than 15 commands gets a sixth
+   column (the console widens with it); past 18 the rows scroll instead of shrinking the labels into illegibility */
+#command-grid.cols6 { grid-template-columns: repeat(6, 1fr); }
+#bottom-console.wide-cmd { grid-template-columns: 168px 1fr 500px; }
+#command-grid.scroll { grid-template-rows: none; grid-auto-rows: 46px; overflow-y: auto; scrollbar-width: thin; }
+#command-grid.scroll .cmd-btn { min-height: 46px; }
+#command-grid.cols6 .cmd-label { font-size: 12px; }
+#command-grid .cmd-btn { min-width: 0; overflow: hidden; }
 
 .cmd-btn {
     background: linear-gradient(180deg, #1f2630 0%, #141920 100%);

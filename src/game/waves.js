@@ -252,6 +252,20 @@ defineGameMethods({
                 if (!tgt) continue;
             }
 
+            // V11.3: a group under fire reacts as a group (see onZombieHit): once enough members have been hit it turns
+            // on a reachable attacker that is closer than its objective, and it never idles under fire — the anchor
+            // stops waiting for stragglers and a horde that is close to the shooter goes straight into the assault
+            const th = g._threat && this.elapsedTime - g._threat.t < HORDE_AI.threatMemory ? g._threat : null;
+            if (th && g.phase === 'march' && th.n >= HORDE_AI.threatHits && this.elapsedTime >= (g._retargetAt || 0)) {
+                g._retargetAt = this.elapsedTime + HORDE_AI.retargetCooldown;
+                const attacker = th.id !== null ? this.getEntityById(th.id) : null;
+                const dA = Math.hypot(th.x - g.anchorX, th.y - g.anchorY), dT = Math.hypot(tgt.x - g.anchorX, tgt.y - g.anchorY);
+                if (attacker && attacker.faction === 'player' && !attacker.isAir && !attacker._removed && (attacker.category === 'building' || attacker.category === 'unit' || attacker.category === 'vehicle') && dA < dT * 0.85) {
+                    g.targetId = attacker.id; tgt = attacker; g.path = null; g.pathT = 0;   // the attacker is the new objective
+                }
+                if (dA < 320) { g.phase = 'assault'; continue; }   // the shooters are right there: charge
+            }
+
             if (g.phase === 'march') {
                 // Measure how far the pack has strung out; the anchor waits for stragglers
                 let lagSum = 0, n = 0;
@@ -266,6 +280,30 @@ defineGameMethods({
                 if (dist < 240) {
                     g.phase = 'assault';
                     continue;
+                }
+                // V11.3: no indefinite waits — the anchor waits for stragglers for a bounded time only (immediately moves
+                // on while under fire), and a horde whose centre makes no progress re-plans its route; if it still cannot
+                // get anywhere its objective becomes the nearest player structure (walls & gates included), which the
+                // members then attack instead of standing in the open
+                g._lagT = avgLag < 120 ? 0 : (g._lagT || 0) + dt;
+                const forceMove = th || g._lagT > HORDE_AI.lagWait;
+                if (g._progX === undefined || Math.hypot(g.anchorX - g._progX, g.anchorY - g._progY) > 24) { g._progX = g.anchorX; g._progY = g.anchorY; g._progT = 0; }
+                else {
+                    g._progT = (g._progT || 0) + dt;
+                    if (g._progT > HORDE_AI.stuckTime) {
+                        g._progT = 0; g._stuckN = (g._stuckN || 0) + 1;
+                        g.path = null; g.pathT = 0; g._lagT = HORDE_AI.lagWait + 1;
+                        if (g._stuckN >= 2) {
+                            let best = null, bd = Infinity;
+                            for (const e of this.entities) {
+                                if (e.faction !== 'player' || e.category !== 'building' || e.isAir) continue;
+                                const d = Math.hypot(e.x - g.anchorX, e.y - g.anchorY);
+                                if (d < bd) { bd = d; best = e; }
+                            }
+                            if (best && best.id !== g.targetId) { g.targetId = best.id; tgt = best; g._stuckN = 0; }
+                            if (best && bd < 420) { g.phase = 'assault'; continue; }
+                        }
+                    }
                 }
                 // Update 6: the horde's centre follows a street route (A*) instead of a straight line through blocks;
                 // re-planned only every few seconds or when the target moves away
@@ -291,10 +329,18 @@ defineGameMethods({
                 while (dh > Math.PI) dh -= Math.PI * 2;
                 while (dh < -Math.PI) dh += Math.PI * 2;
                 g.heading += Math.max(-1.6 * dt, Math.min(1.6 * dt, dh));
-                if (avgLag < 120) {
+                if (avgLag < 120 || forceMove) {   // V11.3: bounded wait (never while under fire)
                     const stepLen = Math.min(sd, g.speed * dt);
                     g.anchorX += (sdx / sd) * stepLen;
                     g.anchorY += (sdy / sd) * stepLen;
+                }
+            } else if (g.phase === 'assault' && th && th.id !== null && this.elapsedTime >= (g._retargetAt || 0)) {
+                // V11.3: an assaulting horde whose objective is out of reach (e.g. walled in) keeps hunting the guns that
+                // hit it: the attacker becomes the shared objective when it is nearer than the current one
+                const attacker = this.getEntityById(th.id);
+                if (attacker && attacker.faction === 'player' && !attacker.isAir && !attacker._removed && (attacker.category === 'building' || attacker.category === 'unit' || attacker.category === 'vehicle')) {
+                    const dA = Math.hypot(attacker.x - g.anchorX, attacker.y - g.anchorY), dT = Math.hypot(tgt.x - g.anchorX, tgt.y - g.anchorY);
+                    if (dA < dT * 0.85) { g.targetId = attacker.id; g._retargetAt = this.elapsedTime + HORDE_AI.retargetCooldown; }
                 }
             }
         }

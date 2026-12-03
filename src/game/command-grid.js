@@ -6,6 +6,17 @@ defineGameMethods({
         grid.querySelectorAll('.cmd-btn').forEach(b => b.remove());   // Update 10.1: keeps the panel's collapse arrow
         // Update 10: the grid grew from 12 to 15 slots (a fifth column) for Auto Pursue, Strict Target & the Watchtower
         const slots = new Array(15).fill(null);
+        // V11.3: DYNAMIC LAYOUT — a command goes into its usual slot; if another command already sits there it takes the
+        // first free slot instead, and the grid grows beyond 15 (a sixth column, then scrolling rows) when a selection
+        // needs more. Buttons therefore never overwrite / overlap each other (e.g. a helicopter carrying an A-10 flare
+        // keeps both LAND and A-10 STRIKE).
+        const place = (want, slot) => {
+            if (!slots[want]) { slots[want] = slot; return want; }
+            let i = slots.findIndex(s => !s);
+            if (i === -1) { i = slots.length; slots.push(null); }
+            slots[i] = slot;
+            return i;
+        };
 
         const selected = this.entities.filter(e => this.selectedIds.has(e.id));
         const hasMobile = selected.some(e => e.faction === 'player' && (e.category === 'unit' || e.category === 'vehicle'));
@@ -87,7 +98,7 @@ defineGameMethods({
         const selHelis = selected.filter(e => e.faction === 'player' && e.canFly && HELI_TYPES.has(e.type));
         if (selHelis.length > 0) {
             const allLanded = selHelis.every(h => h.landed);
-            slots[8] = {
+            place(8, {
                 icon: allLanded ? '🛫' : '🛬', label: allLanded ? 'TAKE OFF' : 'LAND', hotkey: 'O',
                 title: allLanded ? 'Take Off' : 'Land Helicopter',
                 cost: allLanded ? 'Lift off (fuel use resumes)' : 'Needs clear open ground below',
@@ -98,7 +109,7 @@ defineGameMethods({
                     selHelis.forEach(h => allLanded ? this.startTakeoff(h) : this.startLanding(h));
                     this.updateCommandGrid();
                 }
-            };
+            });
         }
 
         // Update 3: Survivor, Medic & infection actions (build slots take priority when an engineer is selected)
@@ -182,33 +193,34 @@ defineGameMethods({
             const installer = selected.find(e => e.faction === 'player' && e.type === 'mechanic' && (e.itemIds || []).some(id => { const r = this.getItem(id); return r && this.itemDef(r).installable; }));
             if (installer) {
                 const rid = installer.itemIds.find(id => { const r = this.getItem(id); return r && this.itemDef(r).installable; });
-                slots[7] = {
+                place(7, {
                     icon: '📻', label: 'INSTALL RADIO', hotkey: 'B',
                     title: 'Install the Radio on a vehicle or aircraft', cost: 'Then click a friendly vehicle / aircraft',
                     desc: 'The mechanic walks to the chosen vehicle or aircraft and mounts the radio it carries. An installed radio is always on: the vehicle becomes a radio operator with its own (larger) view range. Shift-click queues it.',
                     active: this.targetingMode === 'installitem',
                     action: () => this.startInstallTargeting(installer, rid)
-                };
+                });
             }
             // (V11: a flare carried by a passenger of a selected transport can be used from inside)
             let flareUnit = selected.find(e => e.faction === 'player' && e.category === 'unit' && (e.itemIds || []).some(id => { const r = this.getItem(id); return r && r.type === 'airstrike'; }));
             if (!flareUnit) for (const v of selected) { if (v.category !== 'vehicle' || !v.passengers) continue; const pe = this.passengerItemEntries(v).find(e => e.rec.type === 'airstrike'); if (pe) { flareUnit = pe.owner; break; } }
             if (flareUnit) {
                 const fid = flareUnit.itemIds.find(id => { const r = this.getItem(id); return r && r.type === 'airstrike'; });
-                slots[8] = {
+                // V11.3: a transport helicopter carrying a flare keeps its LAND / TAKE OFF button — the strike takes a free slot
+                place(8, {
                     icon: '✈️', label: 'A-10 STRIKE', hotkey: 'N',
                     title: 'Call an A-10 gun run (single-use flare)', cost: 'Click the strike point · the flare is consumed',
                     desc: SPECIAL_ITEM_DEFS.airstrike.desc,
                     active: this.targetingMode === 'airstrike',
                     action: () => this.startAirstrikeTargeting(flareUnit, this.getItem(fid))
-                };
+                });
             }
 
             // Update 5: supply vehicle commands
             const selSupply = selected.filter(e => e.faction === 'player' && e.supply);
             if (selSupply.length > 0) {
                 const hq = this.getHqEntity();
-                const atHq = hq ? selSupply.filter(v => Math.hypot(v.x - hq.x, v.y - hq.y) <= HQ_REFILL_RANGE) : [];
+                const atHq = hq ? selSupply.filter(v => Math.hypot(v.x - hq.x, v.y - hq.y) <= this.hqResupplyRange()) : [];
                 slots[9] = {
                     icon: '📦', label: 'RESUPPLY', hotkey: 'E',
                     title: 'Resupply Nearby Units',
@@ -229,10 +241,10 @@ defineGameMethods({
                     }
                 };
                 slots[11] = {
-                    icon: '🏭', label: atHq.length ? 'REFILL AT HQ' : 'REFILL (GO TO HQ)', hotkey: 'Q',
+                    icon: '🏭', label: atHq.length ? 'REFILL AT HQ' : 'REFILL (GO TO HQ)', hotkey: 'M',   // V11.3: was Q (Q only cancels now)
                     title: 'Refill at Command Center',
-                    cost: atHq.length ? 'Costs Scrap & Fuel per item (missiles/rockets/bombs cost most)' : `Park within ${Math.round(HQ_REFILL_RANGE / TILE_SIZE)} tiles of the Command Center`,
-                    desc: 'Restock this supply vehicle to its standard loadout at the Command Center, paying Scrap & Fuel for each item added. Rations & fuel first, heavy munitions last; refills partially if resources run short.',
+                    cost: atHq.length ? 'Costs Scrap & Fuel per item (missiles/rockets/bombs cost most)' : `Drive within ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles of the Command Center`,
+                    desc: `Restock this supply vehicle to its standard loadout at the Command Center at once, paying Scrap & Fuel for each item added. Rations & fuel first, heavy munitions last; refills partially if resources run short. (V11.3: inside ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles of the HQ supply vehicles also restock automatically, a bit at a time.)`,
                     disabled: atHq.length === 0,
                     action: () => atHq.forEach(v => this.refillSupplyVehicle(v))
                 };
@@ -242,14 +254,14 @@ defineGameMethods({
             const selDamagedVeh = selected.filter(e => this.isRepairable(e) && e.category === 'vehicle');
             if (selDamagedVeh.length > 0) {
                 const anyMech = this.entities.some(e => e.faction === 'player' && e.type === 'mechanic');
-                slots[7] = {
+                place(7, {
                     icon: '🛠️', label: 'CALL MECHANIC', hotkey: 'I',
                     title: 'Call Mechanic to Damaged Vehicles',
                     cost: anyMech ? `${selDamagedVeh.length} damaged vehicle(s) selected` : 'No Combat Mechanic available',
                     desc: 'Send the nearest Combat Mechanic to repair each selected damaged vehicle.',
                     disabled: !anyMech,
                     action: () => this.callMechanicsForSelected()
-                };
+                });
             }
         }
 
@@ -276,20 +288,21 @@ defineGameMethods({
 
         if (hasEngineer) {
             // Update 10: + Watchtower; every building is placed as a blueprint the engineer walks to and builds (Shift = queue sites)
-            const bldTypes = ['collector', 'barracks', 'battalionhq', 'motorpool', 'armory', 'artillery', 'silo', 'turret', 'wall', 'gate', 'watchtower'];
-            const slotOrder = [4, 5, 6, 7, 8, 9, 10, 11, 2, 3, 12];
+            // V11.3: + Barracks Housing (the 16th command — the grid grows a sixth column for it)
+            const bldTypes = ['collector', 'barracks', 'battalionhq', 'motorpool', 'armory', 'artillery', 'silo', 'turret', 'wall', 'gate', 'watchtower', 'housing'];
+            const slotOrder = [4, 5, 6, 7, 8, 9, 10, 11, 2, 3, 12, 15];
             bldTypes.forEach((bType, idx) => {
                 const def = BUILDING_DEFS[bType];
                 const locked = (def.requiresArmory && !hasArmory) || (def.requiresBarracks && !hasBarracks);
                 const icons = {
                     collector: '⛽', barracks: '🏕️', battalionhq: '🎖️', motorpool: '🚜', armory: '🔬',
-                    artillery: '💣', silo: '🚀', turret: '🔫', wall: '🧱', gate: '🚧', watchtower: '🗼'
+                    artillery: '💣', silo: '🚀', turret: '🔫', wall: '🧱', gate: '🚧', watchtower: '🗼', housing: '🏘️'
                 };
                 const labels = {
                     collector: 'COLLECTOR', barracks: 'BARRACKS', battalionhq: 'BATTALION HQ', motorpool: 'MOTORPOOL', armory: 'ARMORY',
-                    artillery: 'ARTILLERY', silo: 'MISSILE SILO', turret: 'TURRET', wall: 'WALL (DRAG)', gate: 'GATE (DRAG)', watchtower: 'WATCHTOWER'
+                    artillery: 'ARTILLERY', silo: 'MISSILE SILO', turret: 'TURRET', wall: 'WALL (DRAG)', gate: 'GATE (DRAG)', watchtower: 'WATCHTOWER', housing: 'HOUSING (+14 POP)'
                 };
-                slots[slotOrder[idx]] = {
+                place(slotOrder[idx], {
                     icon: icons[bType],
                     label: labels[bType],
                     hotkey: def.hotkey,
@@ -305,7 +318,7 @@ defineGameMethods({
                         this.updateRotateButtonUI();
                         this.updateCommandGrid();
                     }
-                };
+                });
             });
         } else if (sharedBldType) {
             const countBadge = selectedPlayerBlds.length > 1 ? ` (x${selectedPlayerBlds.length})` : '';
@@ -327,12 +340,12 @@ defineGameMethods({
                         this.updateCommandGrid();
                     }
                 };
-                const nearSup = this.entities.filter(e => e.faction === 'player' && e.supply && Math.hypot(e.x - selectedPlayerBlds[0].x, e.y - selectedPlayerBlds[0].y) <= HQ_REFILL_RANGE).length;
+                const nearSup = this.entities.filter(e => e.faction === 'player' && e.supply && Math.hypot(e.x - selectedPlayerBlds[0].x, e.y - selectedPlayerBlds[0].y) <= this.hqResupplyRange()).length;
                 slots[2] = {
-                    icon: '🏭', label: 'REFILL SUPPLY', hotkey: 'Q',
+                    icon: '🏭', label: 'REFILL SUPPLY', hotkey: 'M',   // V11.3: was Q (Q only cancels now)
                     title: 'Refill Supply Vehicles',
-                    cost: nearSup ? `${nearSup} supply vehicle(s) parked here` : 'No supply vehicles parked at HQ',
-                    desc: `Restock every supply vehicle within ${Math.round(HQ_REFILL_RANGE / TILE_SIZE)} tiles of the Command Center. Costs Scrap & Fuel per item: bullets are cheap, rockets/missiles/bombs are expensive.`,
+                    cost: nearSup ? `${nearSup} supply vehicle(s) within ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles` : `No supply vehicles within ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles of HQ`,
+                    desc: `Restock every supply vehicle within ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles (4 rifle ranges) of the Command Center at once. Costs Scrap & Fuel per item: bullets are cheap, rockets/missiles/bombs are expensive. (V11.3: vehicles inside that radius also restock automatically, a bit at a time.)`,
                     disabled: nearSup === 0,
                     action: () => this.refillAllSupplyNearHQ()
                 };
@@ -532,6 +545,11 @@ defineGameMethods({
                     active: !!this.tacOpen,
                     action: () => this.toggleTacticalMap()
                 };
+                // V11.3: two sequential battery upgrades (fire control & shells, then the twin-barrel mount)
+                slots[5] = this.upgradeSlot(selectedPlayerBlds, 'artillery', 'HOWITZER', (up, b) => up.dual
+                    ? 'Second barrel on the mount: the two barrels fire ALTERNATELY (each keeps the tier-1 cycle), doubling the battery\'s rate of fire — and its ammunition use per minute. +25% shell damage and 40% less dispersion over tier 1 as well. Range limits, radio rules, Hold Fire, friendly fire and fire missions are unchanged.'
+                    : 'Improved HE shells (+25% damage), faster hydraulics (reload -15%) and fire-control optics (30% less dispersion). Single barrel, same ranges and radio rules.',
+                    (b) => { const s = this.artillerySpec(b); return `DMG ${b.damage} · CYCLE ${b.fireRate}s${s.dual ? ' PER BARREL (x2 RATE)' : ''} · DISPERSION x${s.dispersion.toFixed(2)}`; });
             } else if (sharedBldType === 'silo') {
                 const readySilo = selectedPlayerBlds.find(s => s.missileCooldown <= 0);
                 slots[0] = {
@@ -570,20 +588,21 @@ defineGameMethods({
                         this.updateSelectionUI();
                     }
                 };
+                // V11.3: gates get the wall tier system and the paid repair
+                slots[1] = this.fortUpgradeSlot(selectedPlayerBlds, countBadge);
+                slots[2] = this.fortRepairSlot(selectedPlayerBlds);
             } else if (sharedBldType === 'wall' && !hasMobile) {
                 // V11.2: three sequential durability upgrades, one tier at a time per section (tier 3 = armoured plating)
-                const upgradable = selectedPlayerBlds.filter(w => (w.tier || 0) < WALL_UPGRADES.length);
-                const lowest = upgradable.length ? Math.min(...upgradable.map(w => w.tier || 0)) : WALL_UPGRADES.length;
-                const next = upgradable.length ? WALL_UPGRADES[lowest] : null;
-                const tot = upgradable.reduce((a, w) => { const c = WALL_UPGRADES[w.tier || 0]; a.s += c.scrap; a.f += c.fuel; return a; }, { s: 0, f: 0 });
-                slots[1] = {
-                    icon: next ? '⬆️' : '⭐', label: next ? `UPGRADE WALL${countBadge}` : 'MAX TIER (3)', hotkey: 'U',
-                    title: next ? `Wall Upgrade — tier ${lowest + 1}: ${next.name}` : 'Wall sections at maximum tier',
-                    cost: next ? `${next.scrap} Scrap${next.fuel ? `, ${next.fuel} Fuel` : ''} per section (all selected: ${tot.s} Scrap${tot.f ? `, ${tot.f} Fuel` : ''})` : 'Armoured plating — 8x base health',
-                    desc: 'Each tier doubles a section\'s maximum health (tier 1 x2, tier 2 x4, tier 3 x8 with armoured plating sprites). Tiers are bought in order, one per section per click; the damage proportion is kept (no free repair). Applies to every selected finished section as far as resources allow.',
-                    disabled: !next || this.scrap < next.scrap || this.fuel < next.fuel,
-                    action: () => this.upgradeWalls(selectedPlayerBlds)
-                };
+                slots[1] = this.fortUpgradeSlot(selectedPlayerBlds, countBadge);
+                slots[2] = this.fortRepairSlot(selectedPlayerBlds);   // V11.3: paid repair
+            } else if (sharedBldType === 'medictent') {
+                // V11.3: two upgrades — more beds, faster treatment
+                slots[0] = this.upgradeSlot(selectedPlayerBlds, 'medictent', 'MEDIC TENT', (up) => `${up.slots} patients treated at once at ${up.rate} HP/s (a Combat Medic: one at ${MEDIC_HEAL_RATE} HP/s). Same radius, same rules — it still cannot cure infection.`,
+                    (b) => { const s = this.medicTentSpec(b); return `${s.slots} BEDS · ${s.rate} HP/s`; });
+            } else if (sharedBldType === 'housing') {
+                // V11.3: two capacity upgrades
+                slots[0] = this.upgradeSlot(selectedPlayerBlds, 'housing', 'BARRACKS HOUSING', (up) => `+${up.pop} Command Population on top of this block's current capacity (counted once, removed if the block is destroyed).`,
+                    (b) => `+${this.housingPopBonus(b)} POP NOW`);
             } else if (singleBld && singleBld.type === 'collector') {
                 const maxed = singleBld.level >= 3;
                 const upgScrap = singleBld.level === 1 ? 240 : 380;
@@ -637,18 +656,24 @@ defineGameMethods({
             };
         }
 
+        // V11.3: a mixed selection of walls AND gates still offers the shared upgrade / repair commands
+        if (!sharedBldType && !hasEngineer && !hasMobile && selectedPlayerBlds.length > 1 && selectedPlayerBlds.every(b => (b.type === 'wall' || b.type === 'gate') && !b.underConstruction)) {
+            slots[1] = this.fortUpgradeSlot(selectedPlayerBlds, ` (x${selectedPlayerBlds.length})`);
+            slots[2] = this.fortRepairSlot(selectedPlayerBlds);
+        }
+
         // Update 4: damaged finished buildings selected -> call a mechanic
         const damagedBlds = selectedPlayerBlds.filter(b => this.isRepairable(b));
-        if (damagedBlds.length > 0 && !hasEngineer && !slots[10]) {
+        if (damagedBlds.length > 0 && !hasEngineer) {
             const anyMech = this.entities.some(e => e.faction === 'player' && e.type === 'mechanic');
-            slots[10] = {
+            place(10, {
                 icon: '🛠️', label: 'CALL MECHANIC', hotkey: 'I',
                 title: 'Call Mechanic to Repair',
                 cost: anyMech ? `${damagedBlds.length} damaged structure(s)` : 'No Combat Mechanic available',
                 desc: 'Send the nearest Combat Mechanic to repair the selected damaged building(s).',
                 disabled: !anyMech,
                 action: () => this.callMechanicsForSelected()
-            };
+            });
         }
 
         const dismantlable = selectedPlayerBlds.filter(b => b.type !== 'hq');
@@ -665,7 +690,29 @@ defineGameMethods({
         }
 
         const tooltip = document.getElementById('cmd-tooltip');
-        for (let i = 0; i < 15; i++) {
+        // V11.3: the grid adapts to the number of commands — 5 x 3 as always, a sixth column past 15 commands and
+        // scrolling rows past 18, so nothing is ever hidden behind another button
+        // two commands of a mixed selection may want the same key (helicopter LAND / engineer WATCHTOWER, both O): the
+        // first keeps it, the other gets a free letter — never W A S D (camera), Q (cancel) or J (intel)
+        const taken = new Set(slots.filter(s => s && s.hotkey).map(s => s.hotkey)), seenKeys = new Set();
+        for (const s of slots) {
+            if (!s || !s.hotkey) continue;
+            if (seenKeys.has(s.hotkey)) {
+                const free = [...'EFCVXZRTGBYHNUMKLOPI'].find(k => !taken.has(k)) || null;
+                if (typeof s.cost === 'string') s.cost = s.cost.replace('Hotkey: ' + s.hotkey, free ? 'Hotkey: ' + free : 'No hotkey');
+                s.hotkey = free;
+                if (free) taken.add(free);
+            }
+            if (s.hotkey) seenKeys.add(s.hotkey);
+        }
+        const used = slots.reduce((n, s, i) => s ? i + 1 : n, 0);
+        const cols = used > 15 ? 6 : 5;
+        const rows = Math.max(3, Math.ceil(used / cols));
+        grid.classList.toggle('cols6', cols === 6);
+        grid.classList.toggle('scroll', rows > 3);
+        const console_ = document.getElementById('bottom-console');
+        if (console_) console_.classList.toggle('wide-cmd', cols === 6);
+        for (let i = 0; i < cols * rows; i++) {
             const slot = slots[i];
             const btn = document.createElement('button');
             if (!slot) {
@@ -674,7 +721,7 @@ defineGameMethods({
                 continue;
             }
             btn.className = 'cmd-btn' + (slot.active ? ' active' : '') + (slot.disabled ? ' disabled' : '');
-            if (slot.hotkey && !'WASD'.includes(slot.hotkey)) btn.dataset.hotkey = slot.hotkey;
+            if (slot.hotkey && !'WASDQ'.includes(slot.hotkey)) btn.dataset.hotkey = slot.hotkey;   // V11.3: Q never binds a command
             btn.innerHTML = `
                 ${slot.hotkey ? `<span class="cmd-hotkey">${slot.hotkey}</span>` : ''}
                 <span class="cmd-icon">${slot.icon}</span>
@@ -696,5 +743,57 @@ defineGameMethods({
             });
             grid.appendChild(btn);
         }
+    },
+
+    // ---- V11.3: shared command-slot builders --------------------------------------------------------------------
+    // UPGRADE [U] for walls / gates (one tier per section per click, lowest first; gates have their own price list)
+    fortUpgradeSlot(sections, countBadge = '') {
+        const upgradable = sections.filter(w => (w.tier || 0) < this.fortUpgradeTable(w.type).length);
+        const lowest = upgradable.length ? Math.min(...upgradable.map(w => w.tier || 0)) : 3;
+        const cheapest = upgradable.filter(w => (w.tier || 0) === lowest).sort((a, b) => this.fortUpgradeTable(a.type)[lowest].scrap - this.fortUpgradeTable(b.type)[lowest].scrap)[0] || null;
+        const next = cheapest ? this.fortUpgradeTable(cheapest.type)[lowest] : null;
+        const tot = upgradable.reduce((a, w) => { const c = this.fortUpgradeTable(w.type)[w.tier || 0]; a.s += c.scrap; a.f += c.fuel; return a; }, { s: 0, f: 0 });
+        const gates = sections.filter(w => w.type === 'gate').length;
+        const what = gates === sections.length ? 'GATE' : (gates ? 'WALL / GATE' : 'WALL');
+        return {
+            icon: next ? '⬆️' : '⭐', label: next ? `UPGRADE ${what}${countBadge}` : 'MAX TIER (3)', hotkey: 'U',
+            title: next ? `${what.charAt(0) + what.slice(1).toLowerCase()} Upgrade — tier ${lowest + 1}: ${next.name}` : 'Sections at maximum tier',
+            cost: next ? `${next.scrap} Scrap${next.fuel ? `, ${next.fuel} Fuel` : ''} per section (all selected: ${tot.s} Scrap${tot.f ? `, ${tot.f} Fuel` : ''})` : 'Armoured plating — 8x base health',
+            desc: 'Each tier doubles a section\'s maximum health (tier 1 x2, tier 2 x4, tier 3 x8 with armoured plating sprites). Walls and gates have their own price lists. Tiers are bought in order, one per section per click; the damage proportion is kept (no free repair). Applies to every selected finished section as far as resources allow.',
+            disabled: !next || this.scrap < next.scrap || this.fuel < next.fuel,
+            action: () => this.upgradeWalls(sections)
+        };
+    },
+
+    // REPAIR [Y] for damaged walls / gates: paid, instant, scales with the missing health and the tier
+    fortRepairSlot(sections) {
+        const damaged = sections.filter(w => !w.underConstruction && w.hp < w.maxHp);
+        const tot = damaged.reduce((a, w) => { const c = this.fortRepairCost(w); a.s += c.scrap; a.f += c.fuel; a.hp += c.missing; return a; }, { s: 0, f: 0, hp: 0 });
+        return {
+            icon: '🔩', label: damaged.length ? `REPAIR${damaged.length > 1 ? ` (x${damaged.length})` : ''}` : 'REPAIR', hotkey: 'Y',
+            title: damaged.length ? `Repair ${damaged.length} damaged section(s)` : 'Repair (sections at full health)',
+            cost: damaged.length ? `${tot.s} Scrap${tot.f ? `, ${tot.f} Fuel` : ''} for +${Math.round(tot.hp)} HP (${FORT_REPAIR.scrapPer1000} Scrap per 1000 HP, more per tier)` : 'Nothing to repair',
+            desc: 'Pays Scrap (and a little Fuel) to restore the selected damaged wall / gate sections to full health at once — most damaged first, as far as resources allow. Never above the maximum, tiers and mounted turrets untouched; destroyed sections must be rebuilt by an engineer. (Combat Mechanics still repair for free, slowly.)',
+            disabled: !damaged.length || (damaged.length && this.scrap < this.fortRepairCost(damaged.sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp))[0]).scrap),
+            action: () => this.repairFortifications(sections)
+        };
+    },
+
+    // UPGRADE [U] for a tiered structure type (Medic Tent, Howitzer, Barracks Housing) — `benefit(up, b)` describes the
+    // next tier, `now(b)` the current state shown when maxed out
+    upgradeSlot(blds, type, label, benefit, now) {
+        const list = blds.filter(b => b.type === type && !b.underConstruction);
+        const nexts = list.map(b => this.nextUpgradeFor(b)).filter(Boolean).sort((a, b) => a.tier - b.tier);
+        const next = nexts[0] || null;
+        const maxTier = (this.upgradeTableFor(type) || []).length;
+        const badge = list.length > 1 ? ` (x${list.length})` : '';
+        return {
+            icon: next ? '⬆️' : '⭐', label: next ? `UPGRADE${badge}` : `MAX TIER (${maxTier})`, hotkey: 'U',
+            title: next ? `${label} upgrade — tier ${next.tier}: ${next.name}` : `${label} at maximum tier`,
+            cost: next ? `${next.scrap} Scrap${next.fuel ? `, ${next.fuel} Fuel` : ''}${nexts.length > 1 ? ` each (${nexts.length} structures)` : ''} · now: ${now(list[0])}` : `Now: ${now(list[0])}`,
+            desc: (next ? benefit(next, list[0]) + ' ' : '') + 'Tiers are bought in order, one per structure per click; the upgrade is kept in saves.',
+            disabled: !next || this.scrap < next.scrap || this.fuel < next.fuel,
+            action: () => type === 'medictent' ? this.upgradeMedicTents(list) : (type === 'artillery' ? this.upgradeArtillery(list) : this.upgradeHousing(list))
+        };
     }
 });

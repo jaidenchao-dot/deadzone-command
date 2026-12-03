@@ -375,7 +375,7 @@ defineGameMethods({
             return false;
         }
         if (this.popUsed + def.pop > this.popMax) {
-            this.showRadio('COMMAND LIMIT REACHED. BUILD BARRACKS, BATTALION HQ, OR MOTOR POOL.');
+            this.showRadio('COMMAND LIMIT REACHED. BUILD BARRACKS HOUSING [C], BARRACKS, BATTALION HQ, OR MOTOR POOL.');
             sfx.playRadioAck('alert');
             return false;
         }
@@ -425,7 +425,10 @@ defineGameMethods({
 
     // Deploys one finished production item next to its building (`k` spreads simultaneous spawns apart)
     spawnQueuedItem(bld, item, k = 0) {
-        const spawnX = bld.x + (Math.random() - 0.5) * 26 + ((k % 4) - 1.5) * 24 * (k ? 1 : 0);
+        // V11.3 fix: simultaneous (instant) spawns take fixed 24 px lanes (k = 1 left, 2 right, 3 further left …) with only a
+        // little jitter, so two troops produced in the same tick can no longer land on top of each other; k = 0 stays centred
+        const lane = k ? (k % 2 ? -1 : 1) * Math.ceil(k / 2) : 0;
+        const spawnX = bld.x + (Math.random() - 0.5) * 8 + lane * 24;
         const spawnY = bld.y + bld.radius + 22 + Math.floor(k / 4) * 22;
 
         if (item.isBattalion) {
@@ -621,7 +624,7 @@ defineGameMethods({
                     bld.muzzleFlash = 0.06;
                     bld.recoilAt = this.elapsedTime;   // Update 10.1: gun recoil animation
                     this.spendMagRound(bld);
-                    this.fireProjectile(bld, target.x, target.y, 'rifle');
+                    this.fireProjectile(bld, target.x, target.y, 'rifle', { targetId: target.id });   // V11.3: aimed target tagged
                 }
             }
             return;
@@ -663,7 +666,8 @@ defineGameMethods({
                 if (ent.passengers) used += this.popOfPassengers(ent.passengers);
             } else if (ent.category === 'building') {
                 const def = BUILDING_DEFS[ent.type];
-                if (def.popBonus && ent.type !== 'hq' && !ent.underConstruction) max += def.popBonus;
+                if (ent.type === 'housing') max += this.housingPopBonus(ent);   // V11.3: base + capacity tiers, finished blocks only (counted once)
+                else if (def.popBonus && ent.type !== 'hq' && !ent.underConstruction) max += def.popBonus;
                 // Stored aircraft still count against the command limit
                 if (ent.type === 'airbase') ent.storedHelis.concat(ent.storedPlanes).forEach(a => { used += VEHICLE_DEFS[a.type].pop; });
                 if (ent.queue) {

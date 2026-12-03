@@ -83,6 +83,7 @@ defineGameMethods({
     },
 
     setFormation(formName) {
+        if (formName === 'column') formName = 'line';   // V11.3: the Column formation is gone — a LINE rotated with hold-R replaces it
         this.activeFormation = formName;
         document.querySelectorAll('.form-btn').forEach(btn => {
             btn.classList.toggle('active', btn.dataset.formation === formName);
@@ -118,7 +119,8 @@ defineGameMethods({
         const spacing = 28;
         const posMap = new Map();
 
-        if (this.activeFormation === 'line') {
+        // V11.3: 'column' no longer exists as a formation of its own (older saves may still carry it): it is a LINE
+        if (this.activeFormation === 'line' || this.activeFormation === 'column') {
             const cols = Math.min(n, Math.max(3, Math.ceil(Math.sqrt(n * 2.2))));
             sorted.forEach((u, i) => {
                 const row = Math.floor(i / cols);
@@ -145,18 +147,6 @@ defineGameMethods({
                         y: destY + rightY * lateral + fwdY * depth
                     });
                 }
-            });
-        } else if (this.activeFormation === 'column') {
-            const cols = n > 6 ? 2 : 1;
-            sorted.forEach((u, i) => {
-                const row = Math.floor(i / cols);
-                const col = i % cols;
-                const lateral = cols === 2 ? (col === 0 ? -15 : 15) : 0;
-                const depth = -row * spacing;
-                posMap.set(u.id, {
-                    x: destX + rightX * lateral + fwdX * depth,
-                    y: destY + rightY * lateral + fwdY * depth
-                });
             });
         } else {
             const innerCount = Math.max(1, Math.floor(n / 4));
@@ -601,7 +591,7 @@ defineGameMethods({
             if (troops === 0) { sfx.playRadioAck('alert'); this.showRadio(`🚁 ${veh.name.toUpperCase()}: VEHICLES CAN ONLY BE UNLOADED ON THE GROUND — LAND [O] FIRST.`); return; }
             veh.rappelAll = true;
             veh.rappelCooldown = 0;
-            this.showRadio(`🪢 ${veh.name.toUpperCase()} FAST-ROPING ${troops} TROOPS — ONE AT A TIME${troops < veh.passengers.length ? ' (VEHICLES STAY ABOARD UNTIL LANDED)' : ''}.`);
+            this.showRadio(`🪢 ${veh.name.toUpperCase()} FAST-ROPING ${troops} TROOPS — ONE AT A TIME${troops < veh.passengers.length ? ' (VEHICLES STAY ABOARD UNTIL LANDED)' : ''}. STOP [X] INTERRUPTS IT.`);
             return;
         }
         const count = veh.passengers.length;
@@ -659,21 +649,47 @@ defineGameMethods({
     },
 
     // Update 10: STOP also clears the command queue and any strict target; HOLD keeps the strict target
+    // V11.3: STOP interrupts EVERY cancellable action a unit is executing — see stopUnit — not only movement
     commandStop() {
         const mobile = this.getSelectedMobileForces();
-        mobile.forEach(u => {
-            if (u.pickupQueue) u.pickupQueue = [];
-            this.clearOrders(u);
-            u.strictTargetId = null;
-            u.state = 'idle';
-            u.holdPosition = false;
-            u.targetPos = null;
-            u.targetId = null;
-            u.building = false;
-            if (u.state !== 'tostore' && u.canFly && PLANE_TYPES.has(u.type)) { u.orbit = { x: u.x, y: u.y }; u.run = null; }
-        });
+        mobile.forEach(u => this.stopUnit(u));
         sfx.playRadioAck('select');
         this.updateCommandGrid();
+        this.updateSelectionUI();
+    },
+
+    // V11.3: the universal Stop for one unit / vehicle / aircraft. Cancels what is still cancellable — movement, attack
+    // & pursuit orders, boarding / unloading, construction work (progress stays), repairs, treatments, item errands,
+    // supply runs & the waiting list, rope pickups, RAPPEL ALL (troops already down stay down, the rest stay aboard),
+    // airbase store runs — and the whole Shift queue. It never reverses what is finished (rounds in the air, a soldier
+    // already on the rope or ladder completes that transition), never refunds anything and keeps the unit's settings
+    // (Auto Pursue, equipment, zones, Hold is released like before).
+    stopUnit(u) {
+        if (!u || u._removed) return;
+        const wasPlaneStore = u.state === 'tostore';
+        // rope pickups queued on a helicopter: the waiting soldiers are released; a hoist already on the rope finishes
+        if (u.pickupQueue && u.pickupQueue.length) {
+            for (const id of u.pickupQueue) { const w = this.getEntityById(id); if (w && (w.state === 'hoistwait' || w.state === 'hoist') && w.targetId === u.id) { w.state = 'idle'; w.targetId = null; } }
+            u.pickupQueue = [];
+        }
+        if (u.rappelAll) { u.rappelAll = false; u.rappelCooldown = 0; }   // the remaining passengers stay aboard
+        // construction / repair / treatment / supply jobs in progress. The site / job that was stopped is remembered so the
+        // idle engineer (auto-join) or mechanic (auto-repair) does not pick the very same task up again by itself a
+        // second later — a new player order (applyOrder) lifts that
+        if ((u.state === 'build' || u.state === 'repair') && u.targetId) u._autoBlock = u.targetId;
+        if (u.state === 'build' && u.targetId) { const b = this.getEntityById(u.targetId); if (b && b.workers) { const i = b.workers.indexOf(u.id); if (i !== -1) b.workers.splice(i, 1); } }
+        u.building = false; u.repairing = false; u._mountT = 0;
+        if (u.supply) { u.pending = []; u._runStarted = null; }
+        if (u.fd) { if (this.fdReleaseClaims) this.fdReleaseClaims(u); u.fd.job = null; u.fd.status = u.zone ? 'WAITING' : 'NO ZONE'; }
+        u.installItemId = null; u.storeItemId = null;
+        this.clearOrders(u);
+        u.strictTargetId = null;
+        u.state = 'idle';
+        u.holdPosition = false;
+        u.targetPos = null;
+        u.targetId = null;
+        if (u.nav) u.nav.path = null;
+        if (!wasPlaneStore && u.canFly && PLANE_TYPES.has(u.type)) { u.orbit = { x: u.x, y: u.y }; u.run = null; }
     },
 
     commandHold() {

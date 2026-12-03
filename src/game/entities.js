@@ -150,11 +150,13 @@ defineGameMethods({
             muzzleFlash: 0
         };
         if (type === 'airbase') { bld.storedHelis = []; bld.storedPlanes = []; }
-        if (type === 'medictent') { bld.healRadius = def.healRadius; bld.healRate = def.healRate; bld.healTargetId = null; }
+        if (type === 'medictent') { bld.healRadius = def.healRadius; bld.healRate = def.healRate; bld.healTargetId = null; bld.healTargetIds = []; bld.tier = 0; }   // V11.3: several patients, upgrade tier
         // Update 10: fortifications & observation posts
         if (type === 'wall') { bld.occupants = []; bld.mountedTurret = null; bld.orient = (rotation % 2) ? 'v' : 'h'; bld.tier = 0; }   // V11.2: upgrade tier
+        if (type === 'gate') bld.tier = 0;                 // V11.3: gate upgrade tier (GATE_UPGRADES)
+        if (type === 'housing') bld.tier = 0;              // V11.3: Barracks Housing capacity upgrades
         if (type === 'turret') { bld.mountedOn = null; this.initMagazine(bld); }
-        if (type === 'artillery') bld.holdFire = false;   // V11: Hold Fire toggle (automatic engagement on by default)
+        if (type === 'artillery') { bld.holdFire = false; bld.tier = 0; bld.barrel = 0; }   // V11: Hold Fire toggle; V11.3: upgrade tier & next barrel of the twin mount
         if (def.elevated) bld.elevated = true;
         this.entities.push(bld);
         return bld;

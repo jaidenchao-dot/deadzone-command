@@ -151,7 +151,7 @@ for (const [k, d] of Object.entries(VEHICLE_DEFS)) TRANSPORT_SLOTS[k] = d.isAir 
 const BUILDING_DEFS = {
     hq: {
         name: 'Command Center HQ',
-        hotkey: 'Q',
+        hotkey: null,   // V11.3: Q is reserved for cancelling (the HQ was never trained from a menu anyway)
         scrap: 0, fuel: 0, size: 3, hp: 2200, vision: 400, popBonus: 10, buildTime: 0,
         desc: 'Battery Park Forward Command HQ. Trains Combat Engineers [E] and coordinates Tactical Cruise Missile strikes.'
     },
@@ -193,7 +193,7 @@ const BUILDING_DEFS = {
         range: 920, damage: 125, fireRate: 3.1, splash: 76, requiresArmory: true,
         // V11: range = MAXIMUM FIRE MISSION RANGE (Tactical Map + Radio); autoRange = local automatic engagement radius
         autoRange: 420,
-        desc: 'Long-range 155mm artillery. Automatically engages visible enemies within 13 tiles (Hold Fire [H] stops that). Beyond that it fires only on radio-directed fire missions from the Tactical Map [TAB] — at any distance a radio operator observes, with slightly growing dispersion. Shells hurt friendly troops and structures too.'
+        desc: 'Long-range 155mm artillery. Automatically engages visible enemies within 13 tiles (Hold Fire [H] stops that). Beyond that it fires only on radio-directed fire missions from the Tactical Map [TAB] — at any distance a radio operator observes, with slightly growing dispersion. Shells hurt friendly troops and structures too. UPGRADE [U]: better shells & fire control, then a twin-barrel mount firing alternately at double the rate.'
     },
     silo: {
         name: 'Tactical Missile Silo',
@@ -218,8 +218,8 @@ const BUILDING_DEFS = {
     gate: {
         name: 'Reinforced Blast Gate',
         hotkey: 'G',
-        scrap: 60, fuel: 10, size: 1, hp: 640, vision: 170, buildTime: 4,
-        desc: 'Checkpoint blast gate. Orientation follows the wall you drag it along (or rotate with [R]). Auto-opens for friendly troops/vehicles and seals against hordes.'
+        scrap: 60, fuel: 10, size: 1, hp: 3200, vision: 170, buildTime: 4,   // V11.3: 5x the V10 gate (640), like the walls — build time & cost unchanged
+        desc: 'Checkpoint blast gate. Orientation follows the wall you drag it along (or rotate with [R]). Auto-opens for friendly troops/vehicles and seals against hordes. Select finished gates and UPGRADE GATE [U] up to three times — each tier doubles their maximum health (tier 3 = armoured plating matching tier-3 walls).'
     },
     // Update 5: Airbase — aircraft construction, storage (3 helicopters + 3 planes) and refuelling
     airbase: {
@@ -231,8 +231,14 @@ const BUILDING_DEFS = {
     medictent: {
         name: 'Medic Tent', hotkey: 'C',
         scrap: 240, fuel: 40, size: 2, hp: 520, vision: 260, buildTime: 16,
-        healRadius: 190, healRate: 11,
-        desc: 'Field hospital. Automatically treats wounded friendly troops inside its radius (190) — one patient at a time, most injured first (11 HP/s). Does not heal vehicles, buildings or enemies. Complements Combat Medics (it cannot cure infection).'
+        healRadius: 190, healRate: 14, healSlots: 3,   // V11.3: 3 patients at once at 14 HP/s (was 1 at 11); two upgrades (MEDIC_TENT_UPGRADES)
+        desc: 'Field hospital. Automatically treats the most injured friendly troops inside its radius (190) — three patients at a time at 14 HP/s (a Combat Medic treats one at 7 HP/s). UPGRADE TENT [U] twice for more beds and faster treatment. Does not heal vehicles, buildings or enemies. Complements Combat Medics (it cannot cure infection).'
+    },
+    // V11.3: Barracks Housing — accommodation that raises the Command Population limit (no production of its own)
+    housing: {
+        name: 'Barracks Housing', hotkey: 'C',
+        scrap: 220, fuel: 30, size: 2, hp: 700, vision: 240, popBonus: 14, buildTime: 20,
+        desc: 'Troop accommodation block. Raises the Command Population limit by +14 once an engineer has finished it (several stack); UPGRADE HOUSING [U] twice for +8 and +10 more. Trains nothing — build Barracks, Battalion HQ or Motor Pool for that.'
     },
     // Update 10: Watchtower — elevated observation post with a long sight line (no weapon)
     watchtower: {
@@ -262,7 +268,7 @@ const BATTALION_DEFS = {
     platoon_rifle: {
         name: 'Rifle Platoon (6x)',
         shortLabel: 'RIFLE PLT',
-        hotkey: 'Q',
+        hotkey: 'F',   // V11.3: was Q — Q is reserved for cancelling the active action
         scrap: 530, fuel: 20, pop: 6, buildTime: 15.0,
         composition: [{ type: 'rifleman', count: 6 }],
         desc: 'Composition: 6x Assault Riflemen. Deploys a complete 6-trooper frontline rifle platoon in one batch.'

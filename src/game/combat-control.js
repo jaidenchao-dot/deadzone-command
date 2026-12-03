@@ -270,6 +270,13 @@ defineGameMethods({
     // World position the primary weapon fires from (turret muzzle / elevated position / unit centre)
     muzzlePoint(shooter) {
         let x = shooter.x, y = shooter.y;
+        // V11.3: a wall-mounted turret fires from the end of its barrel at the wall's mount point (centred on the section,
+        // whatever its orientation or tier) — the same geometry the renderer draws it with
+        if (shooter.category === 'building' && shooter.type === 'turret' && shooter.mountedOn) {
+            const mp = this.turretMountPoint(shooter);
+            const a = shooter.angle || 0;
+            return { x: mp.x + Math.cos(a) * 16, y: mp.y - mp.lift + Math.sin(a) * 16 };
+        }
         if (shooter.onWall || shooter.elevated) y -= 7;
         if (this.hasTurret(shooter)) {
             const piv = TURRET_PIVOTS[shooter.type] || { dx: 0, dy: 0 };
@@ -292,6 +299,7 @@ defineGameMethods({
         const target = this.selectCombatTarget(ent);
         if (!target) { this.relaxTurret(ent, dt); return null; }
         const aligned = this.aimAt(ent, target.x, target.y, dt, canTurnBody);
+        ent._aimTid = target.id;   // V11.3: the round remembers what it was aimed at
         if (aligned) this.tryFire(ent, target.x, target.y);
         return target;
     },
@@ -304,6 +312,7 @@ defineGameMethods({
             return this.autoEngage(ent, dt, true);
         }
         const aligned = this.aimAt(ent, target.x, target.y, dt, true);
+        ent._aimTid = target.id;   // V11.3
         if (aligned && this.hasFireLine(ent, target)) this.tryFire(ent, target.x, target.y);
         return target;
     },

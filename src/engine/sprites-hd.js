@@ -749,6 +749,57 @@ function initSpritesHD() {
         r(ctx, 8, 3, 3, 6, '#3a414a'); r(ctx, 21, 3, 3, 6, '#3a414a'); r(ctx, 8, 23, 3, 6, '#3a414a'); r(ctx, 21, 23, 3, 6, '#3a414a');   // folded leaves
         r(ctx, 3, 14, 3, 4, '#3fb950'); r(ctx, 26, 14, 3, 4, '#3fb950'); r(ctx, 4, 15, 1, 2, '#7ee787'); r(ctx, 27, 15, 1, 2, '#7ee787');
     });
+    // V11.3: tier-3 ARMOURED gate — the same 32x32 footprint, pillars, leaves and lamps as the blast gate, in the steel
+    // plating palette of the tier-3 walls (bolted plates, rivet rows, heavy rails, hazard chevrons). Tiers 0-2 keep the
+    // original art, exactly like the walls.
+    const armouredPillar = (ctx, x) => {
+        r(ctx, x, 1, 8, 30, '#0f1318'); r(ctx, x + 1, 2, 6, 28, '#2f3741'); r(ctx, x + 2, 3, 4, 26, '#4a5563'); r(ctx, x + 3, 4, 2, 24, '#5f6b7a');
+        ctx.fillStyle = '#aab4bf'; for (let y = 4; y < 30; y += 4) ctx.fillRect(x + 2, y, 1, 1);
+        r(ctx, x + 1, 1, 6, 2, '#e6edf3'); r(ctx, x + 1, 29, 6, 2, '#e6edf3');                                          // heavy rail caps
+    };
+    SpriteBank.bld_gate_closed_t3 = createPixelCanvas(32, 32, (ctx) => {
+        r(ctx, 0, 3, 32, 26, '#0f1318');
+        armouredPillar(ctx, 0); armouredPillar(ctx, 24);
+        r(ctx, 8, 5, 16, 22, '#242b34'); r(ctx, 9, 6, 6, 20, '#4a5563'); r(ctx, 17, 6, 6, 20, '#4a5563');               // armoured leaves
+        r(ctx, 10, 7, 4, 18, '#5f6b7a'); r(ctx, 18, 7, 4, 18, '#5f6b7a');
+        ctx.fillStyle = '#aab4bf'; for (let y = 8; y < 25; y += 4) { ctx.fillRect(10, y, 1, 1); ctx.fillRect(13, y, 1, 1); ctx.fillRect(18, y, 1, 1); ctx.fillRect(21, y, 1, 1); }   // rivet rows
+        r(ctx, 9, 13, 14, 6, '#d29922'); ctx.fillStyle = '#161b22'; for (let x = 9; x < 23; x += 4) { ctx.fillRect(x, 13, 2, 2); ctx.fillRect(x + 2, 15, 2, 2); ctx.fillRect(x, 17, 2, 2); }   // hazard chevrons
+        r(ctx, 15, 5, 2, 22, '#0f1318'); r(ctx, 14, 14, 4, 4, '#2f3741'); r(ctx, 15, 15, 2, 2, '#e6edf3');              // seam & locking bar
+        r(ctx, 2, 14, 4, 4, '#f85149'); r(ctx, 26, 14, 4, 4, '#f85149'); r(ctx, 3, 15, 1, 2, '#ffaba8'); r(ctx, 27, 15, 1, 2, '#ffaba8');   // status lamps (red = sealed)
+    });
+    SpriteBank.bld_gate_open_t3 = createPixelCanvas(32, 32, (ctx) => {
+        r(ctx, 7, 3, 18, 26, '#262b33'); ctx.fillStyle = '#2d333b'; for (let y = 5; y < 28; y += 4) ctx.fillRect(9, y, 14, 1);   // open roadway
+        armouredPillar(ctx, 0); armouredPillar(ctx, 24);
+        r(ctx, 8, 1, 4, 7, '#4a5563'); r(ctx, 20, 1, 4, 7, '#4a5563'); r(ctx, 8, 24, 4, 7, '#4a5563'); r(ctx, 20, 24, 4, 7, '#4a5563');   // folded armoured leaves
+        ctx.fillStyle = '#aab4bf'; for (const [x, y] of [[9, 2], [9, 5], [21, 2], [21, 5], [9, 25], [9, 28], [21, 25], [21, 28]]) ctx.fillRect(x, y, 1, 1);
+        r(ctx, 9, 3, 2, 2, '#d29922'); r(ctx, 21, 3, 2, 2, '#d29922'); r(ctx, 9, 27, 2, 2, '#d29922'); r(ctx, 21, 27, 2, 2, '#d29922');
+        r(ctx, 2, 14, 4, 4, '#3fb950'); r(ctx, 26, 14, 4, 4, '#3fb950'); r(ctx, 3, 15, 1, 2, '#7ee787'); r(ctx, 27, 15, 1, 2, '#7ee787');
+    });
+    // V11.3: Barracks Housing — a two-storey prefab accommodation block: tan modular units with rows of lit windows, a
+    // stairwell, air-con units, a drying line and a bunk-bed signboard. Deliberately NOT the green corrugated training
+    // hut of the Infantry Barracks (it trains nothing; it only raises the Command Population limit).
+    SpriteBank.bld_housing = createPixelCanvas(64, 64, (ctx) => {
+        r(ctx, 2, 2, 60, 60, '#14191f'); r(ctx, 4, 4, 56, 56, '#333a3a'); roofGrit(ctx, 5, 5, 54, 54, '#333a3a', 111, 30);
+        r(ctx, 6, 50, 52, 8, '#2b3136'); ctx.fillStyle = '#3a4147'; for (let x = 8; x < 58; x += 6) ctx.fillRect(x, 51, 1, 6);   // paved walk
+        plate(ctx, 6, 6, 52, 42, '#8a7a5c', 0.14);                                                                     // prefab block (tan)
+        r(ctx, 8, 8, 48, 14, '#4f5b68'); r(ctx, 8, 8, 48, 1, '#6b7987');                                                // flat roof deck (upper storey)
+        ctx.fillStyle = '#434e5a'; for (let x = 12; x < 56; x += 8) ctx.fillRect(x, 9, 1, 12);                            // roof panels
+        vent(ctx, 12, 11, 8, 6); vent(ctx, 44, 11, 8, 6); r(ctx, 28, 10, 8, 8, '#8b949e'); r(ctx, 29, 11, 6, 6, '#58a6ff'); r(ctx, 30, 12, 4, 1, '#9ccfff');   // AC units & skylight
+        r(ctx, 8, 22, 48, 2, '#5e5240');                                                                               // storey ledge
+        r(ctx, 8, 24, 48, 24, '#a08c68'); r(ctx, 8, 24, 48, 1, '#b8a27a');                                              // lower storey wall
+        ctx.fillStyle = '#58a6ff'; for (let x = 11; x < 54; x += 6) { ctx.fillRect(x, 27, 3, 4); ctx.fillRect(x, 38, 3, 4); }   // two rows of lit bunk-room windows
+        ctx.fillStyle = '#9ccfff'; for (let x = 11; x < 54; x += 6) { ctx.fillRect(x, 27, 3, 1); ctx.fillRect(x, 38, 3, 1); }
+        ctx.fillStyle = '#6e6048'; for (let x = 15; x < 56; x += 6) ctx.fillRect(x, 25, 1, 22);                            // module seams
+        r(ctx, 28, 24, 8, 24, '#5e5240'); r(ctx, 29, 25, 6, 22, '#4a4030'); ctx.fillStyle = '#8b949e'; for (let y = 27; y < 46; y += 3) ctx.fillRect(30, y, 4, 1);   // stairwell
+        r(ctx, 30, 44, 4, 4, '#1c2128');                                                                               // entrance
+        r(ctx, 12, 44, 6, 4, '#1c2128'); r(ctx, 46, 44, 6, 4, '#1c2128');                                               // ground-floor doors
+        r(ctx, 40, 12, 12, 7, '#e6edf3'); r(ctx, 41, 13, 10, 5, '#f0f6fc');                                             // bunk signboard
+        r(ctx, 42, 14, 8, 1, '#30363d'); r(ctx, 42, 16, 8, 1, '#30363d'); r(ctx, 42, 14, 1, 3, '#30363d'); r(ctx, 49, 14, 1, 3, '#30363d'); r(ctx, 43, 13, 2, 1, '#d29922');
+        r(ctx, 8, 50, 1, 7, '#8b949e'); r(ctx, 22, 50, 1, 7, '#8b949e'); r(ctx, 9, 52, 13, 1, '#c9d1d9');               // drying line
+        r(ctx, 11, 53, 3, 3, '#4a5740'); r(ctx, 16, 53, 3, 3, '#6b7987'); r(ctx, 19, 53, 2, 2, '#e6edf3');
+        crateStack(ctx, 50, 52); r(ctx, 40, 53, 6, 4, '#2d3b2f'); r(ctx, 41, 54, 4, 2, '#d29922');                      // kit crates & a footlocker
+        r(ctx, 56, 44, 1, 12, '#8b949e'); r(ctx, 57, 45, 5, 3, '#58a6ff'); r(ctx, 57, 45, 5, 1, '#9ccfff');              // flag (blue: support / quarters)
+    });
     SpriteBank.bld_airbase = createPixelCanvas(128, 128, (ctx) => {
         r(ctx, 2, 2, 124, 124, '#14191f'); r(ctx, 5, 5, 118, 118, '#2d333b'); roofGrit(ctx, 6, 6, 116, 116, '#2d333b', 110, 70);
         ctx.fillStyle = '#262c34'; for (let x = 5; x < 123; x += 16) ctx.fillRect(x, 5, 1, 118); for (let y = 5; y < 123; y += 16) ctx.fillRect(5, y, 118, 1);   // tarmac slabs

@@ -163,9 +163,11 @@ const AMMO_DEFS = {
     mg:         { name: '7.62mm MG Belts',        short: '7.62',    weight: 0.03, scrap: 0.02,  fuel: 0 },
     hmg:        { name: '.50 cal HMG Rounds',     short: '.50CAL',  weight: 0.12, scrap: 0.06,  fuel: 0.01 },
     autocannon: { name: '25/30mm Cannon Rounds',  short: '25MM',    weight: 0.3,  scrap: 0.25,  fuel: 0.04 },
-    tankshell:  { name: '120mm Tank Shells',      short: '120MM',   weight: 4,    scrap: 5,     fuel: 1.5 },
-    rockets:    { name: '227mm Artillery Rockets',short: 'ROCKETS', weight: 8,    scrap: 11,    fuel: 5 },
-    missiles:   { name: 'Hellfire Missiles',      short: 'MISSILE', weight: 10,   scrap: 18,    fuel: 8 },
+    // V11.3: heavy munitions take far less cargo space (120mm 4 -> 2, rockets 8 -> 2.5, missiles 10 -> 3.5), so a fully
+    // stocked truck hands a rocket truck ~65% of its rockets instead of ~20%; refill prices per round are unchanged
+    tankshell:  { name: '120mm Tank Shells',      short: '120MM',   weight: 2,    scrap: 5,     fuel: 1.5 },
+    rockets:    { name: '227mm Artillery Rockets',short: 'ROCKETS', weight: 2.5,  scrap: 11,    fuel: 5 },
+    missiles:   { name: 'Hellfire Missiles',      short: 'MISSILE', weight: 3.5,  scrap: 18,    fuel: 8 },
     bombs:      { name: '500lb Bombs',            short: 'BOMBS',   weight: 25,   scrap: 30,    fuel: 14 },
     flame:      { name: 'Napalm Fuel Gel',        short: 'NAPALM',  weight: 0.5,  scrap: 0.15,  fuel: 0.3 },
     food:       { name: 'Field Rations',          short: 'RATIONS', weight: 0.5,  scrap: 0.3,   fuel: 0 },
@@ -180,7 +182,10 @@ const HUNGER_DRAIN = 100 / 420;   // full -> empty in ~7 minutes (standard)
 const STARVE_DEATH_TIME = 60;     // seconds at zero food before death
 const SUPPLY_PULSE_RADIUS = 140;  // passive resupply aura
 const SUPPLY_ORDER_RADIUS = 240;  // RESUPPLY command radius
-const HQ_REFILL_RANGE = 280;
+// V11.3: the Command Center's resupply radius is FOUR Rifleman weapon ranges (4 x 185 = 740 px); supply vehicles inside it
+// refill automatically (and the manual REFILL buttons use the same radius)
+const HQ_REFILL_RANGE = UNIT_DEFS.rifleman.range * 4;
+const HQ_AUTO_REFILL = { rate: 110, interval: 0.5, retry: 3 };   // cargo-weight points transferred per second per vehicle; seconds between checks / after a shortfall
 
 // Per-unit loadouts: primary ammo type + capacity per ammo type (each weapon tracks its own ammo)
 const LOADOUTS = {
@@ -244,9 +249,46 @@ const WALL_UPGRADES = [
     { scrap: 70,  fuel: 15, name: 'Steel Core' },
     { scrap: 110, fuel: 30, name: 'Armoured Plating' }
 ];
+// V11.3: gates follow the walls — base health x5 (640 -> 3200) and three sequential tiers doubling it (6400 / 12800 /
+// 25600 = 10 / 20 / 40 x the original gate); tier 3 draws the armoured gate sprites that match tier-3 walls
+const GATE_UPGRADES = [
+    { scrap: 70,  fuel: 10, name: 'Reinforced Hinges' },
+    { scrap: 110, fuel: 30, name: 'Steel Core' },
+    { scrap: 170, fuel: 50, name: 'Armoured Plating' }
+];
+// V11.3: paid wall / gate repair — Scrap per 1000 missing HP, more for higher tiers (x(1 + tier/2)); instant, never above max
+const FORT_REPAIR = { scrapPer1000: 14, fuelPer1000: 2, tierMult: 0.5 };
+// V11.3: Medic Tent — base: 3 patients at 14 HP/s (a Combat Medic heals ONE at 7 HP/s); two upgrades
+const MEDIC_TENT_UPGRADES = [
+    { scrap: 200, fuel: 50,  name: 'Field Surgery Ward',   slots: 5, rate: 18 },
+    { scrap: 340, fuel: 110, name: 'Trauma Center',        slots: 8, rate: 24 }
+];
+// V11.3: Howitzer upgrades — tier 1 better shells, fire control & hydraulics; tier 2 adds a second barrel that fires
+// ALTERNATELY (each barrel keeps the tier-1 cycle, so the battery's rate of fire doubles)
+const ARTILLERY_UPGRADES = [
+    { scrap: 420, fuel: 160, name: 'Fire Control & HE Shells', damage: 1.25, reload: 0.85, dispersion: 0.7 },
+    { scrap: 760, fuel: 300, name: 'Twin-Barrel Mount',         damage: 1.25, reload: 0.85, dispersion: 0.6, dual: true }
+];
+// V11.3: Barracks Housing — a dedicated population building (+14 Command Pop finished) with two capacity upgrades
+const HOUSING_UPGRADES = [
+    { scrap: 200, fuel: 40, name: 'Second Floor',   pop: 8 },
+    { scrap: 320, fuel: 90, name: 'Annex Block',    pop: 10 }
+];
+// V11.3: horde response — how zombies and wave groups react to being shot
+const HORDE_AI = {
+    threatMemory: 6,        // s a group remembers where its members were hit from
+    threatHits: 3,          // hits inside the memory window before a marching group reacts
+    lagWait: 2.5,           // s the marching anchor waits for stragglers at most (then it moves on)
+    stuckTime: 5,           // s without anchor progress before the route is re-planned / the objective changes
+    goalMaxTime: 45,        // s cap on a hit zombie's walk toward its attacker
+    goalReach: 1100,        // px — attackers further away than this are not chased by dormant zombies
+    packRadius: 140,        // px — dormant pack-mates this close to a hit zombie move on the shooter with it (one group decision, not six)
+    retargetCooldown: 4,    // s between group objective changes
+    alertAmount: 0.35       // alert raised at the attacker's position by every hit zombie (throttled per zombie)
+};
 const WALL_RANGE_BONUS = 1.15;        // elevated firing position
 const WALL_VISION_BONUS = 1.35;
-const BUILD_REACH = 26;               // engineer must be this close (beyond radii) to contribute work
+const BUILD_REACH = 70;               // V11.3: 26 -> 70 — engineers build ANY structure from this far (beyond radii), incl. past a wall section
 const CLIMB_TIME = 0.8;
 // Vehicle fuel: max tank, burn rate (ground: per 100px driven; air: per second airborne). Supply vehicles are exempt.
 const FUEL_SPECS = {

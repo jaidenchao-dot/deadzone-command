@@ -168,9 +168,27 @@ defineGameMethods({
                     const wm = this.wallMaxHp(e.tier);
                     if (e.maxHp !== wm && e.maxHp > 0) { e.hp = Math.min(wm, Math.round(Math.max(1, e.hp) * wm / e.maxHp)); e.maxHp = wm; }
                 }
+                if (e.type === 'gate') {
+                    // V11.3: gate tiers — a pre-V11.3 gate is tier 0; its health scales to the new maximum (5x) keeping its damage proportion
+                    if (e.tier === undefined || e.tier === null) e.tier = 0;
+                    const gm = this.fortMaxHp('gate', e.tier);
+                    if (e.maxHp !== gm && e.maxHp > 0) { e.hp = Math.min(gm, Math.round(Math.max(1, e.hp) * gm / e.maxHp)); e.maxHp = gm; }
+                }
                 if (e.type === 'turret') { if (e.mountedOn && !byId.has(e.mountedOn)) { e.mountedOn = null; e.elevated = false; } this.initMagazine(e); }
                 if (e.type === 'watchtower') { e.elevated = true; e.vision = BUILDING_DEFS.watchtower.vision; }   // Update 10.1 fix: 70% sight line applies to old saves too
-                if (e.type === 'artillery') { if (e.holdFire === undefined) e.holdFire = false; e._unsafe = null; e.range = BUILDING_DEFS.artillery.range; }   // V11
+                if (e.type === 'artillery') {
+                    if (e.holdFire === undefined) e.holdFire = false; e._unsafe = null; e.range = BUILDING_DEFS.artillery.range;   // V11
+                    if (e.tier === undefined || e.tier === null) e.tier = 0; if (e.barrel !== 0 && e.barrel !== 1) e.barrel = 0;   // V11.3: upgrade tier & twin-barrel state
+                    this.applyArtilleryTier(e);
+                }
+                if (e.type === 'medictent') {
+                    // V11.3: several patients at once + upgrade tier; the old single healTargetId becomes the first bed
+                    if (e.tier === undefined || e.tier === null) e.tier = 0;
+                    if (!Array.isArray(e.healTargetIds)) e.healTargetIds = e.healTargetId && byId.has(e.healTargetId) ? [e.healTargetId] : [];
+                    e.healTargetIds = e.healTargetIds.filter(id => byId.has(id));
+                    const ms = this.medicTentSpec(e); e.healRate = ms.rate; e.healRadius = BUILDING_DEFS.medictent.healRadius;
+                }
+                if (e.type === 'housing' && (e.tier === undefined || e.tier === null)) e.tier = 0;   // V11.3
                 if (e.type === 'silo' && (e.range === undefined || e.range === 0)) e.range = BUILDING_DEFS.silo.range;   // V11
                 if (e.type === 'airbase') (e.storedHelis || []).concat(e.storedPlanes || []).forEach(a => { if (!Array.isArray(a.orders)) a.orders = []; if (a.autoPursue === undefined) a.autoPursue = false; this.initMagazine(a); });
             }

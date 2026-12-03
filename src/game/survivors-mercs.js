@@ -336,7 +336,7 @@ defineGameMethods({
                     m.cooldown = m.fireRate;
                     m.muzzleFlash = 0.06;
                     m.recoilAt = this.elapsedTime;   // Update 10.1
-                    this.fireProjectile(m, target.x, target.y, m.weapon);
+                    this.fireProjectile(m, target.x, target.y, m.weapon, { targetId: target.id });   // V11.3: a bandit shooting a wall never hits the turret on it by accident
                 }
             } else if (Math.hypot(m.x - homeX, m.y - homeY) < leash) {
                 this.moveEntityToward(m, target.x, target.y, dt);

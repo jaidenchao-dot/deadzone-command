@@ -39,24 +39,40 @@ defineGameMethods({
 
     weaponMaxRange(w) { return w.type === 'silo' ? this.siloMaxRange(w) : this.artilleryMaxRange(w); },
 
-    // dispersion radius for a shot over `dist` px
-    artilleryDispersion(dist) { return Math.min(FIRE_SUPPORT.accuracy.max, FIRE_SUPPORT.accuracy.base + FIRE_SUPPORT.accuracy.perPx * Math.max(0, dist)); },
+    // dispersion radius for a shot over `dist` px (V11.3: a battery's fire-control upgrades tighten it)
+    artilleryDispersion(dist, bld = null) {
+        const base = Math.min(FIRE_SUPPORT.accuracy.max, FIRE_SUPPORT.accuracy.base + FIRE_SUPPORT.accuracy.perPx * Math.max(0, dist));
+        return bld && bld.type === 'artillery' ? base * this.artillerySpec(bld).dispersion : base;
+    },
 
     // where a shell aimed at (tx, ty) actually comes down (uniform inside the dispersion disc)
     artilleryImpactPoint(bld, tx, ty) {
-        const R = this.artilleryDispersion(Math.hypot(tx - bld.x, ty - bld.y));
+        const R = this.artilleryDispersion(Math.hypot(tx - bld.x, ty - bld.y), bld);
         const a = Math.random() * Math.PI * 2, r = R * Math.sqrt(Math.random());
         return { x: tx + Math.cos(a) * r, y: ty + Math.sin(a) * r, R };
     },
 
-    // one 155mm round: cooldown, muzzle flash, recoil, real impact point; tags the shell with its mission
+    // one 155mm round: cooldown, muzzle flash, recoil, real impact point; tags the shell with its mission.
+    // V11.3: a twin-barrel battery (tier 2) fires its two barrels ALTERNATELY — barrel A, then B after half the
+    // per-barrel cycle, then A… — so the battery's rate of fire doubles while each barrel keeps its own recoil and
+    // the shell leaves the muzzle that fired. This is the only place a howitzer shell is created.
     fireArtilleryRound(bld, tx, ty, mission = null) {
         const ip = this.artilleryImpactPoint(bld, tx, ty);
-        bld.cooldown = bld.fireRate;
+        const spec = this.artillerySpec(bld);
+        const barrel = spec.dual ? ((bld.barrel === 1) ? 1 : 0) : 0;
+        bld.cooldown = spec.dual ? bld.fireRate / 2 : bld.fireRate;
         bld.muzzleFlash = 0.14;
-        bld.recoilAt = this.elapsedTime;
+        bld.flashBarrel = barrel;
         bld.angle = Math.atan2(ip.y - bld.y, ip.x - bld.x);
-        this.fireProjectile(bld, ip.x, ip.y, 'artillery');
+        if (spec.dual) {
+            if (!Array.isArray(bld.recoilAtB)) bld.recoilAtB = [null, null];
+            bld.recoilAtB[barrel] = this.elapsedTime;   // only the barrel that fired kicks back
+            bld.barrel = 1 - barrel;                      // the other one is next
+        } else {
+            bld.recoilAt = this.elapsedTime;
+            bld.barrel = 0;
+        }
+        this.fireProjectile(bld, ip.x, ip.y, 'artillery', { origin: this.artilleryMuzzle(bld, barrel) });
         const p = this.projectiles[this.projectiles.length - 1];
         if (p && mission) p.missionId = mission.id;
         return ip;
@@ -126,7 +142,7 @@ defineGameMethods({
             const until = bld._unsafe[e.id];
             if (until && until > now) return false;
             if (until) delete bld._unsafe[e.id];
-            const R = (bld.splash || 0) + this.artilleryDispersion(Math.hypot(e.x - bld.x, e.y - bld.y));
+            const R = (bld.splash || 0) + this.artilleryDispersion(Math.hypot(e.x - bld.x, e.y - bld.y), bld);
             if (this.blastThreatensFriendlyBuilding(e.x, e.y, R)) { bld._unsafe[e.id] = now + FIRE_SUPPORT.unsafeMemory; return false; }
             return true;
         };
@@ -201,7 +217,7 @@ defineGameMethods({
         const rs = this.weaponReadyState(weapon);
         out.ready = rs.ready; out.readyText = rs.why;
         if (!rs.ready) out.why.push(rs.why);
-        out.dispersion = weapon.type === 'artillery' ? this.artilleryDispersion(out.dist) : 0;
+        out.dispersion = weapon.type === 'artillery' ? this.artilleryDispersion(out.dist, weapon) : 0;
         out.blastR = (weapon.type === 'silo' ? 155 : (weapon.splash || BUILDING_DEFS.artillery.splash)) + out.dispersion;
         out.friendly = this.friendliesInBlast(x, y, out.blastR);
         out.ok = out.why.length === 0;
@@ -367,6 +383,19 @@ defineGameMethods({
                 ctx.beginPath(); ctx.arc(e.x, e.y, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
                 ctx.font = 'bold 13px VT323, monospace'; ctx.fillStyle = 'rgba(126, 231, 135, 0.85)';
                 ctx.fillText('📻 RADIO OBSERVATION RANGE', e.x - 74, e.y - r + 16);
+            }
+        }
+        // V11.3: the Command Center's automatic resupply radius (4 Rifleman ranges) while the HQ or a supply vehicle is selected
+        {
+            let showHq = false;
+            for (const id of this.selectedIds) { const e = this.getEntityById(id); if (e && e.faction === 'player' && (e.type === 'hq' || e.supply)) { showHq = true; break; } }
+            const hq = showHq ? this.getHqEntity() : null;
+            if (hq && !hq.underConstruction) {
+                const R = this.hqResupplyRange();
+                ctx.strokeStyle = 'rgba(242, 204, 96, 0.45)'; ctx.lineWidth = 1.5; ctx.setLineDash([10, 8]);
+                ctx.beginPath(); ctx.arc(hq.x, hq.y, R, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+                ctx.font = 'bold 13px VT323, monospace'; ctx.fillStyle = 'rgba(242, 204, 96, 0.85)';
+                ctx.fillText(`📦 HQ RESUPPLY RANGE ${Math.round(R / TILE_SIZE)} TILES — SUPPLY VEHICLES RESTOCK AUTOMATICALLY`, hq.x - 150, hq.y - R + 16);
             }
         }
         if (this.targetingMode === 'deployitem') {

@@ -80,8 +80,15 @@ defineGameMethods({
                 // Update 10.1 fix: with a repair zone set, the mechanic services everything inside the zone (any distance)
                 // and otherwise walks back to it; without one it keeps the V4 260 px auto-repair radius
                 // V11.2: zone jobs must also be reachable without leaving the zone (unreachable ones are skipped for 20 s)
-                const skip = ent.zone ? (e => ent._badJobs && ent._badJobs[e.id] > this.elapsedTime) : null;
-                let job = ent.zone ? this.findRepairJob(ent.x, ent.y, 1e9, ent.zone, skip) : this.findRepairJob(ent.x, ent.y, 260);
+                // V11.3: + the job STOP just cancelled is never resumed on its own
+                // … but only that job, and only until: a new order, the vehicle / structure is fixed or gone, or it leaves
+                // the mechanic's reach (so equipment that comes back damaged later is serviced automatically again)
+                if (ent._autoBlock) {
+                    const bj = this.getEntityById(ent._autoBlock);
+                    if (!bj || !this.isRepairable(bj) || (ent.zone ? !this.inZone(ent.zone, bj.x, bj.y) : Math.hypot(bj.x - ent.x, bj.y - ent.y) > 260)) ent._autoBlock = null;
+                }
+                const skip = ent.zone ? (e => (ent._badJobs && ent._badJobs[e.id] > this.elapsedTime) || e.id === ent._autoBlock) : (e => e.id === ent._autoBlock);
+                let job = ent.zone ? this.findRepairJob(ent.x, ent.y, 1e9, ent.zone, skip) : this.findRepairJob(ent.x, ent.y, 260, null, skip);
                 for (let guard = 0; job && ent.zone && !this.zoneTaskReachable(ent, job) && guard < 4; guard++) job = this.findRepairJob(ent.x, ent.y, 1e9, ent.zone, skip);
                 if (job) {
                     ent.state = 'repair';

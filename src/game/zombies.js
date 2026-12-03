@@ -30,6 +30,7 @@ defineGameMethods({
         const canHitAir = !!(zdefAA && zdefAA.antiAir);
         let target = z.targetId ? this.getEntityById(z.targetId) : null;
         if (target && (target.hp <= 0 || (target.isAir && !canHitAir) || (target.onWall && !canHitAir) ||
+            (target.category === 'building' && target.type === 'turret' && target.mountedOn && !canHitAir) ||   // V11.3: melee cannot reach a wall-mounted turret either — it claws the wall (the turret is only hit by aimed fire / blasts)
             (target.category === 'building' && target.type === 'gate' && target.isOpen) ||
             Math.hypot(target.x - z.x, target.y - z.y) > 300)) {
             target = null;
@@ -60,6 +61,7 @@ defineGameMethods({
         }
 
         // Dormant zombies (nothing in sight, no wave orders) listen for the hive's alerts and converge on them
+        // V11.3: … and on whoever shot them (onZombieHit sets a `threat` goal at the attacker's position)
         if (!target && !z.waveGroupId && !z.attackHq) {
             z.hiveScan = (z.hiveScan === undefined ? Math.random() * 2 : z.hiveScan) - dt;
             if (!z.hiveGoal && z.hiveScan <= 0) {
@@ -153,6 +155,58 @@ defineGameMethods({
                 this.moveEntityToward(z, target.x, target.y, dt);
             }
         }
+    },
+
+    // ========================================================================
+    // V11.3: HORDE RESPONSE — a zombie that is shot learns where the fire came from.
+    //   • a dormant zombie (no target, no wave orders) walks toward the attacker (a `threat` hive goal) and raises a
+    //     hive-mind alert there, so the pack around it converges too — nobody stands still while being picked off from
+    //     beyond its 250 px sight; the goal expires on its own, so a vanished attacker never freezes the zombie
+    //   • a wave-group member reports the hit to its group (`g._threat`); the group reacts in updateWaveGroups
+    //     (stops waiting for stragglers, re-routes, or turns on the attacker — see waves.js)
+    //   Zombie statistics are untouched; the reaction is O(1) per hit and shares the existing goal / alert systems.
+    // `src`: a projectile (sx, sy = muzzle, shooterId) or any { sx, sy, shooterId } record.
+    onZombieHit(z, src) {
+        if (!z || z._removed || !src || typeof src.sx !== 'number' || typeof src.sy !== 'number') return;
+        // radio-directed fire missions (Tactical Map) from beyond the battery's own automatic range give nothing away: only
+        // zombies inside the actual range of the weapon that hit them react (dormant packs and wave groups alike)
+        if (src.missionId) {
+            const gun = this.getEntityById(src.shooterId) || { x: src.sx, y: src.sy };
+            if (Math.hypot(gun.x - z.x, gun.y - z.y) > this.artilleryAutoRange(gun)) return;
+        }
+        const now = this.elapsedTime;
+        z._hitAt = now;
+        if (z.waveGroupId) {
+            const g = this.waveGroups.find(gq => gq.id === z.waveGroupId);
+            if (g) {
+                const th = g._threat;
+                if (th && now - th.t < HORDE_AI.threatMemory) {
+                    th.n++; th.t = now;
+                    th.x += (src.sx - th.x) * 0.3; th.y += (src.sy - th.y) * 0.3;   // drifts toward the latest shooter
+                    if (src.shooterId !== null && src.shooterId !== undefined) th.id = src.shooterId;
+                } else g._threat = { x: src.sx, y: src.sy, id: src.shooterId !== undefined ? src.shooterId : null, t: now, n: 1 };
+            }
+            return;
+        }
+        if (z.targetId || z.attackHq) return;   // already fighting / marching on the HQ
+        const d = Math.hypot(src.sx - z.x, src.sy - z.y);
+        if (d > HORDE_AI.goalReach) return;      // too far to be worth the walk (artillery from across the city)
+        // throttled hive alert at the attacker's position: the surrounding pack hears it and converges as a group
+        z.alertCd = (z.alertCd || 0);
+        if (z.alertCd <= 0 || now - (z._alertAt || -99) > 1.5) { z._alertAt = now; this.raiseAlert(src.sx, src.sy, HORDE_AI.alertAmount); }
+        // the zombie itself heads for the shooter unless it already has a fresh threat goal
+        if (z.hiveGoal && z.hiveGoal.threat && now - (z.hiveGoal.at || 0) < 3) return;
+        z.hiveGoal = { x: src.sx + (Math.random() - 0.5) * 40, y: src.sy + (Math.random() - 0.5) * 40, threat: true, at: now };
+        z.hiveGoalTime = Math.min(HORDE_AI.goalMaxTime, d / Math.max(20, z.speed) + 8);
+        // the dormant pack around it moves with it (one group decision; nobody is left standing in the way of the others,
+        // nobody waits for the next hive-alert scan). Runs at most once per 3 s per hit zombie (the throttle above).
+        const gx = z.hiveGoal.x, gy = z.hiveGoal.y, gt = z.hiveGoalTime;
+        this.forEachInRadius(z.x, z.y, HORDE_AI.packRadius, (o) => {
+            if (o === z || o.category !== 'zombie' || o._removed || o.targetId || o.waveGroupId || o.attackHq) return;
+            if (o.hiveGoal && o.hiveGoal.threat && now - (o.hiveGoal.at || 0) < 3) return;
+            o.hiveGoal = { x: gx + (Math.random() - 0.5) * 50, y: gy + (Math.random() - 0.5) * 50, threat: true, at: now };
+            o.hiveGoalTime = gt;
+        });
     },
 
     triggerScreamerHowl(z) {

@@ -79,6 +79,7 @@ defineGameMethods({
         let best = null, bd = 150;
         this.forEachInRadius(ent.x, ent.y, 150 + MAX_ENTITY_RADIUS, (b) => {
             if (b.category !== 'building' || b.faction !== 'player' || !b.underConstruction) return;
+            if (ent._autoBlock === b.id) return;   // V11.3: STOP cancelled this very site — it waits for a real order
             const d = Math.hypot(b.x - ent.x, b.y - ent.y);
             if (d < bd) { bd = d; best = b; }
         });

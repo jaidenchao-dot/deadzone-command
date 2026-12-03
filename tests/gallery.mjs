@@ -23,7 +23,7 @@ await page.evaluate(`(() => {
         vehicles: ['veh_humvee','veh_mrap','veh_stryker','veh_bradley','veh_abrams','veh_rockettruck','veh_flameapc','veh_supplytruck','veh_heavysupply','veh_trackedsupply',
                    'veh_civ_sedan','veh_civ_pickup','veh_civ_van','veh_blackhawk','veh_apache','veh_chinook','veh_chinook_transport','veh_bomber',
                    'veh_abrams_turret','veh_humvee_turret','veh_mrap_turret','veh_stryker_turret','veh_bradley_turret','veh_flameapc_turret','veh_rockettruck_turret','missile_cruise','missile_hellfire','missile_rocket','bomb_body'],
-        buildings: ['bld_hq','bld_collector','bld_barracks','bld_battalionhq','bld_motorpool','bld_armory','bld_artillery','bld_silo','bld_medictent','bld_turret','bld_gate_closed','bld_gate_open','bld_airbase','bld_watchtower','wall_lone_h','hive_subway','hive_spore','hive_foundry','hive_apex']
+        buildings: ['bld_hq','bld_collector','bld_barracks','bld_housing','bld_battalionhq','bld_motorpool','bld_armory','bld_artillery','bld_silo','bld_medictent','bld_turret','bld_gate_closed','bld_gate_open','bld_gate_closed_t3','bld_gate_open_t3','bld_airbase','bld_watchtower','wall_lone_h','wall_lone_h_t3','hive_subway','hive_spore','hive_foundry','hive_apex']
     };
     const ctx = g.ctx; const S = 3;
     ctx.setTransform(1,0,0,1,0,0); ctx.fillStyle = '#1f2329'; ctx.fillRect(0,0,g.canvas.width,g.canvas.height); ctx.imageSmoothingEnabled = false;

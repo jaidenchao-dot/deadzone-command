@@ -144,10 +144,11 @@ await run('Flare sprite, hold-R rotation: A-10 strip, troop formations, Q cancel
     o['a north-facing line runs east-west (ranks side by side across the facing, at most one rank deep)'] = Math.max(...slotsRot.map(p => p.x)) - Math.min(...slotsRot.map(p => p.x)) > 50 && Math.max(...slotsRot.map(p => p.y)) - Math.min(...slotsRot.map(p => p.y)) <= 30;
     g.confirmFormationPreview(dest.x, dest.y, false);
     o['clicking confirms: every unit gets its own slot of the rotated formation as a move order and the preview closes'] = squad.every((q, i) => q.state === 'move' && q.targetPos && Math.abs(q.targetPos.x - slotsRot[i].x) < 1e-6 && Math.abs(q.targetPos.y - slotsRot[i].y) < 1e-6) && g.formPreview === null;
+    // (V11.3: the Column formation was removed — a rotated LINE replaces it; setFormation('column') falls back to LINE)
     g.setFormation('column');
     g.mouseWorld.x = dest.x; g.mouseWorld.y = dest.y; g.beginRotation(); g.mouseWorld.x = dest.x + 200; g.mouseWorld.y = dest.y; g.updateRotation(); g.endRotation();
     const col = g.formationPreviewSlots();
-    o['a COLUMN can be rotated too (facing east: units one behind the other along the x axis)'] = col.length === 4 && Math.max(...col.map(p => p.y)) - Math.min(...col.map(p => p.y)) < 20 && Math.max(...col.map(p => p.x)) - Math.min(...col.map(p => p.x)) > 60;
+    o['a LINE facing east (the old COLUMN use case) can be rotated too: 3 abreast across the y axis + 1 behind (one 28 px rank deep along x)'] = g.activeFormation === 'line' && col.length === 4 && Math.max(...col.map(p => p.x)) - Math.min(...col.map(p => p.x)) <= 30 && Math.max(...col.map(p => p.y)) - Math.min(...col.map(p => p.y)) > 50;
     // Shift keeps the queue: the pending move orders stay, the confirmed formation move is appended
     g.confirmFormationPreview(dest.x + 300, dest.y, true);
     o['Shift-confirming appends the formation move to each unit\\'s queue (existing orders kept) and keeps the preview'] = squad.every(q => q.state === 'move' && q.orders.length === 1 && q.orders[0].kind === 'move') && !!g.formPreview;
@@ -273,7 +274,7 @@ await run('Production queue cancel, two Humvees, collector output', {}, `
 await run('Walls: 5x health, three upgrades, tier-3 sprites, migration, access from either side', {}, `
     const hq = g.getHqEntity(); clearZone(hq.x, hq.y, 2000); noFlares(); sync();
     g.scrap = 100000; g.fuel = 100000;
-    o['base wall health is 5x the V10 value (2200), build time and cost unchanged'] = BUILDING_DEFS.wall.hp === 2200 && BUILDING_DEFS.wall.buildTime === 3 && BUILDING_DEFS.wall.scrap === 30 && BUILDING_DEFS.gate.hp === 640;
+    o['base wall health is 5x the V10 value (2200), build time and cost unchanged'] = BUILDING_DEFS.wall.hp === 2200 && BUILDING_DEFS.wall.buildTime === 3 && BUILDING_DEFS.wall.scrap === 30 && BUILDING_DEFS.gate.hp === 3200;   // (V11.3: gates got the same 5x)
     const y = Math.floor((hq.y - 200) / TILE_SIZE) * TILE_SIZE + 16, x0 = Math.floor(hq.x / TILE_SIZE) * TILE_SIZE + 16;   // tile centres, as placement snaps them
     const run = [-2, -1, 0, 1, 2].map(k => g.createBuilding('wall', x0 + k * 32, y, true)); run.forEach(w => { w.orient = 'h'; }); sync(); g._navCheckT = 0; g.buildNavGrid(true);
     const w = run[2];

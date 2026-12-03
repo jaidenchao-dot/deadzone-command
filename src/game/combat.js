@@ -1,9 +1,13 @@
 'use strict';
 // Projectiles, impacts, cruise missile, damage & death, hostility, target searches, impact effects
 defineGameMethods({
-    fireProjectile(shooter, tx, ty, weaponType) {
+    // V11.3: `opts.origin` = an explicit muzzle (the barrel of a twin howitzer that fired); `opts.targetId` = the entity
+    // the shot was aimed at (defaults to the shooter's current aim, `_aimTid`, set by the engagement code) so an impact
+    // can tell a wall from the turret mounted on it. Both optional — every existing call site is unchanged.
+    fireProjectile(shooter, tx, ty, weaponType, opts = null) {
         // Update 10: rounds leave the actual muzzle (turret barrel tip / elevated position) and travel from there
-        const o = (shooter.category === 'vehicle' || shooter.onWall || shooter.elevated) ? this.muzzlePoint(shooter) : { x: shooter.x, y: shooter.y };
+        const o = (opts && opts.origin) ? opts.origin : ((shooter.category === 'vehicle' || shooter.onWall || shooter.elevated) ? this.muzzlePoint(shooter) : { x: shooter.x, y: shooter.y });
+        const aimId = (opts && opts.targetId !== undefined) ? opts.targetId : (shooter._aimTid !== undefined ? shooter._aimTid : null);
         const dx = tx - o.x;
         const dy = ty - o.y;
         const dist = Math.max(1, Math.hypot(dx, dy));
@@ -34,8 +38,34 @@ defineGameMethods({
             damage: shooter.damage,
             splash: shooter.splash || 0,
             weapon: weaponType,
-            ground
+            ground,
+            // V11.3: where the shot came from & what it was aimed at (horde response, wall-vs-mounted-turret damage)
+            sx: o.x, sy: o.y, shooterId: shooter.id !== undefined ? shooter.id : null, targetId: aimId
         });
+    },
+
+    // V11.3: the bullet landed next to several hostiles — which one does it hit? The entity it was aimed at when that is
+    // within reach; otherwise the nearest, except that a WALL-MOUNTED TURRET is never hit by a stray round meant for its
+    // wall (soldiers and zombies shooting the barrier damage the barrier; the elevated gun is only hit when aimed at,
+    // or by an explosion — see the splash branch). Returns null when nothing is hit.
+    pickDirectHit(p) {
+        const cands = [];
+        this.forEachInRadius(p.x, p.y, 14 + MAX_ENTITY_RADIUS, (ent) => {
+            if (!this.areHostile(p.faction, ent.faction)) return;
+            const d = Math.hypot(ent.x - p.x, ent.y - p.y);
+            if (d <= ent.radius + 14) cands.push([ent, d]);
+        });
+        if (!cands.length) return null;
+        if (p.targetId !== null && p.targetId !== undefined) {
+            const aimed = cands.find(([e]) => e.id === p.targetId);
+            if (aimed) return aimed[0];
+        }
+        cands.sort((a, b) => a[1] - b[1]);
+        for (const [e] of cands) {
+            if (e.category === 'building' && e.type === 'turret' && e.mountedOn && cands.some(([w]) => w.id === e.mountedOn)) continue;   // the wall takes it
+            return e;
+        }
+        return cands[0][0];
     },
 
     applyProjectileImpact(p) {
@@ -73,6 +103,7 @@ defineGameMethods({
                     dmg = Math.round(p.damage * falloff);
                 }
                 if (blast) this._blast = { x: blast.x, y: blast.y, R: blast.R, kind: blast.kind, power: blast.power, dmg, dist: d };
+                if (ent.category === 'zombie' && p.faction === 'player') this.onZombieHit(ent, p);   // V11.3: the horde learns where the fire came from
                 this.damageEntity(ent, dmg, p.faction);
                 this._blast = null;
             }
@@ -80,13 +111,11 @@ defineGameMethods({
         } else {
             const sparkCol = p.weapon === 'strafe' ? '#ffd166' : (p.faction === 'player' ? '#f2cc60' : (p.faction === 'merc' ? '#ff8e5a' : (p.faction === 'survivor' ? '#a5d6ff' : '#7ee787')));
             this.spawnImpactParticles(p.x, p.y, sparkCol, 4);
-            let hit = null, hitD = Infinity;
-            this.forEachInRadius(p.x, p.y, 14 + MAX_ENTITY_RADIUS, (ent) => {
-                if (!this.areHostile(p.faction, ent.faction)) return;
-                const d = Math.hypot(ent.x - p.x, ent.y - p.y);
-                if (d <= ent.radius + 14 && d < hitD) { hitD = d; hit = ent; }
-            });
-            if (hit) this.damageEntity(hit, p.damage, p.faction);
+            const hit = this.pickDirectHit(p);   // V11.3: aimed target first; a wall shields the turret mounted on it from stray rounds
+            if (hit) {
+                if (hit.category === 'zombie' && p.faction === 'player') this.onZombieHit(hit, p);   // V11.3
+                this.damageEntity(hit, p.damage, p.faction);
+            }
         }
     },
 
@@ -281,6 +310,7 @@ defineGameMethods({
             if (src.faction === 'zombie' && ent.isAir && !canHitAir) return;
             // Update 10: melee attackers cannot reach soldiers standing on top of a wall (they go for the wall instead)
             if (ent.onWall && src.category === 'zombie' && !canHitAir) return;
+            if (ent.category === 'building' && ent.type === 'turret' && ent.mountedOn && src.category === 'zombie' && !canHitAir) return;   // V11.3: nor a turret mounted on a wall — the wall is the melee target
             if (ent.category === 'building' && ent.type === 'gate' && ent.isOpen) return;
             if (src.faction === 'merc' && src.category === 'merc' && !this.hasFireLine(src, ent)) return;
             const d = Math.hypot(ent.x - src.x, ent.y - src.y);

@@ -28,10 +28,10 @@ const TAC_COMMANDS = {
         // spread pattern gets its own scatter zone, packed so the zones overlap and leave no gap.
         patterns: [
             { key: 'converge', label: 'CONVERGE', icon: '◎', desc: 'Every selected weapon fires at the same coordinates (point target).' },
-            { key: 'saturate', label: 'SATURATE', icon: '⁜', desc: 'Hex-packed sheaf: the first weapon takes the centre, the others fill the rings around it — overlapping zones, no blind spot (area target).' },
+            { key: 'saturate', label: 'SATURATE', icon: '⁜', desc: 'Hex-packed sheaf: the first weapon takes the centre, the others fill the rings around it — overlapping zones, no blind spot (area target). Hold R and move the mouse to turn the sheaf around its centre (release R to keep the orientation); size, spread and rules are unchanged.' },
             { key: 'line', label: 'LINE', icon: '═', desc: 'Linear sheaf across the line of fire: aim points side by side, perpendicular to the direction from the guns — a wall of fire across an approach. Hold R and move the mouse to turn the line around the target (release R to keep the orientation).' },
             { key: 'column', label: 'COLUMN', icon: '║', desc: 'Aim points one behind the other along the line of fire — covers a street or corridor in depth. Hold R and move the mouse to turn the column around the target.' },
-            { key: 'ring', label: 'RING', icon: '◯', desc: 'Encirclement: aim points on a tight ring whose zones meet in the middle — seals off a position without a gap.' }
+            { key: 'ring', label: 'RING', icon: '◯', desc: 'Encirclement: aim points on a tight ring whose zones meet in the middle — seals off a position without a gap. Hold R to turn the ring around its centre.' }
         ]
     }
     // future: supply: { label: 'SUPPLY REQUEST', ... }  (not part of V11)
@@ -315,12 +315,15 @@ defineGameMethods({
         const d = FIRE_SUPPORT.areaSpread * FIRE_SUPPORT.patternSpacing;
         const pts = [];
         if (pat === 'converge' || n < 2) { for (let k = 0; k < n; k++) pts.push({ x, y }); return pts; }
+        // V11.3: SATURATE and RING turn around their centre with hold-R (`_tacLineAngle`, 0 = the default orientation);
+        // only the aim points rotate — spacing, spread, ammunition and every validation rule stay the same
+        const rot = typeof this._tacLineAngle === 'number' ? this._tacLineAngle : 0;
         if (pat === 'saturate') {
             // hex packing: centre, then rings of 6m points at distance m*d (m = 1, 2, …)
             pts.push({ x, y });
             for (let m = 1; pts.length < n; m++) {
                 for (let side = 0; side < 6 && pts.length < n; side++) {
-                    const a0 = side * Math.PI / 3, a1 = (side + 1) * Math.PI / 3;
+                    const a0 = rot + side * Math.PI / 3, a1 = rot + (side + 1) * Math.PI / 3;
                     const cx0 = x + Math.cos(a0) * m * d, cy0 = y + Math.sin(a0) * m * d, cx1 = x + Math.cos(a1) * m * d, cy1 = y + Math.sin(a1) * m * d;
                     for (let j = 0; j < m && pts.length < n; j++) pts.push({ x: cx0 + (cx1 - cx0) * j / m, y: cy0 + (cy1 - cy0) * j / m });
                 }
@@ -330,7 +333,7 @@ defineGameMethods({
         if (pat === 'ring') {
             // zones of radius areaSpread on a ring of that same radius meet in the middle: encircled, no gap
             const R = FIRE_SUPPORT.areaSpread;
-            for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2 - Math.PI / 2; pts.push({ x: x + Math.cos(a) * R, y: y + Math.sin(a) * R }); }
+            for (let k = 0; k < n; k++) { const a = rot + (k / n) * Math.PI * 2 - Math.PI / 2; pts.push({ x: x + Math.cos(a) * R, y: y + Math.sin(a) * R }); }
             return pts;
         }
         // LINE (perpendicular to the line of fire) / COLUMN (along it), evenly spaced and centred on the point
@@ -594,9 +597,10 @@ defineGameMethods({
             const fr = (p.items || []).some(i => i.chk.friendly && (i.chk.friendly.units + i.chk.friendly.buildings));
             if (fr) { ctx.fillStyle = TAC_STYLE.warn; ctx.fillText(`⚠ FRIENDLIES IN BLAST AREA`, s.x + 14, s.y + 8); }
             // V11.2: LINE / COLUMN sheafs show their orientation and the rotation hint (steering line while R is held)
-            if (p.pattern === 'line' || p.pattern === 'column') {
+            // V11.3: so do SATURATE and RING (every shaped pattern rotates)
+            if (TAC_ROTATABLE.has(p.pattern)) {
                 const rotating = this.rotationActive() && this.rot.kind === 'tac';
-                const ang = this.tacLineAngle(p.x, p.y, this.tacWeaponCentroid(this.tacSelected()));
+                const ang = (p.pattern === 'line' || p.pattern === 'column') ? this.tacLineAngle(p.x, p.y, this.tacWeaponCentroid(this.tacSelected())) : (typeof this._tacLineAngle === 'number' ? this._tacLineAngle : 0);
                 const deg = Math.round(((((p.pattern === 'line' ? ang + Math.PI / 2 : ang) * 180 / Math.PI) % 360) + 360) % 360);
                 ctx.fillStyle = rotating ? TAC_STYLE.warn : TAC_STYLE.textDim;
                 ctx.fillText(`${p.pattern.toUpperCase()} ${deg}° · ${rotating ? 'RELEASE R TO KEEP' : 'HOLD R + MOUSE: ROTATE'}`, s.x + 14, s.y + (fr ? 22 : 8));
@@ -835,7 +839,7 @@ defineGameMethods({
             const row = (ok, txt) => `<div class="tac-chk ${ok ? 'ok' : 'bad'}">${ok ? '✔' : '✖'} ${txt}</div>`;
             let html = `<div class="tac-tgt">TARGET ${this.formatGrid(pend.x, pend.y)}${pend.pattern && pend.pattern !== 'converge' ? ' · ' + pend.pattern.toUpperCase() + ' SHEAF' : ''}</div>` +
                 (pend.pattern && pend.pattern !== 'converge' && pend.items.length > 1 ? '<div class="tac-sub">RADIO COVERAGE IS CHECKED AT THE CENTRE OF THE SHEAF ONLY</div>' : '') +
-                ((pend.pattern === 'line' || pend.pattern === 'column') ? `<div class="tac-sub">${typeof this._tacLineAngle === 'number' ? 'SHEAF ROTATED BY YOU' : 'SHEAF ALIGNED TO THE LINE OF FIRE'} — HOLD R + MOVE THE MOUSE TO TURN IT, RELEASE TO KEEP · Q CANCELS</div>` : '');   // V11.2
+                (TAC_ROTATABLE.has(pend.pattern) ? `<div class="tac-sub">${typeof this._tacLineAngle === 'number' ? 'SHEAF ROTATED BY YOU' : ((pend.pattern === 'line' || pend.pattern === 'column') ? 'SHEAF ALIGNED TO THE LINE OF FIRE' : 'SHEAF IN ITS DEFAULT ORIENTATION')} — HOLD R + MOVE THE MOUSE TO TURN IT, RELEASE TO KEEP · Q CANCELS</div>` : '');   // V11.2 / V11.3
             let anyFriendly = false;
             for (const it of pend.items) {
                 const w = this.getEntityById(it.weaponId), c = it.chk;
