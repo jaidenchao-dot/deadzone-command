@@ -36,6 +36,7 @@ defineGameMethods({
         this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this._flaresPlaced = false; this.tacOrigin = null; this._tacLayer = null; this._tacPending = null; this._tacSelWeapon = null; this._tacSel = []; this.tac = null; this._tacZoomed = false;
         this._selItemId = null; this._deployItemId = null;
         this.closeTacticalMap();
+        this.closeTechTree(true);   // V11.4
         this.corpses = []; this.wrecks = []; this.corpseActive = []; this.kbList = [];
         this.shake = { mag: 0, t: 0, dur: 0.35 };
         this.toggleCheatMenu(false);

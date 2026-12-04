@@ -41,6 +41,7 @@ defineGameMethods({
 
         // Update 3: live infection / medic / survivor status without rebuilding the panel every frame
         this.refreshLiveStatus();
+        this.refreshItemStatus();   // V11.4: item cooldown text
         const sig = this.computeCommandGridSignature();
         if (sig !== this.lastGridSig) {
             this.lastGridSig = sig;
@@ -102,6 +103,13 @@ defineGameMethods({
             if (b) parts.push(`<span style="color:#f2cc60">🏗 ${ent.building ? 'BUILDING' : 'EN ROUTE TO'} ${b.name.toUpperCase()} (${Math.floor((b.buildProgress / b.buildTime) * 100)}%)</span>`);
         }
         if (ent.type === 'fooddelivery') parts.push(`<span style="color:#f2cc60">🍖 ${this.fdStatusText(ent)}</span>`);
+        // V11.4: paid repair of a wall / gate — cost, the section's own cooldown, or the enemy restriction (live)
+        if ((ent.type === 'wall' || ent.type === 'gate') && ent.category === 'building' && ent.faction === 'player' && !ent.underConstruction) {
+            const st = this.fortRepairStatus(ent, true);
+            if (st.why === 'cooldown') parts.push(`<span style="color:#ffa657">⏳ REPAIR AVAILABLE IN ${this.formatClock(st.remain)}</span>`);
+            else if (st.why === 'enemies') parts.push('<span style="color:#ff7b72">⚠ CANNOT REPAIR WHILE ENEMIES ARE NEARBY</span>');
+            else if (st.cost.missing > 0) parts.push(`<span style="color:#79c0ff">🔩 REPAIR [Y]: ${st.cost.scrap} SCRAP${st.cost.fuel ? `, ${st.cost.fuel} FUEL` : ''} FOR +${Math.round(st.cost.missing)} HP${st.why === 'funds' ? ' (NOT ENOUGH RESOURCES)' : ''}</span>`);
+        }
         if (ent.type === 'wall' && !ent.underConstruction) {
             const occ = this.validateWallOccupants(ent);
             parts.push(`<span style="color:#d4bc90">🧱 POSITIONS ON TOP: ${occ}/${WALL_SLOTS}${ent.mountedTurret ? ' · TURRET MOUNTED' : ''} — RIGHT-CLICK WITH INFANTRY TO MAN IT</span>`);
@@ -192,6 +200,10 @@ defineGameMethods({
             if (e.holdFire) sig += 'F';
             if (e.bombardTarget) sig += 'b';
             if (e.category === 'building' && e.tier !== undefined) sig += 't' + (e.tier || 0);   // V11.2 walls, V11.3 gates / tents / batteries / housing
+            // V11.4: the REPAIR button follows each section's cooldown / enemy restriction, the A-10 button its flare
+            if (e.category === 'building' && (e.type === 'wall' || e.type === 'gate') && e.faction === 'player' && e.hp < e.maxHp) { const st = this.fortRepairStatus(e, true); sig += 'y' + st.why[0] + (st.why === 'cooldown' ? Math.ceil(st.remain) : ''); }
+            if (e.itemIds && e.itemIds.length) for (const iid of e.itemIds) { const r = this.getItem(iid); if (r && r.type === 'airstrike') sig += 'a' + Math.ceil(this.airstrikeCooldown(r)); }
+            if (e.category === 'vehicle' && e.passengers && e.passengers.length) for (const pe of this.passengerItemEntries(e)) if (pe.rec.type === 'airstrike') sig += 'a' + Math.ceil(this.airstrikeCooldown(pe.rec));
             if (e.rappelAll) sig += 'A';   // V11.3
         }
         sig += '|' + this.entities.some(e => e.faction === 'player' && e.type === 'mechanic');
@@ -398,13 +410,14 @@ defineGameMethods({
                     document.getElementById('sel-desc').textContent = BUILDING_DEFS.collector.desc;
                 } else if (ent.type === 'gate') {
                     const st = ent.manualGateState ? `MANUAL (${ent.manualGateState.toUpperCase()})` : (ent.isOpen ? 'AUTO-OPEN' : 'SEALED');
-                    const rc = this.fortRepairCost(ent);   // V11.3
+                    // V11.4: the repair line (cost / cooldown / enemies nearby) is part of the live status below
                     document.getElementById('sel-stats').innerHTML =
                         `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
                         `<span style="color:${ent.isOpen ? '#3fb950' : '#d29922'}">GATE: ${st}</span>` +
                         `<span style="color:#d4bc90">🚧 TIER ${ent.tier || 0}/${GATE_UPGRADES.length}${(ent.tier || 0) >= GATE_UPGRADES.length ? ' — ARMOURED PLATING' : ` — UPGRADE [U]: ${GATE_UPGRADES[ent.tier || 0].name.toUpperCase()} (MAX HP x2)`}</span>` +
-                        (rc.missing > 0 ? `<span style="color:#79c0ff">🔩 REPAIR [Y]: ${rc.scrap} SCRAP${rc.fuel ? `, ${rc.fuel} FUEL` : ''} FOR +${Math.round(rc.missing)} HP</span>` : '');
+                        `<span id="sel-live"></span>`;
                     document.getElementById('sel-desc').textContent = BUILDING_DEFS.gate.desc;
+                    this.refreshLiveStatus();
                 } else if (ent.type === 'airbase') {
                     document.getElementById('sel-stats').innerHTML =
                         `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
@@ -425,12 +438,11 @@ defineGameMethods({
                         `<span style="color:${ent.holdFire ? '#ff7b72' : '#8b949e'}">${ent.holdFire ? '🛑 HOLD FIRE ON' : '💣 HOLD FIRE OFF — FRIENDLY TROOPS NOT PROTECTED'}</span>`;
                     document.getElementById('sel-desc').textContent = BUILDING_DEFS.artillery.desc;
                 } else {
-                    const rc = ent.type === 'wall' ? this.fortRepairCost(ent) : null;   // V11.3
                     const ms = ent.type === 'medictent' ? this.medicTentSpec(ent) : null;
                     document.getElementById('sel-stats').innerHTML = `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
                         (ent.type === 'watchtower' ? `<span style="color:#79c0ff">👁 SIGHT RANGE: ${ent.vision} px</span>` : '') +
                         (ent.type === 'wall' ? `<span style="color:#d4bc90">🧱 TIER ${ent.tier || 0}/${WALL_UPGRADES.length}${(ent.tier || 0) >= WALL_UPGRADES.length ? ' — ARMOURED PLATING' : ` — UPGRADE [U]: ${WALL_UPGRADES[ent.tier || 0].name.toUpperCase()} (MAX HP x2)`}</span>` : '') +   // V11.2
-                        (rc && rc.missing > 0 ? `<span style="color:#79c0ff">🔩 REPAIR [Y]: ${rc.scrap} SCRAP${rc.fuel ? `, ${rc.fuel} FUEL` : ''} FOR +${Math.round(rc.missing)} HP</span>` : '') +   // V11.3
+                        (ent.type === 'armory' ? `<span style="color:#7ee787">🔬 TECHNOLOGY: ${this.techProgress().done}/${this.techProgress().total} RESEARCHED — OPEN THE TECHNOLOGY TREE [T]</span>` : '') +   // V11.4
                         (ms ? `<span style="color:#ff7b72">✚ TIER ${ms.tier}/${MEDIC_TENT_UPGRADES.length} · ${ms.slots} BEDS AT ${ms.rate} HP/s · TREATING ${(ent.healTargetIds || []).length}${ms.tier < MEDIC_TENT_UPGRADES.length ? ` · UPGRADE [U]: ${MEDIC_TENT_UPGRADES[ms.tier].name.toUpperCase()} (${MEDIC_TENT_UPGRADES[ms.tier].slots} BEDS, ${MEDIC_TENT_UPGRADES[ms.tier].rate} HP/s)` : ''}</span>` : '') +   // V11.3
                         (ent.type === 'housing' ? `<span style="color:#7ee787">👥 +${this.housingPopBonus(ent)} COMMAND POP · TIER ${ent.tier || 0}/${HOUSING_UPGRADES.length}${(ent.tier || 0) < HOUSING_UPGRADES.length ? ` · UPGRADE [U]: ${HOUSING_UPGRADES[ent.tier || 0].name.toUpperCase()} (+${HOUSING_UPGRADES[ent.tier || 0].pop})` : ''}</span>` : '') +   // V11.3
                         `<span id="sel-live"></span>`;

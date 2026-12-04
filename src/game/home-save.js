@@ -326,7 +326,9 @@ defineGameMethods({
             '_radioOps', '_radioOpsFrame', '_selItemId', '_deployItemId', '_itemSweepT', '_installItemId', '_installMechId', '_useItemId', '_useUnitId',
             'layout', '_tacPattern', '_miniCache', '_miniCacheAt',
             // V11.2: rotation controls, formation preview, tactical-map keys & line angle, airstrike heading
-            'rot', 'formPreview', '_formCache', '_tacLineAngle', 'tacKeys', '_tacKeyT', '_airstrikeAngle', '_rTapAt']);
+            'rot', 'formPreview', '_formCache', '_tacLineAngle', 'tacKeys', '_tacKeyT', '_airstrikeAngle', '_rTapAt',
+            // V11.4: research screen & interface caches (research itself = `upgrades`, cooldowns = entity / item fields: all saved)
+            'techOpen', '_techSel', '_techSig', '_techBuilt', '_fortDanger', '_itemStatusSig', '_itemReadySig']);
         const state = {};
         for (const key of Object.keys(this)) {
             if (skip.has(key)) continue;
@@ -500,6 +502,7 @@ defineGameMethods({
         this.airstrikes = Array.isArray(this.airstrikes) ? this.airstrikes.filter(s => s && typeof s.t === 'number') : [];
         if (this._flaresPlaced === undefined) this._flaresPlaced = this.specialItems.some(r => r.type === 'airstrike');
         this.ensureTacticalOrigin();
+        this.closeTechTree(true);   // V11.4
         this.closeTacticalMap(); this._tacLayer = null; this._tacPending = null; this._tacSelWeapon = null; this._tacSel = []; this._selItemId = null; this._deployItemId = null;
         this.zoneDrag = null;
         this.endModalPending = false;

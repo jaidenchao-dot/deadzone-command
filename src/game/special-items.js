@@ -29,12 +29,16 @@ const SPECIAL_ITEM_DEFS = {
         installer: 'mechanic',
         installable(game, veh) { return !!veh && veh.faction === 'player' && veh.category === 'vehicle'; }
     },
-    // single-use fire support: an A-10 gun run along a line through the designated point (airstrike.js)
+    // fire support: an A-10 gun run along a line through the designated point (airstrike.js).
+    // V11.4: reusable — `usable` items show a USE button and a `status` line; the flare keeps its own cooldown
     airstrike: {
-        name: 'A-10 Airstrike Flare', category: 'Single-Use Fire Support', icon: '✈️', size: 1, equippable: false, consumable: true,
+        name: 'A-10 Airstrike Flare', category: 'Reusable Fire Support', icon: '✈️', size: 1, equippable: false, usable: true,
         desc: 'Signal flare tied to a loitering A-10 Warthog. USE it and click a location: the jet rolls in from the carrier\'s side, ' +
               'and its 30mm GAU-8 cannon shreds a long strip through that point — infected, bandits, your own troops and structures alike. ' +
-              'One use only. Soldiers carry it (max 2 size points).',
+              'Reusable: after each strike this flare needs 60 seconds before the next one (the cooldown stays with the flare when it is ' +
+              'dropped, handed over or stored at HQ). Soldiers carry it (max 2 size points).',
+        status(game, rec) { return game.airstrikeStatusText(rec); },
+        ready(game, rec) { return game.airstrikeCooldown(rec) <= 0; },
         compatible(game, ent) { return !!ent && ent.faction === 'player' && !ent.isAir && ent.category === 'unit'; },
         incompatibleReason(game, ent) { return ent && ent.category === 'vehicle' ? 'ONLY INFANTRY CAN CARRY AND FIRE AIRSTRIKE FLARES' : 'THIS UNIT CANNOT CARRY A FLARE'; },
         use(game, ent, rec) { return game.startAirstrikeTargeting(ent, rec); },
@@ -131,7 +135,7 @@ defineGameMethods({
         return { ok: true, why: '' };
     },
 
-    // Consumable items: the record disappears for good (single use)
+    // Removes an item record for good (a future single-use item, test set-up). V11.4: the A-10 flare no longer calls it.
     consumeItem(rec) {
         if (!rec) return false;
         const h = this.findItemHolder(rec.id);
@@ -727,7 +731,9 @@ defineGameMethods({
             const sel = this._selItemId === rec.id || (isHq && this._selItemId && recs.some(r => r.id === this._selItemId));
             chip.className = 'item-chip' + (rec.equipped ? ' equipped' : '') + (sel ? ' selected' : '');
             const owner = ownerOf(rec.id);
-            chip.textContent = `${def.icon} ${def.name.toUpperCase()}${owner !== ent ? ` (${(UNIT_DEFS[owner.type] && UNIT_DEFS[owner.type].shortLabel) || owner.type.toUpperCase()})` : ''}${isHq && recs.length > 1 ? ` ×${recs.length}` : ''}${rec.equipped ? (rec.installed ? ' · INSTALLED' : ' · EQUIPPED') : (isHq ? '' : (def.consumable ? ' · READY' : ' · STOWED'))}`;
+            chip.textContent = `${def.icon} ${def.name.toUpperCase()}${owner !== ent ? ` (${(UNIT_DEFS[owner.type] && UNIT_DEFS[owner.type].shortLabel) || owner.type.toUpperCase()})` : ''}${isHq && recs.length > 1 ? ` ×${recs.length}` : ''}${rec.equipped ? (rec.installed ? ' · INSTALLED' : ' · EQUIPPED') : (def.status ? '' : (isHq ? '' : ' · STOWED'))}`;
+            // V11.4: a usable item shows its own state (A10 READY / COOLDOWN: 0:35) — kept current by refreshItemStatus()
+            if (def.status) { const st = document.createElement('span'); st.className = 'item-status'; st.dataset.item = String(rec.id); chip.appendChild(st); }
             chip.title = def.desc;
             chip.addEventListener('click', () => { this._selItemId = (sel ? null : rec.id); this.updateSelectionUI(); });
             box.appendChild(chip);
@@ -745,14 +751,14 @@ defineGameMethods({
             } else if (ownerOf(selRec.id) !== ent) {
                 // a passenger's item: equip / use from inside the vehicle; dropping or storing needs the troop outside
                 const owner = ownerOf(selRec.id);
-                if (def.consumable && def.use) mk(def.useLabel || '▶ USE', def.desc, () => def.use(this, owner, selRec), 'deploy' + (this.targetingMode === 'airstrike' ? ' active' : ''));
+                if (def.usable && def.use) mk(def.useLabel || '▶ USE', def.desc, () => def.use(this, owner, selRec), 'deploy use-btn' + (this.targetingMode === 'airstrike' ? ' active' : '') + (def.ready && !def.ready(this, selRec) ? ' disabled' : ''));
                 if (def.equippable) {
                     if (selRec.equipped) mk('⏏ UNEQUIP', 'Deactivate the item; it stays with the passenger', () => this.unequipItem(owner, selRec.id));
                     else mk('✔ EQUIP', 'Activate the item for the passenger (works from inside the vehicle)', () => this.equipItem(owner, selRec.id), this.canEquipItem(owner, selRec) ? '' : 'disabled');
                 }
                 const s = document.createElement('span'); s.className = 'item-empty'; s.textContent = '(CARRIED BY A PASSENGER — UNLOAD TO DROP / STORE IT)'; row.appendChild(s);
             } else {
-                if (def.consumable && def.use) mk(def.useLabel || '▶ USE', def.desc, () => def.use(this, ent, selRec), 'deploy' + (this.targetingMode === 'airstrike' ? ' active' : ''));
+                if (def.usable && def.use) mk(def.useLabel || '▶ USE', def.desc, () => def.use(this, ent, selRec), 'deploy use-btn' + (this.targetingMode === 'airstrike' ? ' active' : '') + (def.ready && !def.ready(this, selRec) ? ' disabled' : ''));
                 if (def.equippable && ent.category === 'vehicle') {
                     // installed gear is always on; a mechanic put it there and the crew can only remove it (drop / store)
                     const s = document.createElement('span'); s.className = 'item-empty'; s.textContent = selRec.installed ? '(INSTALLED BY A MECHANIC — ALWAYS ON)' : '(NEEDS A MECHANIC TO INSTALL)'; row.appendChild(s);
@@ -766,6 +772,31 @@ defineGameMethods({
             }
             box.appendChild(row);
         }
+        this._itemStatusSig = null;
+        this.refreshItemStatus();
+    },
+
+    // V11.4: keeps the status text of usable items in the open inventory panel current (cooldown countdown) without
+    // rebuilding the panel: only the text of the few `.item-status` spans changes, and only when a second ticks over.
+    // The panel is rebuilt once when an item becomes ready again so its USE button is enabled.
+    refreshItemStatus() {
+        const box = document.getElementById('item-inv');
+        if (!box || box.style.display === 'none') return;
+        const spans = box.querySelectorAll('.item-status');
+        if (!spans.length) return;
+        let sig = '', ready = '';
+        const texts = [];
+        spans.forEach(sp => {
+            const rec = this.getItem(Number(sp.dataset.item)), def = this.itemDef(rec);
+            const t = rec && def && def.status ? def.status(this, rec) : '';
+            texts.push(t); sig += t + '|';
+            ready += (rec && def && def.ready && def.ready(this, rec)) ? '1' : '0';
+        });
+        if (sig === this._itemStatusSig) return;
+        const wasReady = this._itemReadySig;
+        this._itemStatusSig = sig; this._itemReadySig = ready;
+        spans.forEach((sp, i) => { sp.textContent = texts[i] ? ' · ' + texts[i] : ''; sp.classList.toggle('cooling', texts[i].startsWith('COOLDOWN')); });
+        if (wasReady !== undefined && wasReady !== null && wasReady.length === ready.length && wasReady !== ready && this._selItemId) this.updateSelectionUI();
     },
 
     // HQ: enter the deploy-targeting mode for a stored item (panel button or the DEPLOY ITEM [K] command)

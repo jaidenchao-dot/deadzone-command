@@ -215,6 +215,7 @@ class DeadzoneRTSGame {
         this.tacOrigin = null; this._tacLayer = null; this._tacPending = null; this._tacSelWeapon = null; this._tacSel = []; this._tacZoomed = false; this.tac = null;
         this._selItemId = null; this._deployItemId = null;
         this.closeTacticalMap();
+        this.closeTechTree(true);   // V11.4
         this.selectedIds.clear();
         this.controlGroups = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
 
@@ -411,6 +412,7 @@ class DeadzoneRTSGame {
             this.render();
             this.renderMinimap();
             if (this.tacOpen) this.renderTacticalMap();   // V11: planning map (only while open)
+            if (this.techOpen) this.refreshTechTree();    // V11.4: research screen (only while open, redrawn only on change)
         } catch (err) {
             // Safety net only — errors are still reported to the console instead of silently freezing the game.
             console.error('[DEADZONE] Frame error:', err);
@@ -424,7 +426,7 @@ class DeadzoneRTSGame {
         // V11.2: edge scrolling removed — the cursor touching a screen edge (or a UI panel beside it) never moves the
         // camera; keyboard, minimap, middle-drag panning and zoom are the camera controls. While the Tactical Map is
         // open its own WASD camera takes the keys.
-        if (!this.tacOpen) {
+        if (!this.tacOpen && !this.techOpen) {
             if (this.keys['ArrowUp'] || this.keys['KeyW']) this.cam.y -= camSpeed;
             if (this.keys['ArrowDown'] || this.keys['KeyS']) this.cam.y += camSpeed;
             if (this.keys['ArrowLeft'] || this.keys['KeyA']) this.cam.x -= camSpeed;

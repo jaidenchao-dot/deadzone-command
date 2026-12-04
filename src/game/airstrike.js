@@ -1,5 +1,7 @@
 'use strict';
-// V11: A-10 AIRSTRIKE — the first consumable special item. USE the flare, click a point: a Warthog rolls in from the
+// V11.4: the flare is REUSABLE — a strike no longer consumes it; each flare record has its own 60 s cooldown
+// (`rec.readyAt`, AIRSTRIKE.cooldown) that starts when a strike is committed, and the 30mm damage is doubled.
+// V11: A-10 AIRSTRIKE — the first usable special item. USE the flare, click a point: a Warthog rolls in from the
 // carrier's side of the target, and its 30mm GAU-8 walks a long strip of hits through the point (anything inside the
 // strip is shredded — infected, bandits, your own troops and structures). The strike is purely driven from here:
 // `this.airstrikes` holds the live runs (saved with the game), updateAirstrikes() advances them on the sim clock,
@@ -12,15 +14,37 @@ const AIRSTRIKE = {
     approach: 1500,     // px before the strip where the jet appears (fade-in)
     leadFire: 320,      // px ahead of the jet where its rounds land (the gun fires down-and-forward)
     step: 8,            // px between impacts along the strip (~58 rounds per run)
-    damage: 58, splash: 20,   // per 30mm impact (V5 splash rule: 40% floor) — anything infantry-sized in the strip is hit 5-8 times
+    damage: 116, splash: 20,  // per 30mm impact (V5 splash rule: 40% floor) — anything infantry-sized in the strip is hit 5-8 times
+                        // V11.4: 58 -> 116 (exactly 2x; this constant is the only place the damage is set — radius, round count & strip unchanged)
+    cooldown: 60,       // V11.4: seconds of game time before the SAME flare can call the next run (the flare is no longer used up)
     egress: 1500,       // px flown past the strip before the run is over
     altitude: 46        // px of ground-shadow offset
 };
 
 defineGameMethods({
     // ------------------------------------------------------------------ targeting -------------------------------
+    // V11.4: seconds until this flare can call another run. `rec.readyAt` (game clock) lives on the item RECORD — the one
+    // object that is the item wherever it goes — so equipping, dropping, handing over, storing at HQ and deploying
+    // again never touch it, every flare counts on its own, and it is saved with the record. No timer object, no per-frame
+    // work: the remaining time is just a subtraction when somebody asks.
+    airstrikeCooldown(rec) {
+        if (!rec || typeof rec.readyAt !== 'number') return 0;
+        const left = rec.readyAt - this.elapsedTime;
+        return left > AIRSTRIKE.cooldown ? 0 : Math.max(0, left);   // (a clock that went backwards never locks a flare)
+    },
+
+    airstrikeStatusText(rec) {
+        const cd = this.airstrikeCooldown(rec);
+        return cd > 0 ? `COOLDOWN: ${this.formatClock(cd)}` : 'A10 READY';
+    },
+
     startAirstrikeTargeting(ent, rec) {
         if (!ent || !rec || rec.type !== 'airstrike' || rec.state !== 'carried' || rec.holderId !== ent.id) return false;
+        if (this.targetingMode !== 'airstrike' && this.airstrikeCooldown(rec) > 0) {
+            sfx.playRadioAck('alert');
+            this.showRadio(`✈ "HOG 1 IS REARMING" — A-10 COOLDOWN: ${this.formatClock(this.airstrikeCooldown(rec))}.`);
+            return false;
+        }
         this.buildPlacementType = null; this.updateRotateButtonUI();
         this._useItemId = rec.id; this._useUnitId = ent.id;
         this._airstrikeAngle = null;   // V11.2: default run direction until the player rotates the strip (hold R)
@@ -45,16 +69,21 @@ defineGameMethods({
         const up = rec ? this.itemUserPos(rec) : null;   // V11: the carrier may be riding inside a transport
         const unit = up ? up.ent : null;
         if (!unit || !rec || rec.state !== 'carried' || rec.holderId !== unit.id || unit.id !== this._useUnitId) { sfx.playRadioAck('alert'); this.showRadio('✈ THE FLARE IS NO LONGER AVAILABLE.'); return false; }
+        // V11.4: checked again at the moment of commitment — a second click, the minimap or a stale targeting mode cannot
+        // slip a strike in while this flare is cooling down (nothing is spent, no cooldown restarts)
+        if (this.airstrikeCooldown(rec) > 0) { sfx.playRadioAck('alert'); this.showRadio(`✈ "HOG 1 IS REARMING" — A-10 COOLDOWN: ${this.formatClock(this.airstrikeCooldown(rec))}.`); return false; }
         const a = this.airstrikeHeading(up, wx, wy);   // V11.2: follows the rotated preview exactly
         this._airstrikeAngle = null;
         const id = (this.nextMissionId = (this.nextMissionId || 1)) ; this.nextMissionId++;
         if (!this.airstrikes) this.airstrikes = [];
         this.airstrikes.push({ id, x: wx, y: wy, a, t: 0, swept: 0, fired: false, done: false, hits: 0, impacts: [], tracers: [], callerId: unit.id });
-        this.consumeItem(rec);   // single use: the flare is gone
+        // V11.4: the flare stays where it is (same record, same holder) — the strike is committed, so ITS cooldown starts
+        rec.readyAt = this.elapsedTime + AIRSTRIKE.cooldown;
+        this.markItemsChanged();
         sfx.playJetFlyby();
         sfx.playRadioAck('confirm');
         this.pings.push({ x: wx, y: wy, color: '#ffd166', life: 1.2, maxLife: 1.2 });
-        this.showRadio(`✈ "HOG 1, IN HOT" — A-10 GUN RUN ON ${this.formatGrid(wx, wy)} IN ${(AIRSTRIKE.approach / AIRSTRIKE.speed).toFixed(1)}s. STAY CLEAR OF THE STRIP!`);
+        this.showRadio(`✈ "HOG 1, IN HOT" — A-10 GUN RUN ON ${this.formatGrid(wx, wy)} IN ${(AIRSTRIKE.approach / AIRSTRIKE.speed).toFixed(1)}s. STAY CLEAR OF THE STRIP! (NEXT RUN IN ${this.formatClock(AIRSTRIKE.cooldown)})`);
         this.raiseAlert(wx, wy, 2);
         return true;
     },

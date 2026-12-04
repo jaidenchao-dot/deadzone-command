@@ -421,7 +421,7 @@ await run('A-10 airstrike flares, ALL CHEATS button, drag placement of every str
     const hv = g.entities.find(e => e.type === 'humvee');
     o['vehicles cannot carry flares'] = g.canCarryItem(hv, g.getItem(fe.itemId)).ok === false;
     g.pickUpItem(sol, fe);
-    o['a soldier picks the flare up: not equippable, ready to use'] = sol.itemIds.length === 1 && g.canEquipItem(sol, g.getItem(sol.itemIds[0])) === false && g.itemDef(g.getItem(sol.itemIds[0])).consumable === true;
+    o['a soldier picks the flare up: not equippable, ready to use'] = sol.itemIds.length === 1 && g.canEquipItem(sol, g.getItem(sol.itemIds[0])) === false && g.itemDef(g.getItem(sol.itemIds[0])).usable === true && g.airstrikeCooldown(g.getItem(sol.itemIds[0])) === 0;
     g.selectedIds.clear(); g.selectedIds.add(sol.id); g.updateSelectionUI();
     o['A-10 STRIKE [N] command is offered'] = !!document.querySelector('.cmd-btn[data-hotkey="N"]') && document.querySelector('.cmd-btn[data-hotkey="N"]').textContent.includes('A-10');
     o['USE enters strike targeting'] = g.startAirstrikeTargeting(sol, g.getItem(sol.itemIds[0])) === true && g.targetingMode === 'airstrike';
@@ -430,7 +430,7 @@ await run('A-10 airstrike flares, ALL CHEATS button, drag placement of every str
     const zs = []; for (let i = -4; i <= 4; i++) zs.push(dummy('walker', tx + Math.cos(ang) * i * 40, ty + Math.sin(ang) * i * 40));
     const outside = dummy('walker', tx, ty + 200); const fr = g.createUnit('rifleman', tx - 20, ty - 12); fr.hp = fr.maxHp = 1e6; fr.unarmed = true; sync();   // between the zombies, inside the strip, not shooting
     const n0 = g.specialItems.length;
-    o['clicking the strike point launches the run and consumes the flare (single use)'] = g.executeAirstrikeAt(tx, ty) === true && g.airstrikes.length === 1 && sol.itemIds.length === 0 && g.specialItems.length === n0 - 1 && g.targetingMode === 'airstrike' && consistent();
+    o['clicking the strike point launches the run; the flare stays with the soldier and starts its cooldown (V11.4: reusable)'] = g.executeAirstrikeAt(tx, ty) === true && g.airstrikes.length === 1 && sol.itemIds.length === 1 && g.specialItems.length === n0 && g.airstrikeCooldown(g.getItem(sol.itemIds[0])) === AIRSTRIKE.cooldown && g.targetingMode === 'airstrike' && consistent();
     g.targetingMode = null;
     o['jet fly-by and GAU-8 sounds exist'] = typeof sfx.playJetFlyby === 'function' && typeof sfx.playGau8 === 'function';
     g.updateSimulation(0.05);
@@ -567,7 +567,7 @@ await run('Island map, fire patterns, items & radios inside transports', {}, `
     const inv = document.getElementById('item-inv');
     o['the transport panel lists the passengers\\' items'] = inv.style.display !== 'none' && inv.textContent.includes('RADIO') && inv.textContent.includes('FLARE');
     o['A-10 STRIKE command is offered for a flare carried by a passenger'] = !!document.querySelector('.cmd-btn[data-hotkey="N"]');
-    o['USE from inside: the strike is called from the vehicle position'] = g.startAirstrikeTargeting(flareUnit, fl) === true && g.executeAirstrikeAt(hv.x + 500, hv.y) === true && g.airstrikes.length === 1 && flareUnit.itemIds.length === 0 && !g.specialItems.includes(fl);
+    o['USE from inside: the strike is called from the vehicle position'] = g.startAirstrikeTargeting(flareUnit, fl) === true && g.executeAirstrikeAt(hv.x + 500, hv.y) === true && g.airstrikes.length === 1 && flareUnit.itemIds.length === 1 && g.specialItems.includes(fl) && g.airstrikeCooldown(fl) > 0;
     g.targetingMode = null; g.airstrikes.length = 0;
     g.unequipItem(rider, r2.id);
     o['a passenger can unequip from inside too'] = !g.radioOperators().some(o2 => o2.ent === rider);

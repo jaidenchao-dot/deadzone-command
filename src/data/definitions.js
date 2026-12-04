@@ -184,7 +184,7 @@ const BUILDING_DEFS = {
         name: 'Armory & Tech Lab',
         hotkey: 'Y',
         scrap: 340, fuel: 120, size: 2, hp: 680, vision: 270, buildTime: 24,
-        desc: 'Unlocks Snipers, Heavy Gunners, Bradley IFV, Black Hawk, Abrams MBT, Artillery, Missile Silo, and combat upgrades.'
+        desc: 'Unlocks Snipers, Heavy Gunners, Bradley IFV, Black Hawk, Abrams MBT, Artillery, Missile Silo, and the Technology Tree [T] (combat upgrades).'
     },
     artillery: {
         name: 'M777 Howitzer Battery',

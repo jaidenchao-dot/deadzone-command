@@ -113,27 +113,110 @@ defineGameMethods({
         return { scrap: Math.max(1, Math.ceil(missing / 1000 * FORT_REPAIR.scrapPer1000 * mult)), fuel: Math.ceil(missing / 1000 * FORT_REPAIR.fuelPer1000 * mult), missing };
     },
 
-    // REPAIR: every selected damaged finished wall / gate is restored to full health, most damaged first, while the
-    // player can pay. Tiers, mounted turrets and soldiers on top are untouched; destroyed sections cannot be repaired.
+    // ---- V11.4: repair cooldown & enemy restriction -----------------------------------------------------------
+    // Seconds until this section may be repaired again. `repairAt` is the game-clock time (elapsedTime — it only runs
+    // with the simulation, so pause and game speed treat it like every other timer) of the last PAID repair; it is an
+    // ordinary entity field, saved with the wall. Sections that were never repaired (and older saves) have none.
+    fortRepairCooldown(w) {
+        if (!w || typeof w.repairAt !== 'number') return 0;
+        const since = this.elapsedTime - w.repairAt;
+        return since < 0 ? 0 : Math.max(0, FORT_REPAIR.cooldown - since);   // (a clock that went backwards never locks a wall)
+    },
+
+    // Is a living hostile unit (infected, bandit) within the danger radius of the section? Measured to the enemy's edge
+    // from the section's centre, through the wall, whether or not the player can see it. One spatial-grid query.
+    fortEnemyNear(w) {
+        let near = false;
+        const R = FORT_REPAIR.dangerRadius;
+        this.forEachInRadius(w.x, w.y, R + MAX_ENTITY_RADIUS, (e) => {
+            if (near || e._removed || !(e.hp > 0) || (e.category !== 'zombie' && e.category !== 'merc')) return;
+            if (!this.areHostile('player', e.faction)) return;
+            if (Math.hypot(e.x - w.x, e.y - w.y) - (e.radius || 0) <= R) near = true;
+        });
+        return near;
+    },
+
+    // The same answer for the interface, remembered for a quarter of a second per section so a selected wall line is
+    // not re-scanned every frame (the repair itself always asks fortEnemyNear directly)
+    fortEnemyNearCached(w) {
+        if (!this._fortDanger) this._fortDanger = new Map();
+        const now = performance.now(), c = this._fortDanger.get(w.id);
+        if (c && now - c.at < 250) return c.v;
+        if (this._fortDanger.size > 600) this._fortDanger.clear();
+        const v = this.fortEnemyNear(w);
+        this._fortDanger.set(w.id, { at: now, v });
+        return v;
+    },
+
+    // Why a section can or cannot be repaired right now, checked in the required order:
+    // exists & repairable -> damaged -> off cooldown -> no enemy near -> affordable.  -> { ok, why, remain, cost }
+    fortRepairStatus(w, cached = false) {
+        const cost = this.fortRepairCost(w);
+        if (!w || (w.type !== 'wall' && w.type !== 'gate') || w.category !== 'building' || w.faction !== 'player' || w.underConstruction || w._removed || !(w.hp > 0)) return { ok: false, why: 'gone', remain: 0, cost };
+        if (!(w.hp < w.maxHp)) return { ok: false, why: 'full', remain: 0, cost };
+        const remain = this.fortRepairCooldown(w);
+        if (remain > 0) return { ok: false, why: 'cooldown', remain, cost };
+        if (cached ? this.fortEnemyNearCached(w) : this.fortEnemyNear(w)) return { ok: false, why: 'enemies', remain: 0, cost };
+        if (this.scrap < cost.scrap || this.fuel < cost.fuel) return { ok: false, why: 'funds', remain: 0, cost };
+        return { ok: true, why: '', remain: 0, cost };
+    },
+
+    formatClock(sec) { const s = Math.max(0, Math.ceil(sec)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; },
+
+    // REPAIR: every selected damaged finished wall / gate that passes the checks above is restored to full health, most
+    // damaged first, while the player can pay. Each section is validated and paid for in one step (status -> pay -> heal
+    // -> stamp the cooldown), so a second click finds it at full health and on cooldown: no double charge, no double
+    // repair. Sections on cooldown or with enemies near are skipped without cost and without starting a cooldown.
+    // Tiers, mounted turrets and soldiers on top are untouched; destroyed sections cannot be repaired.
     repairFortifications(walls) {
         const list = (walls || []).filter(w => w && (w.type === 'wall' || w.type === 'gate') && w.category === 'building' && w.faction === 'player' && !w.underConstruction && !w._removed && w.hp < w.maxHp)
             .sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp));
         if (!list.length) { sfx.playRadioAck('alert'); this.showRadio('🧱 THE SELECTED SECTIONS ARE ALREADY AT FULL HEALTH.'); return 0; }
-        let n = 0, spentS = 0, spentF = 0, hpTotal = 0;
+        let n = 0, spentS = 0, spentF = 0, hpTotal = 0, cooling = 0, danger = 0, broke = 0, soonest = Infinity;
         for (const w of list) {
-            const c = this.fortRepairCost(w);
-            if (this.scrap < c.scrap || this.fuel < c.fuel) break;
+            const st = this.fortRepairStatus(w);
+            if (st.why === 'cooldown') { cooling++; soonest = Math.min(soonest, st.remain); continue; }
+            if (st.why === 'enemies') { danger++; continue; }
+            if (st.why === 'funds') { broke = list.length - n - cooling - danger; break; }
+            if (!st.ok) continue;
+            const c = st.cost;
             this.scrap -= c.scrap; this.fuel -= c.fuel; spentS += c.scrap; spentF += c.fuel; hpTotal += c.missing;
-            w.hp = w.maxHp;
+            w.hp = w.maxHp;                       // exactly the maximum, never above
+            w.repairAt = this.elapsedTime;        // this section's own cooldown starts now
+            if (this._fortDanger) this._fortDanger.delete(w.id);
             this.spawnImpactParticles(w.x, w.y, '#58a6ff', 5);
             this.particles.push({ x: w.x, y: w.y - 18, vy: -16, text: `+${Math.round(c.missing)}`, color: '#58a6ff', life: 0.9, maxLife: 0.9 });
             n++;
         }
-        if (!n) { sfx.playRadioAck('alert'); this.showRadio('INSUFFICIENT SCRAP OR FUEL TO REPAIR THE SELECTED SECTION(S).'); return 0; }
+        const skipped = `${danger ? ` · ${danger} SKIPPED (ENEMIES NEARBY)` : ''}${cooling ? ` · ${cooling} ON COOLDOWN` : ''}${broke ? ` · ${broke} LEFT (RESOURCES)` : ''}`;
+        if (!n) {
+            sfx.playRadioAck('alert');
+            if (danger) this.showRadio(`🧱 CANNOT REPAIR WHILE ENEMIES ARE NEARBY${cooling ? ` (${cooling} MORE SECTION(S) ON COOLDOWN)` : ''}.`);
+            else if (cooling) this.showRadio(`🧱 REPAIR AVAILABLE IN ${this.formatClock(soonest)} — EACH SECTION WAITS ${Math.round(FORT_REPAIR.cooldown / 60)} MINUTES BETWEEN PAID REPAIRS.`);
+            else this.showRadio('INSUFFICIENT SCRAP OR FUEL TO REPAIR THE SELECTED SECTION(S).');
+            return 0;
+        }
         sfx.playRadioAck('build');
-        this.showRadio(`🧱 ${n} SECTION(S) REPAIRED (+${Math.round(hpTotal)} HP) — ${spentS} SCRAP${spentF ? `, ${spentF} FUEL` : ''}${n < list.length ? ` · ${list.length - n} LEFT (RESOURCES)` : ''}.`);
+        this.showRadio(`🧱 ${n} SECTION(S) REPAIRED (+${Math.round(hpTotal)} HP) — ${spentS} SCRAP${spentF ? `, ${spentF} FUEL` : ''}${skipped}. NEXT REPAIR OF THESE SECTIONS IN ${this.formatClock(FORT_REPAIR.cooldown)}.`);
         this.updateSelectionUI();
         return n;
+    },
+
+    // One line for the selection panel / the REPAIR button: what the selected sections are waiting for
+    fortRepairSummary(sections) {
+        const damaged = sections.filter(w => !w.underConstruction && w.hp < w.maxHp);
+        const sts = damaged.map(w => this.fortRepairStatus(w, true));
+        const ready = sts.filter(s => s.ok || s.why === 'funds');
+        const cooling = sts.filter(s => s.why === 'cooldown'), danger = sts.filter(s => s.why === 'enemies');
+        const soonest = cooling.reduce((m, s) => Math.min(m, s.remain), Infinity);
+        const tot = ready.reduce((a, s) => { a.s += s.cost.scrap; a.f += s.cost.fuel; a.hp += s.cost.missing; return a; }, { s: 0, f: 0, hp: 0 });
+        const affordable = sts.some(s => s.ok);
+        let text = '', state = 'none';
+        if (!damaged.length) { text = ''; state = 'none'; }
+        else if (ready.length) { state = affordable ? 'ready' : 'funds'; text = `${tot.s} Scrap${tot.f ? `, ${tot.f} Fuel` : ''} for +${Math.round(tot.hp)} HP`; }
+        else if (danger.length) { state = 'enemies'; text = 'Cannot repair while enemies are nearby'; }
+        else { state = 'cooldown'; text = `Repair available in ${this.formatClock(soonest)}`; }
+        return { damaged, ready, cooling, danger, soonest, tot, affordable, state, text };
     },
 
     // ---- V11.3: wall-mounted turret geometry ----------------------------------------------------------------
@@ -149,6 +232,29 @@ defineGameMethods({
     turretMountPoint(t) {
         const w = t && t.mountedOn ? this.getEntityById(t.mountedOn) : null;
         return w ? this.wallMountPoint(w) : { x: t.x, y: t.y, lift: 0 };
+    },
+
+    // V11.4: is this a turret standing on top of a wall section? Such a gun is out of reach of everything that fights
+    // at ground level with claws, fists or a body slam: melee attackers hit the wall under it. Ranged fire aimed at it
+    // (Spitter acid, bandit bullets) and artillery / missile blasts still reach it; a turret on the ground is not covered.
+    isElevatedTurret(e) {
+        return !!e && e.category === 'building' && e.type === 'turret' && !!e.mountedOn && !e._removed;
+    },
+
+    // What a ground-level melee attacker actually strikes when it goes for `target`: the supporting wall instead of a
+    // wall-mounted turret (null when that wall is gone), the target itself otherwise.
+    meleeStrikeTarget(target) {
+        if (!this.isElevatedTurret(target)) return target;
+        const w = this.getEntityById(target.mountedOn);
+        return (w && !w._removed && w.hp > 0) ? w : null;
+    },
+
+    // THE ONE PLACE ground-level melee damage is dealt (claws, smashes, bursts at the foot of a wall). An elevated turret
+    // never takes it — nothing is forwarded to it from its wall, and nothing is forwarded from it to the wall either.
+    meleeDamage(target, amount, srcFaction) {
+        if (!target || this.isElevatedTurret(target)) return false;
+        this.damageEntity(target, amount, srcFaction);
+        return true;
     },
 
     isMountableWall(e) {

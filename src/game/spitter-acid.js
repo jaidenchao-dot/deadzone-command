@@ -56,12 +56,25 @@ defineGameMethods({
             if (t && t.isAir && Math.hypot(t.x - p.x, t.y - p.y) <= (t.radius || 20) + 6) hit = t;
         }
         if (!hit) {
-            let hitD = Infinity;
+            // V11.4: ONE target per glob. A wall and the turret mounted on it share the same spot, so "the nearest" was a
+            // coin toss between them: the glob now hits what the Spitter aimed at when that is where it lands (a wall-
+            // mounted turret CAN be hit this way — acid is lobbed over the parapet); a glob aimed at something else never
+            // strikes the elevated turret by accident — the wall under it takes it.
+            const cands = [];
             this.forEachInRadius(p.x, p.y, 8 + MAX_ENTITY_RADIUS, (ent) => {
                 if (ent.isAir || !this.areHostile(p.faction, ent.faction)) return;
                 const dd = Math.hypot(ent.x - p.x, ent.y - p.y);
-                if (dd <= (ent.radius || 10) + 5 && dd < hitD) { hitD = dd; hit = ent; }
+                if (dd <= (ent.radius || 10) + 5) cands.push([ent, dd]);
             });
+            const aimed = cands.find(([e]) => e.id === p.targetId);
+            if (aimed) hit = aimed[0];
+            else {
+                cands.sort((a, b) => a[1] - b[1]);
+                for (const [e] of cands) {
+                    if (this.isElevatedTurret(e) && cands.some(([w]) => w.id === e.mountedOn)) continue;
+                    hit = e; break;
+                }
+            }
         }
         if (hit) {
             // DIRECT HIT: heavy damage to that one target, no puddle

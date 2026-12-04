@@ -126,8 +126,8 @@ await run('Flare sprite, hold-R rotation: A-10 strip, troop formations, Q cancel
     const len0 = AIRSTRIKE.length, w0 = AIRSTRIKE.width, dmg0 = AIRSTRIKE.damage;
     g.executeTargetingClick(anchor.x, anchor.y, false);
     const s = g.airstrikes[0];
-    o['the confirmed gun run follows the selected direction exactly, at the designated point, consuming the flare'] = !!s && Math.abs(Math.abs(s.a) - Math.PI) < 1e-9 && s.x === anchor.x && s.y === anchor.y && g.targetingMode === null && g._airstrikeAngle === null && !g.specialItems.includes(rec) && g.airstrikes.length === 1;
-    o['damage, strip size and range are unchanged (460 x 64, 58 dmg)'] = len0 === 460 && w0 === 64 && dmg0 === 58 && AIRSTRIKE.length === len0;
+    o['the confirmed gun run follows the selected direction exactly, at the designated point (V11.4: the flare is kept, on cooldown)'] = !!s && Math.abs(Math.abs(s.a) - Math.PI) < 1e-9 && s.x === anchor.x && s.y === anchor.y && g.targetingMode === null && g._airstrikeAngle === null && g.specialItems.includes(rec) && g.airstrikeCooldown(rec) > 0 && g.airstrikes.length === 1;
+    o['strip size and range are unchanged (460 x 64); damage is the V11.4 value (116 = 2 x 58)'] = len0 === 460 && w0 === 64 && dmg0 === 116 && AIRSTRIKE.length === len0;
     g.airstrikes = [];
     // --- section 3.4: formation rotation
     const squad = [0, 1, 2, 3].map(i => g.createUnit('rifleman', hq.x - 300 + i * 30, hq.y + 200)); sync();
@@ -161,7 +161,7 @@ await run('Flare sprite, hold-R rotation: A-10 strip, troop formations, Q cancel
     o['Q cancels airstrike targeting mid-rotation: the flare is not consumed, no strike is launched'] = g.cancelActiveAction() === true && g.targetingMode === null && !g.rotationActive() && g.specialItems.includes(rec2) && g.airstrikes.length === 0 && g._airstrikeAngle === null;
     g.mouseWorld.x = dest.x; g.mouseWorld.y = dest.y; g.beginRotation(); g.mouseWorld.y -= 50; g.updateRotation(); g.endRotation();
     o['Q discards a formation preview without touching the units\\' existing orders'] = !!g.formPreview && g.cancelActiveAction() === true && g.formPreview === null && squad.every(q => q.state === 'move' && q.orders.length === 1);
-    o['with nothing active Q cancels nothing (completed orders and queues stay)'] = g.cancelActiveAction() === false && squad.every(q => q.state === 'move' && q.orders.length === 1);
+    o['with nothing pending Q releases the selection only (V11.4) — completed orders and queues stay; with nothing selected it does nothing'] = (() => { const keep = [...g.selectedIds]; const a = g.cancelActiveAction() === true && g.selectedIds.size === 0 && squad.every(q => q.state === 'move' && q.orders.length === 1); const b = g.cancelActiveAction() === false && squad.every(q => q.state === 'move' && q.orders.length === 1); keep.forEach(id => g.selectedIds.add(id)); g.updateSelectionUI(); return keep.length > 0 && a && b; })();
     // --- section 8: no edge scrolling
     g.cam.x = 2000; g.cam.y = 2000; g.keys = {};
     g.mouseScreen.x = 2; g.mouseScreen.y = 300; g.updateCamera(0.1);

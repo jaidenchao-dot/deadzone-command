@@ -220,13 +220,14 @@ defineGameMethods({
                 const burstHits = [];
                 this.forEachInRadius(ent.x, ent.y, bdef.burstRadius + MAX_ENTITY_RADIUS, (o) => {
                     if (o.isAir || !this.areHostile('zombie', o.faction)) return;
+                    if (this.isElevatedTurret(o)) return;   // V11.4: the burst of a body at the foot of a wall hits the wall, not the gun on top
                     const d = Math.hypot(o.x - ent.x, o.y - ent.y);
                     if (d <= bdef.burstRadius + (o.radius || 0)) burstHits.push([o, d]);
                 });
                 for (const [o, d] of burstHits) {
                     const dmg = Math.round(bdef.burstDamage * Math.max(0.4, 1 - d / (bdef.burstRadius + 20)));
                     this._blast = { x: ent.x, y: ent.y, R: bdef.burstRadius, kind: 'bloater', power: FX.KB.bloater, dmg, dist: d };
-                    this.damageEntity(o, dmg, 'zombie');
+                    this.meleeDamage(o, dmg, 'zombie');
                     this._blast = null;
                 }
                 this.applyBlastKnockback(ent.x, ent.y, bdef.burstRadius, 'bloater', burstHits);

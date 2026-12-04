@@ -113,6 +113,12 @@ defineGameMethods({
             target = this.getHqOrAnyPlayer();
         }
 
+        // V11.4: whatever chose the target (the zombie's own scan, its wave group's objective, the HQ fallback) — a melee
+        // zombie sent at a WALL-MOUNTED turret attacks the wall section under it. Spitters keep the turret: acid is lobbed.
+        if (target && !canHitAir && this.isElevatedTurret(target)) {
+            target = this.meleeStrikeTarget(target);
+        }
+
         if (target) {
             const dist = Math.hypot(target.x - z.x, target.y - z.y);
             const effRange = z.range + target.radius;
@@ -131,7 +137,7 @@ defineGameMethods({
                     if (z.type === 'spitter') {
                         this.fireAcidGlob(z, target);
                     } else {
-                        this.damageEntity(target, z.damage, 'zombie');
+                        this.meleeDamage(target, z.damage, 'zombie');   // V11.4: never an elevated turret (see fortifications.js)
                         this.spawnImpactParticles(target.x, target.y, '#f85149', 4);
                         const zdef = ZOMBIE_DEFS[z.type];
                         // Abominations smash everything around their target
@@ -139,9 +145,10 @@ defineGameMethods({
                             const smashed = [];
                             this.forEachInRadius(target.x, target.y, zdef.splash + MAX_ENTITY_RADIUS, (o) => {
                                 if (o === target || o.isAir || !this.areHostile('zombie', o.faction)) return;
+                                if (this.isElevatedTurret(o)) return;   // V11.4: a ground smash does not reach a gun on top of a wall
                                 if (Math.hypot(o.x - target.x, o.y - target.y) <= zdef.splash + (o.radius || 0)) smashed.push(o);
                             });
-                            smashed.forEach(o => this.damageEntity(o, Math.round(z.damage * 0.5), 'zombie'));
+                            smashed.forEach(o => this.meleeDamage(o, Math.round(z.damage * 0.5), 'zombie'));
                             this.particles.push({ x: target.x, y: target.y, radius: 8, expandRate: zdef.splash * 3, color: '#8a3b5e', life: 0.3, maxLife: 0.3 });
                         }
                         // Update 3: scratches may infect humans

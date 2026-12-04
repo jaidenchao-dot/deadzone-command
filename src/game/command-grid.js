@@ -202,17 +202,26 @@ defineGameMethods({
                 });
             }
             // (V11: a flare carried by a passenger of a selected transport can be used from inside)
-            let flareUnit = selected.find(e => e.faction === 'player' && e.category === 'unit' && (e.itemIds || []).some(id => { const r = this.getItem(id); return r && r.type === 'airstrike'; }));
-            if (!flareUnit) for (const v of selected) { if (v.category !== 'vehicle' || !v.passengers) continue; const pe = this.passengerItemEntries(v).find(e => e.rec.type === 'airstrike'); if (pe) { flareUnit = pe.owner; break; } }
-            if (flareUnit) {
-                const fid = flareUnit.itemIds.find(id => { const r = this.getItem(id); return r && r.type === 'airstrike'; });
+            // V11.4: every flare in the selection (carried, or with a passenger) counts on its own cooldown — the button
+            // uses a READY one when there is one, otherwise it shows the shortest remaining cooldown and is disabled
+            const flares = [];
+            for (const e of selected) {
+                if (e.faction !== 'player') continue;
+                if (e.category === 'unit') for (const id of (e.itemIds || [])) { const r = this.getItem(id); if (r && r.type === 'airstrike') flares.push({ owner: e, rec: r }); }
+                if (e.category === 'vehicle' && e.passengers) for (const pe of this.passengerItemEntries(e)) if (pe.rec.type === 'airstrike') flares.push({ owner: pe.owner, rec: pe.rec });
+            }
+            if (flares.length) {
+                flares.sort((a, b) => this.airstrikeCooldown(a.rec) - this.airstrikeCooldown(b.rec));
+                const fl = flares[0], cd = this.airstrikeCooldown(fl.rec);
                 // V11.3: a transport helicopter carrying a flare keeps its LAND / TAKE OFF button — the strike takes a free slot
                 place(8, {
-                    icon: '✈️', label: 'A-10 STRIKE', hotkey: 'N',
-                    title: 'Call an A-10 gun run (single-use flare)', cost: 'Click the strike point · the flare is consumed',
+                    icon: cd > 0 ? '⏳' : '✈️', label: cd > 0 ? `A-10 ${this.formatClock(cd)}` : 'A-10 STRIKE', hotkey: 'N',
+                    title: cd > 0 ? 'A-10 rearming' : 'Call an A-10 gun run (reusable flare)',
+                    cost: () => { const c = this.airstrikeCooldown(fl.rec); return c > 0 ? `Cooldown: ${this.formatClock(c)}` : `A10 Ready · click the strike point · ${AIRSTRIKE.cooldown} s cooldown afterwards`; },
                     desc: SPECIAL_ITEM_DEFS.airstrike.desc,
                     active: this.targetingMode === 'airstrike',
-                    action: () => this.startAirstrikeTargeting(flareUnit, this.getItem(fid))
+                    disabled: cd > 0 && this.targetingMode !== 'airstrike',
+                    action: () => this.startAirstrikeTargeting(fl.owner, fl.rec)
                 });
             }
 
@@ -617,21 +626,18 @@ defineGameMethods({
                     disabled: maxed || this.scrap < upgScrap || this.fuel < upgFuel,
                     action: () => this.upgradeCollector(singleBld)
                 };
-            } else if (singleBld && singleBld.type === 'armory') {
-                Object.keys(UPGRADE_DEFS).forEach((uKey, idx) => {
-                    const def = UPGRADE_DEFS[uKey];
-                    const done = this.upgrades[uKey];
-                    slots[idx] = {
-                        icon: done ? '✅' : '⚡',
-                        label: done ? 'DONE' : uKey.toUpperCase(),
-                        hotkey: def.hotkey,
-                        title: def.name,
-                        cost: done ? 'Researched' : `${def.scrap} Scrap, ${def.fuel} Fuel`,
-                        desc: def.desc,
-                        disabled: done || this.scrap < def.scrap || this.fuel < def.fuel,
-                        action: () => this.purchaseUpgrade(uKey)
-                    };
-                });
+            } else if (sharedBldType === 'armory') {
+                // V11.4: the Armory's research moved into the Technology Tree screen (tech-tree.js) — every upgrade that
+                // used to be a button here is a node there, with the same cost, effect and completion state
+                const tp = this.techProgress();
+                slots[0] = {
+                    icon: '🔬', label: 'TECH TREE', hotkey: 'T',
+                    title: 'Open the Technology Tree',
+                    cost: `${tp.done}/${tp.total} technologies researched${tp.available ? ` · ${tp.available} available` : ''}`,
+                    desc: 'Opens the research screen: inspect every technology, its cost, effect and prerequisites, and research the ones that are available. All Armory upgrades are found there.',
+                    active: !!this.techOpen,
+                    action: () => this.openTechTree()
+                };
             }
         }
 
@@ -732,7 +738,7 @@ defineGameMethods({
             });
             btn.addEventListener('mouseenter', (e) => {
                 document.getElementById('tt-title').textContent = slot.title;
-                document.getElementById('tt-cost').textContent = slot.cost;
+                document.getElementById('tt-cost').textContent = typeof slot.cost === 'function' ? slot.cost() : slot.cost;   // V11.4: live lines (cooldowns)
                 document.getElementById('tt-desc').textContent = slot.desc;
                 tooltip.style.display = 'block';
                 tooltip.style.left = Math.min(window.innerWidth - 290, e.clientX - 120) + 'px';
@@ -766,15 +772,24 @@ defineGameMethods({
     },
 
     // REPAIR [Y] for damaged walls / gates: paid, instant, scales with the missing health and the tier
+    // V11.4: unavailable (greyed out, with the reason) while every damaged section is on its 3-minute cooldown or has
+    // enemies within the danger radius; the tooltip line is computed when it is shown, so the countdown is current
     fortRepairSlot(sections) {
-        const damaged = sections.filter(w => !w.underConstruction && w.hp < w.maxHp);
-        const tot = damaged.reduce((a, w) => { const c = this.fortRepairCost(w); a.s += c.scrap; a.f += c.fuel; a.hp += c.missing; return a; }, { s: 0, f: 0, hp: 0 });
+        const sum = this.fortRepairSummary(sections);
+        const n = sum.damaged.length, nReady = sum.ready.length;
+        const line = () => {
+            const s = this.fortRepairSummary(sections);
+            if (!s.damaged.length) return 'Nothing to repair';
+            const extra = `${s.ready.length && s.cooling.length ? ` · ${s.cooling.length} on cooldown (${this.formatClock(s.soonest)})` : ''}${s.ready.length && s.danger.length ? ` · ${s.danger.length} blocked by nearby enemies` : ''}`;
+            return s.ready.length ? `${s.text} (${FORT_REPAIR.scrapPer1000} Scrap per 1000 HP, more per tier)${extra}` : s.text + '.';
+        };
         return {
-            icon: '🔩', label: damaged.length ? `REPAIR${damaged.length > 1 ? ` (x${damaged.length})` : ''}` : 'REPAIR', hotkey: 'Y',
-            title: damaged.length ? `Repair ${damaged.length} damaged section(s)` : 'Repair (sections at full health)',
-            cost: damaged.length ? `${tot.s} Scrap${tot.f ? `, ${tot.f} Fuel` : ''} for +${Math.round(tot.hp)} HP (${FORT_REPAIR.scrapPer1000} Scrap per 1000 HP, more per tier)` : 'Nothing to repair',
-            desc: 'Pays Scrap (and a little Fuel) to restore the selected damaged wall / gate sections to full health at once — most damaged first, as far as resources allow. Never above the maximum, tiers and mounted turrets untouched; destroyed sections must be rebuilt by an engineer. (Combat Mechanics still repair for free, slowly.)',
-            disabled: !damaged.length || (damaged.length && this.scrap < this.fortRepairCost(damaged.sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp))[0]).scrap),
+            icon: sum.state === 'cooldown' ? '⏳' : (sum.state === 'enemies' ? '⚠️' : '🔩'),
+            label: sum.state === 'cooldown' ? `REPAIR ${this.formatClock(sum.soonest)}` : (sum.state === 'enemies' ? 'ENEMIES NEAR' : (nReady ? `REPAIR${nReady > 1 ? ` (x${nReady})` : ''}` : 'REPAIR')), hotkey: 'Y',
+            title: sum.state === 'cooldown' ? 'Repair on cooldown' : (sum.state === 'enemies' ? 'Cannot repair while enemies are nearby' : (n ? `Repair ${nReady} damaged section(s)` : 'Repair (sections at full health)')),
+            cost: line,
+            desc: `Pays Scrap (and a little Fuel) to restore the selected damaged wall / gate sections to full health at once — most damaged first, as far as resources allow. Each section can be repaired once every ${Math.round(FORT_REPAIR.cooldown / 60)} minutes, and not while an enemy is within ${Math.round(FORT_REPAIR.dangerRadius / TILE_SIZE)} tiles of it (on either side, seen or not). Never above the maximum, tiers and mounted turrets untouched; destroyed sections must be rebuilt by an engineer. (Combat Mechanics still repair for free, slowly.)`,
+            disabled: sum.state !== 'ready',
             action: () => this.repairFortifications(sections)
         };
     },

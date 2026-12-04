@@ -12,8 +12,39 @@
 // A quick TAP of R with no mouse movement is not a rotation: it falls back to the R command hotkey (COLLECTOR,
 // RETURN TO HQ…) so nothing existing changes. Q cancels the most immediate active preview / placement / targeting
 // (never a completed order); V11.3: Q is reserved for that alone — with nothing active it does nothing.
+// V11.4: Q is the UNIVERSAL cancel — after pending actions it also drops a command selection and finally the current
+// unit / building selection, one level per press (CANCEL_STEPS).
 const ROTATION = { tapMs: 240, minPivotPx: 6 };
 const TAC_ROTATABLE = new Set(['line', 'column', 'saturate', 'ring']);   // V11.3: patterns with an orientation
+
+// V11.4: the cancellation registry behind Q. Every interaction mode that can be "in progress" has ONE entry here:
+// `active(g)` says whether it is, `cancel(g)` releases all of its temporary state (previews, cursors, pending ids).
+// Order = priority; `level` documents the tier (1 pending action, 2 command selection, 3 selection). A new mode only
+// needs a new entry — no key handler of its own.
+const CANCEL_STEPS = [
+    // --- screens layered over the battlefield: their own pending action first, then their selection, then the screen
+    { name: 'tac-pending', level: 1, active: g => g.tacOpen && !!g._tacPending, cancel: g => g.tacCancelPending() },
+    { name: 'tac-assets', level: 2, active: g => g.tacOpen && g.tacSelected().length > 0, cancel: g => { g.tacClearSelection(); sfx.playRadioAck('select'); } },
+    { name: 'tac-idle', level: 4, noop: true, active: g => g.tacOpen, cancel: () => {} },   // the map stays open (Tab / Esc close it); the units under it stay selected
+    { name: 'tech-tree', level: 1, active: g => !!g.techOpen, cancel: g => g.closeTechTree() },
+    // --- level 1: pending targeting / placement / preview on the main map
+    { name: 'formation-preview', level: 1, active: g => !!g.formPreview, cancel: g => { g.formPreview = null; g._formCache = null; sfx.playRadioAck('select'); } },
+    { name: 'targeting', level: 1, active: g => !!g.targetingMode || !!g.zoneDrag, cancel: g => {
+        g.targetingMode = null; g.zoneDrag = null; g._airstrikeAngle = null;
+        g._useItemId = null; g._useUnitId = null; g._deployItemId = null; g._installItemId = null; g._installMechId = null;
+        g.showRadio('TARGETING CANCELLED.');
+        g.updateSelectionUI();
+    } },
+    { name: 'placement', level: 1, active: g => !!g.buildPlacementType || !!g.isDragBuilding, cancel: g => {
+        g.buildPlacementType = null; g.isDragBuilding = false; g.dragBuildTiles = []; g.dragBuildStart = null;
+        g.updateRotateButtonUI(); g.updateCommandGrid(); sfx.playRadioAck('select');
+    } },
+    { name: 'box-select', level: 1, active: g => !!g.isDragging, cancel: g => { g.isDragging = false; } },
+    // --- level 2: a command selection waiting for its confirmation
+    { name: 'item-selected', level: 2, active: g => !!g._selItemId, cancel: g => { g._selItemId = null; sfx.playRadioAck('select'); g.updateSelectionUI(); } },
+    // --- level 3: the selection itself
+    { name: 'selection', level: 3, active: g => g.selectedIds.size > 0, cancel: g => g.clearSelection() }
+];
 
 defineGameMethods({
     // which rotatable preview is active right now (null = none)
@@ -81,28 +112,43 @@ defineGameMethods({
     // the point an action is confirmed at while R is held: the fixed anchor, not the cursor
     rotationPoint(wx, wy) { const r = this.rot; return (r && r.held && r.anchor) ? { x: r.anchor.x, y: r.anchor.y } : { x: wx, y: wy }; },
 
-    // Q / Escape: cancel the most immediate active action. Completed orders, buildings and queues are never touched;
-    // no resource or item is spent by cancelling. Returns true if something was cancelled.
+    // Q: THE universal cancel (V11.4). One press cancels exactly ONE thing — the most immediate interaction that is
+    // active, found by walking CANCEL_STEPS (below) from the top:
+    //   1. an active targeting / placement / rotation / preview   2. a command selection awaiting confirmation
+    //   3. the current unit / building / group selection          4. nothing active -> nothing happens
+    // So Q during A-10 targeting drops the targeting and keeps the squad selected; a second Q deselects the squad.
+    // It never issues an order (no Stop, no ability), never touches completed orders, queues, projectiles, buildings
+    // or units, and spends nothing. Returns true if something was cancelled.
     cancelActiveAction() {
         if (this.rot && this.rot.held) this.rot.held = false;
-        if (this.tacOpen) {
-            if (this._tacPending) { this.tacCancelPending(); return true; }
-            return false;
-        }
-        if (this.formPreview) { this.formPreview = null; this._formCache = null; sfx.playRadioAck('select'); return true; }
-        if (this.targetingMode) {
-            this.targetingMode = null; this.zoneDrag = null; this._airstrikeAngle = null;
-            this._useItemId = null; this._useUnitId = null; this._deployItemId = null; this._installItemId = null;
-            this.showRadio('TARGETING CANCELLED.');
-            this.updateCommandGrid();
-            return true;
-        }
-        if (this.buildPlacementType || this.isDragBuilding) {
-            this.buildPlacementType = null; this.isDragBuilding = false; this.dragBuildTiles = []; this.dragBuildStart = null;
-            this.updateRotateButtonUI(); this.updateCommandGrid(); sfx.playRadioAck('select');
+        for (const step of CANCEL_STEPS) {
+            if (!step.active(this)) continue;
+            if (step.noop) return false;
+            step.cancel(this);
             return true;
         }
         return false;
+    },
+
+    // level 1 only (pending targeting / placement / preview), for callers that must not touch the selection
+    cancelPendingAction() {
+        for (const step of CANCEL_STEPS) {
+            if (step.level !== 1 || !step.active(this)) continue;
+            if (this.rot && this.rot.held) this.rot.held = false;
+            step.cancel(this);
+            return true;
+        }
+        return false;
+    },
+
+    // Q on an empty selection does nothing; otherwise everything selected is released (orders and queues untouched)
+    clearSelection() {
+        if (!this.selectedIds.size) return false;
+        this.selectedIds.clear();
+        this._selItemId = null;
+        sfx.playRadioAck('select');
+        this.updateSelectionUI();
+        return true;
     },
 
     // ------------------------------------------------------------------ formation preview -----------------------

@@ -309,6 +309,12 @@ defineGameMethods({
                 else if (e.code === 'KeyQ') this.cancelActiveAction();
                 return;
             }
+            // V11.4: the Technology Tree is a screen of its own — battlefield hotkeys do not reach the game under it
+            if (this.techOpen) {
+                if (e.code === 'Escape' || e.code === 'KeyQ' || e.code === 'KeyT') { e.preventDefault(); this.cancelActiveAction(); }
+                else if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
+                return;
+            }
             if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
                 e.preventDefault();
             }
@@ -349,6 +355,9 @@ defineGameMethods({
                 // V11.2: Q cancels the active placement / targeting / rotation / preview.
                 // V11.3: Q is reserved EXCLUSIVELY for that — it never reaches a command button (no command carries the
                 // Q hotkey any more) and does nothing at all when no action is pending
+                // V11.4: universal — with nothing pending it releases the command selection, then the unit / building
+                // selection (one level per press); this is the ONLY Q handler outside the Tactical Map branch above,
+                // and both call the same cancelActiveAction()
                 if (!e.ctrlKey && !e.metaKey && !e.altKey) this.cancelActiveAction();
             } else if (e.key.toUpperCase() === 'R' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && this.beginRotation()) {
                 // V11.2: hold-R rotation of the A-10 strip / a formation preview started; a quick tap without moving

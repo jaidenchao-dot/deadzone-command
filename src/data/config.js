@@ -257,7 +257,9 @@ const GATE_UPGRADES = [
     { scrap: 170, fuel: 50, name: 'Armoured Plating' }
 ];
 // V11.3: paid wall / gate repair — Scrap per 1000 missing HP, more for higher tiers (x(1 + tier/2)); instant, never above max
-const FORT_REPAIR = { scrapPer1000: 14, fuelPer1000: 2, tierMult: 0.5 };
+// V11.4: each section has its own `cooldown` (seconds of game time) between paid repairs, and no section can be
+// repaired while a hostile unit stands within `dangerRadius` px of it (5 tiles — on either side of the wall, seen or not)
+const FORT_REPAIR = { scrapPer1000: 14, fuelPer1000: 2, tierMult: 0.5, cooldown: 180, dangerRadius: 160 };
 // V11.3: Medic Tent — base: 3 patients at 14 HP/s (a Combat Medic heals ONE at 7 HP/s); two upgrades
 const MEDIC_TENT_UPGRADES = [
     { scrap: 200, fuel: 50,  name: 'Field Surgery Ward',   slots: 5, rate: 18 },

@@ -7,9 +7,9 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
-    "test": "node scripts/build.mjs && node tests/smoke.mjs && node tests/v10.mjs && node tests/fx-cheats.mjs && node tests/v11.mjs && node tests/nyc-map.mjs && node tests/v11-2.mjs && node tests/v11-3.mjs",
+    "test": "node scripts/build.mjs && node tests/smoke.mjs && node tests/v10.mjs && node tests/fx-cheats.mjs && node tests/v11.mjs && node tests/nyc-map.mjs && node tests/v11-2.mjs && node tests/v11-3.mjs && node tests/v11-4.mjs",
     "test:perf": "node scripts/build.mjs && node tests/perf.mjs",
-    "test:shots": "node scripts/build.mjs && node tests/shots.mjs && node tests/shots-fx.mjs && node tests/shots-v11.mjs && node tests/shots-v11-2.mjs && node tests/shots-v11-3.mjs",
+    "test:shots": "node scripts/build.mjs && node tests/shots.mjs && node tests/shots-fx.mjs && node tests/shots-v11.mjs && node tests/shots-v11-2.mjs && node tests/shots-v11-3.mjs && node tests/shots-v11-4.mjs",
     "test:gallery": "node scripts/build.mjs && node tests/gallery.mjs units && node tests/gallery.mjs zombies && node tests/gallery.mjs vehicles && node tests/gallery.mjs buildings && node tests/gallery.mjs corpses"
   },
   "devDependencies": {
