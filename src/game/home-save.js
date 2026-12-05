@@ -335,7 +335,9 @@ defineGameMethods({
             // V11.4: research screen & interface caches (research itself = `upgrades`, cooldowns = entity / item fields: all saved)
             'techOpen', '_techSel', '_techSig', '_techBuilt', '_fortDanger', '_itemStatusSig', '_itemReadySig',
             // V11.6: Control Panel dropdown state (interface only)
-            'cpOpen', '_cpBound']);
+            'cpOpen', '_cpBound',
+            // V11.7: laser beams are render-only (burning state — game.burning + enemy fields — IS saved)
+            'beams']);
         const state = {};
         for (const key of Object.keys(this)) {
             if (skip.has(key)) continue;
@@ -494,7 +496,7 @@ defineGameMethods({
         // Update 10.1: a save that predates bodies / wrecks / cheats must not inherit them from the previous session
         this.corpses = []; this.wrecks = []; this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false, noFog: false };
         // V11: a save that predates special items / missions must not inherit them from the previous session either
-        this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this._flaresPlaced = false; this.tacOrigin = null; this.nextItemId = 1; this.nextMissionId = 1;
+        this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this.burning = []; this.beams = []; this._flaresPlaced = false; this.tacOrigin = null; this.nextItemId = 1; this.nextMissionId = 1;
         // scalar & array state
         for (const [key, v] of Object.entries(data.state)) this[key] = v;
         // Update 10: older saves get defaults for the new systems; V10 saves are validated

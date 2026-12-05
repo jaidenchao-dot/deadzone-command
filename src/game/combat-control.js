@@ -9,7 +9,11 @@ defineGameMethods({
     magazineSpec(ent, secondary = false) {
         if (!ent) return null;
         if (secondary) return MAGAZINE_OVERRIDES[ent.type + '_secondary'] || null;
-        if (ent.category === 'building') return ent.type === 'turret' ? MAGAZINE_OVERRIDES.turret : null;
+        if (ent.category === 'building') {
+            if (ent.type !== 'turret') return null;
+            const ts = this.turretSpec(ent);   // V11.7: a specialization brings its own belt / magazine
+            return ts ? { mag: ts.mag, reload: ts.reload } : MAGAZINE_OVERRIDES.turret;
+        }
         if (ent.faction !== 'player') return null;              // bandits / militia keep the V9 unlimited belts
         if (MAGAZINE_OVERRIDES[ent.type]) return MAGAZINE_OVERRIDES[ent.type];
         if (ent.ammoType && MAGAZINE_DEFS[ent.ammoType]) return MAGAZINE_DEFS[ent.ammoType];

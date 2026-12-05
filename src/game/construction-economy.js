@@ -611,6 +611,10 @@ defineGameMethods({
                 const w = this.getEntityById(bld.mountedOn);
                 if (!w || w._removed) { this.showRadio('💥 WALL-MOUNTED TURRET LOST ITS WALL AND COLLAPSED!'); this.killEntity(bld, 'collapse'); return; }
             }
+            // V11.7: a specialized turret (Normal / Minigun / Sniper / Laser) fires through turret-specs.js; the
+            // original turret below is unchanged
+            const tSpec = this.turretSpec(bld);
+            if (tSpec) { this.updateSpecTurret(bld, dt, tSpec); return; }
             let target = bld._autoTid ? this.getEntityById(bld._autoTid) : null;
             if (target && (target.hp <= 0 || !this.areHostile('player', target.faction) || Math.hypot(target.x - bld.x, target.y - bld.y) > bld.range || !this.isEntityVisible(target) || !this.hasFireLine(bld, target))) target = null;
             if (!target && this.elapsedTime >= (bld._autoScanAt || 0)) {

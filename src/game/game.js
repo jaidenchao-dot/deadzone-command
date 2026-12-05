@@ -38,6 +38,7 @@ class DeadzoneRTSGame {
         this.hqItems = [];
         this.fireMissions = [];
         this.airstrikes = [];
+        this.burning = []; this.beams = [];   // V11.7: Laser Turret burning ids & render-only beams
         this.nextItemId = 1;
         this.nextMissionId = 1;
         this.tacOrigin = null;
@@ -103,6 +104,7 @@ class DeadzoneRTSGame {
 
         initSprites();
         initSpritesHD();          // Update 10.1: high-detail pass over every sprite (same keys / sizes / pivots)
+        initSpritesV117();        // V11.7: player-building detail pass + turret specialization mounts (same keys / sizes)
         this.bindEvents();
         this.applyVersionLabels();
         this.initPanelToggles();
@@ -211,7 +213,7 @@ class DeadzoneRTSGame {
         this.corpses = []; this.wrecks = []; this.corpseActive = []; this.kbList = [];
         this.shake = { mag: 0, t: 0, dur: 0.35 };
         // V11
-        this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this._flaresPlaced = false; this.nextItemId = 1; this.nextMissionId = 1;
+        this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this.burning = []; this.beams = []; this._flaresPlaced = false; this.nextItemId = 1; this.nextMissionId = 1;
         this.tacOrigin = null; this._tacLayer = null; this._tacPending = null; this._tacSelWeapon = null; this._tacSel = []; this._tacZoomed = false; this.tac = null;
         this._selItemId = null; this._deployItemId = null;
         this.closeTacticalMap();
@@ -567,11 +569,17 @@ class DeadzoneRTSGame {
                 }
                 continue;
             }
+            const px0 = p.x, py0 = p.y;
             p.x += p.vx * dt;
             p.y += p.vy * dt;
             const pMoved = Math.hypot(p.vx * dt, p.vy * dt);
             p.traveled += pMoved;
             this.projectileTrail(p, pMoved);   // Update 10.1: rocket / missile exhaust
+            // V11.7: Sniper Turret rounds damage every enemy they actually pass through (limited penetrations)
+            if (p.pierce !== undefined) {
+                if (p.traveled > p.maxDist) { const k = (pMoved - (p.traveled - p.maxDist)) / (pMoved || 1); p.x = px0 + (p.x - px0) * k; p.y = py0 + (p.y - py0) * k; }
+                if (this.stepPiercingRound(p, px0, py0)) { this.projectiles.splice(i, 1); continue; }
+            }
 
             // Update 10: straight ground fire stops at the first solid wall section in its path
             if (p.ground && this.wallTiles.size > 0 && p.traveled > 24) {
@@ -584,6 +592,11 @@ class DeadzoneRTSGame {
                 }
             }
 
+            if (p.traveled >= p.maxDist && p.pierce !== undefined) {   // V11.7: a piercing round that reached its range just ends
+                this.spawnImpactParticles(p.x, p.y, '#8b949e', 2);
+                this.projectiles.splice(i, 1);
+                continue;
+            }
             if (p.traveled >= p.maxDist) {
                 // Update 10: land exactly on the aim point (a long frame used to carry the round past its target)
                 const over = p.traveled - p.maxDist, sp = Math.hypot(p.vx, p.vy) || 1;
@@ -617,6 +630,9 @@ class DeadzoneRTSGame {
         this.updateSpecialItems(dt);
         this.updateFireMissions(dt);
         this.updateAirstrikes(dt);
+        // V11.7: Laser Turret burning (DoT + limited contact spread) and fading beams
+        this.updateBurning(dt);
+        this.updateBeams(dt);
 
         for (let i = this.pings.length - 1; i >= 0; i--) {
             this.pings[i].life -= dt;

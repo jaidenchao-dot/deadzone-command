@@ -604,6 +604,30 @@ defineGameMethods({
                 // V11.2: three sequential durability upgrades, one tier at a time per section (tier 3 = armoured plating)
                 slots[1] = this.fortUpgradeSlot(selectedPlayerBlds, countBadge);
                 slots[2] = this.fortRepairSlot(selectedPlayerBlds);   // V11.3: paid repair
+            } else if (sharedBldType === 'turret' && !hasMobile) {
+                // V11.7: four mutually exclusive specializations for finished default turrets (hover = inspect stats & cost)
+                const eligible = selectedPlayerBlds.filter(b => this.canSpecializeTurret(b));
+                if (eligible.length) {
+                    const badge = eligible.length > 1 ? ` (x${eligible.length})` : '';
+                    TURRET_SPEC_ORDER.forEach((key, i) => {
+                        const s = TURRET_SPECS[key];
+                        slots[1 + i] = {
+                            icon: s.icon, cat: 'upgrade', label: s.short + badge, hotkey: s.hotkey,
+                            title: `Specialize: ${s.name} — ${s.role}`,
+                            cost: `${s.scrap} Scrap, ${s.fuel} Fuel per turret${eligible.length > 1 ? ` (all selected: ${s.scrap * eligible.length} Scrap, ${s.fuel * eligible.length} Fuel)` : ''} · ${this.turretSpecStats(key)}`,
+                            desc: s.desc + ' One specialization per turret, permanent (dismantle & rebuild to choose again); position, wall mount and health proportion are kept.',
+                            disabled: this.scrap < s.scrap || this.fuel < s.fuel,
+                            action: () => this.specializeTurrets(eligible, key)
+                        };
+                    });
+                } else {
+                    const sp = selectedPlayerBlds.map(b => this.turretSpec(b)).find(Boolean);
+                    if (sp) slots[1] = {
+                        icon: sp.icon, cat: 'upgrade', label: sp.short, title: `Specialized: ${sp.name}`,
+                        cost: this.turretSpecStats(TURRET_SPEC_ORDER.find(k => TURRET_SPECS[k] === sp)),
+                        desc: sp.desc + ' A turret can carry only one specialization.', disabled: true
+                    };
+                }
             } else if (sharedBldType === 'medictent') {
                 // V11.3: two upgrades — more beds, faster treatment
                 slots[0] = this.upgradeSlot(selectedPlayerBlds, 'medictent', 'MEDIC TENT', (up) => `${up.slots} patients treated at once at ${up.rate} HP/s (a Combat Medic: one at ${MEDIC_HEAL_RATE} HP/s). Same radius, same rules — it still cannot cure infection.`,

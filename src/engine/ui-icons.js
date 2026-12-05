@@ -197,6 +197,11 @@ const UI_ICON_DEFS = {
     b_artillery: { cat: 'build', draw: P => { P.line(4, 10, 15, 1, 'S'); P.line(4, 9, 14, 1, 's'); P.line(5, 10, 15, 2, 'S'); P.r(2, 9, 7, 3, 'O'); P.disc(4, 12, 3, 'x', 'S'); P.p(4, 12, 'g'); P.line(7, 12, 13, 15, 'O'); } },
     b_silo: { cat: 'build', draw: P => { P.r(0, 12, 16, 4, 'S'); P.r(1, 13, 14, 2, 's'); P.r(2, 2, 2, 10, 'S'); P.r(12, 2, 2, 10, 'S'); P.g(UIP.missile, 5, 0, { s: UI_PAL.S }); P.r(4, 6, 8, 1, 'Y'); } },
     b_turret: { cat: 'build', draw: P => { P.r(2, 11, 12, 5, 'S'); P.r(3, 12, 10, 3, 's'); P.disc(7, 7, 4.5, 'o', 'O'); P.r(10, 6, 6, 2, 'S'); P.r(5, 5, 2, 1, 'w'); } },
+    // V11.7: turret specializations (mount + the weapon that defines each one)
+    ts_normal: { cat: 'upgrade', draw: P => { P.r(1, 12, 13, 4, 'S'); P.r(2, 13, 11, 2, 's'); P.r(3, 5, 8, 7, 'O'); P.r(4, 6, 6, 5, 'o'); P.r(10, 7, 6, 3, 'x'); P.r(11, 7, 2, 3, 's'); P.r(4, 6, 2, 1, 'w'); P.badge('up', 0, 0); } },
+    ts_minigun: { cat: 'upgrade', draw: P => { P.r(1, 12, 13, 4, 'S'); P.r(2, 13, 11, 2, 's'); P.r(1, 5, 7, 7, 'O'); P.r(2, 6, 5, 5, 'o'); P.r(8, 5, 8, 1, 'g'); P.r(8, 7, 8, 1, 's'); P.r(8, 9, 8, 1, 'g'); P.r(8, 11, 8, 1, 's'); P.r(10, 4, 1, 9, 'x'); P.r(14, 4, 1, 9, 'x'); P.r(2, 3, 4, 2, 'y'); } },
+    ts_sniper: { cat: 'upgrade', draw: P => { P.r(1, 12, 13, 4, 'S'); P.r(2, 13, 11, 2, 's'); P.r(1, 7, 6, 5, 'O'); P.r(2, 8, 4, 3, 'o'); P.r(6, 8, 10, 1, 'x'); P.r(14, 7, 2, 3, 'x'); P.r(2, 5, 7, 2, 'x'); P.p(8, 5, 'b'); P.line(9, 2, 15, 2, 'w'); P.p(15, 1, 'w'); P.p(15, 3, 'w'); } },
+    ts_laser: { cat: 'upgrade', draw: P => { P.r(1, 12, 13, 4, 'S'); P.r(2, 13, 11, 2, 's'); P.r(1, 5, 8, 7, 'g'); P.r(2, 6, 6, 5, 'w'); P.r(3, 7, 3, 3, 'b'); P.r(9, 7, 3, 3, 'x'); P.r(12, 8, 1, 1, 'r'); P.r(13, 8, 3, 1, 'r'); P.p(15, 7, 'f'); P.p(15, 9, 'f'); } },
     b_wall: { cat: 'build', draw: P => { P.g(UIP.bricks, 0, 4); P.g(UIP.bricks, 0, 10); P.r(0, 3, 16, 1, 'g'); } },
     b_gate: { cat: 'build', draw: P => { P.r(0, 2, 3, 14, 'S'); P.r(13, 2, 3, 14, 'S'); P.g(['yxyxyxyxyxyxyxyx'], 0, 1); [4, 7, 10].forEach(x => P.r(x, 4, 2, 12, 's')); P.r(3, 8, 10, 1, 'S'); } },
     b_watchtower: { cat: 'build', draw: P => { P.r(3, 0, 10, 2, 'O'); P.r(4, 2, 8, 4, 'o'); P.r(5, 3, 6, 2, 'x'); P.r(3, 6, 10, 1, 'O'); P.line(5, 7, 2, 15, 'n'); P.line(10, 7, 13, 15, 'n'); P.line(4, 10, 11, 10, 'N'); P.line(4, 13, 12, 13, 'N'); } },

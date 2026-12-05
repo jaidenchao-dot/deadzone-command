@@ -33,7 +33,7 @@ defineGameMethods({
         this.infiniteResources = false;
         this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false, noFog: false };
         // V11
-        this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this._flaresPlaced = false; this.tacOrigin = null; this._tacLayer = null; this._tacPending = null; this._tacSelWeapon = null; this._tacSel = []; this.tac = null; this._tacZoomed = false;
+        this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this.burning = []; this.beams = []; this._flaresPlaced = false; this.tacOrigin = null; this._tacLayer = null; this._tacPending = null; this._tacSelWeapon = null; this._tacSel = []; this.tac = null; this._tacZoomed = false;
         this._selItemId = null; this._deployItemId = null;
         this.closeTacticalMap();
         this.closeTechTree(true);   // V11.4
@@ -175,7 +175,12 @@ defineGameMethods({
                     const gm = this.fortMaxHp('gate', e.tier);
                     if (e.maxHp !== gm && e.maxHp > 0) { e.hp = Math.min(gm, Math.round(Math.max(1, e.hp) * gm / e.maxHp)); e.maxHp = gm; }
                 }
-                if (e.type === 'turret') { if (e.mountedOn && !byId.has(e.mountedOn)) { e.mountedOn = null; e.elevated = false; } this.initMagazine(e); }
+                if (e.type === 'turret') {
+                    if (e.mountedOn && !byId.has(e.mountedOn)) { e.mountedOn = null; e.elevated = false; }
+                    // V11.7: specialization — older saves have none (default turret, still eligible); an unknown key falls back
+                    if (e.spec && !TURRET_SPECS[e.spec]) e.spec = null;
+                    if (e.spec) this.applyTurretSpec(e); else this.initMagazine(e);
+                }
                 if (e.type === 'watchtower') { e.elevated = true; e.vision = BUILDING_DEFS.watchtower.vision; }   // Update 10.1 fix: 70% sight line applies to old saves too
                 if (e.type === 'artillery') {
                     if (e.holdFire === undefined) e.holdFire = false; e._unsafe = null; e.range = BUILDING_DEFS.artillery.range;   // V11

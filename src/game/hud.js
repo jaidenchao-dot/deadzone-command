@@ -432,8 +432,13 @@ defineGameMethods({
                         (ent.type === 'armory' ? `<span style="color:#7ee787">🔬 TECHNOLOGY: ${this.techProgress().done}/${this.techProgress().total} RESEARCHED — OPEN THE TECHNOLOGY TREE [T]</span>` : '') +   // V11.4
                         (ms ? this.tierChip(ms.tier, MEDIC_TENT_UPGRADES.length, `${ms.slots} BEDS · TREATING ${(ent.healTargetIds || []).length}`) + `<span class="xd" style="color:#ff7b72">✚ TIER ${ms.tier}/${MEDIC_TENT_UPGRADES.length} · ${ms.slots} BEDS AT ${ms.rate} HP/s · TREATING ${(ent.healTargetIds || []).length}${ms.tier < MEDIC_TENT_UPGRADES.length ? ` · UPGRADE [U]: ${MEDIC_TENT_UPGRADES[ms.tier].name.toUpperCase()} (${MEDIC_TENT_UPGRADES[ms.tier].slots} BEDS, ${MEDIC_TENT_UPGRADES[ms.tier].rate} HP/s)` : ''}</span>` : '') +   // V11.3
                         (ent.type === 'housing' ? this.tierChip(ent.tier || 0, HOUSING_UPGRADES.length, `+${this.housingPopBonus(ent)} POP`) + `<span class="xd" style="color:#7ee787">👥 +${this.housingPopBonus(ent)} COMMAND POP · TIER ${ent.tier || 0}/${HOUSING_UPGRADES.length}${(ent.tier || 0) < HOUSING_UPGRADES.length ? ` · UPGRADE [U]: ${HOUSING_UPGRADES[ent.tier || 0].name.toUpperCase()} (+${HOUSING_UPGRADES[ent.tier || 0].pop})` : ''}</span>` : '') +   // V11.3
+                        (ent.type === 'turret' ? (() => {   // V11.7: specialization (or the choice still open)
+                            const ts = this.turretSpec(ent);
+                            return ts ? `<span class="cmp" style="color:#f2cc60">⬆ ${ts.short}</span><span class="xd" style="color:#f2cc60">⬆ ${ts.name.toUpperCase()} — ${this.turretSpecStats(ent.spec)}</span>`
+                                : `<span class="cmp" style="color:#8b949e">STANDARD</span><span class="xd" style="color:#8b949e">STANDARD TURRET — SPECIALIZE: NORMAL [N] / MINIGUN [M] / SNIPER [K] / LASER [L]</span>`;
+                        })() : '') +
                         `<span id="sel-live"></span>`;
-                    document.getElementById('sel-desc').textContent = BUILDING_DEFS[ent.type].desc;
+                    document.getElementById('sel-desc').textContent = (this.turretSpec(ent) || BUILDING_DEFS[ent.type]).desc;
                     this.refreshLiveStatus();
                     if (ent.type === 'hq') this.renderItemPanel(ent);   // V11: Special Items Storage
                 }

@@ -555,20 +555,65 @@ function initSpritesHD() {
     };
     SpriteBank.veh_chinook = createPixelCanvas(68, 32, (ctx) => drawChinook(ctx, false));
     SpriteBank.veh_chinook_transport = createPixelCanvas(68, 32, (ctx) => drawChinook(ctx, true));   // Update 10.1 fix
+    // V11.7: BOMBER REMODEL — a purpose-built swing-wing strategic bomber instead of the old business-jet silhouette:
+    // long blended fuselage with a pointed nose, wide wing glove, swept outer wings, two paired-engine nacelles beside
+    // the fuselage with afterburner nozzles, large tailplanes + dorsal fin, bomb-bay doors and panel lines. Same key,
+    // 64x64 canvas, +X facing and centre (32,32): flight, banking, shadows, bomb release (from the centre = the bay),
+    // selection and the wreck sprite (generated from this art below) are unchanged.
     SpriteBank.veh_bomber = createPixelCanvas(64, 64, (ctx) => {
-        const wing = (y0, y1) => { ctx.beginPath(); ctx.moveTo(38, 30 + (y0 < 30 ? 0 : 4)); ctx.lineTo(18, y0); ctx.lineTo(12, y1); ctx.lineTo(26, 30 + (y0 < 30 ? 0 : 4)); ctx.closePath(); ctx.fill(); };
-        ctx.fillStyle = HD.OUT; wing(3, 5); wing(61, 59);
-        ctx.fillStyle = '#3d4450'; ctx.beginPath(); ctx.moveTo(37, 30); ctx.lineTo(19, 5); ctx.lineTo(14, 7); ctx.lineTo(27, 30); ctx.closePath(); ctx.fill();
-        ctx.beginPath(); ctx.moveTo(37, 34); ctx.lineTo(19, 59); ctx.lineTo(14, 57); ctx.lineTo(27, 34); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#4a5160'; ctx.beginPath(); ctx.moveTo(34, 30); ctx.lineTo(20, 8); ctx.lineTo(18, 9); ctx.lineTo(29, 30); ctx.closePath(); ctx.fill();   // wing highlight
-        ctx.beginPath(); ctx.moveTo(34, 34); ctx.lineTo(20, 56); ctx.lineTo(18, 55); ctx.lineTo(29, 34); ctx.closePath(); ctx.fill();
-        e(ctx, 32, 32, 29, 6, HD.OUT); e(ctx, 32, 32, 28, 5, '#4b5361'); e(ctx, 34, 31, 22, 2, '#5a6372');               // fuselage
-        r(ctx, 3, 23, 9, 5, HD.OUT); r(ctx, 4, 24, 7, 3, '#3d4450'); r(ctx, 3, 36, 9, 5, HD.OUT); r(ctx, 4, 37, 7, 3, '#3d4450');   // tail planes
-        r(ctx, 6, 29, 8, 6, '#353c47'); r(ctx, 7, 30, 6, 4, '#2d333d');                                                  // tail fin root
-        r(ctx, 13, 20, 4, 5, '#30363d'); r(ctx, 13, 39, 4, 5, '#30363d'); r(ctx, 14, 22, 3, 3, '#ffa657'); r(ctx, 14, 39, 3, 3, '#ffa657');   // engines
-        r(ctx, 52, 30, 6, 4, '#161b22'); r(ctx, 53, 30, 4, 2, '#58a6ff');                                               // cockpit
-        r(ctx, 24, 30, 14, 4, '#3a414c'); r(ctx, 25, 31, 12, 1, '#2d333d');                                             // bomb bay doors
-        r(ctx, 13, 5, 2, 2, '#f85149'); r(ctx, 13, 57, 2, 2, '#3fb950');                                                // nav lights
+        const poly = (pts, fill, mirror = true) => {
+            const draw = (flip) => {
+                ctx.beginPath();
+                pts.forEach(([x, y], i) => { const yy = flip ? 64 - y : y; if (i) ctx.lineTo(x, yy); else ctx.moveTo(x, yy); });
+                ctx.closePath();
+                ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = HD.OUT; ctx.stroke();
+                ctx.fillStyle = fill; ctx.fill();
+            };
+            draw(false); if (mirror) draw(true);
+        };
+        const BASE = '#3d434c', LIGHT = '#4f5762', DARK = '#2b3038', DEEP = '#20242a';
+        // tailplanes (large, swept) — under the fuselage
+        poly([[15, 29], [7, 15], [2, 15], [4, 29]], BASE);
+        poly([[13, 27], [7, 17], [5, 17], [7, 27]], LIGHT);
+        // outer swing wings (swept-back position) — long, narrow, sharply swept
+        poly([[40, 25], [16, 3], [11, 4], [27, 25]], BASE);
+        poly([[37, 25], [16, 5], [14, 6], [30, 25]], LIGHT);                                                // leading-edge light
+        poly([[29, 25], [13, 6], [11, 6], [26, 25]], DARK);                                                 // flap line
+        // wing glove: wide blended root fairing
+        poly([[48, 29], [38, 21], [22, 21], [18, 29]], BASE);
+        poly([[45, 28], [38, 22.5], [24, 22.5], [21, 28]], LIGHT);
+        // engine nacelles: two engines side by side under each glove (dark intakes front, afterburner nozzles aft)
+        for (const flip of [false, true]) {
+            const Y = (y) => flip ? 64 - y : y;
+            const y0 = flip ? 64 - 26 : 22;                                                                    // nacelle top edge
+            r(ctx, 15, y0 - 1, 17, 6, HD.OUT); r(ctx, 16, y0, 15, 4, '#353b43'); r(ctx, 16, y0, 15, 1, '#5a626c');
+            r(ctx, 16, y0 + 2, 15, 1, DEEP);                                                                   // split between the two engines
+            r(ctx, 30, y0, 2, 4, '#0d1117');                                                                   // intakes
+            r(ctx, 13, y0, 3, 2, '#1c2128'); r(ctx, 13, y0 + 2, 3, 2, '#1c2128');                              // nozzles
+            r(ctx, 13, y0, 1, 2, '#ffa657'); r(ctx, 13, y0 + 2, 1, 2, '#ffa657');                              // afterburner glow (kept from V10)
+            r(ctx, 12, y0, 1, 1, '#ffd166'); r(ctx, 12, y0 + 3, 1, 1, '#ffd166');
+            r(ctx, 22, Y(flip ? 40 : 24), 3, 1, '#8b949e');                                                    // access panel
+        }
+        // fuselage: long, slender, pointed nose — the dominant line of the silhouette
+        ctx.beginPath();
+        [[63, 32], [58, 29.5], [50, 28], [30, 27.5], [10, 28.5], [3, 30], [2, 32], [3, 34], [10, 35.5], [30, 36.5], [50, 36], [58, 34.5]].forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+        ctx.closePath(); ctx.lineWidth = 2; ctx.strokeStyle = HD.OUT; ctx.stroke(); ctx.fillStyle = BASE; ctx.fill();
+        r(ctx, 8, 29, 48, 2, LIGHT); r(ctx, 12, 29, 40, 1, '#5d6672');                                       // sunlit dorsal spine
+        r(ctx, 8, 34, 48, 2, DARK);                                                                            // shaded flank
+        // dorsal fin seen from above (tall fin = thick dark strip with a lit top edge) + fin cap
+        r(ctx, 2, 31, 14, 2, DEEP); r(ctx, 3, 31, 12, 1, '#59616c'); r(ctx, 1, 31, 2, 2, '#59616c');
+        // bomb-bay doors (three bays along the belly line) and panel lines
+        for (const bx of [24, 32, 40]) { r(ctx, bx, 30, 7, 4, '#1c2128'); r(ctx, bx + 1, 31, 5, 2, '#30363d'); r(ctx, bx + 3, 31, 1, 2, '#1c2128'); }
+        ctx.fillStyle = DARK; for (const px of [18, 48, 54]) ctx.fillRect(px, 28, 1, 8);
+        // cockpit: stepped canopy with four panes, nose radome & refuelling probe
+        r(ctx, 52, 30, 6, 4, '#0d1117'); r(ctx, 53, 30, 2, 1, '#58a6ff'); r(ctx, 56, 30, 1, 1, '#58a6ff'); r(ctx, 53, 33, 2, 1, '#58a6ff'); r(ctx, 56, 33, 1, 1, '#58a6ff');
+        r(ctx, 53, 31, 4, 2, '#1f3550'); r(ctx, 54, 31, 1, 1, '#9ccfff');
+        r(ctx, 59, 31, 3, 2, '#2b3038');
+        // subdued wing markings & tail stripe
+        r(ctx, 24, 14, 3, 3, '#6e7681'); r(ctx, 25, 15, 1, 1, '#3d434c'); r(ctx, 24, 47, 3, 3, '#6e7681'); r(ctx, 25, 48, 1, 1, '#3d434c');
+        r(ctx, 5, 18, 3, 1, '#d29922'); r(ctx, 5, 45, 3, 1, '#d29922');
+        // navigation lights (red port / green starboard) & anti-collision beacon
+        r(ctx, 12, 3, 2, 2, '#f85149'); r(ctx, 12, 59, 2, 2, '#3fb950'); r(ctx, 36, 31, 1, 2, '#f85149');
     });
 
     // =====================================================================

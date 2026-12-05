@@ -21,6 +21,10 @@ const RECOIL_PROFILES = {
     mrap:      { dist: 1.5, kick: 0.02, ret: 0.09, clipX: 16 },   // RWS gun
     stryker:   { dist: 1.5, kick: 0.02, ret: 0.09, clipX: 18 },   // RWS gun
     turret:    { dist: 2,   kick: 0.02, ret: 0.10 },              // 7.62 defence turret (ground or wall-mounted, procedural barrel)
+    turret_normal:  { dist: 2.5, kick: 0.02, ret: 0.12 },         // V11.7 specializations: heavy sentry gun
+    turret_minigun: { dist: 0.8, kick: 0.01, ret: 0.05 },         //   rotary gun: tiny buzz, the barrels spin instead
+    turret_sniper:  { dist: 4.5, kick: 0.03, ret: 0.40 },         //   precision rifle: long, slow counter-recoil
+    turret_laser:   { dist: 0,   kick: 0.01, ret: 0.01 },         //   laser: no recoil (lens glow only)
     artillery: { dist: 7,   kick: 0.09, ret: 1.00 },              // 155mm howitzer: barrel runs back through the shield, creeps forward again
     tower:     { dist: 1.5, kick: 0.02, ret: 0.09 }               // bandit watchtower LMG
 };
@@ -197,7 +201,8 @@ defineGameMethods({
                     const spr = SpriteBank.bld_watchtower;
                     ctx.drawImage(spr, ent.x - 16, ent.y - 32);
                 } else {
-                    const spr = SpriteBank['bld_' + ent.type];
+                    // V11.7: a specialized turret stands on its own mount art (same 32x32 footprint)
+                    const spr = (ent.type === 'turret' && ent.spec && SpriteBank['bld_turret_' + ent.spec]) || SpriteBank['bld_' + ent.type];
                     if (spr) {
                         ctx.save();
                         ctx.translate(mounted ? mp.x : ent.x, (mounted ? mp.y : ent.y) - lift);
@@ -217,7 +222,7 @@ defineGameMethods({
                 }
             };
             if (ent.underConstruction) this.drawBlueprint(ctx, ent, pxSize, drawBody);
-            else drawBody();
+            else { drawBody(); this.renderBuildingIdle(ctx, ent, pxSize, mounted, mp, lift); }   // V11.7: ambient idle animation
             // Update 10.1: the launcher shows an empty tube while the next cruise missile is being armed
             if (ent.type === 'silo' && !ent.underConstruction && ent.missileCooldown > 0) {
                 ctx.fillStyle = '#161b22';
@@ -275,8 +280,11 @@ defineGameMethods({
                 const arty = ent.type === 'artillery';
                 const spec = arty ? this.artillerySpec(ent) : null;
                 const dual = !!(spec && spec.dual);
-                const rec = dual ? 0 : -this.recoilOffset(ent, RECOIL_PROFILES[ent.type]);
-                if (arty && dual) {
+                const tSpec = arty ? null : this.turretSpec(ent);   // V11.7
+                const rec = dual ? 0 : -this.recoilOffset(ent, RECOIL_PROFILES[tSpec ? 'turret_' + ent.spec : ent.type]);
+                if (tSpec) {
+                    this.drawSpecTurretGun(ctx, ent, tSpec, rec);   // V11.7: Normal / Minigun / Sniper / Laser guns (own flashes)
+                } else if (arty && dual) {
                     // V11.3: TWIN-BARREL mount (tier 2) — one wider shield, two 155mm barrels side by side, each with its OWN
                     // recoil (the barrel that fired slides back through the shield while the other stays put) and its own
                     // muzzle flash; both turn with the mount
@@ -311,7 +319,7 @@ defineGameMethods({
                     ctx.fillStyle = '#3a414a'; ctx.fillRect(rec, -2, 16, 1);
                     ctx.fillStyle = '#1c2128'; ctx.fillRect(rec + 13, -3, 3, 6);        // flash hider
                 }
-                if (ent.muzzleFlash > 0 && !dual) {
+                if (ent.muzzleFlash > 0 && !dual && !tSpec) {
                     ctx.fillStyle = '#ffd166';
                     ctx.beginPath();
                     ctx.arc((arty ? 30 : 18) + rec, 0, arty ? 6 : 4, 0, Math.PI * 2);

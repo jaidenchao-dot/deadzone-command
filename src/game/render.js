@@ -381,6 +381,15 @@ defineGameMethods({
                 ctx.restore();
                 continue;
             }
+            if (p.pierce !== undefined) {
+                // V11.7: Sniper Turret round — a long, thin, pale streak with a white head (clearly a bullet, not a beam)
+                ctx.strokeStyle = 'rgba(201, 209, 217, 0.55)'; ctx.lineWidth = 1;
+                ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.03, p.y - p.vy * 0.03); ctx.stroke();
+                ctx.strokeStyle = '#e6edf3'; ctx.lineWidth = 1.5;
+                ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.012, p.y - p.vy * 0.012); ctx.stroke();
+                ctx.fillStyle = '#ffffff'; ctx.fillRect(p.x - 1, p.y - 1, 2, 2);
+                continue;
+            }
             ctx.strokeStyle = p.weapon === 'acid' ? '#7ee787' : (HEAVY_EXPLOSIVE_WEAPONS.has(p.weapon) ? '#ffa657' :
                               (p.weapon === 'flame' ? '#ff9b42' :
                               (p.faction === 'merc' ? '#ff8e5a' : (p.faction === 'survivor' ? '#a5d6ff' : '#f2cc60'))));
@@ -394,6 +403,9 @@ defineGameMethods({
                 ctx.fillRect(p.x - 1, p.y - 1, 2, 2);
             }
         }
+
+        // V11.7: laser beams & burning enemies (Laser Turret)
+        this.renderTurretEffects(ctx);
 
         // 8. Incoming Tactical Cruise Missiles (Update 10.1: a physical missile body on a smooth arc with an exhaust
         //    trail — the smoke itself is emitted by updateMissileFx along the real path; no more beam from the silo)

@@ -114,7 +114,8 @@ defineGameMethods({
             const hit = this.pickDirectHit(p);   // V11.3: aimed target first; a wall shields the turret mounted on it from stray rounds
             if (hit) {
                 if (hit.category === 'zombie' && p.faction === 'player') this.onZombieHit(hit, p);   // V11.3
-                this.damageEntity(hit, p.damage, p.faction);
+                // V11.7: Minigun Turret rounds lose half their effect against heavy targets
+                this.damageEntity(hit, p.heavyMult && this.isHeavyTarget(hit) ? Math.max(1, Math.round(p.damage * p.heavyMult)) : p.damage, p.faction);
             }
         }
     },

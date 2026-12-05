@@ -342,6 +342,13 @@ class TacticalSoundEngine {
         try { this.tone('sine', 1400, 500, 0.5, 0.06 * att); } catch (e) {}
     }
 
+    // V11.7: High Energy Laser Turret pulse — a short, quiet electric zap
+    playLaserZap() {
+        const att = this.takeAtt();
+        if (att < 0.06 || !this.canPlay('laser', 0.12)) return;
+        try { this.tone('sawtooth', 2400, 900, 0.07, 0.035 * att); this.noiseBurst(0.05, 'highpass', 5000, 3500, 0.03 * att); } catch (e) {}
+    }
+
     playFlame() {
         const att = this.takeAtt();
         if (att < 0.06 || !this.canPlay('flame', 0.15)) return;
