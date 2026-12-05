@@ -68,7 +68,9 @@ defineGameMethods({
         u.holdPosition = false;
         switch (o.kind) {
             case 'move':
-                if (u.landed) return false;
+                // V11.6: a landed (or landing) helicopter takes off by itself and then flies the move; anything else that is
+                // on the ground (or a helicopter without fuel) still refuses the order
+                if ((u.landed || (u.flightTransition > 0 && u.flightDir < 0)) && !this.ensureAirborneForMove(u)) return false;
                 u.state = 'move'; u.targetId = null; u.targetPos = { x: o.x, y: o.y };
                 return true;
             case 'hold':
@@ -146,8 +148,8 @@ defineGameMethods({
             case 'tostore': {
                 const ab = live(o.targetId, e => e.type === 'airbase' && !e.underConstruction);
                 if (!ab || !u.canFly) return false;
+                if (u.landed && !this.startTakeoff(u)) return false;   // V11.6: no fuel -> stays landed, order refused
                 u.state = 'tostore'; u.targetId = ab.id; u.targetPos = null;
-                if (u.landed) this.startTakeoff(u);
                 return true;
             }
             case 'returnhq': {

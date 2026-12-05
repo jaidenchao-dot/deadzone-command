@@ -151,11 +151,14 @@ await run('Save compatibility: nyc saves, old island saves keep their world, oth
     delete data3.state.layoutId; raw3.data = JSON.stringify(data3); raw3.len = raw3.data.length; localStorage.setItem(g.saveKey('slot3'), JSON.stringify(raw3));
     o['a pre-V11 save still loads as the classic 96 x 96 city'] = g.loadFromSlot('slot3') === true && g.layoutId === 'classic' && MAP_COLS === 96;
     g.closeHome();
-    // other city maps are untouched by the New York revamp
+    // other city maps are untouched by the New York revamp — V11.6: Brooklyn / Chicago are retired for NEW games (a
+    // remembered choice starts New York) but stay in MAP_DEFS, so their island layout still exists for old saves
     g.settings.mapId = 'brooklyn'; g.startNewGame(); g.paused = true;
-    o['Brooklyn keeps the V11 island layout'] = g.layoutId === 'island' && MAP_ROWS === 160 && g.mapId === 'brooklyn';
-    g.settings.mapId = 'chicago'; g.startNewGame(); g.paused = true;
-    o['Chicago keeps the V11 island layout'] = g.layoutId === 'island' && MAP_ROWS === 160;
+    o['a retired map (Brooklyn) no longer starts: the new game is New York'] = g.mapId === 'manhattan' && g.layoutId === 'nyc2';
+    MAP_DEFS.brooklyn.retired = false; g.settings.mapId = 'brooklyn'; g.startNewGame(); g.paused = true; MAP_DEFS.brooklyn.retired = true;
+    o['Brooklyn (save compatibility) keeps the V11 island layout'] = g.layoutId === 'island' && MAP_ROWS === 160 && g.mapId === 'brooklyn';
+    MAP_DEFS.chicago.retired = false; g.settings.mapId = 'chicago'; g.startNewGame(); g.paused = true; MAP_DEFS.chicago.retired = true;
+    o['Chicago (save compatibility) keeps the V11 island layout'] = g.layoutId === 'island' && MAP_ROWS === 160;
     g.settings.mapId = 'manhattan'; g.startNewGame(); g.paused = true;
     o['a new New York game is back on the designed island with its origin on the new HQ'] = g.layoutId === 'nyc2' && MAP_ROWS === 176 && Math.abs(g.tacOrigin.x - g.getHqEntity().x) < 1;
     // performance: a whole-map simulation step stays cheap on the larger map

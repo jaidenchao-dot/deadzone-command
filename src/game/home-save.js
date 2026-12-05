@@ -43,7 +43,7 @@ defineGameMethods({
         document.getElementById('btn-resume').style.display = live ? '' : 'none';
         const mb = document.getElementById('btn-main-menu');
         if (mb) { mb.style.display = live ? '' : 'none'; if (this._pendingConfirm !== 'menu') mb.textContent = '⏏ RETURN TO MAIN MENU'; }
-        const md = MAP_DEFS[this.settings.mapId] || MAP_DEFS.manhattan;
+        const md = MAP_DEFS[selectableMapId(this.settings.mapId)];
         const infTag = this.settings.worldMode === 'infinite' ? '∞ ' : '';
         document.getElementById('btn-deploy').textContent = live ? `NEW GAME — ${infTag}${md.lz.toUpperCase()}` : `DEPLOY TO ${infTag}${md.lz.toUpperCase()}`;
     },
@@ -61,11 +61,13 @@ defineGameMethods({
     },
 
     refreshCityText() {
-        const md = this.running ? (this.mapDef || MAP_DEFS.manhattan) : (MAP_DEFS[this.settings.mapId] || MAP_DEFS.manhattan);
+        const md = this.running ? (this.mapDef || MAP_DEFS.manhattan) : MAP_DEFS[selectableMapId(this.settings.mapId)];
         const set = (id, v) => { const el = document.getElementById(id); if (el) el.innerHTML = v; };
         set('brief-city', md.cityLong);
         set('brief-city-short', md.city);
         set('brief-hq', md.hqName);
+        set('brief-city-2', md.cityLong);   // V11.5: the FIELD MANUAL tab repeats the objective
+        set('brief-hq-2', md.hqName);
         set('modal-sub', `OPERATION LIBERTY — ${md.cityLong.toUpperCase()} RECLAMATION RTS`);
         if (md.districts) {
             const names = ['battery', 'financial', 'soho', 'les', 'midtown', 'centralpark'].map(k => `<em>${md.districts[k][0].replace(/&/g, '&amp;')}</em>`);
@@ -83,9 +85,12 @@ defineGameMethods({
         const wrap = document.getElementById('map-cards');
         if (!wrap) return;
         wrap.innerHTML = '';
-        Object.values(MAP_DEFS).forEach(md => {
+        // V11.6: only maps that are still offered (New York); retired ones stay in MAP_DEFS for their saves
+        const maps = Object.values(MAP_DEFS).filter(m => !m.retired);
+        wrap.classList.toggle('single', maps.length === 1);
+        maps.forEach(md => {
             const card = document.createElement('div');
-            card.className = 'map-card' + (this.settings.mapId === md.id ? ' selected' : '');
+            card.className = 'map-card' + (selectableMapId(this.settings.mapId) === md.id ? ' selected' : '');
             const cv = document.createElement('canvas');
             cv.width = 96; cv.height = 64;
             const cx = cv.getContext('2d');
@@ -105,7 +110,7 @@ defineGameMethods({
                 }
                 cx.fillStyle = '#3fb950'; cx.fillRect(ox + LI.hq.c * sc - 2, oy + LI.hq.r * sc - 2, 4, 4);
                 card.appendChild(cv);
-                const nm0 = document.createElement('div'); nm0.className = 'mc-name'; nm0.textContent = md.name + (md.id === 'manhattan' ? ' (Default)' : '');
+                const nm0 = document.createElement('div'); nm0.className = 'mc-name'; nm0.textContent = md.name + (md.id === 'manhattan' && maps.length > 1 ? ' (Default)' : '');
                 const sb0 = document.createElement('div'); sb0.className = 'mc-sub'; sb0.textContent = 'LZ: ' + md.lz;
                 const ds0 = document.createElement('div'); ds0.className = 'mc-desc'; ds0.textContent = md.blurb;
                 card.appendChild(nm0); card.appendChild(sb0); card.appendChild(ds0);
@@ -328,7 +333,9 @@ defineGameMethods({
             // V11.2: rotation controls, formation preview, tactical-map keys & line angle, airstrike heading
             'rot', 'formPreview', '_formCache', '_tacLineAngle', 'tacKeys', '_tacKeyT', '_airstrikeAngle', '_rTapAt',
             // V11.4: research screen & interface caches (research itself = `upgrades`, cooldowns = entity / item fields: all saved)
-            'techOpen', '_techSel', '_techSig', '_techBuilt', '_fortDanger', '_itemStatusSig', '_itemReadySig']);
+            'techOpen', '_techSel', '_techSig', '_techBuilt', '_fortDanger', '_itemStatusSig', '_itemReadySig',
+            // V11.6: Control Panel dropdown state (interface only)
+            'cpOpen', '_cpBound']);
         const state = {};
         for (const key of Object.keys(this)) {
             if (skip.has(key)) continue;
@@ -533,7 +540,7 @@ defineGameMethods({
         this.gameOver = false;
         this.running = true;
         document.getElementById('btn-pause').classList.remove('active-pause');
-        document.getElementById('btn-pause').textContent = 'PAUSE [SPACE]';
+        setPixelLabel(document.getElementById('btn-pause'), 'PAUSE [SPACE]', 'pause');
         document.getElementById('pause-banner').style.display = 'none';
         document.getElementById('end-modal').style.display = 'none';
         this.syncInfiniteUI();
@@ -560,7 +567,7 @@ defineGameMethods({
         this.refreshSettingsUI();
         this.refreshCityText();
         const ib = document.getElementById('btn-intel');
-        if (ib) ib.textContent = this.showIntel ? '📡 INTEL [J]' : '📡 INTEL: OFF';
+        if (ib) setPixelLabel(ib, this.showIntel ? 'INTEL [J]' : 'INTEL: OFF', 'intel');
     },
 
     exportSaveFile() {
@@ -594,7 +601,9 @@ defineGameMethods({
     loadSettings() {
         let st = {};
         try { st = JSON.parse(localStorage.getItem('deadzone_settings') || '{}') || {}; } catch (e) { st = {}; }
-        return Object.assign({}, DEFAULT_SETTINGS, st);
+        const out = Object.assign({}, DEFAULT_SETTINGS, st);
+        out.mapId = selectableMapId(out.mapId);   // V11.6: a remembered Brooklyn / Chicago choice falls back to New York
+        return out;
     },
 
     saveSettings() {

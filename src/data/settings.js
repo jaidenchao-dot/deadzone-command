@@ -6,8 +6,10 @@ const MAP_DEFS = {
         blurb: 'Skyscraper canyons between the Hudson & East River. Tall towers, tight avenues. The original operation.',
         tint: null, wallMix: null, kindMap: null, heightMult: 1, districts: null, labels: null, hiveLabels: null
     },
+    // V11.6: Brooklyn & Chicago are RETIRED — no longer offered for new games (CITY MAP shows New York only), kept
+    // here so saves made on them still load and play exactly as before
     brooklyn: {
-        id: 'brooklyn', name: 'Brooklyn Docklands', city: 'BROOKLYN', cityLong: 'Brooklyn', lz: 'Red Hook Terminal LZ', hqName: 'Red Hook',
+        id: 'brooklyn', retired: true, name: 'Brooklyn Docklands', city: 'BROOKLYN', cityLong: 'Brooklyn', lz: 'Red Hook Terminal LZ', hqName: 'Red Hook',
         blurb: 'Low-rise brownstones, brick warehouses and waterfront yards. Fewer towers, wider sightlines, more cover from rubble.',
         tint: 'rgba(150, 96, 52, 0.10)', wallMix: ['#6b3f2a', 0.35], kindMap: { skyscraper: 'warehouse', office: 'brownstone' }, heightMult: 0.6,
         districts: {
@@ -24,7 +26,7 @@ const MAP_DEFS = {
             'Downtown BK Spore Spire Hive', 'Atlantic Ave Foundry Hive', 'Prospect Park Apex Overmind Hive']
     },
     chicago: {
-        id: 'chicago', name: 'Chicago Loop', city: 'CHICAGO', cityLong: 'Chicago', lz: 'Navy Pier LZ', hqName: 'Navy Pier',
+        id: 'chicago', retired: true, name: 'Chicago Loop', city: 'CHICAGO', cityLong: 'Chicago', lz: 'Navy Pier LZ', hqName: 'Navy Pier',
         blurb: 'Steel-and-glass supertowers along Lake Michigan. The tallest skyline: towers block sight, aircraft rule the air.',
         tint: 'rgba(70, 110, 170, 0.10)', wallMix: ['#2c4a6e', 0.30], kindMap: { brownstone: 'office', warehouse: 'office' }, heightMult: 1.3,
         districts: {
@@ -41,6 +43,8 @@ const MAP_DEFS = {
             'River North Spore Spire Hive', 'Mag Mile Foundry Hive', 'Lincoln Park Apex Overmind Hive']
     }
 };
+// V11.6: maps a NEW game may use (old saves may still name a retired map)
+function selectableMapId(id) { return MAP_DEFS[id] && !MAP_DEFS[id].retired ? id : 'manhattan'; }
 const SAVE_VERSION = 3;   // V11 (version 1 & 2 saves still load — new fields get defaults)
 const SAVE_VERSIONS_ACCEPTED = new Set([1, 2, 3]);
 // Update 6: keys reserved exclusively for movement

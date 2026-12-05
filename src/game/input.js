@@ -11,6 +11,8 @@ defineGameMethods({
         document.getElementById('btn-resume').addEventListener('click', () => this.closeHome());
         document.getElementById('btn-saveload').addEventListener('click', () => this.openHome('saves'));
         document.querySelectorAll('.home-tab').forEach(t => t.addEventListener('click', () => this.showHomeTab(t.dataset.tab)));
+        // V11.5: links inside the short briefing open another home tab (the FIELD MANUAL)
+        document.querySelectorAll('[data-tab-link]').forEach(a => a.addEventListener('click', (ev) => { ev.preventDefault(); this.showHomeTab(a.dataset.tabLink); }));
         const bindSet = (id, key, isBool, parse) => {
             const el = document.getElementById(id);
             el.addEventListener('change', () => {
@@ -69,11 +71,11 @@ defineGameMethods({
         document.getElementById('btn-end-menu').addEventListener('click', () => this.endReturnToMenu());
         document.getElementById('btn-main-menu').addEventListener('click', () => this.onReturnToMenuClicked());
 
-        document.getElementById('btn-help').addEventListener('click', () => this.openHome('briefing'));
+        document.getElementById('btn-help').addEventListener('click', () => this.openHome('manual'));   // V11.5: hotkeys & systems live in the Field Manual
 
         document.getElementById('btn-mute').addEventListener('click', (e) => {
             sfx.muted = !sfx.muted;
-            e.target.textContent = sfx.muted ? 'SFX: OFF' : 'SFX: ON';
+            setPixelLabel(document.getElementById('btn-mute'), sfx.muted ? 'SFX: OFF' : 'SFX: ON', sfx.muted ? 'sfx_off' : 'sfx_on');
         });
 
         document.getElementById('btn-zoom-in').addEventListener('click', () => this.setZoom(this.cam.zoom + 0.15));
@@ -86,6 +88,8 @@ defineGameMethods({
         document.getElementById('btn-cheats').addEventListener('click', () => this.toggleCheatMenu());
         document.getElementById('btn-cheats-close').addEventListener('click', () => this.toggleCheatMenu(false));
         this.bindTacticalMap();   // V11: Tactical Map button, canvas & side panel
+        applyPixelIcons(document);   // V11.6: pixel-art icons of the static buttons (data-px-icon)
+        this.bindControlPanel();     // V11.6: top-right Control Panel dropdown (Tactical Map, Tech Tree)
         document.getElementById('btn-xfer-go').addEventListener('click', () => this.executeTransferFromModal());
         document.getElementById('btn-xfer-cancel').addEventListener('click', () => {
             document.getElementById('transfer-modal').style.display = 'none';
@@ -299,6 +303,8 @@ defineGameMethods({
                 if (e.code === 'Escape' && this.sessionActive()) this.closeHome();
                 return;
             }
+            // V11.6: an open Control Panel dropdown closes on Esc / Q before anything else reacts to them
+            if (this.cpOpen && (e.code === 'Escape' || e.code === 'KeyQ')) { e.preventDefault(); this.closeControlPanel(); return; }
             // V11: the Tactical Map is a planning screen — only its own keys (and pause) work while it is open
             // V11.2: + WASD moves its camera, R rotates a LINE / COLUMN sheaf, Q cancels the pending target
             if (this.tacOpen) {
@@ -433,12 +439,12 @@ defineGameMethods({
         const banner = document.getElementById('pause-banner');
         if (this.paused) {
             btn.classList.add('active-pause');
-            btn.textContent = 'RESUME [SPACE]';
+            setPixelLabel(btn, 'RESUME [SPACE]', 'play');
             banner.style.display = 'block';
             sfx.playRadioAck('select');
         } else {
             btn.classList.remove('active-pause');
-            btn.textContent = 'PAUSE [SPACE]';
+            setPixelLabel(btn, 'PAUSE [SPACE]', 'pause');
             banner.style.display = 'none';
             sfx.playRadioAck('confirm');
         }

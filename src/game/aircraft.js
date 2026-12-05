@@ -27,11 +27,52 @@ defineGameMethods({
 
     startTakeoff(h) {
         if (!h.canFly || !h.landed || h.flightTransition > 0) return false;
+        // V11.6: an empty tank cannot lift off (it used to take off and crash the same frame)
+        if (this.heliFuelEmpty(h)) {
+            sfx.playRadioAck('alert');
+            this.showRadio(`⛽ ${h.name.toUpperCase()} HAS NO FUEL — CANNOT TAKE OFF. SEND A SUPPLY VEHICLE.`);
+            return false;
+        }
         h.landed = false;
         h.isAir = true;
         h.flightTransition = 1.2;
         h.flightDir = 1;
         if (this.isWorldPointVisible(h.x, h.y)) sfx.playRotorTransition(true);
+        return true;
+    },
+
+    heliFuelEmpty(h) { return !!(this.settings.fuel && h.fuelMax && h.fuel <= 0); },
+
+    // V11.6: a normal move order given to a helicopter that is on the ground (or still setting down) lifts it off
+    // automatically — the existing takeoff transition runs first (updateFlight keeps the aircraft in place meanwhile),
+    // then the ordinary 'move' state flies it to the destination. A landing in progress is reversed from its current
+    // altitude instead of finishing first. Returns false when the helicopter cannot fly (no fuel) — the order is then
+    // refused and the helicopter simply stays landed. `_autoTakeoff` lets STOP set it back down if it is issued before
+    // the takeoff has finished.
+    ensureAirborneForMove(h) {
+        if (!h || !h.canFly || !HELI_TYPES.has(h.type)) return !(h && h.landed);
+        if (h.flightTransition > 0 && h.flightDir < 0) {
+            if (this.heliFuelEmpty(h)) return false;
+            h.flightDir = 1;
+            h.flightTransition = Math.max(0.05, 1.2 - h.flightTransition);
+            h.landed = false; h.isAir = true;
+            h._autoTakeoff = true;
+            if (this.isWorldPointVisible(h.x, h.y)) sfx.playRotorTransition(true);
+            return true;
+        }
+        if (!h.landed) return true;
+        if (!this.startTakeoff(h)) return false;
+        h._autoTakeoff = true;
+        return true;
+    },
+
+    // V11.6: STOP during an automatic takeoff (before it is airborne) sets the helicopter back down where it stood
+    abortAutoTakeoff(h) {
+        if (!h || !h._autoTakeoff || !(h.flightTransition > 0) || h.flightDir !== 1) return false;
+        h._autoTakeoff = false;
+        h.flightDir = -1;
+        h.flightTransition = Math.max(0.05, 1.2 - h.flightTransition);
+        if (this.isWorldPointVisible(h.x, h.y)) sfx.playRotorTransition(false);
         return true;
     },
 
@@ -194,6 +235,7 @@ defineGameMethods({
             const k = h.flightTransition / 1.2;
             h.altitude = h.flightDir < 0 ? k : 1 - k;
             if (h.flightTransition === 0) {
+                h._autoTakeoff = false;   // V11.6
                 if (h.flightDir < 0) {
                     h.landed = true;
                     h.isAir = false;

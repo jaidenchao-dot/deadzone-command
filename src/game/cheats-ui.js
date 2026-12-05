@@ -14,12 +14,13 @@ const CHEAT_DEFS = [
     { key: 'noFog', label: '🌫 FOG OF WAR', fogToggle: true, desc: 'ON: normal exploration & visibility. OFF (cheat active): the whole playable map is shown without fog — units, buildings and terrain included. Exploration data is untouched and radio coverage is NOT granted; switching back ON restores the normal rules at once.' }
 ];
 // Panels that get a collapse arrow. `axis`: which way the panel folds (for the arrow glyph).
+// V11.5: the bottom console is gone (its parts are overlays on the battlefield). 'host': an outer element that folds
+// together with the panel; 'btnHost': where the arrow sits when that is not the panel itself.
 const UI_PANELS = [
-    { id: 'bottom-console', key: 'console', title: 'Command console (selection, minimap & commands)', axis: 'v' },
     { id: 'selection-panel', key: 'selection', title: 'Unit / building information panel', axis: 'h', label: 'SELECTION' },
-    { id: 'command-grid', key: 'commands', title: 'Command panel (hotkeys keep working while hidden)', axis: 'h', label: 'COMMANDS' },
+    { id: 'command-grid', key: 'commands', title: 'Action panel (hotkeys keep working while hidden)', axis: 'v', label: 'ACTIONS', host: 'action-panel', btnHost: 'action-head' },
     { id: 'minimap-frame', key: 'minimap', title: 'Minimap', axis: 'h', label: 'RADAR' },
-    { id: 'squad-dock', key: 'squads', title: 'Squads & formations bar', axis: 'v' },
+    { id: 'squad-dock', key: 'squads', title: 'Formations, squads & general controls', axis: 'h', label: 'CONTROLS' },
     { id: 'res-group', key: 'resources', title: 'Resource readouts', axis: 'h' },
     { id: 'status-group', key: 'status', title: 'Districts / hives / surge readouts', axis: 'h' }
 ];
@@ -113,7 +114,7 @@ defineGameMethods({
         const allBtn = document.getElementById('btn-cheats-all');
         if (allBtn) { const allOn = active === CHEAT_DEFS.length; allBtn.textContent = allOn ? 'ALL OFF' : 'ALL ON'; allBtn.classList.toggle('on', allOn); }
         if (btn) {
-            btn.textContent = active ? `🛠 CHEATS: ${active} ON` : '🛠 CHEAT MENU';
+            setPixelLabel(btn, active ? `CHEATS: ${active} ON` : 'CHEAT MENU', 'cheats');
             btn.classList.toggle('infinite-on', active > 0);
         }
         const note = document.getElementById('cheat-active-note');
@@ -143,7 +144,8 @@ defineGameMethods({
         this.uiPanels = this.loadPanelState();
         for (const p of UI_PANELS) {
             const el = document.getElementById(p.id);
-            if (!el || el.querySelector(':scope > .panel-toggle')) continue;
+            const bh = p.btnHost ? document.getElementById(p.btnHost) : el;
+            if (!el || !bh || bh.querySelector(':scope > .panel-toggle')) continue;
             if (p.label) el.dataset.collapsedLabel = p.label;
             const b = document.createElement('button');
             b.className = 'panel-toggle';
@@ -151,9 +153,35 @@ defineGameMethods({
             b.title = `Collapse / expand: ${p.title}`;
             b.addEventListener('click', (ev) => { ev.stopPropagation(); this.togglePanel(p.key); });
             b.addEventListener('mousedown', (ev) => ev.stopPropagation());
-            el.appendChild(b);
+            bh.appendChild(b);
             this.applyPanelState(p, !!this.uiPanels[p.key]);
         }
+        // V11.5: compact / detailed selection card (a UI preference, remembered like the collapsed panels)
+        const det = document.getElementById('btn-sel-details');
+        if (det && !det.dataset.bound) {
+            det.dataset.bound = '1';
+            det.addEventListener('click', (ev) => { ev.stopPropagation(); this.toggleSelectionDetails(); });
+        }
+        this.applySelectionDetails();
+    },
+
+    // V11.5: DETAILS ▸ shows everything the pre-V11.5 bottom panel showed (descriptions, weapon statistics, the full
+    // inventory text); the compact card keeps only the essentials. Pure CSS switch — nothing is rebuilt or recomputed.
+    toggleSelectionDetails(force) {
+        if (!this.uiPanels) this.uiPanels = {};
+        this.uiPanels.selDetails = force !== undefined ? !!force : !this.uiPanels.selDetails;
+        this.savePanelState();
+        this.applySelectionDetails();
+    },
+
+    selectionDetailsOpen() { return !!(this.uiPanels && this.uiPanels.selDetails); },
+
+    applySelectionDetails() {
+        const on = this.selectionDetailsOpen();
+        const panel = document.getElementById('selection-panel');
+        if (panel) panel.classList.toggle('expanded', on);
+        const det = document.getElementById('btn-sel-details');
+        if (det) det.textContent = on ? '◂ COMPACT' : 'DETAILS ▸';
     },
 
     togglePanel(key, force) {
@@ -173,11 +201,12 @@ defineGameMethods({
         const el = document.getElementById(p.id);
         if (!el) return;
         el.classList.toggle('collapsed', collapsed);
-        const b = el.querySelector(':scope > .panel-toggle');
+        const host = p.host ? document.getElementById(p.host) : null;
+        if (host) host.classList.toggle('collapsed', collapsed);
+        const b = (p.btnHost ? document.getElementById(p.btnHost) : el).querySelector(':scope > .panel-toggle');
         if (b) {
             b.textContent = p.axis === 'v' ? (collapsed ? '▲' : '▼') : (collapsed ? '▶' : '◀');
             b.classList.toggle('is-collapsed', collapsed);
         }
-        if (p.key === 'console') document.body.classList.toggle('console-collapsed', collapsed);
     }
 });

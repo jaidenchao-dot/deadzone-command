@@ -22,6 +22,8 @@ const TAC_ROTATABLE = new Set(['line', 'column', 'saturate', 'ring']);   // V11.
 // Order = priority; `level` documents the tier (1 pending action, 2 command selection, 3 selection). A new mode only
 // needs a new entry — no key handler of its own.
 const CANCEL_STEPS = [
+    // V11.6: an open Control Panel dropdown is the most immediate thing on screen
+    { name: 'control-panel', level: 1, active: g => !!g.cpOpen, cancel: g => g.closeControlPanel() },
     // --- screens layered over the battlefield: their own pending action first, then their selection, then the screen
     { name: 'tac-pending', level: 1, active: g => g.tacOpen && !!g._tacPending, cancel: g => g.tacCancelPending() },
     { name: 'tac-assets', level: 2, active: g => g.tacOpen && g.tacSelected().length > 0, cancel: g => { g.tacClearSelection(); sfx.playRadioAck('select'); } },

@@ -245,7 +245,8 @@ await run('Interface: version label, collapsible panels, animation & sprite cove
     o['page title and HUD tag carry the version'] = document.title.startsWith('DEADZONE COMMAND V11') && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V11';
     // panels
     const toggles = document.querySelectorAll('.panel-toggle');
-    o['collapse arrows exist on the console, selection, commands, minimap, squads and resource panels'] = toggles.length === 7;
+    // V11.5: the bottom console is gone — selection card, action panel, minimap, controls column, resources, status
+    o['collapse arrows exist on the selection, actions, minimap, controls and resource panels'] = toggles.length === 6;
     const rf = g.createUnit('rifleman', hq.x + 200, hq.y - 200); rf.state = 'move'; rf.targetPos = { x: hq.x + 400, y: hq.y - 200 };
     g.selectedIds.clear(); g.selectedIds.add(rf.id); g.updateSelectionUI();
     g.togglePanel('commands');
@@ -254,12 +255,11 @@ await run('Interface: version label, collapsible panels, animation & sprite cove
     o['hotkeys keep working while the command panel is hidden'] = rf.state === 'idle' && rf.targetPos === null;
     g.togglePanel('commands');
     o['command panel expands again'] = !document.getElementById('command-grid').classList.contains('collapsed');
-    const h0 = g.canvas.height;
-    g.togglePanel('console');
-    o['collapsing the console frees screen space for the battlefield'] = document.getElementById('bottom-console').classList.contains('collapsed') && document.body.classList.contains('console-collapsed');
+    g.togglePanel('minimap');
+    o['collapsing the minimap leaves a slim strip that can be reopened'] = document.getElementById('minimap-frame').classList.contains('collapsed') && document.getElementById('minimap-frame').getBoundingClientRect().height <= 24 && !!document.querySelector('#minimap-frame > .panel-toggle');
     g.togglePanel('squads'); g.togglePanel('resources');
-    o['panel state is remembered'] = JSON.parse(localStorage.getItem('deadzone_ui_panels')).console === true && JSON.parse(localStorage.getItem('deadzone_ui_panels')).squads === true;
-    g.togglePanel('console'); g.togglePanel('squads'); g.togglePanel('resources');
+    o['panel state is remembered'] = JSON.parse(localStorage.getItem('deadzone_ui_panels')).minimap === true && JSON.parse(localStorage.getItem('deadzone_ui_panels')).squads === true;
+    g.togglePanel('minimap'); g.togglePanel('squads'); g.togglePanel('resources');
     o['everything expands back'] = document.querySelectorAll('.collapsed').length === 0;
     // animation / sprite coverage
     o['every infantry type has a body layer for the walking animation'] = Object.keys(UNIT_DEFS).filter(t => !t.startsWith('surv_')).every(t => SpriteBank['unit_' + t] && SpriteBank['unit_' + t + '_body']) && ['raider','gunner','marksman'].every(t => SpriteBank['merc_' + t + '_body']);

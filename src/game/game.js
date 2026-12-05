@@ -88,7 +88,7 @@ class DeadzoneRTSGame {
         this.infiniteResources = false; // Update 4 (persists across redeployments)
         // Update 5: game settings / modes (persisted)
         this.settings = this.loadSettings();
-        this.mapId = MAP_DEFS[this.settings.mapId] ? this.settings.mapId : 'manhattan';
+        this.mapId = selectableMapId(this.settings.mapId);   // V11.6
         this.mapDef = MAP_DEFS[this.mapId];
         this.homeOpen = true;
         this.autosaveTimer = 0;
@@ -185,7 +185,7 @@ class DeadzoneRTSGame {
     applyGameSettings() {
         // Update 7: standard campaign vs Infinite Map Mode (world size, spatial hash & alert grid follow the mode)
         this.infinite = this.settings.worldMode === 'infinite';
-        this.mapId = MAP_DEFS[this.settings.mapId] ? this.settings.mapId : 'manhattan';
+        this.mapId = selectableMapId(this.settings.mapId);   // V11.6: retired maps (Brooklyn / Chicago) only load from saves
         this.mapDef = MAP_DEFS[this.mapId];
         // V11: new standard games use a Manhattan-shaped island; V11.1: New York gets the designed `nyc` island
         this.layoutId = defaultLayoutFor(this.mapId);

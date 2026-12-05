@@ -3,6 +3,13 @@
 defineGameMethods({
     updateCommandGrid() {
         const grid = document.getElementById('command-grid');
+        // V11.5: the scroll position survives a rebuild for the same selection (cooldown ticks, toggles) and starts at the
+        // top when the selection changes
+        const selKey = [...this.selectedIds].sort((a, b) => a - b).join(',');
+        const keepScroll = selKey === this._gridSelKey ? grid.scrollTop : 0;
+        // V11.6: a rebuild for another selection removes the hovered button without a mouseleave — hide its tooltip
+        if (selKey !== this._gridSelKey) { const tt = document.getElementById('cmd-tooltip'); if (tt) tt.style.display = 'none'; }
+        this._gridSelKey = selKey;
         grid.querySelectorAll('.cmd-btn').forEach(b => b.remove());   // Update 10.1: keeps the panel's collapse arrow
         // Update 10: the grid grew from 12 to 15 slots (a fifth column) for Auto Pursue, Strict Target & the Watchtower
         const slots = new Array(15).fill(null);
@@ -31,8 +38,8 @@ defineGameMethods({
         const hasBarracks = this.hasCompletedBuilding('barracks');
 
         if (hasMobile) {
-            slots[0] = { icon: '🛑', label: 'STOP', hotkey: 'X', title: 'Stop Order', cost: 'Hotkey: X', desc: 'Halt movement, cancel the current target, clear the command queue and any strict target.', action: () => this.commandStop() };
-            slots[1] = { icon: '🛡️', label: 'HOLD', hotkey: 'H', title: 'Hold Position', cost: 'Hotkey: H', desc: 'Hold street/block position and fire at enemies in range without chasing. (Shift+H queues a hold after the current orders.)', action: () => this.commandHold() };
+            slots[0] = { icon: 'stop', label: 'STOP', hotkey: 'X', title: 'Stop Order', cost: 'Hotkey: X', desc: 'Halt movement, cancel the current target, clear the command queue and any strict target.', action: () => this.commandStop() };
+            slots[1] = { icon: 'hold', label: 'HOLD', hotkey: 'H', title: 'Hold Position', cost: 'Hotkey: H', desc: 'Hold street/block position and fire at enemies in range without chasing. (Shift+H queues a hold after the current orders.)', action: () => this.commandHold() };
         }
 
         // Update 10: Auto Pursue toggle & Strict Targeting for every armed mobile selection
@@ -41,7 +48,7 @@ defineGameMethods({
             const allOn = armedMobile.every(u => u.autoPursue);
             const mixed = !allOn && armedMobile.some(u => u.autoPursue);
             slots[13] = {
-                icon: allOn ? '🏃' : '🧍', label: `PURSUE: ${allOn ? 'ON' : (mixed ? 'MIXED' : 'OFF')}`, hotkey: 'P',
+                icon: allOn ? 'pursue_on' : 'pursue_off', label: `PURSUE: ${allOn ? 'ON' : (mixed ? 'MIXED' : 'OFF')}`, hotkey: 'P',
                 title: 'Auto Pursue ' + (allOn ? 'ON' : 'OFF'),
                 cost: allOn ? 'Units chase enemies they detect' : 'Units stay put, fire only at enemies in range (default)',
                 desc: 'OFF (default): units never leave walls, checkpoints or formations on their own — they still shoot anything inside weapon range. ON: the V9 behaviour, units close in on enemies they spot. Toggles the whole selection; each unit remembers its own setting.',
@@ -50,7 +57,7 @@ defineGameMethods({
             };
             const anyStrict = armedMobile.some(u => u.strictTargetId);
             slots[14] = {
-                icon: '🎯', label: anyStrict ? 'STRICT: ON' : 'STRICT TARGET', hotkey: 'V',
+                icon: 'strict', label: anyStrict ? 'STRICT: ON' : 'STRICT TARGET', hotkey: 'V',
                 title: anyStrict ? 'Clear Strict Target' : 'Strict Targeting',
                 cost: anyStrict ? 'Click to release the strict target' : 'Then click one enemy',
                 desc: 'Strict Targeting: the unit fires ONLY at the designated enemy — it never switches to a closer one or to whatever is attacking it, while standing, moving or pursuing. Ends automatically when the target dies. Works with rotating turrets. Shift-click queues the strict attack.',
@@ -65,7 +72,7 @@ defineGameMethods({
             const hasZone = selRunners.some(u => u.zone);
             const onlyMech = selRunners.every(u => u.type === 'mechanic');
             slots[12] = {
-                icon: onlyMech ? '🔧' : '🍖', label: hasZone ? 'ZONE: SET' : (onlyMech ? 'SET REPAIR ZONE' : 'SET DELIVERY ZONE'), hotkey: 'Z',
+                icon: onlyMech ? 'zone_repair' : 'zone_food', label: hasZone ? 'ZONE: SET' : (onlyMech ? 'SET REPAIR ZONE' : 'SET DELIVERY ZONE'), hotkey: 'Z',
                 title: onlyMech ? 'Set Repair Zone' : 'Set Delivery Zone',
                 cost: hasZone ? 'Drag a new rectangle to move the zone' : 'Click & drag a rectangle on the map',
                 desc: onlyMech
@@ -85,7 +92,7 @@ defineGameMethods({
         if (loadedVehicles.length > 0) {
             const flyingLoaded = loadedVehicles.some(v => v.canFly && !v.landed);
             slots[2] = {
-                icon: flyingLoaded ? '🪢' : '🚪', label: flyingLoaded ? 'RAPPEL ALL' : 'UNLOAD', hotkey: 'U',
+                icon: flyingLoaded ? 'rappel' : 'unload', label: flyingLoaded ? 'RAPPEL ALL' : 'UNLOAD', hotkey: 'U',
                 title: flyingLoaded ? 'Fast-Rope Troops (one at a time)' : 'Disembark All Passengers', cost: 'Hotkey: U',
                 desc: flyingLoaded
                     ? 'Airborne helicopters stay in the air and drop troops one at a time by rope. Click a passenger chip to choose who goes next.'
@@ -99,11 +106,11 @@ defineGameMethods({
         if (selHelis.length > 0) {
             const allLanded = selHelis.every(h => h.landed);
             place(8, {
-                icon: allLanded ? '🛫' : '🛬', label: allLanded ? 'TAKE OFF' : 'LAND', hotkey: 'O',
+                icon: allLanded ? 'takeoff' : 'land', label: allLanded ? 'TAKE OFF' : 'LAND', hotkey: 'O',
                 title: allLanded ? 'Take Off' : 'Land Helicopter',
                 cost: allLanded ? 'Lift off (fuel use resumes)' : 'Needs clear open ground below',
                 desc: allLanded
-                    ? 'Spin up and climb back to flight altitude. Landed helicopters cannot move until they take off.'
+                    ? 'Spin up and climb back to flight altitude. (V11.6: a normal right-click move order also takes a landed helicopter off automatically and flies it to the destination.)'
                     : 'Set down on open ground. While landed: no fuel use, troops can board/exit, but it can be hit by melee zombies. Planes cannot land here — they must use an Airbase runway.',
                 action: () => {
                     selHelis.forEach(h => allLanded ? this.startTakeoff(h) : this.startLanding(h));
@@ -123,7 +130,7 @@ defineGameMethods({
                 const inRange = hq ? selSurvivors.filter(u => Math.hypot(u.x - hq.x, u.y - hq.y) <= SURVIVOR_RETURN_RANGE) : [];
                 const nearest = hq ? Math.min(...selSurvivors.map(u => Math.hypot(u.x - hq.x, u.y - hq.y))) : Infinity;
                 slots[3] = {
-                    icon: '🏠',
+                    icon: 'return_hq',
                     label: inRange.length > 0 ? 'RETURN TO HQ' : 'TOO FAR',
                     hotkey: 'R',
                     title: 'Return to HQ' + (inRange.length > 0 ? '' : ' [OUT OF RANGE]'),
@@ -142,8 +149,9 @@ defineGameMethods({
                 const maxCharges = selMedics.reduce((sum, m) => sum + (m.treatMax || 0), 0);
                 const minCd = Math.min(...selMedics.map(m => m.treatCharges > 0 ? Infinity : m.treatCooldown));
                 slots[4] = {
-                    icon: '✚',
+                    icon: 'treat',
                     label: ready.length > 0 ? `TREAT ${charges}/${maxCharges}` : `RECHARGE ${Math.ceil(minCd)}s`,
+                    cooldown: ready.length > 0 ? 0 : minCd / (UNIT_DEFS.medic.treatCooldown || 40),
                     hotkey: 'T',
                     title: 'Anti-Viral Treatment',
                     cost: ready.length > 0 ? `${charges}/${maxCharges} treatments left` : `All treatments spent — recharging (${Math.ceil(minCd)}s)`,
@@ -161,7 +169,7 @@ defineGameMethods({
             if (selInfected.length > 0) {
                 const anyMedic = this.entities.some(e => e.faction === 'player' && e.type === 'medic' && e.treatCharges > 0);
                 slots[5] = {
-                    icon: '☣',
+                    icon: 'call_medic',
                     label: 'CALL MEDIC',
                     hotkey: 'C',
                     title: 'Call Medic for Infected Units',
@@ -176,7 +184,7 @@ defineGameMethods({
             const selMechanics = selected.filter(e => e.faction === 'player' && e.type === 'mechanic');
             if (selMechanics.length > 0) {
                 slots[6] = {
-                    icon: '🔧', label: 'REPAIR', hotkey: 'Y',
+                    icon: 'repair', label: 'REPAIR', hotkey: 'Y',
                     title: 'Repair Building / Vehicle',
                     cost: `Buildings ${UNIT_DEFS.mechanic.repairBuilding} HP/s · Vehicles ${UNIT_DEFS.mechanic.repairVehicle} HP/s`,
                     desc: 'Click a damaged friendly building or vehicle — the mechanic moves to it and restores its health over time. (Or right-click the damaged target.)',
@@ -194,7 +202,7 @@ defineGameMethods({
             if (installer) {
                 const rid = installer.itemIds.find(id => { const r = this.getItem(id); return r && this.itemDef(r).installable; });
                 place(7, {
-                    icon: '📻', label: 'INSTALL RADIO', hotkey: 'B',
+                    icon: 'install_radio', label: 'INSTALL RADIO', hotkey: 'B',
                     title: 'Install the Radio on a vehicle or aircraft', cost: 'Then click a friendly vehicle / aircraft',
                     desc: 'The mechanic walks to the chosen vehicle or aircraft and mounts the radio it carries. An installed radio is always on: the vehicle becomes a radio operator with its own (larger) view range. Shift-click queues it.',
                     active: this.targetingMode === 'installitem',
@@ -215,7 +223,7 @@ defineGameMethods({
                 const fl = flares[0], cd = this.airstrikeCooldown(fl.rec);
                 // V11.3: a transport helicopter carrying a flare keeps its LAND / TAKE OFF button — the strike takes a free slot
                 place(8, {
-                    icon: cd > 0 ? '⏳' : '✈️', label: cd > 0 ? `A-10 ${this.formatClock(cd)}` : 'A-10 STRIKE', hotkey: 'N',
+                    icon: cd > 0 ? 'cooldown' : 'airstrike', cooldown: cd > 0 ? cd / AIRSTRIKE.cooldown : 0, label: cd > 0 ? `A-10 ${this.formatClock(cd)}` : 'A-10 STRIKE', hotkey: 'N',
                     title: cd > 0 ? 'A-10 rearming' : 'Call an A-10 gun run (reusable flare)',
                     cost: () => { const c = this.airstrikeCooldown(fl.rec); return c > 0 ? `Cooldown: ${this.formatClock(c)}` : `A10 Ready · click the strike point · ${AIRSTRIKE.cooldown} s cooldown afterwards`; },
                     desc: SPECIAL_ITEM_DEFS.airstrike.desc,
@@ -231,14 +239,14 @@ defineGameMethods({
                 const hq = this.getHqEntity();
                 const atHq = hq ? selSupply.filter(v => Math.hypot(v.x - hq.x, v.y - hq.y) <= this.hqResupplyRange()) : [];
                 slots[9] = {
-                    icon: '📦', label: 'RESUPPLY', hotkey: 'E',
+                    icon: 'resupply', label: 'RESUPPLY', hotkey: 'E',
                     title: 'Resupply Nearby Units',
                     cost: `Radius ${Math.round(SUPPLY_ORDER_RADIUS / TILE_SIZE)} tiles · ammo, rations & fuel`,
                     desc: 'Immediately hand out ammunition (only types each unit uses), rations and vehicle fuel to every friendly unit & vehicle nearby. Supply vehicles also auto-resupply units right next to them. Right-click a friendly unit to drive over and resupply it.',
                     action: () => selSupply.forEach(v => this.supplyPulse(v, SUPPLY_ORDER_RADIUS, true))
                 };
                 slots[10] = {
-                    icon: '🔁', label: 'TRANSFER', hotkey: 'F',
+                    icon: 'transfer', label: 'TRANSFER', hotkey: 'F',
                     title: 'Transfer Supplies to Another Supply Vehicle',
                     cost: 'Choose types & quantities',
                     desc: 'Click another friendly supply vehicle (or right-click it). This vehicle drives over and opens the transfer screen where you pick which supplies and how many to move.',
@@ -250,7 +258,7 @@ defineGameMethods({
                     }
                 };
                 slots[11] = {
-                    icon: '🏭', label: atHq.length ? 'REFILL AT HQ' : 'REFILL (GO TO HQ)', hotkey: 'M',   // V11.3: was Q (Q only cancels now)
+                    icon: 'refill', label: atHq.length ? 'REFILL AT HQ' : 'REFILL (GO TO HQ)', hotkey: 'M',   // V11.3: was Q (Q only cancels now)
                     title: 'Refill at Command Center',
                     cost: atHq.length ? 'Costs Scrap & Fuel per item (missiles/rockets/bombs cost most)' : `Drive within ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles of the Command Center`,
                     desc: `Restock this supply vehicle to its standard loadout at the Command Center at once, paying Scrap & Fuel for each item added. Rations & fuel first, heavy munitions last; refills partially if resources run short. (V11.3: inside ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles of the HQ supply vehicles also restock automatically, a bit at a time.)`,
@@ -264,7 +272,7 @@ defineGameMethods({
             if (selDamagedVeh.length > 0) {
                 const anyMech = this.entities.some(e => e.faction === 'player' && e.type === 'mechanic');
                 place(7, {
-                    icon: '🛠️', label: 'CALL MECHANIC', hotkey: 'I',
+                    icon: 'call_mechanic', label: 'CALL MECHANIC', hotkey: 'I',
                     title: 'Call Mechanic to Damaged Vehicles',
                     cost: anyMech ? `${selDamagedVeh.length} damaged vehicle(s) selected` : 'No Combat Mechanic available',
                     desc: 'Send the nearest Combat Mechanic to repair each selected damaged vehicle.',
@@ -280,7 +288,7 @@ defineGameMethods({
             const freeSlot = [3, 4, 5, 6, 7, 9, 10, 11].find(i => !slots[i]);
             const seats = pickupHelis.reduce((a, h) => a + this.heliSeatsFree(h), 0);
             if (freeSlot !== undefined) slots[freeSlot] = {
-                icon: '🪢', label: 'ROPE PICKUP', hotkey: 'K',
+                icon: 'rope_pickup', label: 'ROPE PICKUP', hotkey: 'K',
                 title: 'Winch Up a Soldier (helicopter stays airborne)',
                 cost: `${seats} free seat(s) · one soldier at a time`,
                 desc: 'Click a friendly soldier: the helicopter flies over, hovers and winches them aboard by rope. Queue several clicks to pick up more, one at a time. You can also right-click a soldier with the helicopter selected, or right-click the hovering helicopter with troops selected.',
@@ -303,16 +311,12 @@ defineGameMethods({
             bldTypes.forEach((bType, idx) => {
                 const def = BUILDING_DEFS[bType];
                 const locked = (def.requiresArmory && !hasArmory) || (def.requiresBarracks && !hasBarracks);
-                const icons = {
-                    collector: '⛽', barracks: '🏕️', battalionhq: '🎖️', motorpool: '🚜', armory: '🔬',
-                    artillery: '💣', silo: '🚀', turret: '🔫', wall: '🧱', gate: '🚧', watchtower: '🗼', housing: '🏘️'
-                };
                 const labels = {
                     collector: 'COLLECTOR', barracks: 'BARRACKS', battalionhq: 'BATTALION HQ', motorpool: 'MOTORPOOL', armory: 'ARMORY',
                     artillery: 'ARTILLERY', silo: 'MISSILE SILO', turret: 'TURRET', wall: 'WALL (DRAG)', gate: 'GATE (DRAG)', watchtower: 'WATCHTOWER', housing: 'HOUSING (+14 POP)'
                 };
                 place(slotOrder[idx], {
-                    icon: icons[bType],
+                    icon: 'b_' + bType,   // V11.6: pixel-art icon key (ui-icons.js)
                     label: labels[bType],
                     hotkey: def.hotkey,
                     title: `Build ${def.name}` + (locked ? ' [LOCKED]' : ''),
@@ -336,7 +340,7 @@ defineGameMethods({
                 // Update 5: Airbase construction & supply-vehicle refilling from the Command Center
                 const abDef = BUILDING_DEFS.airbase;
                 slots[1] = {
-                    icon: '🛫', label: 'AIRBASE', hotkey: 'P',
+                    icon: 'b_airbase', label: 'AIRBASE', hotkey: 'P',
                     title: `Build ${abDef.name}`,
                     cost: `${abDef.scrap} Scrap, ${abDef.fuel} Fuel · ${abDef.buildTime}s`,
                     desc: abDef.desc + ' Click a clear 4x4 area to place a blueprint — the nearest free Combat Engineer is sent to build it (or select an engineer and right-click the site).',
@@ -351,7 +355,7 @@ defineGameMethods({
                 };
                 const nearSup = this.entities.filter(e => e.faction === 'player' && e.supply && Math.hypot(e.x - selectedPlayerBlds[0].x, e.y - selectedPlayerBlds[0].y) <= this.hqResupplyRange()).length;
                 slots[2] = {
-                    icon: '🏭', label: 'REFILL SUPPLY', hotkey: 'M',   // V11.3: was Q (Q only cancels now)
+                    icon: 'refill_supply', label: 'REFILL SUPPLY', hotkey: 'M',   // V11.3: was Q (Q only cancels now)
                     title: 'Refill Supply Vehicles',
                     cost: nearSup ? `${nearSup} supply vehicle(s) within ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles` : `No supply vehicles within ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles of HQ`,
                     desc: `Restock every supply vehicle within ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles (4 rifle ranges) of the Command Center at once. Costs Scrap & Fuel per item: bullets are cheap, rockets/missiles/bombs are expensive. (V11.3: vehicles inside that radius also restock automatically, a bit at a time.)`,
@@ -361,7 +365,7 @@ defineGameMethods({
                 // Update 6: Medic Tent placement (field hospital)
                 const mtDef = BUILDING_DEFS.medictent;
                 slots[4] = {
-                    icon: '⛺', label: 'MEDIC TENT', hotkey: mtDef.hotkey,
+                    icon: 'b_medictent', label: 'MEDIC TENT', hotkey: mtDef.hotkey,
                     title: `Build ${mtDef.name}`,
                     cost: `${mtDef.scrap} Scrap, ${mtDef.fuel} Fuel · ${mtDef.buildTime}s`,
                     desc: mtDef.desc + ' Click a clear 2x2 area to place a blueprint — the nearest free Combat Engineer is sent to build it.',
@@ -376,7 +380,7 @@ defineGameMethods({
                 };
                 const def = UNIT_DEFS.engineer;
                 slots[0] = {
-                    icon: '👷', label: 'ENGINEER', hotkey: def.hotkey,
+                    icon: 'u_engineer', label: 'ENGINEER', hotkey: def.hotkey,
                     title: `Train ${def.name}${countBadge}`, cost: `${def.scrap} Scrap | ${def.pop} Pop`,
                     desc: def.desc,
                     disabled: this.scrap < def.scrap || this.popUsed + def.pop > this.popMax,
@@ -386,7 +390,7 @@ defineGameMethods({
                 // V11: Special Items Storage — deploy the selected (or first) stored item on open ground near the HQ
                 const stored = (this.hqItems || []).length;
                 slots[5] = {
-                    icon: '📦', label: stored ? `DEPLOY ITEM (${stored})` : 'NO ITEMS', hotkey: 'K',
+                    icon: 'deploy_item', label: stored ? `DEPLOY ITEM (${stored})` : 'NO ITEMS', hotkey: 'K',
                     title: 'Deploy a Special Item from HQ storage',
                     cost: stored ? `${stored} item(s) in storage · within ${Math.round(ITEM_RULES.hqDeployRadius / TILE_SIZE)} tiles of HQ` : 'Storage is empty',
                     desc: 'Puts the selected stored item (see SPECIAL ITEMS STORAGE in the panel; the first one if none is selected) on the ground near the Command Center so a soldier or ground vehicle can pick it up. Right-click cancels.',
@@ -398,7 +402,7 @@ defineGameMethods({
                 if (silos.length > 0) {
                     const readySilo = silos.find(s => s.missileCooldown <= 0);
                     slots[3] = {
-                        icon: '🚀', label: readySilo ? 'MISSILE STRIKE' : 'SILO RELOAD', hotkey: 'L',
+                        icon: 'missile', cooldown: readySilo ? 0 : silos[0].missileCooldown / (silos[0].missileMaxCooldown || 1), label: readySilo ? 'MISSILE STRIKE' : 'SILO RELOAD', hotkey: 'L',
                         title: 'Launch Tactical Cruise Missile',
                         cost: readySilo ? `Warhead Armed — ${MISSILE_LAUNCH_FUEL} Fuel per launch` : `Reloading (${Math.ceil(silos[0].missileCooldown)}s)`,
                         desc: `Click target coordinates in ${(this.mapDef || MAP_DEFS.manhattan).cityLong} that a unit with an EQUIPPED Radio can see (V11) for a supersonic Tactical Cruise Missile strike — or plan it on the Tactical Map [TAB].`,
@@ -413,12 +417,11 @@ defineGameMethods({
                 }
             } else if (sharedBldType === 'battalionhq') {
                 const batKeys = ['platoon_rifle', 'platoon_breacher', 'platoon_recon', 'platoon_company'];
-                const batIcons = { platoon_rifle: '🪖', platoon_breacher: '🛡️', platoon_recon: '🎯', platoon_company: '⭐' };
                 batKeys.forEach((bKey, idx) => {
                     const def = BATTALION_DEFS[bKey];
                     const locked = def.requiresArmory && !hasArmory;
                     slots[idx] = {
-                        icon: batIcons[bKey],
+                        icon: bKey,
                         label: def.shortLabel,
                         hotkey: def.hotkey,
                         title: `Deploy ${def.name}${countBadge}` + (locked ? ' [LOCKED]' : ''),
@@ -435,7 +438,7 @@ defineGameMethods({
                     const def = UNIT_DEFS[uType];
                     const locked = def.requiresArmory && !hasArmory;
                     slots[idx] = {
-                        icon: uType === 'sniper' ? '🎯' : (uType === 'heavy' ? '🔥' : (uType === 'medic' ? '✚' : (uType === 'mechanic' ? '🔧' : (uType === 'fooddelivery' ? '🍖' : '🪖')))),
+                        icon: 'u_' + uType,
                         label: uType === 'fooddelivery' ? 'FOOD RUNNER' : uType.toUpperCase(),
                         hotkey: def.hotkey,
                         title: `Train ${def.name}${countBadge}` + (locked ? ' [LOCKED]' : ''),
@@ -448,14 +451,11 @@ defineGameMethods({
             } else if (sharedBldType === 'motorpool') {
                 // Update 5: aircraft are now built at the Airbase; supply trucks join the Motor Pool line-up
                 const vehKeys = ['humvee', 'mrap', 'stryker', 'bradley', 'abrams', 'rockettruck', 'flameapc', 'supplytruck', 'heavysupply', 'trackedsupply'];
-                const vehIcons = { humvee: '🚙', mrap: '🚐', stryker: '🚍', bradley: '🛡️', blackhawk: '🚁', abrams: '🚜',
-                                   rockettruck: '🎆', flameapc: '🔥', apache: '🚁', bomber: '✈️',
-                                   supplytruck: '📦', heavysupply: '🚛', trackedsupply: '🧰', chinook: '🚁' };
                 vehKeys.forEach((vKey, idx) => {
                     const def = VEHICLE_DEFS[vKey];
                     const locked = def.requiresArmory && !hasArmory;
                     slots[idx] = {
-                        icon: vehIcons[vKey],
+                        icon: 'v_' + vKey,
                         label: `${def.shortLabel || vKey.toUpperCase()} [${def.capacity}]`,
                         hotkey: def.hotkey,
                         title: `Build ${def.name} (Cap: ${def.capacity})${countBadge}` + (locked ? ' [LOCKED]' : ''),
@@ -471,7 +471,7 @@ defineGameMethods({
                     const def = VEHICLE_DEFS[vKey];
                     const locked = def.requiresArmory && !hasArmory;
                     slots[idx < 4 ? idx : 10] = {   // the transport sits below the runway bays
-                        icon: vKey === 'bomber' ? '✈️' : (vKey === 'chinook' ? '📦' : (vKey === 'chinook_transport' ? '🚛' : '🚁')),
+                        icon: 'v_' + vKey,
                         label: `${def.shortLabel || vKey.toUpperCase()}`,
                         hotkey: def.hotkey,
                         title: `Build ${def.name}${countBadge}` + (locked ? ' [LOCKED]' : ''),
@@ -484,27 +484,27 @@ defineGameMethods({
                 for (let i = 0; i < 3; i++) {
                     const a = ab.storedHelis[i];
                     slots[4 + i] = a ? {
-                        icon: '🚁', label: `DEPLOY ${VEHICLE_DEFS[a.type].shortLabel || a.type.toUpperCase()}`,
+                        icon: 'v_' + a.type, label: `DEPLOY ${VEHICLE_DEFS[a.type].shortLabel || a.type.toUpperCase()}`,
                         title: `Deploy ${a.name} from Helipad ${i + 1}`,
                         cost: `Fuel ${Math.floor(a.fuel)}/${a.fuelMax || '∞'} · HP ${Math.ceil(a.hp)}/${a.maxHp}`,
                         desc: 'Lift this stored helicopter off its pad and return it to active service.',
                         action: () => this.deployStoredAircraft(ab, false, i)
-                    } : { icon: '⬚', label: `HELIPAD ${i + 1}`, title: `Helipad ${i + 1} (empty)`, cost: 'Empty', desc: 'Right-click this Airbase with a helicopter selected to land & store it here.', disabled: true };
+                    } : { icon: 'pad_empty', label: `HELIPAD ${i + 1}`, title: `Helipad ${i + 1} (empty)`, cost: 'Empty', desc: 'Right-click this Airbase with a helicopter selected to land & store it here.', disabled: true };
                 }
                 for (let i = 0; i < 3; i++) {
                     const a = ab.storedPlanes[i];
                     slots[7 + i] = a ? {
-                        icon: '✈️', label: `DEPLOY ${VEHICLE_DEFS[a.type].shortLabel || a.type.toUpperCase()}`,
+                        icon: 'v_' + a.type, label: `DEPLOY ${VEHICLE_DEFS[a.type].shortLabel || a.type.toUpperCase()}`,
                         title: `Launch ${a.name} from Runway bay ${i + 1}`,
                         cost: `Fuel ${Math.floor(a.fuel)}/${a.fuelMax || '∞'} · HP ${Math.ceil(a.hp)}/${a.maxHp}`,
                         desc: 'Launch this stored plane from the runway back into active service.',
                         action: () => this.deployStoredAircraft(ab, true, i)
-                    } : { icon: '⬚', label: `RUNWAY ${i + 1}`, title: `Runway bay ${i + 1} (empty)`, cost: 'Empty', desc: 'Right-click this Airbase with a plane selected to land & park it here. Planes can only land at an Airbase runway.', disabled: true };
+                    } : { icon: 'runway_empty', label: `RUNWAY ${i + 1}`, title: `Runway bay ${i + 1} (empty)`, cost: 'Empty', desc: 'Right-click this Airbase with a plane selected to land & park it here. Planes can only land at an Airbase runway.', disabled: true };
                 }
             } else if (sharedBldType === 'artillery') {
                 const autoTiles = Math.round(this.artilleryAutoRange() / TILE_SIZE);
                 slots[0] = {
-                    icon: '🔁', label: 'BARRAGE LOOP', hotkey: 'G',
+                    icon: 'barrage', label: 'BARRAGE LOOP', hotkey: 'G',
                     title: `Continuous Area Bombardment Loop${countBadge}`, cost: `Hotkey: G (or Right-Click Map) · within ${autoTiles} tiles`,
                     desc: `Bombard a target zone repeatedly on an infinite loop until ordered to Cease Fire. V11: only within the battery's local range (${autoTiles} tiles) — longer shots need a radio-directed fire mission on the Tactical Map [T].`,
                     active: this.targetingMode === 'artillery_loop',
@@ -515,7 +515,7 @@ defineGameMethods({
                     }
                 };
                 slots[1] = {
-                    icon: '🎯', label: 'SINGLE SALVO', hotkey: 'F',
+                    icon: 'salvo', label: 'SINGLE SALVO', hotkey: 'F',
                     title: `Single Area Salvo${countBadge}`, cost: `Hotkey: F · within ${autoTiles} tiles`,
                     desc: `Fire a single 155mm shell at the designated coordinates (local range ${autoTiles} tiles; accuracy drops with distance).`,
                     active: this.targetingMode === 'artillery_once',
@@ -526,7 +526,7 @@ defineGameMethods({
                     }
                 };
                 slots[2] = {
-                    icon: '🛑', label: 'CEASE FIRE', hotkey: 'C',
+                    icon: 'cease_fire', label: 'CEASE FIRE', hotkey: 'C',
                     title: 'Stop Bombardment Loop', cost: 'Hotkey: C',
                     desc: 'Cancel active bombardment loop and return Howitzer to auto-defense.',
                     disabled: !selectedPlayerBlds.some(a => a.bombardTarget),
@@ -539,7 +539,7 @@ defineGameMethods({
                 // V11: Hold Fire toggle & Tactical Map shortcut
                 const allHold = selectedPlayerBlds.every(a => a.holdFire);
                 slots[3] = {
-                    icon: allHold ? '🛑' : '💣', label: `HOLD FIRE: ${allHold ? 'ON' : (selectedPlayerBlds.some(a => a.holdFire) ? 'MIXED' : 'OFF')}`, hotkey: 'H',
+                    icon: allHold ? 'hold_fire_on' : 'hold_fire_off', label: `HOLD FIRE: ${allHold ? 'ON' : (selectedPlayerBlds.some(a => a.holdFire) ? 'MIXED' : 'OFF')}`, hotkey: 'H',
                     title: 'Hold Fire ' + (allHold ? 'ON' : 'OFF'),
                     cost: allHold ? 'No automatic engagement — fire missions only' : `Automatic engagement within ${autoTiles} tiles`,
                     desc: 'Hold Fire OFF: the battery automatically attacks visible enemies within its local range. It avoids shots whose expected blast area threatens friendly BUILDINGS, but it does NOT account for nearby friendly troops — friendly units may be hit by artillery explosions. ' +
@@ -548,7 +548,7 @@ defineGameMethods({
                     action: () => this.toggleHoldFire(selectedPlayerBlds)
                 };
                 slots[4] = {
-                    icon: '🗺', label: 'TACTICAL MAP', hotkey: 'T',
+                    icon: 'tacmap', label: 'TACTICAL MAP', hotkey: 'T',
                     title: 'Open the Tactical Operations Map', cost: 'Fire missions at any distance a radio operator observes',
                     desc: 'Opens the military planning map: select this battery, pick SINGLE SALVO or FIRE FOR EFFECT, click coordinates that a unit with an EQUIPPED Radio can see, confirm. Long-range fire is only possible this way; dispersion grows slightly with distance.',
                     active: !!this.tacOpen,
@@ -562,7 +562,7 @@ defineGameMethods({
             } else if (sharedBldType === 'silo') {
                 const readySilo = selectedPlayerBlds.find(s => s.missileCooldown <= 0);
                 slots[0] = {
-                    icon: '🚀', label: readySilo ? 'LAUNCH MISSILE' : `RELOAD ${Math.ceil(selectedPlayerBlds[0].missileCooldown)}s`, hotkey: 'L',
+                    icon: 'missile', cooldown: readySilo ? 0 : selectedPlayerBlds[0].missileCooldown / (selectedPlayerBlds[0].missileMaxCooldown || 1), label: readySilo ? 'LAUNCH MISSILE' : `RELOAD ${Math.ceil(selectedPlayerBlds[0].missileCooldown)}s`, hotkey: 'L',
                     title: 'Launch Tactical Cruise Missile',
                     cost: readySilo ? `Warhead Armed — ${MISSILE_LAUNCH_FUEL} Fuel per launch` : `Cooldown: ${Math.ceil(selectedPlayerBlds[0].missileCooldown)}s`,
                     desc: 'Click target coordinates that a unit with an EQUIPPED Radio can see (V11) to launch a high-explosive Tactical Cruise Missile — or plan the strike on the Tactical Map [TAB]. The 155 px blast hits friend and foe.',
@@ -576,7 +576,7 @@ defineGameMethods({
                 };
                 // V11: the silo is a Tactical Map fire support asset
                 slots[1] = {
-                    icon: '🗺', label: 'TACTICAL MAP', hotkey: 'T',
+                    icon: 'tacmap', label: 'TACTICAL MAP', hotkey: 'T',
                     title: 'Open the Tactical Operations Map', cost: `Missile range ${Math.round(this.siloMaxRange(selectedPlayerBlds[0]) / TILE_SIZE)} tiles · needs a radio operator`,
                     desc: 'Opens the military planning map: select this silo, click coordinates inside a radio operator\'s view range, confirm the cruise missile strike.',
                     active: !!this.tacOpen,
@@ -584,7 +584,7 @@ defineGameMethods({
                 };
             } else if (sharedBldType === 'gate') {
                 slots[0] = {
-                    icon: '🔓', label: 'TOGGLE GATE', hotkey: 'O',
+                    icon: 'gate_toggle', label: 'TOGGLE GATE', hotkey: 'O',
                     title: `Toggle Blast Gate Lock${countBadge}`, cost: 'Hotkey: O',
                     desc: 'Cycle between Auto-Proximity Sensor, Locked Open, or Sealed Shut.',
                     action: () => {
@@ -617,7 +617,7 @@ defineGameMethods({
                 const upgScrap = singleBld.level === 1 ? 240 : 380;
                 const upgFuel = singleBld.level === 1 ? 70 : 140;
                 slots[0] = {
-                    icon: maxed ? '⭐' : '⬆️',
+                    icon: maxed ? 'max_tier' : 'upgrade',
                     label: maxed ? 'MAX LVL' : `LVL ${singleBld.level + 1}`,
                     hotkey: 'U',
                     title: maxed ? 'Collector Maxed (Level 3)' : `Upgrade Collector to Level ${singleBld.level + 1}`,
@@ -631,7 +631,7 @@ defineGameMethods({
                 // used to be a button here is a node there, with the same cost, effect and completion state
                 const tp = this.techProgress();
                 slots[0] = {
-                    icon: '🔬', label: 'TECH TREE', hotkey: 'T',
+                    icon: 'tech_tree', label: 'TECH TREE', hotkey: 'T',
                     title: 'Open the Technology Tree',
                     cost: `${tp.done}/${tp.total} technologies researched${tp.available ? ` · ${tp.available} available` : ''}`,
                     desc: 'Opens the research screen: inspect every technology, its cost, effect and prerequisites, and research the ones that are available. All Armory upgrades are found there.',
@@ -646,7 +646,7 @@ defineGameMethods({
         if (singleBld && singleBld.type === 'wall' && singleBld.mountedTurret && !hasMobile) {
             const tur = this.getEntityById(singleBld.mountedTurret);
             if (tur) slots[0] = {
-                icon: '🔫', label: 'SELECT TURRET', hotkey: 'T',
+                icon: 'select_turret', label: 'SELECT TURRET', hotkey: 'T',
                 title: 'Select the Wall-Mounted Turret', cost: `${tur.name} · HP ${Math.ceil(tur.hp)}/${tur.maxHp}${tur.underConstruction ? ' (BLUEPRINT)' : ''}`,
                 desc: 'Selects the turret sitting on top of this wall section (its belt, reload state and dismantle option).',
                 action: () => { this.selectedIds.clear(); this.selectedIds.add(tur.id); sfx.playRadioAck('select'); this.updateSelectionUI(); }
@@ -655,7 +655,7 @@ defineGameMethods({
         if (singleBld && singleBld.type === 'turret' && singleBld.mountedOn && !hasMobile) {
             const wl = this.getEntityById(singleBld.mountedOn);
             if (wl) slots[0] = {
-                icon: '🧱', label: 'SELECT WALL', hotkey: 'T',
+                icon: 'select_wall', label: 'SELECT WALL', hotkey: 'T',
                 title: 'Select the Wall Under This Turret', cost: `${wl.name} · HP ${Math.ceil(wl.hp)}/${wl.maxHp}`,
                 desc: 'Selects the wall section this turret is mounted on.',
                 action: () => { this.selectedIds.clear(); this.selectedIds.add(wl.id); sfx.playRadioAck('select'); this.updateSelectionUI(); }
@@ -673,7 +673,7 @@ defineGameMethods({
         if (damagedBlds.length > 0 && !hasEngineer) {
             const anyMech = this.entities.some(e => e.faction === 'player' && e.type === 'mechanic');
             place(10, {
-                icon: '🛠️', label: 'CALL MECHANIC', hotkey: 'I',
+                icon: 'call_mechanic', label: 'CALL MECHANIC', hotkey: 'I',
                 title: 'Call Mechanic to Repair',
                 cost: anyMech ? `${damagedBlds.length} damaged structure(s)` : 'No Combat Mechanic available',
                 desc: 'Send the nearest Combat Mechanic to repair the selected damaged building(s).',
@@ -685,7 +685,7 @@ defineGameMethods({
         const dismantlable = selectedPlayerBlds.filter(b => b.type !== 'hq');
         if (dismantlable.length > 0 && !hasEngineer && !hasMobile) {
             slots[11] = {
-                icon: '💥',
+                icon: 'dismantle',
                 label: 'DISMANTLE',
                 hotkey: 'X',
                 title: `Dismantle Structure${dismantlable.length > 1 ? ` (x${dismantlable.length})` : ''}`,
@@ -696,8 +696,7 @@ defineGameMethods({
         }
 
         const tooltip = document.getElementById('cmd-tooltip');
-        // V11.3: the grid adapts to the number of commands — 5 x 3 as always, a sixth column past 15 commands and
-        // scrolling rows past 18, so nothing is ever hidden behind another button
+        // V11.3: commands that want the same slot never overwrite each other (place() above)
         // two commands of a mixed selection may want the same key (helicopter LAND / engineer WATCHTOWER, both O): the
         // first keeps it, the other gets a free letter — never W A S D (camera), Q (cancel) or J (intel)
         const taken = new Set(slots.filter(s => s && s.hotkey).map(s => s.hotkey)), seenKeys = new Set();
@@ -711,28 +710,26 @@ defineGameMethods({
             }
             if (s.hotkey) seenKeys.add(s.hotkey);
         }
-        const used = slots.reduce((n, s, i) => s ? i + 1 : n, 0);
-        const cols = used > 15 ? 6 : 5;
-        const rows = Math.max(3, Math.ceil(used / cols));
-        grid.classList.toggle('cols6', cols === 6);
-        grid.classList.toggle('scroll', rows > 3);
-        const console_ = document.getElementById('bottom-console');
-        if (console_) console_.classList.toggle('wide-cmd', cols === 6);
-        for (let i = 0; i < cols * rows; i++) {
-            const slot = slots[i];
+        // V11.5: the right-side ACTION PANEL lists every command in exactly two columns and scrolls when they do not
+        // fit — no empty filler buttons. Movement & control (stop, hold, pursue, strict) come first, then the
+        // selection's own actions in their usual order (transport, abilities, items, construction, upgrades…).
+        const order = [0, 1, 13, 14];
+        for (let i = 0; i < slots.length; i++) if (!order.includes(i)) order.push(i);
+        const live = order.map(i => slots[i]).filter(Boolean);
+        const panel = document.getElementById('action-panel');
+        if (panel) panel.classList.toggle('idle', live.length === 0);
+        const cnt = document.getElementById('action-count');
+        if (cnt) cnt.textContent = live.length ? String(live.length) : '';
+        for (const slot of live) {
             const btn = document.createElement('button');
-            if (!slot) {
-                btn.className = 'cmd-btn empty';
-                grid.appendChild(btn);
-                continue;
-            }
-            btn.className = 'cmd-btn' + (slot.active ? ' active' : '') + (slot.disabled ? ' disabled' : '');
+            // V11.6: pixel-art action button — `slot.icon` is a UI_ICONS key (ui-icons.js); its category gives the accent
+            // colour; `slot.cooldown` (0..1 remaining) shades the icon plate; `slot.cat` may override the category
+            const cd = Math.max(0, Math.min(1, +slot.cooldown || 0));
+            btn.className = 'cmd-btn px-btn' + (slot.active ? ' active' : '') + (slot.disabled ? ' disabled' : '') + (cd > 0 ? ' cooldown' : '');
+            btn.dataset.cat = uiIconCat(slot.icon, slot.cat);
+            if (cd > 0) btn.style.setProperty('--cd', (cd * 100).toFixed(1) + '%');
             if (slot.hotkey && !'WASDQ'.includes(slot.hotkey)) btn.dataset.hotkey = slot.hotkey;   // V11.3: Q never binds a command
-            btn.innerHTML = `
-                ${slot.hotkey ? `<span class="cmd-hotkey">${slot.hotkey}</span>` : ''}
-                <span class="cmd-icon">${slot.icon}</span>
-                <span class="cmd-label">${slot.label}</span>
-            `;
+            btn.innerHTML = `<span class="cmd-icon">${uiIconHTML(slot.icon)}${slot.hotkey ? `<span class="cmd-hotkey">${slot.hotkey}</span>` : ''}</span><span class="cmd-label">${slot.label}</span>`;
             btn.addEventListener('click', () => {
                 if (!slot.disabled && slot.action) slot.action();
             });
@@ -741,14 +738,17 @@ defineGameMethods({
                 document.getElementById('tt-cost').textContent = typeof slot.cost === 'function' ? slot.cost() : slot.cost;   // V11.4: live lines (cooldowns)
                 document.getElementById('tt-desc').textContent = slot.desc;
                 tooltip.style.display = 'block';
-                tooltip.style.left = Math.min(window.innerWidth - 290, e.clientX - 120) + 'px';
-                tooltip.style.top = Math.max(10, e.clientY - 105) + 'px';
+                // V11.5: shown beside the action panel (never on top of the buttons)
+                const r = btn.getBoundingClientRect(), pr = panel ? panel.getBoundingClientRect() : r;
+                tooltip.style.left = Math.max(6, Math.min(window.innerWidth - 290, pr.left - 290)) + 'px';
+                tooltip.style.top = Math.max(10, Math.min(window.innerHeight - tooltip.offsetHeight - 10, r.top - 10)) + 'px';
             });
             btn.addEventListener('mouseleave', () => {
                 tooltip.style.display = 'none';
             });
             grid.appendChild(btn);
         }
+        grid.scrollTop = keepScroll;
     },
 
     // ---- V11.3: shared command-slot builders --------------------------------------------------------------------
@@ -762,7 +762,7 @@ defineGameMethods({
         const gates = sections.filter(w => w.type === 'gate').length;
         const what = gates === sections.length ? 'GATE' : (gates ? 'WALL / GATE' : 'WALL');
         return {
-            icon: next ? '⬆️' : '⭐', label: next ? `UPGRADE ${what}${countBadge}` : 'MAX TIER (3)', hotkey: 'U',
+            icon: next ? 'upgrade' : 'max_tier', label: next ? `UPGRADE ${what}${countBadge}` : 'MAX TIER (3)', hotkey: 'U',
             title: next ? `${what.charAt(0) + what.slice(1).toLowerCase()} Upgrade — tier ${lowest + 1}: ${next.name}` : 'Sections at maximum tier',
             cost: next ? `${next.scrap} Scrap${next.fuel ? `, ${next.fuel} Fuel` : ''} per section (all selected: ${tot.s} Scrap${tot.f ? `, ${tot.f} Fuel` : ''})` : 'Armoured plating — 8x base health',
             desc: 'Each tier doubles a section\'s maximum health (tier 1 x2, tier 2 x4, tier 3 x8 with armoured plating sprites). Walls and gates have their own price lists. Tiers are bought in order, one per section per click; the damage proportion is kept (no free repair). Applies to every selected finished section as far as resources allow.',
@@ -784,7 +784,8 @@ defineGameMethods({
             return s.ready.length ? `${s.text} (${FORT_REPAIR.scrapPer1000} Scrap per 1000 HP, more per tier)${extra}` : s.text + '.';
         };
         return {
-            icon: sum.state === 'cooldown' ? '⏳' : (sum.state === 'enemies' ? '⚠️' : '🔩'),
+            icon: sum.state === 'cooldown' ? 'cooldown' : (sum.state === 'enemies' ? 'warning' : 'repair_wall'),
+            cooldown: sum.state === 'cooldown' ? sum.soonest / FORT_REPAIR.cooldown : 0,
             label: sum.state === 'cooldown' ? `REPAIR ${this.formatClock(sum.soonest)}` : (sum.state === 'enemies' ? 'ENEMIES NEAR' : (nReady ? `REPAIR${nReady > 1 ? ` (x${nReady})` : ''}` : 'REPAIR')), hotkey: 'Y',
             title: sum.state === 'cooldown' ? 'Repair on cooldown' : (sum.state === 'enemies' ? 'Cannot repair while enemies are nearby' : (n ? `Repair ${nReady} damaged section(s)` : 'Repair (sections at full health)')),
             cost: line,
@@ -803,7 +804,7 @@ defineGameMethods({
         const maxTier = (this.upgradeTableFor(type) || []).length;
         const badge = list.length > 1 ? ` (x${list.length})` : '';
         return {
-            icon: next ? '⬆️' : '⭐', label: next ? `UPGRADE${badge}` : `MAX TIER (${maxTier})`, hotkey: 'U',
+            icon: next ? 'upgrade' : 'max_tier', label: next ? `UPGRADE${badge}` : `MAX TIER (${maxTier})`, hotkey: 'U',
             title: next ? `${label} upgrade — tier ${next.tier}: ${next.name}` : `${label} at maximum tier`,
             cost: next ? `${next.scrap} Scrap${next.fuel ? `, ${next.fuel} Fuel` : ''}${nexts.length > 1 ? ` each (${nexts.length} structures)` : ''} · now: ${now(list[0])}` : `Now: ${now(list[0])}`,
             desc: (next ? benefit(next, list[0]) + ' ' : '') + 'Tiers are bought in order, one per structure per click; the upgrade is kept in saves.',

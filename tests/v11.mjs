@@ -175,7 +175,9 @@ await run('Special items: HQ storage, deploy, pickup, capacity, equip, drop, sto
     kBtn.click();
     o['DEPLOY ITEM [K] enters the deploy targeting mode with a stored item selected'] = g.targetingMode === 'deployitem' && g.hqItems.includes(g._deployItemId) && g._selItemId === g._deployItemId;
     const inv = document.getElementById('item-inv'), box = document.getElementById('details-box');
-    o['HQ storage panel is visible, prominent and fully inside the selection panel'] = inv.style.display !== 'none' && inv.classList.contains('hq') && inv.getBoundingClientRect().bottom <= document.getElementById('bottom-console').getBoundingClientRect().bottom - 2 && inv.getBoundingClientRect().bottom <= window.innerHeight && document.getElementById('bottom-console').getBoundingClientRect().height <= 169 && inv.scrollHeight <= inv.clientHeight + 1 && !!inv.querySelector('.item-btn.deploy');
+    // V11.5: the selection card sits bottom left and may scroll; the storage box must be visible inside it and on screen
+    const sp = document.getElementById('selection-panel').getBoundingClientRect(), ir = inv.getBoundingClientRect();
+    o['HQ storage panel is visible, prominent and fully inside the selection panel'] = inv.style.display !== 'none' && getComputedStyle(inv).display !== 'none' && inv.classList.contains('hq') && ir.bottom <= sp.bottom && ir.top >= sp.top && ir.bottom <= window.innerHeight && inv.scrollHeight <= inv.clientHeight + 1 && !!inv.querySelector('.item-btn.deploy');
     g.targetingMode = null; g._deployItemId = null;
     // indicators & ground art render without errors
     g.pickUpItem(mule, g.entities.find(e => e.category === 'item')); g.equipItem(mule, mule.itemIds[0]);

@@ -23,15 +23,19 @@
         </div>
 
         <div class="top-controls">
-            <button id="btn-zoom-out" class="tactical-btn" title="Zoom Out [-]">-</button>
+            <button id="btn-zoom-out" class="tactical-btn icon-only" data-px-icon="zoom_out" title="Zoom Out [-]"></button>
             <span id="zoom-readout" style="font-size:16px; color:#8b949e; min-width:36px; text-align:center;">1.0x</span>
-            <button id="btn-zoom-in" class="tactical-btn" title="Zoom In [+]">+</button>
+            <button id="btn-zoom-in" class="tactical-btn icon-only" data-px-icon="zoom_in" title="Zoom In [+]"></button>
             <button id="btn-rotate" class="tactical-btn" style="display:none; border-color:#d29922; color:#ffd166;" title="Rotate Structure [R]">ROTATE [R]</button>
-            <button id="btn-pause" class="tactical-btn" title="Toggle Tactical Pause [Space]">PAUSE [SPACE]</button>
-            <button id="btn-center-hq" class="tactical-btn" title="Center Camera on HQ [Home]">HQ</button>
-            <button id="btn-tacmap" class="tactical-btn" style="border-color:#2d7a4a; color:#9fe0b0;" title="Tactical Operations Map — coordinates, radio coverage &amp; fire missions [Tab] (V11)">🗺 TAC MAP [TAB]</button>
-            <button id="btn-mute" class="tactical-btn" title="Toggle Tactical Audio">SFX: ON</button>
-            <button id="btn-help" class="tactical-btn" title="Mission Briefing & Hotkeys">?</button>
+            <button id="btn-pause" class="tactical-btn" data-px-icon="pause" title="Toggle Tactical Pause [Space]"><span class="px-txt">PAUSE [SPACE]</span></button>
+            <button id="btn-center-hq" class="tactical-btn" data-px-icon="hq" title="Center Camera on HQ [Home]"><span class="px-txt">HQ</span></button>
+            <!-- V11.6: CONTROL PANEL — a dropdown of global screens (Tactical Map, Tech Tree; entries in control-panel.js) -->
+            <div id="control-panel" class="cp-wrap">
+                <button id="btn-control-panel" class="tactical-btn" data-px-icon="control_panel" aria-haspopup="true" aria-expanded="false" title="Control Panel — Tactical Map [Tab], Technology Tree"><span class="px-txt">CONTROL PANEL</span><span class="cp-caret">▾</span></button>
+                <div id="cp-menu" class="cp-menu" role="menu"></div>
+            </div>
+            <button id="btn-mute" class="tactical-btn" data-px-icon="sfx_on" title="Toggle Tactical Audio"><span class="px-txt">SFX: ON</span></button>
+            <button id="btn-help" class="tactical-btn icon-only" data-px-icon="help" title="Field Manual — hotkeys &amp; every system"></button>
             <span id="version-tag" title="Game version">DEADZONE COMMAND V11</span>
         </div>
     </div>
@@ -43,52 +47,54 @@
         <div id="pause-banner">⏸ TACTICAL PAUSE ACTIVE — ISSUE ORDERS, FORMATIONS &amp; QUEUES FREELY</div>
         <!-- Update 10.1: developer cheat menu (replaces the single ∞ RESOURCES button) -->
         <div id="cheat-panel" style="display:none;">
-            <div class="cheat-head"><span>🛠 DEVELOPER CHEATS</span><button id="btn-cheats-close" class="tactical-btn" title="Close (cheats stay as they are)">✕</button></div>
+            <div class="cheat-head"><span>🛠 DEVELOPER CHEATS</span><button id="btn-cheats-close" class="tactical-btn icon-only" data-px-icon="close" title="Close (cheats stay as they are)"></button></div>
             <div id="cheat-rows"></div>
             <div id="cheat-active-note">NO CHEATS ACTIVE — NORMAL GAMEPLAY</div>
         </div>
-        <div id="intel-hud">
-            <button id="btn-intel" class="tactical-btn" style="border-color:#1b5e63; color:#56d4dd;" title="Toggle Survivor Intel Overlay — estimated survivor signal zones [J]">📡 INTEL [J]</button>
-            <div class="res-pill res-survivors" id="pill-survivors" title="Survivors rescued and delivered to HQ, Barracks or Battalion HQ">SURVIVORS: <span id="ui-survivors">0</span></div>
-            <button id="btn-cheats" class="tactical-btn" title="Developer Cheat Menu: Infinite Resources, Instant Build, Instant Troop Production, Infinite Population, Fog of War (Update 10.1 / V11.2)">🛠 CHEAT MENU</button>
-            <button id="btn-saveload" class="tactical-btn" style="border-color:#1f6feb; color:#a5d6ff;" title="Save / Load Game (game pauses while the menu is open)">💾 SAVE / LOAD</button>
-        </div>
-    </div>
 
-    <!-- Squad Control Groups & Preset Formations Bar -->
-    <div id="squad-dock">
-        <div class="dock-section" id="squad-groups-bar">
-            <span class="dock-label">SQUADS:</span>
-            <button id="btn-create-group" class="tactical-btn" style="padding:1px 8px; font-size:15px; border-color:#3fb950; color:#7ee787;" title="Assign selected units to next open Squad Slot">+ CREATE GROUP</button>
-            <div id="group-chips-container" style="display:inline-flex; gap:4px;"></div>
-        </div>
-
-        <div class="dock-section">
-            <span class="dock-label">FORMATION:</span>
-            <!-- V11.3: the Column formation was removed — hold R over the destination to rotate a LINE into any heading -->
-            <button class="form-btn active" data-formation="line" title="Line Abreast [F1] — hold R over the destination to rotate it (a rotated line replaces the old Column)">LINE [F1]</button>
-            <button class="form-btn" data-formation="wedge" title="Armored Assault Wedge [F2]">WEDGE [F2]</button>
-            <button class="form-btn" data-formation="perimeter" title="360° Intersection Perimeter Box [F4]">BOX [F4]</button>
-        </div>
-    </div>
-
-    <!-- Bottom RTS Console -->
-    <div id="bottom-console">
-        <div id="minimap-frame">
-            <canvas id="minimap-canvas" width="156" height="156"></canvas>
-        </div>
-
-        <div id="selection-panel">
-            <div id="portrait-box" style="display:none;">
-                <canvas id="portrait-canvas" width="56" height="56"></canvas>
-                <div id="hp-bar-outer"><div id="hp-bar-inner"></div></div>
+        <!-- V11.5: LEFT COLUMN — minimap (top left), formations / squads / general controls under it, and the compact
+             selection panel at the bottom left. The column itself lets clicks & the mouse wheel through to the map. -->
+        <div id="hud-left">
+            <div id="minimap-frame">
+                <canvas id="minimap-canvas" width="156" height="156"></canvas>
             </div>
 
-            <div id="details-box">
-                <div id="sel-title">OPERATION LIBERTY — CITY RECLAMATION</div>
-                <div id="sel-stats"><span>SELECT UNITS OR BUILDINGS TO COMMAND</span></div>
-                <div id="sel-desc">Advance block-by-block through ruined New York City, destroy all 7 mutated hives, and clear zombie infestations across all 6 city districts.</div>
-                <div id="district-overview-list"></div>
+            <div id="squad-dock">
+                <div class="dock-section dock-forms">
+                    <span class="dock-label">FORMATION</span>
+                    <!-- V11.3: the Column formation was removed — hold R over the destination to rotate a LINE into any heading -->
+                    <button class="form-btn active" data-formation="line" data-px-icon="form_line" title="Line Abreast [F1] — hold R over the destination to rotate it (a rotated line replaces the old Column)"><span class="px-txt">LINE</span><i>F1</i></button>
+                    <button class="form-btn" data-formation="wedge" data-px-icon="form_wedge" title="Armored Assault Wedge [F2]"><span class="px-txt">WEDGE</span><i>F2</i></button>
+                    <button class="form-btn" data-formation="perimeter" data-px-icon="form_box" title="360° Intersection Perimeter Box [F4]"><span class="px-txt">BOX</span><i>F4</i></button>
+                </div>
+                <div class="dock-section" id="squad-groups-bar">
+                    <span class="dock-label">SQUADS</span>
+                    <button id="btn-create-group" class="tactical-btn" data-px-icon="group" title="Assign selected units to next open Squad Slot [Ctrl+1–6 assigns a slot]"><span class="px-txt">GROUP</span></button>
+                    <div id="group-chips-container"></div>
+                </div>
+                <div id="intel-hud">
+                    <button id="btn-intel" class="tactical-btn" data-px-icon="intel" title="Toggle Survivor Intel Overlay — estimated survivor signal zones [J]"><span class="px-txt">INTEL [J]</span></button>
+                    <div class="res-pill res-survivors" id="pill-survivors" title="Survivors rescued and delivered to HQ, Barracks or Battalion HQ">SURVIVORS: <span id="ui-survivors">0</span></div>
+                    <button id="btn-cheats" class="tactical-btn" data-px-icon="cheats" title="Developer Cheat Menu: Infinite Resources, Instant Build, Instant Troop Production, Infinite Population, Fog of War (Update 10.1 / V11.2)"><span class="px-txt">CHEAT MENU</span></button>
+                    <button id="btn-saveload" class="tactical-btn" data-px-icon="save" title="Save / Load Game (game pauses while the menu is open)"><span class="px-txt">SAVE / LOAD</span></button>
+                </div>
+            </div>
+
+            <div class="hud-spacer"></div>
+
+            <!-- compact by default; DETAILS shows everything the old bottom panel showed -->
+            <div id="selection-panel" class="idle">
+                <div id="sel-head">
+                    <div id="portrait-box" style="display:none;">
+                        <canvas id="portrait-canvas" width="56" height="56"></canvas>
+                        <div id="hp-bar-outer"><div id="hp-bar-inner"></div></div>
+                    </div>
+                    <div id="sel-title">NO SELECTION</div>
+                    <button id="btn-sel-details" class="sel-details-btn" title="Show / hide the full unit information (descriptions, weapon statistics, complete inventory)">DETAILS ▸</button>
+                </div>
+                <div id="details-box">
+                <div id="sel-stats"></div>
+                <div id="sel-desc"></div>
                 <div id="passenger-bay"></div>
                 <div id="supply-inv"></div>
                 <div id="item-inv"></div>
@@ -99,12 +105,17 @@
                 </div>
                 <!-- V11.2: every pending production order with its own cancel button -->
                 <div id="queue-list"></div>
-            </div>
+                </div>
 
-            <div id="multi-grid"></div>
+                <div id="multi-grid"></div>
+            </div>
         </div>
 
-        <div id="command-grid"></div>
+        <!-- V11.5: RIGHT SIDE — the selection's actions in two columns; the list scrolls when it is longer than the screen -->
+        <div id="action-panel" class="idle">
+            <div id="action-head"><span>ACTIONS</span><span id="action-count"></span></div>
+            <div id="command-grid"></div>
+        </div>
     </div>
 </div>
 
@@ -123,19 +134,30 @@
         <div class="home-tabs">
             <button class="home-tab active" data-tab="briefing">BRIEFING</button>
             <button class="home-tab" data-tab="map">CITY MAP</button>
+            <button class="home-tab" data-tab="manual">FIELD MANUAL</button>
             <button class="home-tab" data-tab="settings">SETTINGS</button>
             <button class="home-tab" data-tab="saves">💾 SAVED GAMES</button>
         </div>
         <div class="home-panel" data-panel="briefing">
+        <!-- V11.5: the briefing is only the premise; the full detail lives in the FIELD MANUAL tab -->
+        <div class="briefing-box brief-short">
+            <div class="brief-lead">THE CITY HAS FALLEN.</div>
+            <p>Command your survivors, establish defences, secure resources and reclaim <strong id="brief-city">New York City</strong> from the infected. Destroy the mutated hives, liberate every district and hold your <span id="brief-hq">Battery Park</span> HQ.</p>
+            <p class="brief-tag">Survive the hordes. Rebuild your stronghold. Take back the city.</p>
+            <div class="brief-hint">Choose Standard or Infinite mode on <b>CITY MAP</b> and deploy. Controls, hotkeys and every system are in the <a href="#" class="brief-link" data-tab-link="manual">FIELD MANUAL</a>.</div>
+        </div>
+        </div>
+        <div class="home-panel" data-panel="manual" style="display:none">
         <div class="briefing-box">
-            <strong>MISSION OBJECTIVE:</strong> Retake <strong id="brief-city">New York City</strong> from the zombie infestation! Advance through avenues, intersections, and city blocks to destroy all <strong>7 Mutated Hives</strong> and clear zombie forces across all <strong>6 City Districts</strong> while defending your <span id="brief-hq">Battery Park</span> HQ.<br><br>
+            <strong>MISSION OBJECTIVE:</strong> Retake <strong id="brief-city-2">New York City</strong> from the zombie infestation! Advance through avenues, intersections, and city blocks to destroy all <strong>7 Mutated Hives</strong> and clear zombie forces across all <strong>6 City Districts</strong> while defending your <span id="brief-hq-2">Battery Park</span> HQ.<br><br>
+            <strong>INTERFACE:</strong> Minimap, formations, squads and the Intel / Cheat / Save buttons sit on the left; the selected unit's compact card is bottom-left (<strong>DETAILS</strong> shows the full information and inventory); its actions are listed in two columns on the right (scroll for more). Sector, survivor and mercenary status reports are on the <strong>🗺 TACTICAL MAP [Tab]</strong> under <em>OPERATIONS INTELLIGENCE</em>.<br><br>
             <strong>URBAN WARFARE &amp; HIVE INTEL:</strong><br>
             • <strong>6 <span id="brief-city-short">NYC</span> Districts:</strong> Reclaim <span id="brief-districts"><em>Battery Park LZ</em>, <em>Financial District</em>, <em>SoHo &amp; Village</em>, <em>Lower East Side</em>, <em>Midtown &amp; Times Sq</em>, and <em>Central Park North</em></span> for Scrap &amp; Fuel liberation bonuses.<br>
             • <strong>4 Mutated Hive Classes:</strong> <em>Subway Breach Hives</em> (Runners), <em>Spore Spire Hives</em> (Acid Spitters), <em>Flesh-Foundry Hives</em> (Juggernauts), and the <em>Apex Overmind Hive</em> (Elite Waves).<br>
             • <strong>Urban Economy &amp; Combined Arms:</strong> Claim city <strong>Supply Depots [R]</strong>, deploy <strong>Battalions [N]</strong>, load troops into <strong>Armored Vehicles [M]</strong> (UH-60 Black Hawks fly over skyscrapers &amp; rubble), fortify streets with <strong>Walls [L] / Gates [G]</strong>, and call <strong>Howitzer [Z]</strong> or <strong>Cruise Missile [I]</strong> strikes.<br>
             • <strong>Survivors &amp; Hostile Mercenaries:</strong> Cyan <em>Survivor Signals</em> <strong>[J]</strong> mark <em>estimated</em> survivor zones (some are false leads). Right-click a <em>Locked Shelter</em> door with a ground unit to breach it, or right-click survivors at an <em>Armed Outpost</em> to evacuate them — then escort or transport them to your HQ, Barracks or Battalion HQ. Beware <em>Bandit Territories</em>: fortified mercenary gangs that fight both you and the infected.<br>
             • <strong>Infection &amp; Medics:</strong> Zombie scratches can infect humans (☣) — they turn after a short delay. Train <em>Combat Medics</em> at the Barracks [M] to cure them (6 treatments, then a recharge). Rescued survivors join your command; bring them near HQ and use <em>Return to HQ [R]</em>.<br>
-            • <strong>Logistics &amp; Armor:</strong> Structures take time to build (Engineers nearby speed it up). New <em>Rocket Trucks, Flame APCs, Apache gunships &amp; B-1B Bombers</em> at the Motor Pool; <em>Combat Mechanics</em> [R] repair buildings &amp; vehicles; abandoned civilian cars can be hotwired by infantry. Open the <strong>🛠 CHEAT MENU</strong> (bottom-left) any time for ∞ Resources, Instant Build and Instant Troop Production.<br>
+            • <strong>Logistics &amp; Armor:</strong> Structures take time to build (Engineers nearby speed it up). New <em>Rocket Trucks, Flame APCs, Apache gunships &amp; B-1B Bombers</em> at the Motor Pool; <em>Combat Mechanics</em> [R] repair buildings &amp; vehicles; abandoned civilian cars can be hotwired by infantry. Open the <strong>🛠 CHEAT MENU</strong> (left side) any time for ∞ Resources, Instant Build and Instant Troop Production.<br>
             • <strong>Supply Logistics:</strong> Every weapon has <em>limited ammunition</em>, troops get <em>hungry</em> and vehicles burn <em>fuel</em>. Keep <strong>Supply Trucks [U] / Heavy [H] / Tracked [K]</strong> and the <strong>Supply Chinook</strong> near your forces — <strong>RESUPPLY [E]</strong>, <strong>TRANSFER [F]</strong>, and <strong>REFILL AT HQ [M]</strong> (costs Scrap &amp; Fuel).<br>
             • <strong>Air Power:</strong> Build an <strong>Airbase [P]</strong> at the HQ to produce aircraft and store up to 3 helicopters &amp; 3 planes (stored aircraft refuel). Helicopters <strong>LAND / TAKE OFF [O]</strong> to load troops, or <em>rappel</em> them out while hovering. The infected now act as a <em>hive mind</em> — gunfire draws coordinated packs.<br>
             • <strong>Movement &amp; Infinite Map:</strong> Soldiers and vehicles now have <em>momentum</em> — they build up speed, brake and turn like the real thing (tanks pivot, trucks need room to stop). Pick <strong>∞ INFINITE MAP MODE</strong> on the City Map tab for an endless city that streams in around your forces.<br>
@@ -155,7 +177,7 @@
                     <button class="home-mini-btn mode-btn" data-mode="infinite">∞ INFINITE MAP MODE</button>
                 </div>
                 <div id="mode-help" class="set-help" style="margin-bottom:6px;"></div>
-                <div style="color:#7ee787; margin-bottom:6px;">SELECT AN AREA OF OPERATIONS — applies when you deploy a new game.</div>
+                <div style="color:#7ee787; margin-bottom:6px;">AREA OF OPERATIONS — NEW YORK CITY. Applies when you deploy a new game.</div>
                 <div id="map-cards" class="map-cards"></div>
             </div>
         </div>
@@ -200,11 +222,12 @@
 <div id="tacmap-modal" style="display:none;">
     <div id="tac-frame">
         <div id="tac-head">
-            <span class="tac-title">▣ TACTICAL OPERATIONS MAP</span>
+            <span class="tac-title" data-px-icon="tacmap">TACTICAL OPERATIONS MAP</span>
             <span id="tac-coords">CURSOR —</span>
             <span id="tac-note" title="Status">SELECT A FIRE SUPPORT ASSET, A MISSION TYPE, THEN CLICK THE TARGET COORDINATES.</span>
+            <button id="btn-tac-intel" class="tactical-btn" data-px-icon="ops_intel" title="Show / hide Operations Intelligence: sector, survivor and mercenary status"><span class="px-txt">OPS INTEL</span></button>
             <label class="tac-toggle" title="Show the observation radius of every equipped Radio"><input type="checkbox" id="tac-show-coverage" checked> RADIO COVERAGE</label>
-            <button id="btn-tac-close" class="tactical-btn" title="Close the Tactical Map [Tab / Esc]">CLOSE [TAB]</button>
+            <button id="btn-tac-close" class="tactical-btn" data-px-icon="close" title="Close the Tactical Map [Tab / Esc]"><span class="px-txt">CLOSE [TAB]</span></button>
         </div>
         <div id="tac-body">
             <canvas id="tacmap-canvas"></canvas>
@@ -213,6 +236,12 @@
                 <div class="tac-sec"><div class="tac-sec-title" data-key="mission">FIRE MISSION</div><div id="tac-modes"></div><div id="tac-pending"></div></div>
                 <div class="tac-sec"><div class="tac-sec-title" data-key="active">ACTIVE MISSIONS</div><div id="tac-active"></div></div>
                 <div class="tac-sec"><div class="tac-sec-title" data-key="radios">RADIO NET</div><div id="tac-radios"></div></div>
+                <!-- V11.5: the status boxes that used to fill the bottom console with nothing selected -->
+                <div class="tac-sec tac-intel-sec" id="tac-intel-sec"><div class="tac-sec-title" data-key="intel">OPERATIONS INTELLIGENCE</div>
+                    <div class="tac-tabs" id="tac-intel-tabs"><button class="tac-tab" data-intel="sectors">▦ SECTORS</button><button class="tac-tab" data-intel="survivors">📡 SURVIVORS</button><button class="tac-tab" data-intel="mercs">☠ MERCENARIES</button></div>
+                    <div id="tac-intel-sum" class="tac-sub"></div>
+                    <div id="tac-intel"></div>
+                </div>
                 <div class="tac-sec tac-legend">
                     <div class="tac-sec-title" data-key="legend">LEGEND</div>
                     <span class="lg lg-friend">▣</span> FRIENDLY (X = INFANTRY, ◯ = VEHICLE, ^ = AIRCRAFT) &nbsp; <span class="lg lg-fire">■</span> HOWITZER / SILO &nbsp; <span class="lg lg-radio">◎</span> RADIO OPERATOR + COVERAGE<br>
@@ -228,11 +257,11 @@
 <div id="tech-modal" style="display:none;">
     <div id="tech-frame">
         <div id="tech-head">
-            <span class="tech-title">🔬 TECHNOLOGY TREE</span>
+            <span class="tech-title" data-px-icon="tech_tree">TECHNOLOGY TREE</span>
             <span id="tech-progress"></span>
             <span id="tech-res"></span>
             <span class="tech-hint">CLICK A TECHNOLOGY TO INSPECT IT · SCROLL TO SEE MORE</span>
-            <button id="btn-tech-close" class="tactical-btn" title="Close the Technology Tree [Q / Esc / T]">CLOSE [Q]</button>
+            <button id="btn-tech-close" class="tactical-btn" data-px-icon="close" title="Close the Technology Tree [Q / Esc / T]"><span class="px-txt">CLOSE [Q]</span></button>
         </div>
         <div id="tech-body">
             <div id="tech-canvas"><div id="tech-stage"></div></div>
@@ -288,6 +317,7 @@
     <script src="src/engine/sound.js"></script>
     <script src="src/engine/sprites.js"></script>
     <script src="src/engine/sprites-hd.js"></script>
+    <script src="src/engine/ui-icons.js"></script>
     <script src="src/game/game.js"></script>
     <!-- Update 10 systems -->
     <!-- Update 10.1 systems -->
@@ -297,6 +327,7 @@
     <script src="src/game/special-items.js"></script>
     <script src="src/game/fire-support.js"></script>
     <script src="src/game/tactical-map.js"></script>
+    <script src="src/game/ops-intel.js"></script>
     <script src="src/game/airstrike.js"></script>
     <script src="src/game/rotation-controls.js"></script>
     <script src="src/game/command-queue.js"></script>
@@ -305,6 +336,7 @@
     <script src="src/game/fortifications.js"></script>
     <script src="src/game/structure-upgrades.js"></script>
     <script src="src/game/tech-tree.js"></script>
+    <script src="src/game/control-panel.js"></script>
     <script src="src/game/flight-model.js"></script>
     <script src="src/game/food-delivery.js"></script>
     <script src="src/game/session.js"></script>
@@ -338,3 +370,4 @@
     <script src="src/main.js"></script>
 </body>
 </html>
+            • <strong>V11.6 — Helicopters, Control Panel &amp; Pixel-Art Commands:</strong> A <em>landed</em> helicopter now takes off by itself when you give it a normal right-click move (also from a Shift queue) and flies on to the destination; STOP before it is airborne sets it back down, a helicopter without fuel stays on the ground. The top-right <strong>CONTROL PANEL</strong> menu opens the <em>Tactical Map</em> [Tab] and the <em>Tech Tree</em> from anywhere (the Armory's TECH TREE [T] still works). New games are always fought in <em>New York</em> (old Brooklyn / Chicago saves still load). Every command button got custom pixel-art icons — the accent colour tells the kind of action (control, combat, air, build, train, support, upgrade, tactical).<br>

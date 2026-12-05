@@ -44,7 +44,7 @@ defineGameMethods({
         document.getElementById('end-modal').style.display = 'none';
         document.getElementById('pause-banner').style.display = 'none';
         const pb = document.getElementById('btn-pause');
-        pb.classList.remove('active-pause'); pb.textContent = 'PAUSE [SPACE]';
+        pb.classList.remove('active-pause'); setPixelLabel(pb, 'PAUSE [SPACE]', 'pause');
         document.getElementById('radio-banner').classList.remove('visible');
         this.updateRotateButtonUI();
         this.lastGridSig = null;

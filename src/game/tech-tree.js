@@ -21,11 +21,11 @@ const TECH_BRANCHES = [
 // kind 'building': completed by owning a finished structure of that type (the tree's root — research needs the lab)
 // kind 'upgrade' : an UPGRADE_DEFS entry bought with Scrap & Fuel; `effects` are the inspector's bullet points
 const TECH_TREE = [
-    { key: 'armory', kind: 'building', building: 'armory', branch: 'core', icon: '🔬', requires: [],
+    { key: 'armory', kind: 'building', building: 'armory', branch: 'core', icon: 'b_armory', requires: [],
       effects: ['Gives access to the Technology Tree', 'Unlocks Snipers, Heavy Gunners, Bradley IFV, Black Hawk, Abrams MBT, Artillery and the Missile Silo'] },
-    { key: 'ballistics', kind: 'upgrade', branch: 'weapons', icon: '☢️', requires: ['armory'],
+    { key: 'ballistics', kind: 'upgrade', branch: 'weapons', icon: 't_ballistics', requires: ['armory'],
       effects: ['+25% weapon damage for all infantry, turrets and vehicles', 'Applies at once to every unit in the field and to everything produced afterwards'] },
-    { key: 'armor', kind: 'upgrade', branch: 'protection', icon: '🛡️', requires: ['armory'],
+    { key: 'armor', kind: 'upgrade', branch: 'protection', icon: 't_armor', requires: ['armory'],
       effects: ['+25% maximum HP for all infantry, vehicles and structures', 'Applies at once to everything in the field (current health scales with it) and to everything built afterwards'] }
 ];
 const TECH_UI = { nodeW: 216, nodeH: 84, colGap: 96, rowGap: 28, pad: 34, laneGap: 30 };
@@ -149,6 +149,7 @@ defineGameMethods({
         this.techOpen = true;
         this._techSig = null;
         modal.style.display = 'flex';
+        this.closeControlPanel(); this.refreshControlPanel();   // V11.6
         sfx.playRadioAck('select');
         this.refreshTechTree();
         this.updateCommandGrid();
@@ -202,7 +203,7 @@ defineGameMethods({
             el.className = 'tech-node'; el.dataset.key = n.key;
             el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; el.style.width = U.nodeW + 'px'; el.style.height = U.nodeH + 'px';
             el.style.setProperty('--lane', br.color);
-            el.innerHTML = `<span class="tn-icon">${n.icon || '⚙'}</span><span class="tn-text"><span class="tn-name"></span><span class="tn-status"></span></span>`;
+            el.innerHTML = `<span class="tn-icon">${uiIconHTML(n.icon || 'generic', 'px-ico2')}</span><span class="tn-text"><span class="tn-name"></span><span class="tn-status"></span></span>`;
             el.addEventListener('click', () => { this._techSel = n.key; this._techSig = null; sfx.playRadioAck('select'); this.refreshTechTree(); });
             stage.appendChild(el);
         }
@@ -255,7 +256,7 @@ defineGameMethods({
         const br = TECH_BRANCHES.find(b => b.key === node.branch) || TECH_BRANCHES[0];
         const add = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; box.appendChild(d); return d; };
         add('ti-branch', br.name).style.color = br.color;
-        add('ti-name', `${node.icon || ''} ${this.techName(node)}`);
+        add('ti-name', this.techName(node)).insertAdjacentHTML('afterbegin', uiIconHTML(node.icon || 'generic', 'px-ico2'));   // V11.6
         add('ti-state ' + st.state, st.state === 'done' ? `✔ ${st.why}` : (st.state === 'locked' ? `🔒 LOCKED — ${st.why}` : (st.affordable ? '● AVAILABLE' : '● AVAILABLE — NOT ENOUGH RESOURCES')));
         add('ti-desc', this.techDesc(node));
         if (node.effects && node.effects.length) {

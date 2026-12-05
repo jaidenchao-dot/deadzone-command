@@ -5,7 +5,7 @@ defineGameMethods({
         if (!this.running) return;
         this.showIntel = !this.showIntel;
         const btn = document.getElementById('btn-intel');
-        if (btn) btn.textContent = this.showIntel ? '📡 INTEL [J]' : '📡 INTEL: OFF';
+        if (btn) setPixelLabel(btn, this.showIntel ? 'INTEL [J]' : 'INTEL: OFF', 'intel');
         sfx.playRadioAck('select');
         const open = this.survivorIntel.filter(s => s.status === 'unknown' || s.status === 'confirmed').length;
         this.showRadio(this.showIntel ? `📡 SURVIVOR INTEL OVERLAY ON — ${open} ACTIVE SIGNAL(S). ZONES ARE ESTIMATES.` : '📡 SURVIVOR INTEL OVERLAY HIDDEN.');
@@ -85,19 +85,19 @@ defineGameMethods({
         }
         // Update 10: combat stance, strict target, queue, wall position
         if ((ent.category === 'unit' || ent.category === 'vehicle') && ent.faction === 'player' && !ent.unarmed) {
-            parts.push(`<span style="color:${ent.autoPursue ? '#ffa657' : '#8b949e'}">${ent.autoPursue ? '🏃 AUTO PURSUE ON' : '🧍 HOLDS GROUND (PURSUE OFF)'}</span>`);
+            parts.push(`<span class="xd" style="color:${ent.autoPursue ? '#ffa657' : '#8b949e'}">${ent.autoPursue ? '🏃 AUTO PURSUE ON' : '🧍 HOLDS GROUND (PURSUE OFF)'}</span>`);
             if (ent.strictTargetId) {
                 const st = this.getEntityById(ent.strictTargetId);
                 parts.push(`<span style="color:#ff7b72">🎯 STRICT TARGET: ${st ? st.name.toUpperCase() : '—'}</span>`);
             }
         }
         // V11: radio operator status & item errands
-        if ((ent.category === 'unit' || ent.category === 'vehicle') && this.hasRadioEquipped(ent)) parts.push(`<span style="color:#7ee787">📻 RADIO OPERATOR — OBSERVES ${Math.round(this.entityVision(ent))} PX (${Math.round(this.entityVision(ent) / TILE_SIZE)} TILES) FOR FIRE MISSIONS</span>`);
+        if ((ent.category === 'unit' || ent.category === 'vehicle') && this.hasRadioEquipped(ent)) parts.push('<span class="cmp" style="color:#7ee787">📻 RADIO OPERATOR</span>', `<span class="xd" style="color:#7ee787">📻 RADIO OPERATOR — OBSERVES ${Math.round(this.entityVision(ent))} PX (${Math.round(this.entityVision(ent) / TILE_SIZE)} TILES) FOR FIRE MISSIONS</span>`);
         if (ent.state === 'pickup') parts.push('<span style="color:#d2a8ff">🎒 MOVING TO PICK UP AN ITEM</span>');
         if (ent.state === 'storeitem') parts.push('<span style="color:#d2a8ff">🏭 DELIVERING AN ITEM TO HQ</span>');
         if (ent.state === 'install') { const v = this.getEntityById(ent.targetId); parts.push(`<span style="color:#79c0ff">🔧 INSTALLING A RADIO ON ${v ? v.name.toUpperCase() : 'A VEHICLE'}</span>`); }
         if (ent.orders && ent.orders.length) parts.push(`<span style="color:#56d4dd">⏭ ${ent.orders.length} QUEUED ORDER${ent.orders.length > 1 ? 'S' : ''}</span>`);
-        if (ent.onWall) parts.push('<span style="color:#d4bc90">🧱 ON WALL — ELEVATED (+15% RANGE, FIRES OVER WALLS)</span>');
+        if (ent.onWall) parts.push('<span class="cmp" style="color:#d4bc90">🧱 ON WALL</span>', '<span class="xd" style="color:#d4bc90">🧱 ON WALL — ELEVATED (+15% RANGE, FIRES OVER WALLS)</span>');
         if (ent.state === 'build' && ent.targetId) {
             const b = this.getEntityById(ent.targetId);
             if (b) parts.push(`<span style="color:#f2cc60">🏗 ${ent.building ? 'BUILDING' : 'EN ROUTE TO'} ${b.name.toUpperCase()} (${Math.floor((b.buildProgress / b.buildTime) * 100)}%)</span>`);
@@ -112,14 +112,14 @@ defineGameMethods({
         }
         if (ent.type === 'wall' && !ent.underConstruction) {
             const occ = this.validateWallOccupants(ent);
-            parts.push(`<span style="color:#d4bc90">🧱 POSITIONS ON TOP: ${occ}/${WALL_SLOTS}${ent.mountedTurret ? ' · TURRET MOUNTED' : ''} — RIGHT-CLICK WITH INFANTRY TO MAN IT</span>`);
+            parts.push(`<span class="xd" style="color:#d4bc90">🧱 POSITIONS ON TOP: ${occ}/${WALL_SLOTS}${ent.mountedTurret ? ' · TURRET MOUNTED' : ''} — RIGHT-CLICK WITH INFANTRY TO MAN IT</span>`);
         }
         if (ent.canFly && PLANE_TYPES.has(ent.type)) parts.push(`<span style="color:#a5d6ff">✈ ${ent.state === 'attack' ? (ent.run === 'out' ? 'EGRESS — TURNING FOR ANOTHER PASS' : 'BOMBING RUN INBOUND') : (ent.state === 'move' ? 'EN ROUTE' : 'HOLDING PATTERN')} · ${Math.round(ent._fs || 0)} px/s</span>`);
         if (ent.fuelMax) {
             const fp = ent.fuel / ent.fuelMax;
             parts.push(`<span style="color:${fp <= 0 ? '#f85149' : (fp < 0.25 ? '#ffa657' : '#79c0ff')}">⛽ FUEL: ${Math.ceil(ent.fuel)}/${ent.fuelMax}${ent.fuel <= 0 ? (ent.isAir ? '' : ' — IMMOBILIZED') : ''}</span>`);
         } else if (ent.supply) {
-            parts.push('<span style="color:#8b949e">⛽ FUEL: EXEMPT (LOGISTICS)</span>');
+            parts.push('<span class="xd" style="color:#8b949e">⛽ FUEL: EXEMPT (LOGISTICS)</span>');
         }
         if (ent.food !== undefined) {
             const f = Math.ceil(ent.food);
@@ -135,19 +135,19 @@ defineGameMethods({
             const jobs = ent.jobs || [];
             parts.push(`<span style="color:#f2cc60">📦 CARGO ${Math.round(used)}/${ent.cargoCapacity}</span>`);
             if (ent._hqAuto) parts.push('<span style="color:#f2cc60">🏭 RESTOCKING FROM HQ (AUTOMATIC)</span>');   // V11.3
-            parts.push(`<span style="color:#f2cc60">🤝 SERVING ${jobs.filter(j => j.kind === 'unit').length}/${SUPPLY_SLOTS.units} TROOPS · ${jobs.filter(j => j.kind === 'vehicle').length}/${SUPPLY_SLOTS.vehicles} VEHICLE${(ent.pending && ent.pending.length) ? ` · ${ent.pending.length} WAITING` : ''}</span>`);
+            parts.push(`<span class="xd" style="color:#f2cc60">🤝 SERVING ${jobs.filter(j => j.kind === 'unit').length}/${SUPPLY_SLOTS.units} TROOPS · ${jobs.filter(j => j.kind === 'vehicle').length}/${SUPPLY_SLOTS.vehicles} VEHICLE${(ent.pending && ent.pending.length) ? ` · ${ent.pending.length} WAITING` : ''}</span>`);
         }
         if (ent.type === 'mechanic') {
             const tg = ent.state === 'repair' ? this.getEntityById(ent.targetId) : null;
             parts.push(tg
                 ? `<span style="color:#79c0ff">🔧 ${ent.repairing ? 'REPAIRING' : 'EN ROUTE TO'} ${tg.name.toUpperCase()}: ${Math.ceil(tg.hp)}/${tg.maxHp} HP</span>`
-                : (ent.zone ? (ent._zoneLocked ? '<span style="color:#79c0ff">🔧 REPAIR ZONE — LOCKED INSIDE IT, SERVICES EVERYTHING THERE</span>' : '<span style="color:#79c0ff">🔧 REPAIR ZONE SET — WALKING INTO IT</span>') : '<span style="color:#8b949e">🔧 IDLE — AUTO-REPAIRS NEARBY DAMAGED EQUIPMENT (SET A REPAIR ZONE [Z])</span>'));
+                : (ent.zone ? (ent._zoneLocked ? '<span style="color:#79c0ff">🔧 REPAIR ZONE — LOCKED INSIDE IT, SERVICES EVERYTHING THERE</span>' : '<span style="color:#79c0ff">🔧 REPAIR ZONE SET — WALKING INTO IT</span>') : '<span class="cmp" style="color:#8b949e">🔧 IDLE</span><span class="xd" style="color:#8b949e">🔧 IDLE — AUTO-REPAIRS NEARBY DAMAGED EQUIPMENT (SET A REPAIR ZONE [Z])</span>'));
         }
         if (ent.type === 'medic') {
             const pt = ent.healTargetId ? this.getEntityById(ent.healTargetId) : null;
             parts.push(pt
                 ? `<span style="color:#7ee787">✚ HEALING ${pt.name.toUpperCase()}: ${Math.ceil(pt.hp)}/${pt.maxHp} HP</span>`
-                : '<span style="color:#8b949e">✚ PASSIVE HEAL READY (NO INJURED NEARBY)</span>');
+                : '<span class="xd" style="color:#8b949e">✚ PASSIVE HEAL READY (NO INJURED NEARBY)</span>');
         }
         if (ent.treatMax) {
             parts.push(ent.treatCharges > 0
@@ -242,6 +242,42 @@ defineGameMethods({
         }
     },
 
+    // V11.5: "TIER n/m" chip for the compact card (the full tier / upgrade line is a DETAILS line)
+    tierChip(tier, max, extra = '') {
+        return `<span class="cmp" style="color:#d4bc90">⬆ TIER ${tier}/${max}${extra ? ' · ' + extra : ''}</span>`;
+    },
+
+    // V11.5: compact group summary for a multi-selection — count, composition and the conditions worth acting on.
+    // The cards below still select a single unit on click; the group's commands are in the action panel.
+    renderGroupSummary(selected) {
+        const counts = new Map();
+        let hp = 0, hpMax = 0, infected = 0, dry = 0, hungry = 0, noFuel = 0, pax = 0;
+        for (const u of selected) {
+            const def = UNIT_DEFS[u.type] || VEHICLE_DEFS[u.type] || BUILDING_DEFS[u.type];
+            const name = ((def && (def.shortLabel || def.name)) || u.name || u.type).toUpperCase();
+            counts.set(name, (counts.get(name) || 0) + 1);
+            if (u.maxHp) { hp += Math.max(0, u.hp); hpMax += u.maxHp; }
+            if (u.infected) infected++;
+            if (u.ammoType && this.settings.ammo && !this.hasAmmo(u)) dry++;
+            if (u.food !== undefined && u.food <= 0) hungry++;
+            if (u.fuelMax && u.fuel <= 0) noFuel++;
+            if (u.passengers) pax += u.passengers.length;
+        }
+        document.getElementById('sel-title').textContent = `${selected.length} SELECTED`;
+        const comp = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([n, c]) => `${n} ×${c}`).join(' · ');
+        const warn = [];
+        if (infected) warn.push(`<span style="color:#a6e22e">☣ ${infected} INFECTED</span>`);
+        if (dry) warn.push(`<span style="color:#f85149">⊘ ${dry} OUT OF AMMO</span>`);
+        if (hungry) warn.push(`<span style="color:#f85149">🍖 ${hungry} STARVING</span>`);
+        if (noFuel) warn.push(`<span style="color:#f85149">⛽ ${noFuel} NO FUEL</span>`);
+        document.getElementById('sel-stats').innerHTML =
+            (hpMax ? `<span>HP ${Math.round(hp / hpMax * 100)}%</span>` : '') +
+            (pax ? `<span style="color:#f2cc60">${pax} EMBARKED</span>` : '') +
+            warn.join('') +
+            `<span style="color:#c9d1d9; flex-basis:100%">${comp}</span>`;
+        document.getElementById('sel-desc').textContent = 'Click a card to inspect that unit on its own. The group\'s commands are listed in the action panel on the right.';
+    },
+
     showRadio(msg) {
         const banner = document.getElementById('radio-banner');
         banner.textContent = msg;
@@ -259,13 +295,14 @@ defineGameMethods({
         const detailsBox = document.getElementById('details-box');
         const multiGrid = document.getElementById('multi-grid');
         const paxBay = document.getElementById('passenger-bay');
-        const distList = document.getElementById('district-overview-list');
         const qCont = document.getElementById('queue-container');
+        // V11.5: the card is hidden with nothing selected (the sector / survivor / mercenary status that used to fill it
+        // lives on the Tactical Map now — refreshTacIntel in ops-intel.js)
+        const selPanel = document.getElementById('selection-panel');
+        if (selPanel) selPanel.classList.toggle('idle', selected.length === 0);
 
         paxBay.style.display = 'none';
         paxBay.innerHTML = '';
-        distList.style.display = 'none';
-        distList.innerHTML = '';
         qCont.style.display = 'none';
         const qList = document.getElementById('queue-list');   // V11.2
         if (qList) { qList.style.display = 'none'; qList.innerHTML = ''; }
@@ -278,61 +315,9 @@ defineGameMethods({
             portraitBox.style.display = 'none';
             multiGrid.style.display = 'none';
             detailsBox.style.display = 'flex';
-            const reclaimed = this.districts.filter(d => d.status === 'reclaimed').length;
-            document.getElementById('sel-title').textContent = `${(this.mapDef || MAP_DEFS.manhattan).city} RECLAMATION STATUS — ${reclaimed}/${this.districts.length} DISTRICTS SECURED`;
-            const activeSigs = this.survivorIntel.filter(s => s.status === 'unknown' || s.status === 'confirmed').length;
-            document.getElementById('sel-stats').innerHTML = `<span>KILLS: ${this.kills}</span><span style="color:#56d4dd">RESCUED: ${this.survivorsRescued}</span><span style="color:#56d4dd">SIGNALS: ${activeSigs}</span><span>ZOOM: ${this.cam.zoom.toFixed(1)}x</span><span>CLICK ANY CHIP TO PAN CAMERA</span>`;
-            document.getElementById('sel-desc').textContent = `Retake every ${(this.mapDef || MAP_DEFS.manhattan).city} district by destroying its mutated hives and eliminating occupying zombie packs.`;
-
-            distList.style.display = 'flex';
-            // Update 7: the infinite map lists the 12 sectors nearest the camera
-            let shownDistricts = this.districts;
-            if (this.infinite) {
-                const zc = this.cam.zoom || 1;
-                const ccx = this.cam.x + this.canvas.width / (2 * zc), ccy = this.cam.y + this.canvas.height / (2 * zc);
-                const dd = (d) => Math.hypot(((d.c1 + d.c2 + 1) / 2) * TILE_SIZE - ccx, ((d.r1 + d.r2 + 1) / 2) * TILE_SIZE - ccy);
-                shownDistricts = this.districts.slice().sort((p1, p2) => dd(p1) - dd(p2)).slice(0, 12);
-            }
-            shownDistricts.forEach(d => {
-                const chip = document.createElement('span');
-                chip.className = `dist-chip ${d.status}`;
-                const tag = d.status === 'reclaimed' ? 'SECURED' : (d.hivesAlive > 0 ? `${d.hivesAlive} HIVE` : `${d.zombiesAlive} ZED`);
-                chip.textContent = `${d.shortName} [${tag}]`;
-                chip.title = `${d.name} — Status: ${d.status.toUpperCase()} | Liberation Bonus: +${d.rewardScrap} Scrap, +${d.rewardFuel} Fuel (Click to view sector)`;
-                chip.addEventListener('click', () => {
-                    const cx = ((d.c1 + d.c2 + 1) / 2) * TILE_SIZE;
-                    const cy = ((d.r1 + d.r2 + 1) / 2) * TILE_SIZE;
-                    this.panCameraToWorld(cx, cy);
-                });
-                distList.appendChild(chip);
-            });
-
-            // Survivor intel signals (estimated zones) — click to pan
-            this.survivorIntel.forEach(sig => {
-                if (sig.status === 'false') return;
-                const chip = document.createElement('span');
-                chip.className = 'dist-chip intel' + (sig.status === 'confirmed' ? ' confirmed' : '');
-                chip.textContent = `📡 ${sig.label.replace('SIGNAL ', '')} ${sig.status === 'confirmed' ? '✓' : '?'}`;
-                chip.title = sig.status === 'confirmed'
-                    ? `${sig.label} — Survivors confirmed. Click to view.`
-                    : `${sig.label} — ${sig.flavor}. Estimated zone only; survivors may be anywhere inside the circle — or nowhere. Click to view.`;
-                chip.addEventListener('click', () => {
-                    if (sig.status === 'confirmed') this.panCameraToWorld(sig.trueX, sig.trueY);
-                    else this.panCameraToWorld(sig.x, sig.y);
-                });
-                distList.appendChild(chip);
-            });
-
-            // Discovered bandit territories
-            this.mercCamps.forEach(camp => {
-                if (!camp.discovered) return;
-                const chip = document.createElement('span');
-                chip.className = 'dist-chip bandit';
-                chip.textContent = `☠ ${camp.name.split(' ')[0].toUpperCase()} ${camp.knownAlive !== false ? 'GANG' : '[BROKEN]'}`;
-                chip.title = `${camp.name} — Mercenary territory. ${camp.knownAlive !== false ? 'Destroy the stronghold to stop reinforcements and seize the stockpile.' : 'Stronghold destroyed.'} Click to view.`;
-                chip.addEventListener('click', () => this.panCameraToWorld(camp.x, camp.y));
-                distList.appendChild(chip);
-            });
+            document.getElementById('sel-title').textContent = 'NO SELECTION';
+            document.getElementById('sel-stats').innerHTML = '';
+            document.getElementById('sel-desc').textContent = '';
         } else if (selected.length === 1) {
             const ent = selected[0];
             portraitBox.style.display = 'flex';
@@ -363,7 +348,7 @@ defineGameMethods({
             if (ent.category === 'unit') {
                 document.getElementById('sel-stats').innerHTML =
                     `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
-                    (ent.unarmed ? '<span>UNARMED</span>' : `<span>DMG: ${ent.damage}</span><span>RNG: ${ent.range}</span>`) +
+                    (ent.unarmed ? '<span>UNARMED</span>' : `<span class="xd">DMG: ${ent.damage}</span><span class="xd">RNG: ${ent.range}</span>`) +
                     `<span id="sel-live"></span>`;
                 document.getElementById('sel-desc').textContent = UNIT_DEFS[ent.type].desc;
                 this.refreshLiveStatus();
@@ -372,7 +357,7 @@ defineGameMethods({
                 const capText = ent.capacity > 0 ? `PASSENGERS: ${this.passengerLoad(ent)}/${ent.capacity}${this.isTransportVehicle(ent) ? ' SEATS' : ''}` : 'PASSENGERS: 0/0 (TANK CREW)';
                 document.getElementById('sel-stats').innerHTML =
                     `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
-                    (ent.unarmed || ent.supply ? '' : `<span>DMG: ${ent.damage}</span>`) +
+                    (ent.unarmed || ent.supply ? '' : `<span class="xd">DMG: ${ent.damage}</span>`) +
                     (ent.capacity > 0 || !ent.supply ? `<span style="color:#f2cc60">${capText}</span>` : '') +
                     `<span id="sel-live"></span>`;
                 document.getElementById('sel-desc').textContent = VEHICLE_DEFS[ent.type].desc + (ent.abandoned ? '' : '');
@@ -402,7 +387,7 @@ defineGameMethods({
                 if (ent.type === 'collector') {
                     const ym = this.getCollectorYieldMult();
                     const mb = Math.min(0.5, this.rescued.mechanic * 0.10);   // V11.2: base x1.5, rescued mechanics on top
-                    const bonusTxt = ` <span style="color:#56d4dd">(x${COLLECTOR_YIELD_MULT} REFINING${mb > 0 ? `, +${Math.round(mb * 100)}% MECHANICS` : ''})</span>`;
+                    const bonusTxt = ` <span class="xd" style="color:#56d4dd">(x${COLLECTOR_YIELD_MULT} REFINING${mb > 0 ? `, +${Math.round(mb * 100)}% MECHANICS` : ''})</span>`;
                     document.getElementById('sel-stats').innerHTML =
                         `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
                         `<span style="color:#f2cc60">TIER: LVL ${ent.level}/3</span>` +
@@ -414,7 +399,8 @@ defineGameMethods({
                     document.getElementById('sel-stats').innerHTML =
                         `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
                         `<span style="color:${ent.isOpen ? '#3fb950' : '#d29922'}">GATE: ${st}</span>` +
-                        `<span style="color:#d4bc90">🚧 TIER ${ent.tier || 0}/${GATE_UPGRADES.length}${(ent.tier || 0) >= GATE_UPGRADES.length ? ' — ARMOURED PLATING' : ` — UPGRADE [U]: ${GATE_UPGRADES[ent.tier || 0].name.toUpperCase()} (MAX HP x2)`}</span>` +
+                        this.tierChip(ent.tier || 0, GATE_UPGRADES.length) +
+                        `<span class="xd" style="color:#d4bc90">🚧 TIER ${ent.tier || 0}/${GATE_UPGRADES.length}${(ent.tier || 0) >= GATE_UPGRADES.length ? ' — ARMOURED PLATING' : ` — UPGRADE [U]: ${GATE_UPGRADES[ent.tier || 0].name.toUpperCase()} (MAX HP x2)`}</span>` +
                         `<span id="sel-live"></span>`;
                     document.getElementById('sel-desc').textContent = BUILDING_DEFS.gate.desc;
                     this.refreshLiveStatus();
@@ -433,18 +419,19 @@ defineGameMethods({
                     document.getElementById('sel-stats').innerHTML =
                         `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
                         `<span style="color:#ffa657">MODE: ${mode}</span>` +
-                        `<span style="color:#f2cc60">⬆ TIER ${as.tier}/${ARTILLERY_UPGRADES.length}${as.dual ? ' — TWIN BARREL (ALTERNATING, x2 RATE)' : (as.tier ? ' — FIRE CONTROL' : '')} · DMG ${ent.damage} · ${ent.fireRate}s${as.dual ? ' PER BARREL' : ''} · DISPERSION x${as.dispersion.toFixed(2)}${as.tier < ARTILLERY_UPGRADES.length ? ` · UPGRADE [U]: ${ARTILLERY_UPGRADES[as.tier].name.toUpperCase()}` : ''}</span>` +
-                        `<span style="color:#ffb547">AUTO RANGE ${Math.round(this.artilleryAutoRange(ent) / TILE_SIZE)} TILES · FIRE MISSIONS: ANY RADIO-OBSERVED TARGET (DISPERSION GROWS SLIGHTLY WITH DISTANCE)</span>` +
+                        this.tierChip(as.tier, ARTILLERY_UPGRADES.length, as.dual ? 'TWIN BARREL' : '') +
+                        `<span class="xd" style="color:#f2cc60">⬆ TIER ${as.tier}/${ARTILLERY_UPGRADES.length}${as.dual ? ' — TWIN BARREL (ALTERNATING, x2 RATE)' : (as.tier ? ' — FIRE CONTROL' : '')} · DMG ${ent.damage} · ${ent.fireRate}s${as.dual ? ' PER BARREL' : ''} · DISPERSION x${as.dispersion.toFixed(2)}${as.tier < ARTILLERY_UPGRADES.length ? ` · UPGRADE [U]: ${ARTILLERY_UPGRADES[as.tier].name.toUpperCase()}` : ''}</span>` +
+                        `<span class="xd" style="color:#ffb547">AUTO RANGE ${Math.round(this.artilleryAutoRange(ent) / TILE_SIZE)} TILES · FIRE MISSIONS: ANY RADIO-OBSERVED TARGET (DISPERSION GROWS SLIGHTLY WITH DISTANCE)</span>` +
                         `<span style="color:${ent.holdFire ? '#ff7b72' : '#8b949e'}">${ent.holdFire ? '🛑 HOLD FIRE ON' : '💣 HOLD FIRE OFF — FRIENDLY TROOPS NOT PROTECTED'}</span>`;
                     document.getElementById('sel-desc').textContent = BUILDING_DEFS.artillery.desc;
                 } else {
                     const ms = ent.type === 'medictent' ? this.medicTentSpec(ent) : null;
                     document.getElementById('sel-stats').innerHTML = `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
-                        (ent.type === 'watchtower' ? `<span style="color:#79c0ff">👁 SIGHT RANGE: ${ent.vision} px</span>` : '') +
-                        (ent.type === 'wall' ? `<span style="color:#d4bc90">🧱 TIER ${ent.tier || 0}/${WALL_UPGRADES.length}${(ent.tier || 0) >= WALL_UPGRADES.length ? ' — ARMOURED PLATING' : ` — UPGRADE [U]: ${WALL_UPGRADES[ent.tier || 0].name.toUpperCase()} (MAX HP x2)`}</span>` : '') +   // V11.2
+                        (ent.type === 'watchtower' ? `<span class="xd" style="color:#79c0ff">👁 SIGHT RANGE: ${ent.vision} px</span>` : '') +
+                        (ent.type === 'wall' ? this.tierChip(ent.tier || 0, WALL_UPGRADES.length) + `<span class="xd" style="color:#d4bc90">🧱 TIER ${ent.tier || 0}/${WALL_UPGRADES.length}${(ent.tier || 0) >= WALL_UPGRADES.length ? ' — ARMOURED PLATING' : ` — UPGRADE [U]: ${WALL_UPGRADES[ent.tier || 0].name.toUpperCase()} (MAX HP x2)`}</span>` : '') +   // V11.2
                         (ent.type === 'armory' ? `<span style="color:#7ee787">🔬 TECHNOLOGY: ${this.techProgress().done}/${this.techProgress().total} RESEARCHED — OPEN THE TECHNOLOGY TREE [T]</span>` : '') +   // V11.4
-                        (ms ? `<span style="color:#ff7b72">✚ TIER ${ms.tier}/${MEDIC_TENT_UPGRADES.length} · ${ms.slots} BEDS AT ${ms.rate} HP/s · TREATING ${(ent.healTargetIds || []).length}${ms.tier < MEDIC_TENT_UPGRADES.length ? ` · UPGRADE [U]: ${MEDIC_TENT_UPGRADES[ms.tier].name.toUpperCase()} (${MEDIC_TENT_UPGRADES[ms.tier].slots} BEDS, ${MEDIC_TENT_UPGRADES[ms.tier].rate} HP/s)` : ''}</span>` : '') +   // V11.3
-                        (ent.type === 'housing' ? `<span style="color:#7ee787">👥 +${this.housingPopBonus(ent)} COMMAND POP · TIER ${ent.tier || 0}/${HOUSING_UPGRADES.length}${(ent.tier || 0) < HOUSING_UPGRADES.length ? ` · UPGRADE [U]: ${HOUSING_UPGRADES[ent.tier || 0].name.toUpperCase()} (+${HOUSING_UPGRADES[ent.tier || 0].pop})` : ''}</span>` : '') +   // V11.3
+                        (ms ? this.tierChip(ms.tier, MEDIC_TENT_UPGRADES.length, `${ms.slots} BEDS · TREATING ${(ent.healTargetIds || []).length}`) + `<span class="xd" style="color:#ff7b72">✚ TIER ${ms.tier}/${MEDIC_TENT_UPGRADES.length} · ${ms.slots} BEDS AT ${ms.rate} HP/s · TREATING ${(ent.healTargetIds || []).length}${ms.tier < MEDIC_TENT_UPGRADES.length ? ` · UPGRADE [U]: ${MEDIC_TENT_UPGRADES[ms.tier].name.toUpperCase()} (${MEDIC_TENT_UPGRADES[ms.tier].slots} BEDS, ${MEDIC_TENT_UPGRADES[ms.tier].rate} HP/s)` : ''}</span>` : '') +   // V11.3
+                        (ent.type === 'housing' ? this.tierChip(ent.tier || 0, HOUSING_UPGRADES.length, `+${this.housingPopBonus(ent)} POP`) + `<span class="xd" style="color:#7ee787">👥 +${this.housingPopBonus(ent)} COMMAND POP · TIER ${ent.tier || 0}/${HOUSING_UPGRADES.length}${(ent.tier || 0) < HOUSING_UPGRADES.length ? ` · UPGRADE [U]: ${HOUSING_UPGRADES[ent.tier || 0].name.toUpperCase()} (+${HOUSING_UPGRADES[ent.tier || 0].pop})` : ''}</span>` : '') +   // V11.3
                         `<span id="sel-live"></span>`;
                     document.getElementById('sel-desc').textContent = BUILDING_DEFS[ent.type].desc;
                     this.refreshLiveStatus();
@@ -542,9 +529,10 @@ defineGameMethods({
             }
         } else {
             portraitBox.style.display = 'none';
-            detailsBox.style.display = 'none';
+            detailsBox.style.display = 'flex';   // V11.5: group summary above the unit cards
             multiGrid.style.display = 'grid';
             multiGrid.innerHTML = '';
+            this.renderGroupSummary(selected);
 
             selected.forEach(u => {
                 const card = document.createElement('div');

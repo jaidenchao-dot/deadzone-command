@@ -75,15 +75,14 @@ html, body {
 .xfer-table input { width: 70px; background: #0d1117; color: #f2cc60; border: 1px solid #484f58; font-family: 'VT323', monospace; font-size: 16px; }
 
 /* Update 2: Survivor intel HUD (overlay, keeps the top bar layout unchanged) */
-#intel-hud {
-    position: absolute;
-    left: 18px;
-    bottom: 18px;
+#intel-hud {   /* V11.5: part of the left control column */
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
-    z-index: 15;
+    gap: 4px;
 }
+#intel-hud .tactical-btn { font-size: 15px; padding: 1px 7px; }
+#intel-hud .res-pill { font-size: 15px; padding: 1px 7px; }
 #intel-hud .res-pill { background: rgba(18, 23, 30, 0.9); }
 /* Update 4: Infinite resources toggle */
 #btn-infinite.infinite-on {
@@ -193,43 +192,68 @@ html, body {
     z-index: 16;
 }
 
-/* Squad Control Groups & Formations Dock */
-#squad-dock {
-    height: 34px;
-    min-height: 34px;
-    background: #0e131a;
-    border-top: 1px solid #30363d;
-    border-bottom: 1px solid #21262d;
+/* ===== V11.5: BATTLEFIELD OVERLAY LAYOUT =====
+   left column  (#hud-left):   minimap (top left) → formations / squads / general controls → compact selection card (bottom left)
+   right column (#action-panel): the selection's actions, two columns, scrolls when longer than the screen
+   The left column is a full-height flex box that ignores the mouse itself (clicks & wheel reach the map), so the
+   selection card can only grow into the free space between the controls and the bottom edge — it scrolls instead of
+   covering anything. Every overlay is a sibling of the canvas: clicking or scrolling a panel never reaches the map. */
+#hud-left {
+    position: absolute;
+    left: 8px;
+    top: 8px;
+    bottom: 8px;
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 10px;
-    gap: 8px;
-    z-index: 20;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    z-index: 15;
+    pointer-events: none;
+    max-width: calc(100% - 280px);
+}
+#hud-left > * { pointer-events: auto; flex-shrink: 0; }
+#hud-left > .hud-spacer { flex: 1 1 0; min-height: 0; pointer-events: none; }
+
+#squad-dock {
+    width: 176px;
+    background: rgba(13, 17, 23, 0.9);
+    border: 1px solid #30363d;
+    border-radius: 5px;
+    padding: 5px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
 }
 
 .dock-section {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 5px;
-    overflow-x: auto;
+    gap: 4px;
 }
 
 .dock-label {
-    font-size: 16px;
-    color: #8b949e;
-    margin-right: 2px;
+    flex-basis: 100%;
+    font-size: 13px;
+    color: #6e7681;
+    letter-spacing: 1.5px;
+    line-height: 1;
 }
+#squad-groups-bar .dock-label { flex-basis: auto; flex: 1; }
+#btn-create-group { padding: 0 7px; font-size: 14px; border-color: #3fb950; color: #7ee787; }
+#group-chips-container { display: flex; flex-wrap: wrap; gap: 3px; flex-basis: 100%; }
+#group-chips-container:empty { display: none; }
 
 .grp-chip {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
     background: #161b22;
     border: 1px solid #30363d;
     border-radius: 4px;
-    padding: 1px 7px;
-    font-size: 16px;
+    padding: 0 5px;
+    font-size: 14px;
     color: #c9d1d9;
     cursor: pointer;
 }
@@ -257,6 +281,9 @@ html, body {
     padding: 1px 7px;
     cursor: pointer;
 }
+.dock-forms .form-btn { flex: 1 1 0; min-width: 0; padding: 1px 2px; font-size: 14px; line-height: 1.05; display: flex; flex-direction: column; align-items: center; }
+.dock-forms .form-btn i { font-style: normal; font-size: 12px; color: #6e7681; }
+.dock-forms .form-btn.active i { color: #f2cc60; }
 
 .form-btn:hover { color: #e6edf3; border-color: #6e7681; }
 .form-btn.active {
@@ -265,51 +292,51 @@ html, body {
     color: #79c0ff;
 }
 
-/* Bottom RTS Command Console */
-#bottom-console {
-    height: 168px;
-    min-height: 168px;
-    background: linear-gradient(180deg, #131820 0%, #0b0e14 100%);
-    border-top: 2px solid #30363d;
-    display: grid;
-    grid-template-columns: 168px 1fr 416px;   /* Update 10: command grid gained a fifth column */
-    gap: 8px;
-    padding: 6px 10px;
-    z-index: 20;
-}
-
-/* Radar Minimap */
+/* Radar Minimap (V11.5: top left of the battlefield) */
 #minimap-frame {
-    width: 156px;
-    height: 156px;
+    width: 176px;
+    height: 176px;
     border: 2px solid #30363d;
     border-radius: 4px;
     background: #06090d;
     position: relative;
     overflow: hidden;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
 }
 
 #minimap-canvas {
-    width: 156px;
-    height: 156px;
+    width: 172px;
+    height: 172px;
     display: block;
     cursor: pointer;
 }
 
-/* Center Selection & Telemetry Panel */
+/* V11.5: compact selection card (bottom left) — DETAILS widens it and shows everything */
 #selection-panel {
-    background: #0f141b;
-    border: 1px solid #282e36;
+    width: 330px;
+    max-width: 100%;
+    flex: 0 1 auto !important;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+    background: rgba(15, 20, 27, 0.94);
+    border: 1px solid #30363d;
     border-radius: 5px;
-    padding: 8px 10px;
+    padding: 5px 8px 6px;
     display: flex;
-    gap: 10px;
-    overflow: hidden;
+    flex-direction: column;
+    gap: 3px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
 }
+#selection-panel.idle { display: none; }
+#selection-panel.expanded { width: 540px; }
+
+#sel-head { display: flex; align-items: center; gap: 8px; padding-right: 18px; min-width: 0; }
 
 #portrait-box {
-    width: 84px;
-    min-width: 84px;
+    width: 50px;
+    min-width: 50px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -317,20 +344,20 @@ html, body {
     background: #161b22;
     border: 1px solid #30363d;
     border-radius: 4px;
-    padding: 4px;
+    padding: 3px;
 }
 
 #portrait-canvas {
-    width: 56px;
-    height: 56px;
+    width: 40px;
+    height: 40px;
 }
 
 #hp-bar-outer {
     width: 100%;
-    height: 7px;
+    height: 6px;
     background: #21262d;
     border-radius: 3px;
-    margin-top: 5px;
+    margin-top: 3px;
     overflow: hidden;
 }
 
@@ -341,43 +368,61 @@ html, body {
     transition: width 0.1s linear;
 }
 
-#details-box {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    overflow: hidden;
-}
-
 #sel-title {
-    font-size: 22px;
+    flex: 1;
+    min-width: 0;
+    font-size: 19px;
     color: #f0f6fc;
     letter-spacing: 0.8px;
+    line-height: 1.05;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sel-details-btn {
+    flex-shrink: 0;
+    font-family: 'VT323', monospace;
+    font-size: 14px;
+    letter-spacing: 0.5px;
+    background: #161b22;
+    color: #79c0ff;
+    border: 1px solid #265d8f;
+    border-radius: 3px;
+    padding: 0 6px;
+    cursor: pointer;
+}
+.sel-details-btn:hover { border-color: #79c0ff; color: #fff; }
+#selection-panel.expanded .sel-details-btn { color: #f2cc60; border-color: #6e5619; }
+
+#details-box {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-height: 0;
 }
 
 #sel-stats {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
-    font-size: 16px;
+    gap: 1px 10px;
+    font-size: 15px;
+    line-height: 1.15;
     color: #79c0ff;
 }
+#sel-stats:empty { display: none; }
+#sel-live { flex-basis: 100%; }
+#sel-live:empty { display: none; }
 
 #sel-desc {
     font-size: 15px;
     color: #8b949e;
     line-height: 1.15;
-    overflow-y: auto;
 }
-
-#district-overview-list {
-    display: none;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin-top: 3px;
-    max-height: 64px;
-    overflow-y: auto;
-}
+/* compact view: essentials only — descriptions, weapon statistics and long explanations wait for DETAILS */
+#selection-panel:not(.expanded) .xd,
+#selection-panel:not(.expanded) #sel-desc,
+#selection-panel:not(.expanded) .item-desc { display: none !important; }
+#selection-panel.expanded .cmp { display: none !important; }
 
 .dist-chip {
     background: #161b22;
@@ -450,12 +495,13 @@ html, body {
 
 #multi-grid {
     display: none;
-    flex: 1;
-    grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
-    gap: 5px;
+    grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+    gap: 4px;
+    max-height: 78px;
     overflow-y: auto;
     align-content: start;
 }
+#selection-panel.expanded #multi-grid { max-height: 260px; }
 
 .multi-unit-card {
     background: #161b22;
@@ -481,23 +527,48 @@ html, body {
     background: #3fb950;
 }
 
-/* Right 4x3 Tactical Command Grid */
+/* V11.5: RIGHT-SIDE ACTION PANEL — exactly two columns, scrolls (inside the panel, never the camera) past the screen */
+#action-panel {
+    position: absolute;
+    right: 8px;
+    top: 8px;
+    width: 264px;   /* V11.6: 248 -> 264 so the pixel icon plate leaves room for 10-letter labels */
+    max-height: calc(100% - 16px);
+    display: flex;
+    flex-direction: column;
+    background: rgba(15, 20, 27, 0.94);
+    border: 1px solid #30363d;
+    border-radius: 5px;
+    z-index: 15;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+}
+#action-panel.idle { display: none; }
+#action-head {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 2px 26px 2px 8px;
+    font-size: 14px;
+    letter-spacing: 1.5px;
+    color: #8b949e;
+    border-bottom: 1px solid #21262d;
+}
+#action-count { color: #6e7681; font-size: 13px; }
 #command-grid {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);   /* Update 10: 15 command slots */
-    grid-template-rows: repeat(3, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 48px;
     gap: 5px;
-    background: #0f141b;
-    border: 1px solid #282e36;
-    border-radius: 5px;
     padding: 5px;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
 }
-/* V11.3: dynamic command layout — buttons never overlap: a selection that needs more than 15 commands gets a sixth
-   column (the console widens with it); past 18 the rows scroll instead of shrinking the labels into illegibility */
-#command-grid.cols6 { grid-template-columns: repeat(6, 1fr); }
-#bottom-console.wide-cmd { grid-template-columns: 168px 1fr 500px; }
-#command-grid.scroll { grid-template-rows: none; grid-auto-rows: 46px; overflow-y: auto; scrollbar-width: thin; }
-#command-grid.scroll .cmd-btn { min-height: 46px; }
+#command-grid .cmd-btn { min-width: 0; overflow: hidden; }
+
+.cmd-btn { min-height: 46px; }
 #command-grid.cols6 .cmd-label { font-size: 12px; }
 #command-grid .cmd-btn { min-width: 0; overflow: hidden; }
 
@@ -684,16 +755,17 @@ html, body {
 .deploy-btn.warn { border-color: #d29922; color: #ffd166; }
 
 @media (max-width: 860px) {
-    #bottom-console {
-        grid-template-columns: 120px 1fr 300px;
-        height: 154px;
-        min-height: 154px;
-    }
-    #minimap-frame, #minimap-canvas {
-        width: 112px;
-        height: 112px;
-    }
+    #minimap-frame { width: 128px; height: 128px; }
+    #minimap-canvas { width: 124px; height: 124px; }
+    #squad-dock { width: 128px; }
+    #selection-panel { width: 260px; }
+    #selection-panel.expanded { width: 420px; }
+    #action-panel { width: 200px; }
+    #hud-left { max-width: calc(100% - 224px); }
     .res-pill { font-size: 15px; padding: 2px 6px; }
+}
+@media (max-height: 640px) {
+    #command-grid { grid-auto-rows: 42px; }
 }
 
 /* ===== Update 10.1: version tag, developer cheat menu, collapsible panels ===== */
@@ -701,7 +773,7 @@ html, body {
 .modal-title .ver-tag { display: inline-block; font-size: 22px; color: #7ee787; border: 1px solid #3fb950; border-radius: 4px; padding: 0 8px; margin-left: 8px; vertical-align: middle; letter-spacing: 1px; text-shadow: none; }
 #btn-cheats.active-cheat-menu { border-color: #d29922; color: #ffd166; }
 #cheat-panel {
-    position: absolute; left: 18px; bottom: 56px; width: 420px; max-width: calc(100% - 36px);
+    position: absolute; left: 194px; top: 8px; width: 420px; max-width: calc(100% - 460px); min-width: 280px; max-height: calc(100% - 16px); overflow-y: auto;   /* V11.5: beside the left column */
     background: rgba(13, 17, 23, 0.96); border: 1px solid #d29922; border-radius: 6px; padding: 8px 10px 6px;
     z-index: 18; box-shadow: 0 8px 24px rgba(0,0,0,0.7);
 }
@@ -720,7 +792,8 @@ html, body {
 #cheat-active-note { font-size: 13px; color: #8b949e; text-align: right; margin-top: 4px; letter-spacing: 0.5px; }
 
 /* collapse arrows (every collapsible panel is position: relative so the arrow sits in its corner) */
-#bottom-console, #selection-panel, #command-grid, #minimap-frame, #squad-dock, #res-group, #status-group { position: relative; }
+#selection-panel, #command-grid, #minimap-frame, #squad-dock, #res-group, #status-group, #action-panel { position: relative; }
+#action-panel { position: absolute; }
 .panel-toggle {
     position: absolute; top: 1px; right: 1px; width: 16px; height: 16px; line-height: 14px; padding: 0; z-index: 25;
     font-family: 'VT323', monospace; font-size: 11px; color: #8b949e; background: rgba(22, 27, 34, 0.9);
@@ -728,26 +801,24 @@ html, body {
 }
 .panel-toggle:hover { color: #e6edf3; border-color: #58a6ff; }
 .panel-toggle.is-collapsed { color: #ffd166; border-color: #d29922; }
-#bottom-console > .panel-toggle { top: -1px; right: 4px; }
-#squad-dock > .panel-toggle { top: 1px; right: 4px; }
 #res-group > .panel-toggle, #status-group > .panel-toggle { position: static; width: 16px; height: 16px; }
-/* collapsed: content hidden, slim strip (or just the arrow) stays so it can be expanded again */
-#bottom-console.collapsed { height: 22px; min-height: 22px; padding: 2px 10px; grid-template-columns: 1fr; }
-#bottom-console.collapsed > *:not(.panel-toggle) { display: none !important; }
-#squad-dock.collapsed { height: 18px; min-height: 18px; }
-#squad-dock.collapsed > *:not(.panel-toggle) { display: none !important; }
-#selection-panel.collapsed > *:not(.panel-toggle), #command-grid.collapsed > *:not(.panel-toggle), #minimap-frame.collapsed > *:not(.panel-toggle) { visibility: hidden; }
-#command-grid.collapsed > .cmd-btn { position: absolute; width: 1px; height: 1px; overflow: hidden; }   /* hotkey buttons stay in the DOM */
-#selection-panel.collapsed, #command-grid.collapsed, #minimap-frame.collapsed { background: #0b0e13; border-style: dashed; }
-#selection-panel.collapsed::before, #command-grid.collapsed::before, #minimap-frame.collapsed::before {
-    content: attr(data-collapsed-label); position: absolute; left: 8px; top: 4px; font-size: 14px; color: #484f58; letter-spacing: 1px;
+#action-head > .panel-toggle { top: 2px; right: 4px; }
+#selection-panel > .panel-toggle { top: 4px; right: 4px; }
+/* collapsed (V11.5): a slim labelled strip stays in place so the panel can always be reopened */
+#minimap-frame.collapsed, #squad-dock.collapsed, #selection-panel.collapsed { width: 110px; height: 22px; min-height: 22px; padding: 0; overflow: hidden; background: rgba(11, 14, 19, 0.9); border-style: dashed; }
+#minimap-frame.collapsed > :not(.panel-toggle), #squad-dock.collapsed > :not(.panel-toggle), #selection-panel.collapsed > :not(.panel-toggle) { display: none !important; }
+#minimap-frame.collapsed::before, #squad-dock.collapsed::before, #selection-panel.collapsed::before {
+    content: attr(data-collapsed-label); position: absolute; left: 8px; top: 2px; font-size: 14px; color: #6e7681; letter-spacing: 1px;
 }
+#action-panel.collapsed { width: 120px; }
+#action-panel.collapsed #command-grid { height: 0; padding: 0; overflow: hidden; }
+#command-grid.collapsed > .cmd-btn { position: absolute; width: 1px; height: 1px; overflow: hidden; }   /* hotkey buttons stay in the DOM */
 #res-group.collapsed > .res-pill, #status-group.collapsed > .res-pill { display: none; }
 #res-group.collapsed::before { content: 'RESOURCES'; font-size: 13px; color: #484f58; letter-spacing: 1px; }
 #status-group.collapsed::before { content: 'STATUS'; font-size: 13px; color: #484f58; letter-spacing: 1px; }
 
 /* ===== V11: special items panel, tactical map button & Tactical Operations Map ===== */
-#item-inv { display: none; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 3px; padding: 3px 6px; max-height: 58px; overflow-y: auto; flex-shrink: 0;
+#item-inv { display: none; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 2px; padding: 3px 6px; max-height: 92px; overflow-y: auto; flex-shrink: 0;
     background: #17112a; border: 1px solid #6b4a9e; border-radius: 4px; }
 #item-inv.hq { border-color: #a371f7; box-shadow: 0 0 6px rgba(163, 113, 247, 0.35); }
 .item-btn.deploy { background: linear-gradient(180deg, #4b2e7a 0%, #2a1d3a 100%); border-color: #a371f7; color: #f0e6ff; font-size: 15px; padding: 1px 10px; }
@@ -764,7 +835,7 @@ html, body {
 .item-btn:hover { border-color: #d2a8ff; color: #fff; }
 .item-btn.active { border-color: #d2a8ff; background: #2a1d3a; color: #e9d5ff; }
 .item-btn.disabled { opacity: 0.4; cursor: not-allowed; }
-#btn-tacmap.active-tac { background: #123224; border-color: #7ee787; color: #a5f3c0; box-shadow: 0 0 8px rgba(126, 231, 135, 0.5); }
+#btn-control-panel.active-tac { background: #123224; border-color: #7ee787; color: #a5f3c0; box-shadow: 0 0 8px rgba(126, 231, 135, 0.5); }
 
 #tacmap-modal { position: fixed; inset: 0; background: rgba(4, 9, 7, 0.9); z-index: 45; display: flex; align-items: center; justify-content: center; padding: 10px; }
 #tac-frame { width: 100%; height: 100%; max-width: 1500px; display: flex; flex-direction: column; background: #07110c; border: 2px solid #2d7a4a; border-radius: 6px; box-shadow: 0 0 0 1px #0f2a1a, 0 18px 50px rgba(0, 0, 0, 0.85); overflow: hidden; }
@@ -826,13 +897,6 @@ html, body {
 .tac-wep.ok { border-left-color: #ffb547; }
 .tac-wep.bad { border-left-color: #ff7b72; }
 
-/* V11 fix: the console row must never grow past its 168 px to fit a long description — the panel content scrolls instead
-   (otherwise the bottom of the selection panel is pushed off the screen) */
-#bottom-console { grid-template-rows: minmax(0, 1fr); }
-#selection-panel { min-height: 0; }
-#details-box { min-height: 0; }
-#sel-desc { min-height: 0; flex-shrink: 1; }
-
 /* V11.4: item cooldown text, Technology Tree screen (opened from the Armory) */
 .item-status { color: #7ee787; }
 .item-status.cooling { color: #ffa657; }
@@ -892,3 +956,189 @@ html, body {
 .tech-legend .tl-avail { color: #f2cc60; }
 .tech-legend .tl-locked { color: #3a3f33; }
 @media (max-width: 900px) { #tech-side { width: 250px; min-width: 250px; } #tech-head .tech-hint { display: none; } }
+
+/* ===== V11.5: Operations Intelligence (Tactical Map) & short main-menu briefing ===== */
+.tac-tabs { display: flex; gap: 3px; margin-bottom: 4px; }
+.tac-tab { flex: 1; font-family: 'VT323', monospace; font-size: 14px; background: #0f2419; color: #8fb59a; border: 1px solid #3d5a2e; border-radius: 3px; padding: 1px 2px; cursor: pointer; white-space: nowrap; }
+.tac-tab:hover { border-color: #9fe0b0; color: #d7f5de; }
+.tac-tab.selected { background: #123224; border-color: #7ee787; color: #a5f3c0; }
+#tac-intel-sum { margin-bottom: 3px; }
+#tac-intel { max-height: 260px; overflow-y: auto; scrollbar-width: thin; }
+.ti-row { display: flex; align-items: center; gap: 6px; font-size: 14px; padding: 1px 2px; border-bottom: 1px dotted #1f4a30; cursor: pointer; color: #c9d1d9; }
+.ti-row:hover { background: #10261a; }
+.ti-row .ti-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; background: #6e7681; }
+.ti-row .ti-main { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ti-row .ti-tag { font-size: 13px; white-space: nowrap; color: #8fb59a; }
+.ti-row.reclaimed .ti-dot { background: #3fb950; } .ti-row.reclaimed .ti-tag { color: #7ee787; }
+.ti-row.contested .ti-dot { background: #d29922; } .ti-row.contested .ti-tag { color: #ffd166; }
+.ti-row.infested .ti-dot { background: #f85149; } .ti-row.infested .ti-tag { color: #ff7b72; }
+.ti-row.surv .ti-dot { background: #1b5e63; } .ti-row.surv.confirmed .ti-dot, .ti-row.surv.ok .ti-dot { background: #56d4dd; }
+.ti-row.merc .ti-dot { background: #ffa657; } .ti-row.merc.broken .ti-dot { background: #6e7681; } .ti-row.merc.broken { color: #8b949e; }
+.ti-go { font-family: 'VT323', monospace; font-size: 12px; background: #161b22; color: #9fe0b0; border: 1px solid #2d7a4a; border-radius: 3px; padding: 0 4px; cursor: pointer; }
+.ti-go:hover { color: #fff; border-color: #7ee787; }
+.ti-sub { font-size: 12px; color: #4f7a5c; letter-spacing: 1px; margin: 4px 0 1px; }
+#btn-tac-intel.active-tac { background: #123224; border-color: #7ee787; color: #a5f3c0; }
+
+.brief-short { text-align: center; padding: 18px 22px; }
+.brief-short .brief-lead { font-size: 26px; color: #ff7b72; letter-spacing: 3px; margin-bottom: 8px; }
+.brief-short p { font-size: 19px; line-height: 1.3; margin-bottom: 10px; }
+.brief-short .brief-tag { color: #7ee787; letter-spacing: 1px; }
+.brief-short .brief-hint { font-size: 15px; color: #8b949e; }
+.brief-link { color: #79c0ff; }
+#sel-live > span { display: inline-block; }   /* a short readout ("FOOD: 100%") never breaks in the middle */
+/* compact card: an empty special-items box is not worth the space (DETAILS still shows it, HQ storage always) */
+#selection-panel:not(.expanded) #item-inv:not(.hq):not(:has(.item-chip)) { display: none !important; }
+/* V11.5: the top bar must fit narrow windows too (it overflowed below ~1400 px with wrapped labels): no wrapped labels, tighter pills,
+   and the decorative version tag gives way first (the version stays on the home screen and in the page title) */
+#top-bar .tactical-btn, #top-bar .res-pill { white-space: nowrap; }
+@media (max-width: 1440px) {
+    #top-bar { gap: 5px; padding: 0 6px; }
+    .res-group, .status-group, .top-controls { gap: 4px; }
+    #top-bar .res-pill { font-size: 16px; padding: 1px 6px; }
+    #top-bar .tactical-btn { padding: 2px 6px; font-size: 15px; }
+}
+@media (max-width: 1300px) {
+    #version-tag { display: none; }
+    #top-bar .res-pill { font-size: 14px; padding: 1px 4px; letter-spacing: 0; }
+    #top-bar .tactical-btn { padding: 1px 4px; font-size: 14px; }
+}
+/* V11.5: radio / pause banners wrap in the gap between the left column and the action panel instead of running under them */
+#radio-banner, #pause-banner { max-width: calc(100% - 540px); white-space: normal; text-align: center; }
+@media (max-width: 860px) { #radio-banner, #pause-banner { max-width: calc(100% - 440px); } }
+
+/* ===================================================================================================================
+   V11.6: PIXEL-ART ACTION BUTTON SYSTEM
+   One template for every in-game action button (.cmd-btn command grid, .tactical-btn top bar & left controls,
+   .form-btn formations, .item-btn item actions, .tac-mode Tactical-Map missions, .cp-item Control Panel entries):
+   a riveted steel plate with a notched pixel frame (clip-path), a 2-px bevel, a faint scan texture and an ACCENT
+   colour from the icon's category (data-cat, see UI_ICON_CATS in src/engine/ui-icons.js).
+   States: normal · hover (accent rim, brighter plate) · pressed (bevel inverted, content 1 px down) · disabled
+   (hatched, icon greyed) · active / selected / open (accent-tinted plate + rim; command buttons light an LED) ·
+   cooldown (the icon plate fills with shade from the top, label amber). New buttons only need one of the classes
+   above plus a pixel icon (`icon: 'key'` in a command slot, data-px-icon="key" in markup, makePixelButton in code).
+   =================================================================================================================== */
+.px-ico { width: 18px; height: 18px; image-rendering: pixelated; flex: 0 0 auto; vertical-align: middle; pointer-events: none; }
+.px-ico2 { width: 36px; height: 36px; image-rendering: pixelated; flex: 0 0 auto; pointer-events: none; }
+.px-txt { white-space: nowrap; }
+
+[data-cat="control"] { --acc: #9fb0bc; }  [data-cat="combat"] { --acc: #e8553b; }   [data-cat="air"] { --acc: #62d6e6; }
+[data-cat="build"] { --acc: #f4bb35; }    [data-cat="train"] { --acc: #9cc25a; }    [data-cat="vehicle"] { --acc: #c9a35a; }
+[data-cat="support"] { --acc: #6bdc74; }  [data-cat="upgrade"] { --acc: #ffd45e; }  [data-cat="tactical"] { --acc: #bf93f6; }
+[data-cat="danger"] { --acc: #ff6b4a; }   [data-cat="system"] { --acc: #8fa3ad; }
+
+.tactical-btn, .form-btn, .item-btn, .tac-mode, .cp-item, .cmd-btn {
+    --acc: #8fa3ad;
+    --plate-hi: #2f362c; --plate-lo: #1a1f18;
+    position: relative;
+    border: 2px solid #070906;
+    border-radius: 0;
+    color: #e4e0cf;
+    background:
+        linear-gradient(#59625a, #59625a) right 3px top 3px / 2px 2px no-repeat,
+        linear-gradient(#59625a, #59625a) right 3px bottom 3px / 2px 2px no-repeat,
+        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 3px),
+        linear-gradient(180deg, var(--plate-hi) 0%, var(--plate-lo) 100%);
+    box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.10), inset -2px -2px 0 rgba(0, 0, 0, 0.5);
+    clip-path: polygon(2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px);
+    transition: none;
+    text-shadow: 1px 1px 0 #000;
+}
+.tactical-btn[data-cat], .form-btn[data-cat], .item-btn[data-cat], .tac-mode[data-cat], .cp-item[data-cat] {
+    box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--acc) 55%, transparent), inset 2px 2px 0 rgba(255, 255, 255, 0.10), inset -2px -2px 0 rgba(0, 0, 0, 0.5);
+}
+.px-btn:not(.cmd-btn) { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.tactical-btn.icon-only { padding: 2px 4px; min-width: 28px; }
+/* hover */
+.tactical-btn:hover, .form-btn:hover, .item-btn:hover, .tac-mode:hover, .cp-item:hover:not(.disabled), .cmd-btn:hover:not(.disabled) {
+    --plate-hi: #3a4236; --plate-lo: #222820;
+    color: #fffbe8;
+    box-shadow: inset 0 0 0 1px var(--acc), inset 2px 2px 0 rgba(255, 255, 255, 0.14), inset -2px -2px 0 rgba(0, 0, 0, 0.5);
+    transform: none;
+}
+/* pressed */
+.tactical-btn:active, .form-btn:active, .item-btn:active, .tac-mode:active, .cp-item:active:not(.disabled), .cmd-btn:active:not(.disabled) {
+    --plate-hi: #171b15; --plate-lo: #252b22;
+    box-shadow: inset 0 0 0 1px var(--acc), inset -2px -2px 0 rgba(255, 255, 255, 0.08), inset 2px 2px 0 rgba(0, 0, 0, 0.6);
+    transform: none;
+}
+.tactical-btn:active > *, .form-btn:active > *, .item-btn:active > *, .tac-mode:active > *, .cp-item:active > *, .cmd-btn:active:not(.disabled) > * { transform: translateY(1px); }
+/* active / selected / open */
+.cmd-btn.active, .form-btn.active, .item-btn.active, .tac-mode.selected, .cp-item.active, .tactical-btn.open, .tactical-btn.active-tac, #btn-tac-intel.active-tac {
+    --plate-hi: color-mix(in srgb, var(--acc) 34%, #20261d); --plate-lo: color-mix(in srgb, var(--acc) 18%, #141812);
+    color: #fffbe8;
+    box-shadow: inset 0 0 0 2px var(--acc), inset 3px 3px 0 rgba(255, 255, 255, 0.10);
+}
+/* disabled */
+.cmd-btn.disabled, .item-btn.disabled, .cp-item.disabled, .tactical-btn:disabled {
+    --plate-hi: #191c18; --plate-lo: #141613;
+    opacity: 1;
+    color: #6a7068;
+    cursor: not-allowed;
+    background:
+        repeating-linear-gradient(135deg, rgba(0, 0, 0, 0.32) 0 3px, transparent 3px 6px),
+        linear-gradient(180deg, var(--plate-hi) 0%, var(--plate-lo) 100%);
+    box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.04);
+}
+.cmd-btn.disabled img, .item-btn.disabled img, .cp-item.disabled img, .tactical-btn:disabled img { filter: grayscale(1) brightness(0.55); }
+
+/* ---- command grid (right action panel): icon plate left, label right, hotkey keycap on the plate ---- */
+#command-grid .cmd-btn {
+    flex-direction: row; justify-content: flex-start; align-items: center; gap: 5px;
+    padding: 2px 4px 2px 5px; min-height: 0; text-align: left;
+}
+.cmd-btn::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--acc); opacity: 0.9; }
+.cmd-btn.disabled::before { opacity: 0.25; }
+.cmd-btn .cmd-icon {
+    position: relative; flex: 0 0 40px; width: 40px; height: 40px; font-size: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: color-mix(in srgb, var(--acc) 15%, #0a0d09);
+    box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.7), inset -1px -1px 0 rgba(255, 255, 255, 0.12);
+}
+.cmd-btn .cmd-label { font-size: 14px; line-height: 1; letter-spacing: 0; text-align: left; margin: 0; overflow: hidden; min-width: 0;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: normal; word-break: normal; }
+.cmd-btn .cmd-hotkey {
+    position: absolute; top: auto; right: -1px; bottom: -1px; z-index: 1;
+    font-size: 11px; line-height: 11px; padding: 0 2px; min-width: 9px; text-align: center;
+    background: #e7d9a2; color: #10130e; text-shadow: none; box-shadow: 1px 1px 0 #000;
+}
+.cmd-btn.disabled .cmd-hotkey { background: #5d6058; }
+.cmd-btn.active::after { content: ''; position: absolute; top: 3px; right: 3px; width: 4px; height: 4px; background: var(--acc); box-shadow: 0 0 0 1px #000, 0 0 4px var(--acc); }
+.cmd-btn.cooldown .cmd-icon::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: var(--cd, 0%); background: rgba(0, 0, 0, 0.62); border-bottom: 1px solid #f4bb35; pointer-events: none; }
+.cmd-btn.cooldown .cmd-label { color: #f4bb35; }
+
+/* ---- left dock & top bar ---- */
+.dock-forms .form-btn { display: grid !important; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 3px; row-gap: 0; padding: 3px 2px 1px; font-size: 14px; line-height: 1; }
+.dock-forms .form-btn i { grid-column: 1 / span 2; justify-self: center; font-size: 11px; line-height: 11px; color: #8b917f; }
+.dock-forms .form-btn.active i { color: #f4bb35; }
+#intel-hud .tactical-btn, #squad-groups-bar .tactical-btn { padding: 1px 6px 1px 4px; }
+.tac-mode { display: inline-flex; align-items: center; gap: 3px; }
+.tac-group .tg-title .px-ico { margin: 0 2px; }
+.tac-title .px-ico, .tech-title .px-ico { width: 18px; height: 18px; margin-right: 6px; vertical-align: -3px; }
+.tech-node .tn-icon { font-size: 0; }
+.ti-name .px-ico2 { vertical-align: middle; margin-right: 6px; }
+.item-btn { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px 1px 3px; }
+.item-btn .px-ico { width: 18px; height: 18px; }
+
+/* ---- Control Panel dropdown (top right) ---- */
+.cp-wrap { position: relative; display: inline-flex; }
+.cp-caret { font-size: 12px; margin-left: 1px; color: #9fb0bc; }
+#btn-control-panel.open .cp-caret { transform: rotate(180deg); }
+.cp-menu {
+    display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; min-width: 214px;
+    flex-direction: column; gap: 4px; padding: 18px 5px 5px;
+    background: #0e120d; border: 2px solid #070906;
+    box-shadow: inset 0 0 0 1px #3b4637, 0 8px 18px rgba(0, 0, 0, 0.65);
+    clip-path: polygon(3px 0, calc(100% - 3px) 0, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 0 calc(100% - 3px), 0 3px);
+}
+.cp-menu::before { content: 'CONTROL PANEL'; position: absolute; left: 8px; top: 2px; font-size: 13px; letter-spacing: 2px; color: #6e7a6a; }
+.cp-menu.open { display: flex; }
+.cp-item { width: 100%; justify-content: flex-start !important; gap: 7px; padding: 4px 8px 4px 6px; font-family: 'VT323', monospace; font-size: 18px; letter-spacing: 1px; cursor: pointer; }
+.cp-item .cp-key { margin-left: auto; font-size: 12px; line-height: 12px; padding: 1px 3px; background: #e7d9a2; color: #10130e; text-shadow: none; box-shadow: 1px 1px 0 #000; }
+.cp-item.active .px-txt::after { content: ' · OPEN'; color: var(--acc); font-size: 14px; }
+
+/* the home-screen map list shows one card now (New York) */
+.map-cards.single { grid-template-columns: minmax(0, 360px); justify-content: center; }
+
+@media (max-width: 1300px) {
+    #top-bar .px-btn:not(.icon-only):not(#btn-control-panel) > .px-ico { display: none; }
+}

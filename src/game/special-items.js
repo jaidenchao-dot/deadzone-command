@@ -42,7 +42,7 @@ const SPECIAL_ITEM_DEFS = {
         compatible(game, ent) { return !!ent && ent.faction === 'player' && !ent.isAir && ent.category === 'unit'; },
         incompatibleReason(game, ent) { return ent && ent.category === 'vehicle' ? 'ONLY INFANTRY CAN CARRY AND FIRE AIRSTRIKE FLARES' : 'THIS UNIT CANNOT CARRY A FLARE'; },
         use(game, ent, rec) { return game.startAirstrikeTargeting(ent, rec); },
-        useLabel: '✈ CALL A-10 STRIKE [N]'
+        useLabel: 'CALL A-10 STRIKE [N]', useIcon: 'airstrike'   // V11.6: pixel-art icon key
     }
 };
 const ITEM_RULES = {
@@ -745,30 +745,31 @@ defineGameMethods({
             const desc = document.getElementById('sel-desc');
             if (desc) desc.textContent = `${def.icon} ${def.name} — ${def.category}. ${def.desc}`;
             const row = document.createElement('span'); row.className = 'item-actions';
-            const mk = (label, title, fn, cls) => { const b = document.createElement('button'); b.className = 'item-btn' + (cls ? ' ' + cls : ''); b.textContent = label; b.title = title; b.addEventListener('click', fn); row.appendChild(b); };
+            // V11.6: pixel-art icon buttons (ui-icons.js) — the label text itself is unchanged
+            const mk = (icon, label, title, fn, cls) => { const b = makePixelButton('item-btn' + (cls ? ' ' + cls : ''), icon, label, title); b.addEventListener('click', fn); row.appendChild(b); };
             if (isHq) {
-                mk('📍 DEPLOY ITEM [K]', `Click a spot within ${Math.round(ITEM_RULES.hqDeployRadius / TILE_SIZE)} tiles of the Command Center to put this item on the ground there (right-click cancels)`, () => this.startItemDeploy(selRec.id), 'deploy' + (this.targetingMode === 'deployitem' ? ' active' : ''));
+                mk('deploy_item', 'DEPLOY ITEM [K]', `Click a spot within ${Math.round(ITEM_RULES.hqDeployRadius / TILE_SIZE)} tiles of the Command Center to put this item on the ground there (right-click cancels)`, () => this.startItemDeploy(selRec.id), 'deploy' + (this.targetingMode === 'deployitem' ? ' active' : ''));
             } else if (ownerOf(selRec.id) !== ent) {
                 // a passenger's item: equip / use from inside the vehicle; dropping or storing needs the troop outside
                 const owner = ownerOf(selRec.id);
-                if (def.usable && def.use) mk(def.useLabel || '▶ USE', def.desc, () => def.use(this, owner, selRec), 'deploy use-btn' + (this.targetingMode === 'airstrike' ? ' active' : '') + (def.ready && !def.ready(this, selRec) ? ' disabled' : ''));
+                if (def.usable && def.use) mk(def.useIcon || 'generic', def.useLabel || 'USE', def.desc, () => def.use(this, owner, selRec), 'deploy use-btn' + (this.targetingMode === 'airstrike' ? ' active' : '') + (def.ready && !def.ready(this, selRec) ? ' disabled' : ''));
                 if (def.equippable) {
-                    if (selRec.equipped) mk('⏏ UNEQUIP', 'Deactivate the item; it stays with the passenger', () => this.unequipItem(owner, selRec.id));
-                    else mk('✔ EQUIP', 'Activate the item for the passenger (works from inside the vehicle)', () => this.equipItem(owner, selRec.id), this.canEquipItem(owner, selRec) ? '' : 'disabled');
+                    if (selRec.equipped) mk('unequip', 'UNEQUIP', 'Deactivate the item; it stays with the passenger', () => this.unequipItem(owner, selRec.id));
+                    else mk('equip', 'EQUIP', 'Activate the item for the passenger (works from inside the vehicle)', () => this.equipItem(owner, selRec.id), this.canEquipItem(owner, selRec) ? '' : 'disabled');
                 }
                 const s = document.createElement('span'); s.className = 'item-empty'; s.textContent = '(CARRIED BY A PASSENGER — UNLOAD TO DROP / STORE IT)'; row.appendChild(s);
             } else {
-                if (def.usable && def.use) mk(def.useLabel || '▶ USE', def.desc, () => def.use(this, ent, selRec), 'deploy use-btn' + (this.targetingMode === 'airstrike' ? ' active' : '') + (def.ready && !def.ready(this, selRec) ? ' disabled' : ''));
+                if (def.usable && def.use) mk(def.useIcon || 'generic', def.useLabel || 'USE', def.desc, () => def.use(this, ent, selRec), 'deploy use-btn' + (this.targetingMode === 'airstrike' ? ' active' : '') + (def.ready && !def.ready(this, selRec) ? ' disabled' : ''));
                 if (def.equippable && ent.category === 'vehicle') {
                     // installed gear is always on; a mechanic put it there and the crew can only remove it (drop / store)
                     const s = document.createElement('span'); s.className = 'item-empty'; s.textContent = selRec.installed ? '(INSTALLED BY A MECHANIC — ALWAYS ON)' : '(NEEDS A MECHANIC TO INSTALL)'; row.appendChild(s);
                 } else if (def.equippable) {
-                    if (selRec.equipped) mk('⏏ UNEQUIP', 'Deactivate the item; it stays in the inventory', () => this.unequipItem(ent, selRec.id));
-                    else mk('✔ EQUIP', 'Activate the item\'s function for this unit', () => this.equipItem(ent, selRec.id), this.canEquipItem(ent, selRec) ? '' : 'disabled');
+                    if (selRec.equipped) mk('unequip', 'UNEQUIP', 'Deactivate the item; it stays in the inventory', () => this.unequipItem(ent, selRec.id));
+                    else mk('equip', 'EQUIP', 'Activate the item\'s function for this unit', () => this.equipItem(ent, selRec.id), this.canEquipItem(ent, selRec) ? '' : 'disabled');
                 }
-                if (def.installable && ent.type === (def.installer || 'mechanic')) mk('🔧 INSTALL ON VEHICLE [B]', 'Click a friendly vehicle or aircraft: the mechanic walks over and mounts the item (always on)', () => this.startInstallTargeting(ent, selRec.id), this.targetingMode === 'installitem' ? 'active' : '');
-                mk('⬇ DROP', 'Put the item on the ground next to the unit (deactivates it)', () => this.dropItem(ent, selRec.id));
-                mk('🏭 STORE IN HQ', 'The unit walks to the Command Center and hands the item in (Shift queues the trip)', () => this.orderStoreItem(ent, selRec.id, this.isQueueModifier(null)));
+                if (def.installable && ent.type === (def.installer || 'mechanic')) mk('install_radio', 'INSTALL ON VEHICLE [B]', 'Click a friendly vehicle or aircraft: the mechanic walks over and mounts the item (always on)', () => this.startInstallTargeting(ent, selRec.id), this.targetingMode === 'installitem' ? 'active' : '');
+                mk('drop', 'DROP', 'Put the item on the ground next to the unit (deactivates it)', () => this.dropItem(ent, selRec.id));
+                mk('store_hq', 'STORE IN HQ', 'The unit walks to the Command Center and hands the item in (Shift queues the trip)', () => this.orderStoreItem(ent, selRec.id, this.isQueueModifier(null)));
             }
             box.appendChild(row);
         }

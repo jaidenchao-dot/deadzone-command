@@ -234,14 +234,16 @@ await run('Section 6: command grid never overlaps — helicopter with a flare ke
     const grid = document.getElementById('command-grid');
     const all = Array.from(grid.querySelectorAll('.cmd-btn'));
     const live = all.filter(b => !b.classList.contains('empty'));
-    o['engineer: 16 commands (12 structures incl. HOUSING + stop / hold / pursue / strict) in a 6 x 3 grid'] = live.length === 16 && all.length === 18 && grid.classList.contains('cols6') && document.getElementById('bottom-console').classList.contains('wide-cmd') && !grid.classList.contains('scroll');
+    // V11.5: the action panel lists commands in exactly two columns (no filler buttons) and scrolls when needed
+    const nCols = (el) => getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length;
+    o['engineer: 16 commands (12 structures incl. HOUSING + stop / hold / pursue / strict) in the two-column action panel'] = live.length === 16 && all.length === 16 && nCols(grid) === 2;
     o['HOUSING [C] is among them with its population bonus in the label'] = !!document.querySelector('.cmd-btn[data-hotkey="C"]') && document.querySelector('.cmd-btn[data-hotkey="C"]').textContent.includes('HOUSING');
     o['every engineer command of V11.2 is still there (collector, barracks, battalion HQ, motor pool, armory, artillery, silo, turret, wall, gate, watchtower)'] = ['R', 'B', 'N', 'M', 'Y', 'Z', 'I', 'T', 'L', 'G', 'O'].every(k => !!document.querySelector('.cmd-btn[data-hotkey="' + k + '"]'));
     const r2 = live.map(b => b.getBoundingClientRect());
     o['the 16 buttons do not overlap and keep a readable size'] = r2.every((a, i) => r2.every((b, j) => i === j || !overlap(a, b))) && r2.every(r => r.width >= 60 && r.height >= 40);
     const rif = g.createUnit('rifleman', hq.x + 100, hq.y + 100); sync();
     g.selectedIds.clear(); g.selectedIds.add(rif.id); g.updateCommandGrid();
-    o['an ordinary selection keeps the classic 5 x 3 grid'] = grid.querySelectorAll('.cmd-btn').length === 15 && !grid.classList.contains('cols6') && !document.getElementById('bottom-console').classList.contains('wide-cmd');
+    o['an ordinary selection gets exactly its own commands, two columns'] = grid.querySelectorAll('.cmd-btn').length === grid.querySelectorAll('.cmd-btn:not(.empty)').length && grid.querySelectorAll('.cmd-btn').length >= 4 && nCols(grid) === 2;
     g.selectedIds.clear(); g.selectedIds.add(h.id); g.updateCommandGrid();
     g.consumeItem(fl); g.updateCommandGrid();
     o['using up the flare removes its button and leaves the rest in place'] = !document.querySelector('.cmd-btn[data-hotkey="N"]') && !!document.querySelector('.cmd-btn[data-hotkey="O"]');

@@ -559,12 +559,10 @@ defineGameMethods({
             }
         }
 
-        // Update 5: landed helicopters must take off before they can move
-        const landedHelis = mobile.filter(u => u.landed);
-        if (landedHelis.length > 0) {
-            this.showRadio(`${landedHelis.length} HELICOPTER(S) ON THE GROUND — TAKE OFF [O] TO MOVE.`);
-            sfx.playRadioAck('alert');
-        }
+        // Update 5: landed helicopters had to take off before they could move — V11.6: the move order lifts them off
+        // automatically (applyOrder -> ensureAirborneForMove); one that cannot fly (no fuel) reports that itself
+        const landedHelis = mobile.filter(u => u.landed && u.canFly && HELI_TYPES.has(u.type) && !this.heliFuelEmpty(u));
+        if (landedHelis.length > 0 && !queue) this.showRadio(`🛫 ${landedHelis.length === 1 ? landedHelis[0].name.toUpperCase() : landedHelis.length + ' HELICOPTERS'} LIFTING OFF — PROCEEDING TO THE DESTINATION.`);
 
         // 6. Standard Tactical Formation Move Order (Update 10: Shift appends a waypoint; V11.2: a rotated formation
         //    preview, if one is active, supplies the facing and is consumed by the order)
@@ -667,6 +665,7 @@ defineGameMethods({
     stopUnit(u) {
         if (!u || u._removed) return;
         const wasPlaneStore = u.state === 'tostore';
+        this.abortAutoTakeoff(u);   // V11.6: stopped before an automatic takeoff finished -> sets back down
         // rope pickups queued on a helicopter: the waiting soldiers are released; a hoist already on the rope finishes
         if (u.pickupQueue && u.pickupQueue.length) {
             for (const id of u.pickupQueue) { const w = this.getEntityById(id); if (w && (w.state === 'hoistwait' || w.state === 'hoist') && w.targetId === u.id) { w.state = 'idle'; w.targetId = null; } }

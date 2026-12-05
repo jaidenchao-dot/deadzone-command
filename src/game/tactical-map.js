@@ -27,11 +27,11 @@ const TAC_COMMANDS = {
         // V11: fire patterns ("sheafs"). Only the centre of the formation needs radio coverage; every aim point of a
         // spread pattern gets its own scatter zone, packed so the zones overlap and leave no gap.
         patterns: [
-            { key: 'converge', label: 'CONVERGE', icon: '◎', desc: 'Every selected weapon fires at the same coordinates (point target).' },
-            { key: 'saturate', label: 'SATURATE', icon: '⁜', desc: 'Hex-packed sheaf: the first weapon takes the centre, the others fill the rings around it — overlapping zones, no blind spot (area target). Hold R and move the mouse to turn the sheaf around its centre (release R to keep the orientation); size, spread and rules are unchanged.' },
-            { key: 'line', label: 'LINE', icon: '═', desc: 'Linear sheaf across the line of fire: aim points side by side, perpendicular to the direction from the guns — a wall of fire across an approach. Hold R and move the mouse to turn the line around the target (release R to keep the orientation).' },
-            { key: 'column', label: 'COLUMN', icon: '║', desc: 'Aim points one behind the other along the line of fire — covers a street or corridor in depth. Hold R and move the mouse to turn the column around the target.' },
-            { key: 'ring', label: 'RING', icon: '◯', desc: 'Encirclement: aim points on a tight ring whose zones meet in the middle — seals off a position without a gap. Hold R to turn the ring around its centre.' }
+            { key: 'converge', label: 'CONVERGE', icon: 'converge', desc: 'Every selected weapon fires at the same coordinates (point target).' },
+            { key: 'saturate', label: 'SATURATE', icon: 'saturate', desc: 'Hex-packed sheaf: the first weapon takes the centre, the others fill the rings around it — overlapping zones, no blind spot (area target). Hold R and move the mouse to turn the sheaf around its centre (release R to keep the orientation); size, spread and rules are unchanged.' },
+            { key: 'line', label: 'LINE', icon: 'line', desc: 'Linear sheaf across the line of fire: aim points side by side, perpendicular to the direction from the guns — a wall of fire across an approach. Hold R and move the mouse to turn the line around the target (release R to keep the orientation).' },
+            { key: 'column', label: 'COLUMN', icon: 'column', desc: 'Aim points one behind the other along the line of fire — covers a street or corridor in depth. Hold R and move the mouse to turn the column around the target.' },
+            { key: 'ring', label: 'RING', icon: 'ring', desc: 'Encirclement: aim points on a tight ring whose zones meet in the middle — seals off a position without a gap. Hold R to turn the ring around its centre.' }
         ]
     }
     // future: supply: { label: 'SUPPLY REQUEST', ... }  (not part of V11)
@@ -69,12 +69,12 @@ defineGameMethods({
 
     // ------------------------------------------------------------------ open / close ----------------------------
     bindTacticalMap() {
-        const btn = document.getElementById('btn-tacmap');
-        if (btn) btn.addEventListener('click', () => this.toggleTacticalMap());
+        // V11.6: the top-bar TAC MAP button became an entry of the Control Panel dropdown (control-panel.js)
         const close = document.getElementById('btn-tac-close');
         if (close) close.addEventListener('click', () => this.closeTacticalMap());
         const cov = document.getElementById('tac-show-coverage');
         if (cov) cov.addEventListener('change', () => { this.tacShowCoverage = cov.checked; });
+        this.bindOpsIntel();   // V11.5: Operations Intelligence tabs (sectors / survivors / mercenaries)
         // collapsible side-panel sections (state remembered like the HUD panels)
         try { this._tacCollapsed = JSON.parse(localStorage.getItem(TAC_PANEL_STORAGE) || '{}') || {}; } catch (e) { this._tacCollapsed = {}; }
         document.querySelectorAll('#tac-side .tac-sec-title[data-key]').forEach(t => {
@@ -148,7 +148,7 @@ defineGameMethods({
         WASD_CODES.forEach(k => { this.keys[k] = false; });
         this.tacFrameDiscovered();
         this._tacZoomed = true;
-        const b = document.getElementById('btn-tacmap'); if (b) b.classList.add('active-tac');
+        if (this.closeControlPanel) { this.closeControlPanel(); this.refreshControlPanel(); }   // V11.6
         // the main-map targeting / placement modes do not carry over into the planning map
         if (this.targetingMode === 'deployitem') this.targetingMode = null;
         sfx.playRadioAck('select');
@@ -162,7 +162,7 @@ defineGameMethods({
         this.tacOpen = false;
         this._tacDrag = null; this._tacHover = null;
         this.tacKeys = {}; if (this.rot && this.rot.kind === 'tac') this.rot.held = false;   // V11.2
-        const b = document.getElementById('btn-tacmap'); if (b) b.classList.remove('active-tac');
+        if (this.refreshControlPanel) this.refreshControlPanel();   // V11.6
         sfx.playRadioAck('select');
     },
 
@@ -779,7 +779,7 @@ defineGameMethods({
         // assets, grouped by type in fold-out lists (click the header to fold; ALL selects / deselects the group)
         assetsEl.innerHTML = '';
         if (!assets.length) assetsEl.innerHTML = '<div class="tac-empty">NO HOWITZER BATTERY OR MISSILE SILO BUILT</div>';
-        const groups = [{ type: 'artillery', label: 'HOWITZER BATTERIES', icon: '💣' }, { type: 'silo', label: 'MISSILE SILOS', icon: '🚀' }];
+        const groups = [{ type: 'artillery', label: 'HOWITZER BATTERIES', icon: 'b_artillery' }, { type: 'silo', label: 'MISSILE SILOS', icon: 'b_silo' }];
         for (const grp of groups) {
             const list = assets.filter(a => a.type === grp.type);
             if (!list.length) continue;
@@ -787,7 +787,9 @@ defineGameMethods({
             const folded = !!(this._tacCollapsed && this._tacCollapsed[key]);
             const nSel = list.filter(a => (this._tacSel || []).includes(a.id)).length;
             const head = document.createElement('div'); head.className = 'tac-group' + (folded ? ' folded' : '');
-            const title = document.createElement('span'); title.className = 'tg-title'; title.textContent = `${folded ? '▸' : '▾'} ${grp.icon} ${grp.label} (${list.length})${nSel ? ` · ${nSel} SELECTED` : ''}`;
+            const title = document.createElement('span'); title.className = 'tg-title'; title.textContent = `${folded ? '▸' : '▾'} `;
+            title.insertAdjacentHTML('beforeend', uiIconHTML(grp.icon, 'px-ico'));   // V11.6
+            title.appendChild(document.createTextNode(` ${grp.label} (${list.length})${nSel ? ` · ${nSel} SELECTED` : ''}`));
             title.title = 'Click to fold / unfold this group';
             title.addEventListener('click', () => this.tacToggleSection(key));
             const all = document.createElement('button'); all.className = 'tac-mode small' + (nSel === list.length ? ' selected' : ''); all.textContent = nSel === list.length ? 'NONE' : 'ALL';
@@ -815,7 +817,7 @@ defineGameMethods({
             for (const k of cmd.modes().filter(k => types.has(k.weapon))) {
                 const b = document.createElement('button');
                 b.className = 'tac-mode' + (k.key === this._tacMode ? ' selected' : '');
-                b.textContent = `${k.icon} ${k.label}`; b.title = k.desc;
+                b.innerHTML = `${uiIconHTML(k.icon, 'px-ico')}<span class="px-txt">${k.label}</span>`; b.title = k.desc;   // V11.6
                 b.addEventListener('click', () => this.tacSetMode(k.key));
                 modesEl.appendChild(b);
             }
@@ -825,7 +827,7 @@ defineGameMethods({
                 for (const pt of cmd.patterns) {
                     const b = document.createElement('button');
                     b.className = 'tac-mode small' + ((this._tacPattern || 'converge') === pt.key ? ' selected' : '');
-                    b.textContent = `${pt.icon} ${pt.label}`; b.title = pt.desc + (sel.length < 2 && pt.key !== 'converge' ? ' With one weapon the rounds scatter inside its zone.' : '');
+                    b.innerHTML = `${uiIconHTML(pt.icon, 'px-ico')}<span class="px-txt">${pt.label}</span>`; b.title = pt.desc + (sel.length < 2 && pt.key !== 'converge' ? ' With one weapon the rounds scatter inside its zone.' : '');
                     b.addEventListener('click', () => this.tacSetPattern(pt.key));
                     pr.appendChild(b);
                 }
@@ -888,5 +890,6 @@ defineGameMethods({
         }
         const note = document.getElementById('tac-note');
         if (note && this._tacNote) note.textContent = this._tacNote.t;
+        this.refreshTacIntel(force);   // V11.5 (signature-gated, only while the map is open)
     }
 });

@@ -25,9 +25,9 @@ const FIRE_SUPPORT = {
 };
 // Fire mission kinds (one list; the Tactical Map builds its command buttons from it)
 const FIRE_MISSION_KINDS = [
-    { key: 'arty_salvo',   weapon: 'artillery', label: 'SINGLE SALVO',        rounds: 1, icon: '🎯', desc: 'One 155mm shell on the designated coordinates.' },
-    { key: 'arty_barrage', weapon: 'artillery', label: 'FIRE FOR EFFECT ×6',  rounds: 6, icon: '🔁', desc: 'Six shells, one per reload, walking the dispersion pattern over the target.' },
-    { key: 'missile',      weapon: 'silo',      label: 'CRUISE MISSILE',      rounds: 1, icon: '🚀', desc: `Tactical Cruise Missile strike (${MISSILE_LAUNCH_FUEL} fuel, 155 px blast).` }
+    { key: 'arty_salvo',   weapon: 'artillery', label: 'SINGLE SALVO',        rounds: 1, icon: 'salvo', desc: 'One 155mm shell on the designated coordinates.' },
+    { key: 'arty_barrage', weapon: 'artillery', label: 'FIRE FOR EFFECT ×6',  rounds: 6, icon: 'barrage', desc: 'Six shells, one per reload, walking the dispersion pattern over the target.' },
+    { key: 'missile',      weapon: 'silo',      label: 'CRUISE MISSILE',      rounds: 1, icon: 'missile', desc: `Tactical Cruise Missile strike (${MISSILE_LAUNCH_FUEL} fuel, 155 px blast).` }
 ];
 
 defineGameMethods({
