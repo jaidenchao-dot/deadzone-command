@@ -272,7 +272,7 @@ await run('Preserved: no new zombies, formations or energy systems; version labe
     o['zombie types unchanged'] = Object.keys(ZOMBIE_DEFS).join(',') === 'walker,runner,spitter,brute,bloater,stalker,screamer,abomination' || Object.keys(ZOMBIE_DEFS).length === 8;
     o['formations unchanged (no Column)'] = !document.querySelector('[data-formation="column"]');
     o['no generator / power building'] = !BUILDING_DEFS.generator && !Object.keys(BUILDING_DEFS).some(k => /power|generator|energy/.test(k));
-    o['version label unchanged'] = GAME_VERSION === 'V11' || String(GAME_VERSION).startsWith('V11');
+    o['version label unchanged'] = GAME_VERSION === 'V13' || String(GAME_VERSION).startsWith('V11');
 `);
 
 await browser.close();

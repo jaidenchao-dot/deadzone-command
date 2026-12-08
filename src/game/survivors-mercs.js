@@ -405,7 +405,7 @@ defineGameMethods({
         const camp = this.mercCamps.find(c => c.id === bunker.campId);
         if (!camp) return;
         camp.alive = false;
-        this.particles.push({ x: bunker.x, y: bunker.y, radius: 20, expandRate: 300, color: '#ffa657', life: 0.7, maxLife: 0.7 });
+        this.spawnExplosion(bunker.x, bunker.y, 56, 'building', { quiet: true, noDecal: true });   // V13: pixel-art blast (was an expanding ring)
         this.decals.push({ x: bunker.x, y: bunker.y, radius: 40, color: 'rgba(10, 12, 15, 0.7)' });
         // The gang's stockpile spills out as a recoverable supply cache
         this.entities.push({

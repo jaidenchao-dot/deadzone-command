@@ -7,6 +7,17 @@ import { fileURLToPath } from 'url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 
+// V13: the static fallback labels in index.html (page <title>, HUD version tag) are stamped from the single source of
+// truth — GAME_TITLE / GAME_VERSION in src/data/config.js — so a stale hard-coded version can never ship again
+{
+    const cfg = fs.readFileSync(path.join(root, 'src/data/config.js'), 'utf8');
+    const ver = (cfg.match(/const GAME_VERSION = '([^']+)'/) || [])[1];
+    const title = (cfg.match(/const GAME_TITLE = '([^']+)'/) || [])[1];
+    if (!ver || !title) throw new Error('GAME_TITLE / GAME_VERSION not found in src/data/config.js');
+    const esc = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    html = html.replace(new RegExp(esc + ' V\\d+(?:\\.\\d+)?', 'g'), `${title} ${ver}`);
+}
+
 // stylesheet -> inline <style>
 html = html.replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, href) =>
     `<style>\n${fs.readFileSync(path.join(root, href), 'utf8')}</style>`);

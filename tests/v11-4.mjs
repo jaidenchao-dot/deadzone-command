@@ -449,7 +449,7 @@ await run('Section 5: Armory -> Technology Tree', {}, `
     o['it stays locked until every prerequisite is researched, then becomes available'] = node('__test').classList.contains('locked') && g.buyTech('__test') === false && (g.upgrades.armor = true, g._techSig = null, g.refreshTechTree(), node('__test').classList.contains('available')) && g.buyTech('__test') === true && g.upgrades.__test === true;
     g.closeTechTree(); TECH_TREE.pop(); TECH_BRANCHES.pop(); delete UPGRADE_DEFS.__test; delete g.upgrades.__test; g._techBuilt = false;
     o['no new technology, research timer or resource was introduced'] = TECH_TREE.filter(n => n.kind === 'upgrade').length === 2 && TECH_TREE.every(n => n.time === undefined);
-    o['the version label is unchanged'] = GAME_VERSION === 'V11' && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V11';
+    o['the version label is unchanged'] = GAME_VERSION === 'V13' && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V13';
     step(3);
     o['the game keeps running'] = g.running === true;
     return o;`);

@@ -24,8 +24,8 @@ const FX = {
         missile:   { fire: 16, smoke: 12, debris: 22, spark: 20, flash: 0.7,  ring: 1,   sound: 1.7,  shake: 2.2 },
         vehicle:   { fire: 8,  smoke: 7,  debris: 12, spark: 10, flash: 0.5,  ring: 0.8, sound: 1.1,  shake: 0.8 },
         building:  { fire: 9,  smoke: 8,  debris: 14, spark: 8,  flash: 0.45, ring: 0.7, sound: 1.1,  shake: 0.9 },
-        bloater:   { fire: 0,  smoke: 3,  debris: 6,  spark: 10, flash: 0.4,  ring: 1,   sound: 0.6,  shake: 0, color: '#c3e04a', smokeColor: '#5a6a2a' },
-        acid:      { fire: 0,  smoke: 1,  debris: 2,  spark: 6,  flash: 0.3,  ring: 0.5, sound: 0,    shake: 0, color: '#7ee787', smokeColor: '#3f5a2a' },
+        bloater:   { fire: 0,  smoke: 3,  debris: 6,  spark: 10, flash: 0.4,  ring: 1,   sound: 0.6,  shake: 0, color: '#c3e04a', smokeColor: '#5a6a2a', pal: 'bloater' },
+        acid:      { fire: 0,  smoke: 1,  debris: 2,  spark: 6,  flash: 0.3,  ring: 0.5, sound: 0,    shake: 0, color: '#7ee787', smokeColor: '#3f5a2a', pal: 'acid' },
         flame:     { fire: 3,  smoke: 1,  debris: 0,  spark: 4,  flash: 0.35, ring: 0,   sound: 0,    shake: 0 }
     },
     // peak knockback impulse (px/s) at the blast centre, per kind
@@ -33,8 +33,40 @@ const FX = {
     KB_MAX: 300,            // px/s — with the 5.5/s decay a living unit slides at most ~55 px (about one building)
     THROW_MAX: 72,          // px — the farthest a body is ever thrown by a blast (one building, ~2 tiles)
     // weapons whose splash damage uses the continuous distance falloff (the cruise missile passes 'missile')
-    FALLOFF_WEAPONS: new Set(['artillery', 'hellfire', 'rockets', 'missile'])
+    FALLOFF_WEAPONS: new Set(['artillery', 'hellfire', 'rockets', 'missile']),
+    // V13: what the ground / structure at the impact throws up (visual only — damage never depends on it)
+    //   debris: chunk colours · dust: palette of the ground dust ring · plume: soil column strength
+    //   sparks: spark multiplier · glints: glass shards · water: splash instead of crater, dust & debris
+    MATERIALS: {
+        soil:     { debris: ['#5a4a36', '#6b5940', '#3f3326', '#7a6a52'], hi: '#8f7c5e', dust: 'dustSoil', plume: 1, sparks: 0.5 },
+        asphalt:  { debris: ['#2a2e34', '#3a3f47', '#1f2329', '#4b525c'], hi: '#5f656d', dust: 'dustConcrete', plume: 0.25, sparks: 1 },
+        concrete: { debris: ['#8b949e', '#6e7681', '#a8b0b8', '#4b525c'], hi: '#c9d1d9', dust: 'dustConcrete', plume: 0.2, sparks: 1 },
+        brick:    { debris: ['#8a4b3a', '#a35d45', '#6b3a2d', '#c08060'], hi: '#d49a7a', dust: 'dustBrick', plume: 0.3, sparks: 0.6 },
+        metal:    { debris: ['#6e7681', '#8b949e', '#a35d29', '#3a3f47'], hi: '#d0d7de', dust: 'dustConcrete', plume: 0.15, sparks: 2.2 },
+        glass:    { debris: ['#8b949e', '#4b525c', '#6e7681', '#a5d6ff'], hi: '#e6f4ff', dust: 'dustConcrete', plume: 0.2, sparks: 1.2, glints: 1 },
+        water:    { debris: ['#dff1ff', '#b4d8f0', '#ffffff', '#86b6d8'], hi: '#ffffff', dust: 'spray', plume: 0, sparks: 0, water: true }
+    },
+    // V13: every explosion has a few extra stages on top of the V10.1 counts (dust ring, embers) — per kind
+    STAGES: {
+        micro:     { dust: 0,  ember: 0, life: 0.6 },
+        small:     { dust: 4,  ember: 1, life: 0.75 },
+        cannon:    { dust: 7,  ember: 3, life: 0.95 },
+        rockets:   { dust: 6,  ember: 3, life: 0.9 },
+        hellfire:  { dust: 7,  ember: 3, life: 0.95 },
+        artillery: { dust: 10, ember: 5, life: 1.15 },
+        bomb:      { dust: 12, ember: 6, life: 1.25 },
+        missile:   { dust: 18, ember: 10, life: 1.5 },
+        vehicle:   { dust: 7,  ember: 5, life: 1.05 },
+        building:  { dust: 9,  ember: 4, life: 1.1 },
+        bloater:   { dust: 5,  ember: 0, life: 0.8 },
+        acid:      { dust: 2,  ember: 0, life: 0.6 },
+        flame:     { dust: 0,  ember: 3, life: 0.6 }
+    },
+    WIND: 7                 // px/s — smoke drifts gently east so plumes lean instead of rising as columns
 };
+// V13: compact bursts for small explosive rounds (30mm autocannon) — no sound, no crater, no shake
+FX.KINDS.micro = { fire: 1, smoke: 1, debris: 2, spark: 3, flash: 0.5, ring: 0, sound: 0, shake: 0 };
+FX.KB.micro = 0;
 
 defineGameMethods({
     // ------------------------------------------------------------------ damage falloff --------------------------
@@ -58,55 +90,127 @@ defineGameMethods({
     },
 
     // ------------------------------------------------------------------ explosions ------------------------------
-    // x,y: centre · R: the real damage radius · kind: FX.KINDS key · opts: { global, quiet, scale }
+    // x,y: centre (the REAL impact point) · R: the real damage radius · kind: FX.KINDS key
+    // opts: { global, quiet, scale, material, noDecal }
+    // V13: one shared framework, four stages, drawn with pixel-art sprites (sprites-v13.js) instead of circles:
+    //   1. impact   — spiky flash + white-hot core, sparks
+    //   2. expansion — a cluster of irregular fireballs bursting outward (hot -> burning -> cooling), each turning into
+    //                  dark smoke as it burns out; material debris (soil clods, concrete chips, brick, metal, glass,
+    //                  water droplets) thrown up and out under gravity
+    //   3. smoke & dust — delayed smoke puffs rising and leaning with the wind, a ground dust ring rolling outward,
+    //                  a soil plume on earth, spray on water
+    //   4. dissipation — everything fades on staggered lifetimes (embers drift up and wink out, debris settles)
+    // Size, counts and lifetimes scale with the weapon's real blast radius and FX kind; per-blast randomness (shape,
+    // lobes, timing, intensity ±12%) never changes the scale class and never touches damage (purely visual).
     spawnExplosion(x, y, R, kind = 'cannon', opts = {}) {
         const K = FX.KINDS[kind] || FX.KINDS.cannon;
-        const rad = Math.max(12, R || 12) * (opts.scale || 1);
+        const ST = FX.STAGES[kind] || FX.STAGES.cannon;
+        const rad = Math.max(kind === 'micro' ? 6 : 12, R || 12) * (opts.scale || 1);
         const visible = opts.global || this.isWorldPointVisible(x, y);
         if (K.sound > 0 && !opts.quiet) (opts.global ? sfx : sfx.at(x, y)).playExplosion(K.sound, kind);
-        // crater / scorch (always — it is remembered ground state)
-        if (K.fire > 0 || kind === 'bloater') {
-            this.decals.push({ x, y, radius: rad * 0.42, color: kind === 'bloater' ? 'rgba(110, 138, 44, 0.35)' : 'rgba(15, 17, 20, 0.55)' });
-            if (rad >= 50) this.decals.push({ x, y, radius: rad * 0.22, color: 'rgba(8, 9, 11, 0.6)' });
+        const matKey = opts.material || this.surfaceMaterialAt(x, y);
+        const M = FX.MATERIALS[matKey] || FX.MATERIALS.concrete;
+        // crater / scorch (always — it is remembered ground state); water swallows the blast instead
+        if (!opts.noDecal && (K.fire > 0 || kind === 'bloater') && !M.water) {
+            if (kind === 'bloater') this.decals.push({ x, y, radius: rad * 0.42, color: 'rgba(110, 138, 44, 0.35)' });
+            else this.decals.push({ x, y, radius: rad * 0.42, color: 'rgba(15, 17, 20, 0.55)', k: 'cr', m: matKey === 'soil' ? 'soil' : 'paved', v: Math.floor(Math.random() * 3) });
             while (this.decals.length > 140) this.decals.shift();
         }
         if (!visible) return;
-        const b = this.fxBudget();
-        const col = K.color || '#ffa657';
-        // 1. flash core
-        this.addParticle({ x, y, radius: rad * K.flash, flash: true, color: K.color ? K.color : '#fff3c4', life: 0.1, maxLife: 0.1 });
-        // 2. shock ring
-        if (K.ring > 0) this.addParticle({ x, y, radius: rad * 0.15, expandRate: rad * 3.2 * K.ring, ring: true, color: col, life: 0.28, maxLife: 0.28 });
-        // 3. fireballs: expand outward, rise a little, burn down through white -> orange -> dark red
-        const nf = Math.round(K.fire * b);
-        for (let i = 0; i < nf; i++) {
-            const a = Math.random() * Math.PI * 2, d = Math.random() * rad * 0.45, sp = 20 + Math.random() * rad * 0.9;
-            this.addParticle({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 14, fire: true, drag: 3.5,
-                radius: rad * (0.12 + Math.random() * 0.16), grow: rad * (0.5 + Math.random() * 0.5), life: 0.3 + Math.random() * 0.3, maxLife: 0.6 });
+        // nothing is spawned for blasts far off-screen (the scar above is still remembered)
+        if (!opts.global && !this.fxNearView(x, y, rad + 160)) return;
+        const z = this.cam.zoom || 1;
+        const b = this.fxBudget() * (z < 0.7 ? 0.7 : 1);   // zoomed far out: fewer, the same size
+        if (b <= 0) { if (K.shake > 0) this.addShake(K.shake, x, y); return; }
+        const rnd = Math.random;
+        const J = 0.88 + rnd() * 0.24;                       // intensity jitter — bounded, so a grenade never looks like a shell
+        const sf = Math.max(0.55, Math.min(1.7, Math.sqrt(rad / 60)));   // lifetime scale
+        const lobeA = rnd() * Math.PI * 2, lobe = rnd() * 0.6;            // debris / fire lean to one side
+        const tint = K.color;                                // bloater / acid bursts keep their sickly colours
+        const ang = () => (rnd() < lobe ? lobeA + (rnd() - 0.5) * 1.6 : rnd() * Math.PI * 2);
+        const cnt = (n) => { const v = n * b * J; return Math.floor(v) + (rnd() < v % 1 ? 1 : 0); };
+        // --- stage 1: impact flash, white-hot core, sparks
+        if (!tint) {
+            this.addParticle({ x, y, radius: rad * K.flash * (0.95 + rnd() * 0.15), flash: true, v: Math.floor(rnd() * 4), life: 0.1, maxLife: 0.1 });
+            if (K.fire > 0) this.addParticle({ x, y, fire: true, heat: 1, v: Math.floor(rnd() * 3), radius: rad * 0.26, grow: rad * 0.5, life: 0.16 * sf, maxLife: 0.16 * sf });
+        } else {
+            this.addParticle({ x, y, smoke: true, pal: K.pal || 'acid', alpha: 0.85, v: Math.floor(rnd() * 3), radius: rad * 0.35, expandRate: rad * 1.6, life: 0.3, maxLife: 0.3 });
         }
-        // 4. sparks
-        const ns = Math.round(K.spark * b);
+        const ns = cnt(K.spark * (M.water ? 0.2 : (0.6 + 0.4 * M.sparks)));
         for (let i = 0; i < ns; i++) {
-            const a = Math.random() * Math.PI * 2, sp = 120 + Math.random() * rad * 4.5;
-            this.addParticle({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, spark: true, drag: 2.5, color: i % 3 ? '#ffd166' : '#fff3c4', life: 0.18 + Math.random() * 0.28, maxLife: 0.46 });
+            const a = ang(), sp = 120 + rnd() * rad * 4.5;
+            this.addParticle({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, spark: true, drag: 2.5, color: tint || (i % 3 ? '#ffd166' : '#fff3c4'), life: 0.16 + rnd() * 0.28, maxLife: 0.44 });
         }
-        // 5. debris: thrown up and out, falls back under gravity
-        const nd = Math.round(K.debris * b);
+        // --- stage 2: fireball cluster — 2-3 sub-centres make the cloud lumpy, never round
+        const nf = cnt(K.fire * (M.water ? 0.5 : 1));
+        const subs = [];
+        for (let s = 0; s < 2 + Math.floor(rnd() * 2); s++) { const a = rnd() * Math.PI * 2, d = rnd() * rad * 0.22; subs.push([x + Math.cos(a) * d, y + Math.sin(a) * d]); }
+        for (let i = 0; i < nf; i++) {
+            const [sx0, sy0] = subs[i % subs.length];
+            const a = ang(), d = rnd() * rad * 0.32, sp = rad * (0.5 + rnd() * 1.1);
+            const life = (0.32 + rnd() * 0.38) * sf;
+            this.addParticle({ x: sx0 + Math.cos(a) * d, y: sy0 + Math.sin(a) * d, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 16, fire: true, drag: 4, toSmoke: !M.water,
+                v: Math.floor(rnd() * 3), radius: rad * (0.12 + rnd() * 0.16) * J, grow: rad * (0.5 + rnd() * 0.55), delay: rnd() * 0.06, life, maxLife: life });
+        }
+        // debris: material chunks thrown up and out (droplets on water)
+        const nd = cnt(K.debris * (M.water ? 1.3 : 1));
         for (let i = 0; i < nd; i++) {
-            const a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * rad * 2.6;
-            this.addParticle({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, z: 2, vz: 90 + Math.random() * rad * 3.2, g: true, debris: true,
-                size: 2 + Math.random() * 2.5, color: i % 4 === 0 ? '#ffa657' : (i % 3 ? '#8b949e' : '#3a3f47'), life: 0.9 + Math.random() * 0.9, maxLife: 1.8 });
+            const a = ang(), sp = (M.water ? 20 : 40) + rnd() * rad * (M.water ? 1.2 : 2.6);
+            const col = tint ? (i % 2 ? tint : (K.smokeColor || tint)) : (i % 6 === 0 && K.fire > 0 && !M.water ? '#ffa657' : M.debris[i % M.debris.length]);
+            this.addParticle({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, z: 2, vz: (M.water ? 140 : 90) + rnd() * rad * (M.water ? 4.2 : 3.2), g: true, debris: true, drop: !!M.water,
+                size: (M.water ? 1.5 : 2) + rnd() * (M.water ? 1.5 : 2.5), color: col, hi: M.hi, life: 0.9 + rnd() * 0.9, maxLife: 1.8 });
         }
-        // 6. smoke column: starts after the fireball, drifts up, expands and thins out
-        const nm = Math.round(K.smoke * b);
+        if (M.glints && !tint) for (let i = 0; i < cnt(K.debris * 0.6); i++) {
+            const a = ang(), sp = 60 + rnd() * rad * 2.2;
+            this.addParticle({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, z: 2, vz: 60 + rnd() * 160, g: true, debris: true, glint: true, size: 1, color: '#c9e8ff', life: 0.8 + rnd() * 0.6, maxLife: 1.4 });
+        }
+        // soil plume: dark earth thrown up in a column that falls back as dust
+        if (M.plume > 0 && !tint && K.fire > 0) {
+            for (let i = 0; i < cnt(K.debris * 0.35 * M.plume); i++) {
+                const life = (0.7 + rnd() * 0.7) * sf;
+                this.addParticle({ x: x + (rnd() - 0.5) * rad * 0.4, y: y + (rnd() - 0.5) * rad * 0.2, vx: (rnd() - 0.5) * rad * 0.8, vy: -rad * (0.9 + rnd() * 1.3), drag: 3.2, smoke: true, pal: M.dust, alpha: 0.7,
+                    v: Math.floor(rnd() * 4), radius: rad * (0.1 + rnd() * 0.1), expandRate: rad * 0.35, delay: 0.02 + rnd() * 0.08, life, maxLife: life });
+            }
+        }
+        // --- stage 3: smoke puffs (after the fireball) and the ground dust / spray ring
+        const nm = cnt(K.smoke * (M.water ? 0.5 : 1));
         for (let i = 0; i < nm; i++) {
-            const a = Math.random() * Math.PI * 2, d = Math.random() * rad * 0.4;
-            this.addParticle({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, vx: (Math.random() - 0.5) * 16, vy: -10 - Math.random() * 20, smoke: true, delay: 0.08 + Math.random() * 0.25,
-                radius: rad * (0.16 + Math.random() * 0.18), expandRate: rad * (0.25 + Math.random() * 0.2), color: K.smokeColor || (i % 2 ? '#3a3f47' : '#4b525c'),
-                life: 1.3 + Math.random() * 1.4, maxLife: 2.7 });
+            const a = rnd() * Math.PI * 2, d = rnd() * rad * 0.4;
+            const life = (1.4 + rnd() * 1.6) * sf;
+            this.addParticle({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, vx: (rnd() - 0.5) * 16 + FX.WIND, vy: -10 - rnd() * 20, smoke: true, delay: 0.1 + rnd() * 0.35,
+                pal: tint ? (K.pal || 'acid') : (M.water ? 'spray' : (i % 3 === 0 ? 'smokeGrey' : 'smoke')), alpha: tint ? 0.5 : 0.5, v: Math.floor(rnd() * 4),
+                radius: rad * (0.16 + rnd() * 0.18), expandRate: rad * (0.22 + rnd() * 0.2), life, maxLife: life });
         }
-        // 7. camera shake for the big ones
+        const ndust = cnt(ST.dust * K.ring);
+        for (let i = 0; i < ndust; i++) {
+            const a = (i / Math.max(1, ndust)) * Math.PI * 2 + rnd() * 0.5, sp = rad * (1.2 + rnd() * 0.9);
+            const life = (0.8 + rnd() * 0.8) * sf;
+            this.addParticle({ x: x + Math.cos(a) * rad * 0.25, y: y + Math.sin(a) * rad * 0.2, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.8, drag: 3, smoke: true, ground: true,
+                pal: tint ? (K.pal || 'acid') : M.dust, alpha: M.water ? 0.55 : 0.36, v: Math.floor(rnd() * 4), radius: rad * (0.1 + rnd() * 0.08), expandRate: rad * 0.3, delay: 0.03 + rnd() * 0.06, life, maxLife: life });
+        }
+        // --- stage 4: embers drifting up out of the cloud (they wink out one by one)
+        if (!tint && !M.water) for (let i = 0; i < cnt(ST.ember); i++) {
+            const a = rnd() * Math.PI * 2, d = rnd() * rad * 0.45;
+            const life = (0.8 + rnd() * 0.9) * sf;
+            this.addParticle({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, vx: (rnd() - 0.5) * 30 + FX.WIND, vy: -20 - rnd() * 35, drag: 0.8, ember: true, delay: 0.1 + rnd() * 0.3, life, maxLife: life });
+        }
+        // camera shake for the big ones
         if (K.shake > 0) this.addShake(K.shake, x, y);
+    },
+
+    // V13: is a world point (with margin) anywhere near the current view? (no effects for blasts far off-screen)
+    fxNearView(x, y, pad) {
+        const z = this.cam.zoom || 1;
+        if (!this.canvas || !this.canvas.width) return true;
+        return x > this.cam.x - pad && x < this.cam.x + this.canvas.width / z + pad && y > this.cam.y - pad && y < this.cam.y + this.canvas.height / z + pad;
+    },
+
+    // V13: crater decal (pixel-art scar from sprites-v13.js; legacy decals without a key keep their flat disc)
+    drawCraterDecal(ctx, d) {
+        const D = Math.max(6, d.radius * 2);
+        const spr = fxCraterSprite(d.m === 'soil' ? 'soil' : 'paved', fxSizeIdx(D), (d.v || 0) % 3);
+        const s = Math.round(D);
+        ctx.drawImage(spr, Math.round(d.x - s / 2), Math.round(d.y - s / 2), s, s);
     },
 
     // Short, restrained shake: magnitude scales with the blast and fades with distance from the view centre.
@@ -410,7 +514,12 @@ defineGameMethods({
                 ctx.globalAlpha = fade;
                 ctx.translate(w.x, w.y); ctx.rotate(w.a);
                 if (spr) ctx.drawImage(spr, -spr.width / 2, -spr.height / 2);
-                if (w.fire > 0) { ctx.rotate(-w.a); const f = 0.6 + Math.sin(performance.now() * 0.02 + w.x) * 0.4; ctx.globalAlpha = 0.55 * f; ctx.fillStyle = '#ffa657'; ctx.beginPath(); ctx.arc(2, -2, 4 + f * 3, 0, Math.PI * 2); ctx.fill(); }
+                if (w.fire > 0) {
+                    // V13: a flickering pixel flame instead of a glowing disc
+                    ctx.rotate(-w.a); const f = 0.6 + Math.sin(performance.now() * 0.02 + w.x) * 0.4; ctx.globalAlpha = 0.65 + 0.3 * f;
+                    const D = Math.round(8 + f * 6), spr = fxBlobSprite(f > 0.55 ? 'fireBurn' : 'fireCool', fxSizeIdx(D), ((performance.now() / 120) | 0) % 3);
+                    ctx.drawImage(spr, Math.round(2 - D / 2), Math.round(-2 - D / 2 - f * 2), D, D);
+                }
             }
             ctx.restore();
         }
@@ -461,11 +570,14 @@ defineGameMethods({
 
     // ------------------------------------------------------------------ particles ------------------------------
     // Generic particle integration (replaces the V5 loop): drag, gravity (z / vz), delayed smoke, expansion.
+    // V13: dead particles are compacted in one pass (no per-removal splice), a burnt-out fireball leaves a puff of dark
+    // smoke behind (bright -> dark transition), water droplets vanish where they land, smoke growth slows as it thins.
     updateParticles(dt) {
         const ps = this.particles;
-        for (let i = ps.length - 1; i >= 0; i--) {
+        let w = 0, born = null;
+        for (let i = 0; i < ps.length; i++) {
             const pt = ps[i];
-            if (pt.delay > 0) { pt.delay -= dt; continue; }
+            if (pt.delay > 0) { pt.delay -= dt; ps[w++] = pt; continue; }
             if (pt.drag) { const k = Math.max(0, 1 - pt.drag * dt); pt.vx *= k; pt.vy *= k; }
             pt.x += (pt.vx || 0) * dt;
             pt.y += (pt.vy || 0) * dt;
@@ -474,40 +586,64 @@ defineGameMethods({
                 pt.z += pt.vz * dt;
                 if (pt.z <= 0) {
                     pt.z = 0;
-                    if (pt.vz < -60 && !pt.bounced) { pt.bounced = true; pt.vz = -pt.vz * 0.3; pt.vx *= 0.5; pt.vy *= 0.5; }
+                    if (pt.drop) pt.life = 0;   // V13: a droplet falls back into the water
+                    else if (pt.vz < -60 && !pt.bounced) { pt.bounced = true; pt.vz = -pt.vz * 0.3; pt.vx *= 0.5; pt.vy *= 0.5; }
                     else { pt.vz = 0; pt.vx = 0; pt.vy = 0; pt.g = false; pt.life = Math.min(pt.life, 0.5 + Math.random() * 0.6); if (pt.gib) { this.decals.push({ x: pt.x, y: pt.y, radius: 2 + Math.random() * 2, color: 'rgba(92, 24, 34, 0.55)' }); while (this.decals.length > 140) this.decals.shift(); } }
                 }
             }
-            if (pt.expandRate) pt.radius += pt.expandRate * dt;
+            if (pt.expandRate) pt.radius += pt.expandRate * dt * (pt.smoke ? 0.45 + 0.55 * Math.max(0, pt.life / (pt.maxLife || 1)) : 1);
             if (pt.grow) { pt.radius += pt.grow * dt * (pt.life / pt.maxLife); }
             pt.life -= dt;
-            if (pt.life <= 0) ps.splice(i, 1);
+            if (pt.life > 0) { ps[w++] = pt; continue; }
+            if (pt.toSmoke && ps.length < FX.MAX_PARTICLES * 0.8 && Math.random() < 0.65) {
+                const life = 1 + Math.random() * 1.2;
+                (born || (born = [])).push({ x: pt.x, y: pt.y, vx: (pt.vx || 0) * 0.3 + FX.WIND, vy: -12 - Math.random() * 14, smoke: true, pal: Math.random() < 0.6 ? 'smoke' : 'smokeGrey', alpha: 0.4,
+                    v: Math.floor(Math.random() * 4), radius: pt.radius * 0.95, expandRate: pt.radius * 0.7, life, maxLife: life });
+            }
         }
+        ps.length = w;
+        if (born) for (const p of born) this.addParticle(p);
+    },
+
+    // V13: palette for a smoke particle that only carries a colour (trails, wreck smoke, launch clouds)
+    smokePalFor(pt) {
+        if (pt.pal) return pt.pal;
+        const c = typeof pt.color === 'string' && pt.color[0] === '#' ? parseInt(pt.color.slice(1, 3), 16) : 0x40;
+        pt.pal = c >= 0x70 ? 'smokeLight' : 'smoke';
+        return pt.pal;
     },
 
     // Draws one particle (world space). Called by the main renderer for every visible particle.
+    // V13: fire, smoke, dust, spray and flashes are pixel-art sprites (sprites-v13.js) chosen from the size table
+    // closest to the particle's real size and drawn on whole pixels — no plain circles for explosion effects.
     renderParticle(ctx, pt) {
         const f = Math.max(0, pt.life / (pt.maxLife || 0.5));
         if (pt.delay > 0) return;
         if (pt.text) {
             ctx.globalAlpha = f; ctx.font = 'bold 16px VT323, monospace'; ctx.fillStyle = pt.color; ctx.fillText(pt.text, pt.x - 28, pt.y);
         } else if (pt.smoke) {
-            ctx.globalAlpha = f * 0.42; ctx.fillStyle = pt.color;
-            ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2); ctx.fill();
-            ctx.globalAlpha = f * 0.18; ctx.fillStyle = '#6e7681';
-            ctx.beginPath(); ctx.arc(pt.x - pt.radius * 0.25, pt.y - pt.radius * 0.3, pt.radius * 0.55, 0, Math.PI * 2); ctx.fill();
+            // fade in quickly, hold, then thin out slowly over the last 60% of its life
+            const age = (pt.maxLife || 1) - pt.life;
+            const a0 = pt.alpha !== undefined ? pt.alpha : 0.48;
+            ctx.globalAlpha = a0 * Math.min(1, age / 0.14) * (f < 0.6 ? f / 0.6 : 1);
+            const D = Math.max(3, pt.radius * 2), s = Math.round(D);
+            ctx.drawImage(fxBlobSprite(this.smokePalFor(pt), fxSizeIdx(D), (pt.v || 0) & 3), Math.round(pt.x - s / 2), Math.round(pt.y - s / 2), s, s);
         } else if (pt.fire) {
-            // layered fireball: dark smoky rim, orange body, yellow heart, white-hot core — cooling as it burns out
-            const r = pt.radius;
-            ctx.globalAlpha = Math.min(1, f * 1.3) * 0.55; ctx.fillStyle = f > 0.3 ? '#8a3a16' : '#3a1a12';
-            ctx.beginPath(); ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2); ctx.fill();
-            ctx.globalAlpha = Math.min(1, f * 1.4) * 0.9; ctx.fillStyle = f > 0.55 ? '#ff8c42' : (f > 0.3 ? '#d9541e' : '#6a2414');
-            ctx.beginPath(); ctx.arc(pt.x - r * 0.08, pt.y - r * 0.1, r * 0.72, 0, Math.PI * 2); ctx.fill();
-            if (f > 0.35) { ctx.globalAlpha = Math.min(1, (f - 0.35) * 1.8); ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(pt.x - r * 0.12, pt.y - r * 0.15, r * 0.42, 0, Math.PI * 2); ctx.fill(); }
-            if (f > 0.6) { ctx.globalAlpha = Math.min(1, (f - 0.6) * 2.5); ctx.fillStyle = '#fff8e0'; ctx.beginPath(); ctx.arc(pt.x - r * 0.15, pt.y - r * 0.18, r * 0.2, 0, Math.PI * 2); ctx.fill(); }
+            // burns down through three heat stages: white-hot -> burning orange -> cooling red-brown
+            const heat = pt.heat !== undefined ? pt.heat * f : f;
+            const pal = heat > 0.62 ? 'fireHot' : (heat > 0.3 ? 'fireBurn' : 'fireCool');
+            ctx.globalAlpha = Math.min(1, f * 2.4);
+            const D = Math.max(3, pt.radius * 2), s = Math.round(D);
+            ctx.drawImage(fxBlobSprite(pal, fxSizeIdx(D), (pt.v || 0) % 3), Math.round(pt.x - s / 2), Math.round(pt.y - s / 2), s, s);
         } else if (pt.flash) {
-            ctx.globalAlpha = f * 0.85; ctx.fillStyle = pt.color;
-            ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = Math.min(1, 0.35 + f * 0.65);
+            const D = Math.max(4, pt.radius * 2 * (0.85 + 0.3 * (1 - f))), s = Math.round(D);
+            ctx.drawImage(fxFlashSprite(fxSizeIdx(D), (pt.v || 0) & 3), Math.round(pt.x - s / 2), Math.round(pt.y - s / 2), s, s);
+        } else if (pt.ember) {
+            const on = ((pt.life * 22) | 0) % 3 !== 0;
+            ctx.globalAlpha = f * (on ? 1 : 0.45);
+            ctx.fillStyle = f > 0.5 ? '#ffd166' : '#ff8c42';
+            ctx.fillRect(Math.round(pt.x), Math.round(pt.y), f > 0.7 ? 2 : 1, f > 0.7 ? 2 : 1);
         } else if (pt.ring) {
             ctx.globalAlpha = f * 0.8; ctx.strokeStyle = pt.color; ctx.lineWidth = 1 + 3 * f;
             ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2); ctx.stroke();
@@ -519,9 +655,16 @@ defineGameMethods({
             ctx.beginPath(); ctx.moveTo(pt.x, pt.y); ctx.lineTo(pt.x - pt.vx * 0.03, pt.y - pt.vy * 0.03); ctx.stroke();
         } else if (pt.debris) {
             const z = pt.z || 0;
-            if (z > 1) { ctx.globalAlpha = 0.25; ctx.fillStyle = '#000'; ctx.fillRect(pt.x - 1, pt.y, pt.size, 1); }
+            const sz = Math.max(1, Math.round(pt.size)), x = Math.round(pt.x - sz / 2), y = Math.round(pt.y - z - sz / 2);
+            if (z > 1) { ctx.globalAlpha = 0.25; ctx.fillStyle = '#000'; ctx.fillRect(Math.round(pt.x - 1), Math.round(pt.y), sz, 1); }
+            if (pt.glint) { ctx.globalAlpha = Math.min(1, f * 2) * (((pt.life * 18) | 0) % 2 ? 1 : 0.35); ctx.fillStyle = pt.color; ctx.fillRect(x, y, 1, 1); return; }
             ctx.globalAlpha = Math.min(1, f * 2); ctx.fillStyle = pt.color;
-            ctx.fillRect(pt.x - pt.size / 2, pt.y - z - pt.size / 2, pt.size, pt.size);
+            ctx.fillRect(x, y, sz, sz);
+            // V13: chunky fragment — lit top-left pixel, dark bottom edge
+            if (sz >= 2 && !pt.gib) {
+                ctx.fillStyle = pt.hi || '#c9d1d9'; ctx.fillRect(x, y, 1, 1);
+                if (sz >= 3) { ctx.fillStyle = 'rgba(0, 0, 0, 0.35)'; ctx.fillRect(x, y + sz - 1, sz, 1); }
+            }
         } else {
             ctx.globalAlpha = f; ctx.fillStyle = pt.color;
             ctx.fillRect(pt.x - 1.5, pt.y - 1.5, pt.size || 3, pt.size || 3);

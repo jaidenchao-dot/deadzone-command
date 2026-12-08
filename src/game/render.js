@@ -19,6 +19,7 @@ defineGameMethods({
         ctx.fillRect(0, 0, cw, ch);
 
         if (!this.terrain || this.terrain.length === 0 || !this.fog || this.fog.length === 0) return;
+        this._rFrame = (this._rFrame || 0) + 1;   // V13: render frame counter (building cache budget / LRU)
 
         const z = this.cam.zoom || 1.0;
         const viewW = cw / z;
@@ -54,21 +55,50 @@ defineGameMethods({
                 }
                 // V11.1: the designed island carries per-tile render metadata (lane markings, deck direction)
                 const meta = (!this.infinite && this.layout.meta) ? this.layout.meta[r * MAP_COLS + c] : -1;
-                const spr = tile === 'bridge' ? (meta === NYC_META.deckV ? SpriteBank.tile_bridge_v : SpriteBank.tile_bridge_h)
-                          : (tile === 'mainland' ? SpriteBank.tile_mainland[(c * 7 + r * 13) % SpriteBank.tile_mainland.length] : SpriteBank['tile_' + tile]);
+                // V13: 9 variants per ground type (brightness tone from smooth noise × detail layout from a hash) so the
+                // city never shows one repeated tile; mainland / checkpoint keep their own art
+                const vkey = tile === 'bridge' ? (meta === NYC_META.deckV ? 'bridge_v' : 'bridge_h') : tile;
+                const vset = SpriteBank.tileVariants && SpriteBank.tileVariants[vkey];
+                const spr = vset ? vset[v13TileVariant(c, r, vset.length)]
+                          : (tile === 'bridge' ? (meta === NYC_META.deckV ? SpriteBank.tile_bridge_v : SpriteBank.tile_bridge_h)
+                          : (tile === 'mainland' ? SpriteBank.tile_mainland[(c * 7 + r * 13) % SpriteBank.tile_mainland.length] : SpriteBank['tile_' + tile]));
                 if (spr) ctx.drawImage(spr, px, py);
+                // V13: terrain transitions — grass spilling over paving, kerbs & gutters along the roads
+                if (SpriteBank.tileEdges && (tile === 'road' || tile === 'sidewalk' || tile === 'plaza' || tile === 'quay')) {
+                    const tRow = this.terrain[r], up = this.terrain[r - 1], dn = this.terrain[r + 1];
+                    const nN = up ? up[c] : undefined, nS = dn ? dn[c] : undefined, nW = tRow[c - 1], nE = tRow[c + 1];
+                    const E = SpriteBank.tileEdges, hv = (c * 3 + r * 5) & 1;
+                    if (nN === 'park') ctx.drawImage(E.grass.n[hv], px, py);
+                    if (nS === 'park') ctx.drawImage(E.grass.s[hv], px, py);
+                    if (nW === 'park') ctx.drawImage(E.grass.w[hv], px, py);
+                    if (nE === 'park') ctx.drawImage(E.grass.e[hv], px, py);
+                    if (tile === 'sidewalk' || tile === 'plaza') {
+                        if (nN === 'road') ctx.drawImage(E.curb.n[0], px, py);
+                        if (nS === 'road') ctx.drawImage(E.curb.s[0], px, py);
+                        if (nW === 'road') ctx.drawImage(E.curb.w[0], px, py);
+                        if (nE === 'road') ctx.drawImage(E.curb.e[0], px, py);
+                    } else if (tile === 'road') {
+                        const kerb = (v) => v === 'sidewalk' || v === 'plaza';
+                        if (kerb(nN)) ctx.drawImage(E.gutter.n[hv], px, py);
+                        if (kerb(nS)) ctx.drawImage(E.gutter.s[hv], px, py);
+                        if (kerb(nW)) ctx.drawImage(E.gutter.w[hv], px, py);
+                        if (kerb(nE)) ctx.drawImage(E.gutter.e[hv], px, py);
+                    }
+                }
 
                 if (tile === 'water' || tile === 'quay') {
                     // V11.1: shoreline — a pale lapping edge on the water side of the island and far shores, a dark
-                    // seawall cap on the quay side
+                    // seawall cap on the quay side (V13: the lapping edge is irregular pixel foam)
                     const tRow = this.terrain[r], up = this.terrain[r - 1], dn = this.terrain[r + 1];
                     const isW = (v) => v === 'water';
                     if (tile === 'water') {
-                        ctx.fillStyle = 'rgba(120, 170, 200, 0.22)';
-                        if (up && !isW(up[c]) && up[c] !== undefined) ctx.fillRect(px, py, TILE_SIZE, 2);
-                        if (dn && !isW(dn[c]) && dn[c] !== undefined) ctx.fillRect(px, py + TILE_SIZE - 2, TILE_SIZE, 2);
-                        if (!isW(tRow[c - 1]) && tRow[c - 1] !== undefined) ctx.fillRect(px, py, 2, TILE_SIZE);
-                        if (!isW(tRow[c + 1]) && tRow[c + 1] !== undefined) ctx.fillRect(px + TILE_SIZE - 2, py, 2, TILE_SIZE);
+                        const E = SpriteBank.tileEdges, hv = (c * 5 + r * 3) & 1;
+                        if (E) {
+                            if (up && !isW(up[c]) && up[c] !== undefined) ctx.drawImage(E.foam.n[hv], px, py);
+                            if (dn && !isW(dn[c]) && dn[c] !== undefined) ctx.drawImage(E.foam.s[hv], px, py);
+                            if (!isW(tRow[c - 1]) && tRow[c - 1] !== undefined) ctx.drawImage(E.foam.w[hv], px, py);
+                            if (!isW(tRow[c + 1]) && tRow[c + 1] !== undefined) ctx.drawImage(E.foam.e[hv], px, py);
+                        }
                     } else {
                         ctx.fillStyle = '#20262d';
                         if (up && isW(up[c])) ctx.fillRect(px, py, TILE_SIZE, 3);
@@ -78,16 +108,16 @@ defineGameMethods({
                     }
                 } else if (tile === 'road' && meta >= 0) {
                     if (meta === NYC_META.avC && r % 2 === 0) {
-                        ctx.fillStyle = 'rgba(210, 153, 34, 0.45)';
+                        ctx.fillStyle = this.laneMarkColor(c, r, 0.45);
                         ctx.fillRect(px + 14, py + 4, 2, 10); ctx.fillRect(px + 17, py + 4, 2, 10);
                     } else if (meta === NYC_META.stC && c % 2 === 0) {
-                        ctx.fillStyle = 'rgba(210, 153, 34, 0.45)';
+                        ctx.fillStyle = this.laneMarkColor(c, r, 0.45);
                         ctx.fillRect(px + 4, py + 14, 10, 2); ctx.fillRect(px + 4, py + 17, 10, 2);
                     } else if (meta === NYC_META.avE && r % 2 === 0) {
-                        ctx.fillStyle = 'rgba(210, 153, 34, 0.4)';
+                        ctx.fillStyle = this.laneMarkColor(c, r, 0.4);
                         ctx.fillRect(px + 30, py + 4, 2, 10);
                     } else if (meta === NYC_META.stE && c % 2 === 0) {
-                        ctx.fillStyle = 'rgba(210, 153, 34, 0.4)';
+                        ctx.fillStyle = this.laneMarkColor(c, r, 0.4);
                         ctx.fillRect(px + 4, py + 30, 10, 2);
                     } else if (meta === NYC_META.cross) {
                         // crosswalk bars at the intersection's edges
@@ -107,11 +137,11 @@ defineGameMethods({
                     const isAvCenter = this.infinite ? (c % INF_CHUNK === 1) : this.layout.avenueCenters.includes(c);
                     const isStCenter = this.infinite ? (r % INF_CHUNK === 1) : this.layout.streetCenters.includes(r);
                     if (isAvCenter && !isStCenter && r % 2 === 0) {
-                        ctx.fillStyle = 'rgba(210, 153, 34, 0.45)';
+                        ctx.fillStyle = this.laneMarkColor(c, r, 0.45);
                         ctx.fillRect(px + 14, py + 4, 2, 10);
                         ctx.fillRect(px + 17, py + 4, 2, 10);
                     } else if (isStCenter && !isAvCenter && c % 2 === 0) {
-                        ctx.fillStyle = 'rgba(210, 153, 34, 0.45)';
+                        ctx.fillStyle = this.laneMarkColor(c, r, 0.45);
                         ctx.fillRect(px + 4, py + 14, 10, 2);
                         ctx.fillRect(px + 4, py + 17, 10, 2);
                     } else if (isAvCenter && isStCenter) {
@@ -196,8 +226,11 @@ defineGameMethods({
         ctx.restore();
 
         // 3. Ground Decals (Craters & Blood Splatters)
+        const dx0 = this.cam.x - 80, dx1 = this.cam.x + viewW + 80, dy0 = this.cam.y - 80, dy1 = this.cam.y + viewH + 80;
         for (const d of this.decals) {
             if (!d.revealed) continue;
+            if (d.x < dx0 || d.x > dx1 || d.y < dy0 || d.y > dy1) continue;
+            if (d.k === 'cr') { this.drawCraterDecal(ctx, d); continue; }   // V13: pixel-art crater
             ctx.fillStyle = d.color;
             ctx.beginPath();
             ctx.arc(d.x, d.y, d.radius, 0, Math.PI * 2);
@@ -234,73 +267,14 @@ defineGameMethods({
             }
             if (!anyExplored) continue;
             if (this.infinite && !this.renderChunks.has(b._ck)) {
-                // Update 7: low-detail building block beyond the render ring
+                // Update 7: low-detail building block beyond the render ring (V13: only the sections still standing)
                 ctx.fillStyle = b.roofCol;
-                ctx.fillRect(b.x, b.y, b.pxW, b.pxH);
+                if (b.cells) this.forEachStandingRun(b, (c, r, w, h) => ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, w * TILE_SIZE, h * TILE_SIZE));
+                else ctx.fillRect(b.x, b.y, b.pxW, b.pxH);
                 continue;
             }
-
-            // Drop shadow
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
-            ctx.fillRect(b.x + 8, b.y + 8, b.pxW, b.pxH);
-
-            // Base structure footprint
-            ctx.fillStyle = b.wallCol;
-            ctx.fillRect(b.x, b.y, b.pxW, b.pxH);
-
-            // Extruded 2.5D rooftop offset
-            const roofOff = Math.min(18, Math.floor(b.heightPx * 0.5));
-            ctx.fillStyle = b.roofCol;
-            ctx.fillRect(b.x - roofOff * 0.35, b.y - roofOff, b.pxW, b.pxH);
-
-            // Rooftop parapet border & HVAC / Helipad / Damaged roof details
-            ctx.strokeStyle = '#161b22';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(b.x - roofOff * 0.35, b.y - roofOff, b.pxW, b.pxH);
-
-            const rx = b.x - roofOff * 0.35;
-            const ry = b.y - roofOff;
-
-            if (b.kind === 'skyscraper') {
-                // Steel curtain-wall grid & shattered skylight
-                ctx.fillStyle = '#1c2530';
-                ctx.fillRect(rx + 12, ry + 12, b.pxW - 24, b.pxH - 24);
-                ctx.strokeStyle = '#485666';
-                ctx.lineWidth = 1;
-                ctx.strokeRect(rx + 12, ry + 12, b.pxW - 24, b.pxH - 24);
-                // Red aviation warning beacon on skyscraper corner
-                ctx.fillStyle = (Math.floor(performance.now() / 600) % 2 === 0) ? '#f85149' : '#5a1e1e';
-                ctx.fillRect(rx + 5, ry + 5, 4, 4);
-            } else if (b.kind === 'brownstone') {
-                // Rooftop water tower & stairwell bulkhead
-                ctx.fillStyle = '#3a241f';
-                ctx.fillRect(rx + 10, ry + 10, 18, 14);
-                ctx.fillStyle = '#8c6239';
-                ctx.beginPath();
-                ctx.arc(rx + b.pxW - 18, ry + 18, 8, 0, Math.PI * 2);
-                ctx.fill();
-            } else {
-                // Industrial HVAC vents & skylights
-                ctx.fillStyle = '#2d333b';
-                ctx.fillRect(rx + 14, ry + 14, 20, 14);
-                ctx.fillStyle = '#58a6ff';
-                ctx.globalAlpha = 0.25;
-                ctx.fillRect(rx + 42, ry + 16, b.pxW - 56, 12);
-                ctx.globalAlpha = 1.0;
-            }
-
-            // Street-facing lit/broken windows along lower facade
-            for (let wx = b.x + 8; wx < b.x + b.pxW - 10; wx += 14) {
-                ctx.fillStyle = ((wx + b.y) % 28 === 0) ? 'rgba(242, 204, 96, 0.28)' : '#0d1117';
-                ctx.fillRect(wx, b.y + b.pxH - 6, 7, 4);
-            }
-
-            // Subtle landmark rooftop stencil
-            if (z >= 0.75) {
-                ctx.font = '12px VT323, monospace';
-                ctx.fillStyle = 'rgba(230, 237, 243, 0.42)';
-                ctx.fillText(b.label, rx + 6, ry + b.pxH - 6);
-            }
+            // V13: detailed facades / roofs, weathering and localised damage, painted once into a cached canvas
+            this.renderCityStructure(ctx, b, z);
         }
 
         // 6. Y-Sorted Entities (Hives, Military Buildings, Vehicles, Infantry, Zombies)
@@ -709,6 +683,14 @@ defineGameMethods({
             ctx.fillStyle = 'rgba(63, 185, 80, 0.14)';
             ctx.fillRect(bx, by, bw, bh);
         }
+    },
+
+    // V13: worn lane paint — each marked tile keeps its own fade (some dashes nearly gone), from a fixed hash
+    laneMarkColor(c, r, a) {
+        const cache = this._laneCols || (this._laneCols = {});
+        const k = (v13Hash(c, r, 41) & 7);
+        const key = a + ':' + k;
+        return cache[key] || (cache[key] = `rgba(210, 153, 34, ${(a * (k === 0 ? 0.35 : 0.68 + k * 0.05)).toFixed(3)})`);
     },
 
     // Update 10: Food Delivery operating zone (shown while the runner is selected or while it is being drawn)

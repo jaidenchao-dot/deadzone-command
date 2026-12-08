@@ -47,6 +47,7 @@ defineGameMethods({
         this.fog = [];
         this.cityStructures = [];
         this.cityProps = [];
+        this.resetCityDestruction();   // V13: a fresh map starts intact (a save re-applies its damage afterwards)
 
         const avenues = L.avenues, streets = L.streets;
         const isAv = (c) => avenues.some(([a, b]) => c >= a && c <= b);

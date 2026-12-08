@@ -337,7 +337,10 @@ defineGameMethods({
             // V11.6: Control Panel dropdown state (interface only)
             'cpOpen', '_cpBound',
             // V11.7: laser beams are render-only (burning state — game.burning + enemy fields — IS saved)
-            'beams']);
+            'beams',
+            // V13: building art cache, structure index, collapse queue & smoke bookkeeping (the damage itself — structDamage — IS saved)
+            '_sIdx', '_sIdxList', '_sIdxLen', '_sIdxCols', '_sCacheList', '_sBuildFrame', '_sBuilds', '_collapseQ', '_smolderList', '_smolderT',
+            '_collapseSfxT', '_rFrame', '_laneCols']);
         const state = {};
         for (const key of Object.keys(this)) {
             if (skip.has(key)) continue;
@@ -497,8 +500,12 @@ defineGameMethods({
         this.corpses = []; this.wrecks = []; this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false, noFog: false };
         // V11: a save that predates special items / missions must not inherit them from the previous session either
         this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this.burning = []; this.beams = []; this._flaresPlaced = false; this.tacOrigin = null; this.nextItemId = 1; this.nextMissionId = 1;
+        // V13: a save without structural damage (any pre-V13 save) starts with every city building intact
+        this.structDamage = {};
         // scalar & array state
         for (const [key, v] of Object.entries(data.state)) this[key] = v;
+        // V13: re-apply saved building damage to the regenerated map (opened tiles) before the nav grid is rebuilt
+        this.restoreStructDamage();
         // Update 10: older saves get defaults for the new systems; V10 saves are validated
         this.upgrades = this.upgrades || { ballistics: false, armor: false };
         // V11.3: the Column formation no longer exists — a save that was using it continues with a LINE (rotate it with R)

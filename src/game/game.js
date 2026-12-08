@@ -105,6 +105,7 @@ class DeadzoneRTSGame {
         initSprites();
         initSpritesHD();          // Update 10.1: high-detail pass over every sprite (same keys / sizes / pivots)
         initSpritesV117();        // V11.7: player-building detail pass + turret specialization mounts (same keys / sizes)
+        initSpritesV13();         // V13: terrain variants & transitions, street-prop weathering (explosion sheets are lazy)
         this.bindEvents();
         this.applyVersionLabels();
         this.initPanelToggles();
@@ -626,6 +627,8 @@ class DeadzoneRTSGame {
         // Update 10.1: blast knockback on living units, thrown bodies, crashing aircraft, wreck smoke, corpse expiry
         this.updateKnockback(dt);
         this.updateCorpses(dt);
+        // V13: pending structural collapses of city buildings & smouldering ruins
+        this.updateCityDestruction(dt);
         // V11: special item ownership sweep & fire mission bookkeeping
         this.updateSpecialItems(dt);
         this.updateFireMissions(dt);

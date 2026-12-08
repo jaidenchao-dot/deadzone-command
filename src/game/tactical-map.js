@@ -462,6 +462,7 @@ defineGameMethods({
             let seen = false;
             for (let rr = b.r; rr < b.r + b.h && !seen; rr++) for (let cc2 = b.c; cc2 < b.c + b.w; cc2++) if (this.fog[rr] && this.fog[rr][cc2] > 0) { seen = true; break; }
             if (!seen) continue;
+            if (b.cells) { g.fillStyle = TAC_STYLE.struct; this.forEachStandingRun(b, (c, r, w, h) => g.fillRect(c - c0, r - r0, w, h)); continue; }   // V13: damaged block
             g.fillStyle = TAC_STYLE.struct; g.fillRect(b.c - c0, b.r - r0, b.w, b.h);
             g.fillStyle = TAC_STYLE.structLine; g.fillRect(b.c - c0, b.r - r0, b.w, 1); g.fillRect(b.c - c0, b.r - r0, 1, b.h);
         }

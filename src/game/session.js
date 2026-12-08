@@ -21,6 +21,7 @@ defineGameMethods({
         this.selectedIds.clear();
         this.controlGroups = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
         this.terrain = []; this.blockedGrid = []; this.fog = []; this.cityStructures = []; this.cityProps = []; this.districts = [];
+        this.resetCityDestruction();   // V13
         this.chunks = null; this.chunkRT = null; this.activeChunks = null; this.renderChunks = null; this._loadQueue = []; this._districtIndex = null;
         this.gridCells = null; this.gridBuilt = false; this.entityById = null;
         this.navBlocked = null; this.navClear = null; this._navKey = null; this.alertStr = null;

@@ -240,9 +240,9 @@ await run('Developer cheats: Infinite Resources, Instant Build, Instant Troop Pr
 await run('Interface: version label, collapsible panels, animation & sprite coverage, old saves', {}, `
     const hq = g.getHqEntity();
     clearZone(hq.x, hq.y, 1200);
-    o['central version constant'] = GAME_VERSION === 'V11' && GAME_TITLE === 'DEADZONE COMMAND';
-    o['home screen title shows DEADZONE COMMAND V11'] = document.querySelector('#start-modal .modal-title').textContent.replace(/\\s+/g, ' ').trim() === 'DEADZONE COMMAND V11';
-    o['page title and HUD tag carry the version'] = document.title.startsWith('DEADZONE COMMAND V11') && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V11';
+    o['central version constant'] = GAME_VERSION === 'V13' && GAME_TITLE === 'DEADZONE COMMAND';
+    o['home screen title shows DEADZONE COMMAND V13'] = document.querySelector('#start-modal .modal-title').textContent.replace(/\\s+/g, ' ').trim() === 'DEADZONE COMMAND V13';
+    o['page title and HUD tag carry the version'] = document.title.startsWith('DEADZONE COMMAND V13') && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V13';
     // panels
     const toggles = document.querySelectorAll('.panel-toggle');
     // V11.5: the bottom console is gone — selection card, action panel, minimap, controls column, resources, status
@@ -290,6 +290,7 @@ await run('Infinite Map Mode: effects, bodies and cheats', { worldMode: 'infinit
     const hq = g.getHqEntity();
     const ix = hq.x + INF_CHUNK * TILE_SIZE - 20, iy = hq.y;   // right on a chunk boundary
     const z0 = dummy('walker', ix, iy), z1 = dummy('walker', ix + 36, iy); sync();
+    g.panCameraToWorld(ix, iy);   // V13: blasts far off-screen spawn no particles (the damage never depended on it)
     g.applyProjectileImpact({ x: ix, y: iy, splash: 76, damage: 125, weapon: 'artillery', faction: 'player' });
     o['artillery falloff & explosion work across a chunk boundary'] = 1e6 - z0.hp === 125 && 1e6 - z1.hp > 0 && 1e6 - z1.hp < 125 && g.particles.length > 0;
     step(0.5);

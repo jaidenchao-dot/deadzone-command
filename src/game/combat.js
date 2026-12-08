@@ -76,6 +76,12 @@ defineGameMethods({
                 // Update 10.1: staged explosion (flash, fireball, shock ring, sparks, debris, smoke, crater) sized to
                 // the weapon's real blast radius — replaces the V5 flash / ring / smoke set
                 this.spawnExplosion(p.x, p.y, p.splash, p.weapon);
+                // V13: the city's buildings take localised structural damage around the ACTUAL impact point, from the
+                // weapon's own damage & blast radius (entity damage below is unchanged)
+                this.damageCityStructuresAt(p.x, p.y, p.splash, p.damage);
+            } else if (p.weapon === 'autocannon') {
+                // V13: 30mm HE rounds burst as compact pixel-art puffs (no sound / crater / shove — visuals only)
+                this.spawnExplosion(p.x, p.y, Math.max(8, p.splash), 'micro', { quiet: true, noDecal: true });
             } else {
                 this.spawnImpactParticles(p.x, p.y, p.weapon === 'acid' ? '#7ee787' : (p.weapon === 'flame' ? '#ff9b42' : '#ffa657'), p.weapon === 'flame' ? 7 : 12);
             }
@@ -124,7 +130,9 @@ defineGameMethods({
         const blastRadius = 155;
         // Update 10.1: the biggest explosion in the game (global: always drawn & heard), deep crater, camera shake
         this.spawnExplosion(wx, wy, blastRadius, 'missile', { global: true });
-        this.decals.push({ x: wx, y: wy, radius: 52, color: 'rgba(10, 12, 15, 0.72)' });
+        const mat = this.surfaceMaterialAt(wx, wy);
+        if (mat !== 'water') { this.decals.push({ x: wx, y: wy, radius: 52, color: 'rgba(10, 12, 15, 0.72)', k: 'cr', m: mat === 'soil' ? 'soil' : 'paved', v: 1 }); while (this.decals.length > 140) this.decals.shift(); }
+        this.damageCityStructuresAt(wx, wy, blastRadius, 780);   // V13: the strike guts every city section near the impact
         this.raiseAlert(wx, wy, 3);
 
         const hits = [];

@@ -262,7 +262,7 @@ await run('Section 5: Tactical Map — Operations Intelligence (sectors, survivo
 
 await run('Section 6: main menu briefing and Field Manual', {}, `
     o['the briefing is short and states the premise'] = menuText.length < 420 && /CITY HAS FALLEN/i.test(menuText) && /Survive the hordes\\. Rebuild your stronghold\\. Take back the city\\./.test(menuText);
-    o['the version label still reads DEADZONE COMMAND V11'] = document.querySelector('#start-modal .modal-title').textContent.replace(/\\s+/g, ' ').trim() === 'DEADZONE COMMAND V11' && $('version-tag').textContent === 'DEADZONE COMMAND V11';
+    o['the version label still reads DEADZONE COMMAND V13'] = document.querySelector('#start-modal .modal-title').textContent.replace(/\\s+/g, ' ').trim() === 'DEADZONE COMMAND V13' && $('version-tag').textContent === 'DEADZONE COMMAND V13';
     const man = document.querySelector('[data-panel="manual"]');
     o['the detailed instructions moved to a FIELD MANUAL tab (controls, hotkeys, every update)'] = !!document.querySelector('.home-tab[data-tab="manual"]') && /Controls:/.test(man.textContent) && /Hold R/.test(man.textContent) && /V11\\.4/.test(man.textContent) && /Shift/.test(man.textContent);
     o['the city name follows the chosen map in both tabs'] = $('brief-city').textContent === $('brief-city-2').textContent && $('brief-city').textContent.length > 2;

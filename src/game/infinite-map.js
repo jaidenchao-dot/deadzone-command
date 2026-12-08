@@ -54,6 +54,7 @@ defineGameMethods({
         this.fog = [];
         this.cityStructures = [];
         this.cityProps = [];
+        this.resetCityDestruction();   // V13
         this.districts = [];
         this.chunks = new Map();
         this.chunkRT = new Map();
@@ -191,6 +192,7 @@ defineGameMethods({
             }
         }
         const rt = { cx, cy, structs: d.structs, props: d.props, base: nb.slice(), nb, cl, biome: d.biome, dirty: true };
+        this.applyChunkStructDamage(rt);   // V13: destroyed sections of this chunk's buildings stay destroyed (collision + nav)
         this.chunkRT.set(k, rt);
         this._navLastK = null;
         for (const st of d.structs) this.cityStructures.push(st);

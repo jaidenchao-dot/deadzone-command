@@ -609,7 +609,7 @@ await run('Sections 13-14: heavy ammunition capacity & automatic HQ resupply', {
     const inv = Object.assign({}, sv.inventory); g.openHome('saves'); g.saveToSlot('slot1', false); g.loadFromSlot('slot1'); g.closeHome();
     const sv3 = g.entities.find(e => e.id === sv.id);
     o['saves keep every ammunition count exactly'] = !!sv3 && AMMO_ORDER.every(t => Math.floor(sv3.inventory[t]) === Math.floor(inv[t]));
-    o['the version label is unchanged (V11 — the owner numbers one behind the prompts)'] = GAME_VERSION === 'V11' && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V11';
+    o['the version label reads the central constant (V13 since the V13 update)'] = GAME_VERSION === 'V13' && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V13';
     return o;`);
 
 await run('Infinite Map Mode: housing, gates, tent, artillery tiers, auto resupply, horde response & saves', { worldMode: 'infinite' }, `

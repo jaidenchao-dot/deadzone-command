@@ -48,7 +48,8 @@ defineGameMethods({
             // City skyscrapers & buildings on radar
             for (const b of this.cityStructures) {
                 bc.fillStyle = '#57606a';
-                bc.fillRect((b.c - M.c0) * sx, (b.r - M.r0) * sy, b.w * sx, b.h * sy);
+                // V13: only the sections still standing
+                this.forEachStandingRun(b, (c, r, w, h) => bc.fillRect((c - M.c0) * sx, (r - M.r0) * sy, w * sx, h * sy));
             }
             this._miniCacheAt = now;
         }

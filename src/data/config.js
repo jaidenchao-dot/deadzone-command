@@ -3,7 +3,7 @@
 // ============================================================================
 // Update 10.1: single source of truth for the displayed version (home screen title, page title, HUD tag)
 const GAME_TITLE = 'DEADZONE COMMAND';
-const GAME_VERSION = 'V11';   // V11: special items, Radio, Tactical Map & fire support
+const GAME_VERSION = 'V13';   // V13: the ONE place the displayed version lives (title screen, page title, HUD tag; the build stamps index.html from it)
 const TILE_SIZE = 32;
 let MAP_COLS = 96;
 let MAP_ROWS = 96;

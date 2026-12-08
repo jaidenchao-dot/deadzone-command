@@ -390,7 +390,7 @@ await run('Fog of War cheat & cheat menu', {}, `
     g.setCheat('noFog', false);
     o['the other cheats still work (Instant Build)'] = (() => { g.setCheat('instantBuild', true); g.scrap = 9999; g.fuel = 9999; g.buildPlacementType = 'watchtower'; g.tryPlaceBuilding(hq.x + 260, hq.y + 40); const b = g.entities.find(e => e.type === 'watchtower'); g.setCheat('instantBuild', false); return !!b && !b.underConstruction; })();
     g.toggleCheatMenu(false);
-    o['the version label is unchanged'] = GAME_VERSION === 'V11' && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V11';
+    o['the version label is unchanged'] = GAME_VERSION === 'V13' && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V13';
     return o;`);
 
 await run('Infinite Map Mode: Humvees, Fog of War cheat on generated chunks, tactical framing, Q & rotation', { worldMode: 'infinite' }, `
