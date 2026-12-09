@@ -27,6 +27,7 @@ defineGameMethods({
     supplyNeeds(target, passive = false, out = {}) {
         if (target.ammoMax) {
             for (const t of Object.keys(target.ammoMax)) {
+                if (t === 'bombs' && target.type === 'bomber') continue;   // V13: Bombers are rearmed only at an Airbase
                 if (passive && target.ammo[t] > target.ammoMax[t] * 0.85) continue;
                 const need = Math.floor(target.ammoMax[t] - target.ammo[t]);
                 if (need > 0) out[t] = (out[t] || 0) + need;
@@ -65,6 +66,7 @@ defineGameMethods({
         let total = 0;
         if (target.ammoMax) {
             for (const t of Object.keys(target.ammoMax)) {
+                if (t === 'bombs' && target.type === 'bomber') continue;   // V13: no bombs from supply vehicles / the HQ
                 if (passive && target.ammo[t] > target.ammoMax[t] * 0.85) continue;
                 const need = Math.floor(target.ammoMax[t] - target.ammo[t]);
                 const q = give(t, need);

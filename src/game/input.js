@@ -30,6 +30,7 @@ defineGameMethods({
         bindSet('set-fuel', 'fuel', true);
         bindSet('set-infinite', 'infiniteStart', true);
         bindSet('set-autosave', 'autosave', true);
+        bindSet('set-confirmdismantle', 'confirmDismantle', true);   // V13: Confirm Building Dismantling
         bindSet('set-showfps', 'showFps', true);   // V13: applies at once (applyFpsSetting via refreshSettingsUI)
         bindSet('set-inf-render', 'infRender', false, v => +v);
         bindSet('set-inf-load', 'infLoad', false, v => +v);
@@ -176,6 +177,7 @@ defineGameMethods({
                     this.targetingMode = null;
                     this.zoneDrag = null;
                     this._airstrikeAngle = null; if (this.rot) this.rot.held = false;   // V11.2
+                    this._bombUnitIds = null; this._carpetAngle = null;                 // V13
                     this.showRadio('TARGETING CANCELLED.');
                     this.updateCommandGrid();
                     return;
@@ -308,6 +310,13 @@ defineGameMethods({
             }
             // V11.6: an open Control Panel dropdown closes on Esc / Q before anything else reacts to them
             if (this.cpOpen && (e.code === 'Escape' || e.code === 'KeyQ')) { e.preventDefault(); this.closeControlPanel(); return; }
+            // V13 (bomber payloads): a confirmation dialog / the payload screen — Esc / Q cancel (never confirm), Space
+            // pauses, no other hotkey reaches the game while it is open (a stray X can never dismantle twice)
+            if (this.confirmOpen || this.payloadOpen) {
+                if (e.code === 'Escape' || e.code === 'KeyQ') { e.preventDefault(); this.cancelActiveAction(); }
+                else if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
+                return;
+            }
             // V11: the Tactical Map is a planning screen — only its own keys (and pause) work while it is open
             // V11.2: + WASD moves its camera, R rotates a LINE / COLUMN sheaf, Q cancels the pending target
             if (this.tacOpen) {
@@ -362,6 +371,7 @@ defineGameMethods({
                 this.targetingMode = null;
                 this.zoneDrag = null;
                 this.formPreview = null; this._formCache = null; this._airstrikeAngle = null; if (this.rot) this.rot.held = false;   // V11.2
+                this._bombUnitIds = null; this._carpetAngle = null;   // V13: Bomber targeting
                 this.updateRotateButtonUI();
                 this.updateCommandGrid();
             } else if (e.code === 'KeyJ' && !e.ctrlKey && !e.metaKey && !e.altKey) {

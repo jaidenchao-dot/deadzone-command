@@ -1177,3 +1177,40 @@ html, body {
 #fps-meter.low { color: #f2cc60; }
 #fps-meter.bad { color: #ff7b72; }
 #fps-meter.off { display: none; }
+
+/* V13 (bomber payloads): Airbase payload manager & the generic confirmation dialog */
+#payload-modal { position: fixed; inset: 0; background: rgba(5, 8, 8, 0.88); z-index: 47; display: flex; align-items: center; justify-content: center; padding: 10px; }
+#pl-frame { width: 100%; max-width: 1040px; max-height: 92vh; display: flex; flex-direction: column; background: #0d0f0c; border: 2px solid #8a6d2c; border-radius: 6px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.85); overflow: hidden; }
+#pl-headbar { height: 40px; min-height: 40px; display: flex; align-items: center; gap: 14px; padding: 0 12px; background: linear-gradient(180deg, #241d10 0%, #15110a 100%); border-bottom: 1px solid #8a6d2c; white-space: nowrap; }
+#pl-headbar .pl-wtitle { color: #ffe2a8; font-size: 20px; letter-spacing: 3px; }
+#pl-headbar .logs-spacer { flex: 1; }
+#pl-body { flex: 1; overflow-y: auto; padding: 10px 14px; color: #c9d1d9; }
+.pl-title { font-size: 20px; color: #ffd166; letter-spacing: 1px; }
+.pl-cur { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.pl-chip { font-size: 14px; padding: 1px 7px; border: 1px solid #4b3d1d; border-radius: 3px; background: #17130b; color: #e6d3a3; }
+.pl-job { display: flex; align-items: center; gap: 10px; margin: 6px 0; font-size: 15px; color: #7ee787; }
+.pl-bar { flex: 1; height: 8px; background: #1b221c; border: 1px solid #2e4a35; min-width: 120px; }
+.pl-fill { height: 100%; background: #7ee787; }
+.pl-table { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.pl-row { display: grid; grid-template-columns: 40px 1fr 200px 250px; gap: 10px; align-items: center; padding: 6px 8px; background: #121410; border: 1px solid #2c2a1d; border-left: 4px solid #4b3d1d; border-radius: 3px; }
+.pl-row.current { border-color: #ffd166; border-left-color: #ffd166; background: #1a1709; }
+.pl-icon img { width: 32px; height: 32px; image-rendering: pixelated; }
+.pl-name { font-size: 18px; color: #ffe2a8; }
+.pl-line { font-size: 14px; line-height: 1.15; color: #a9b1ba; }
+.pl-line.warn { color: #ff9b7a; }
+.pl-stock { font-size: 14px; color: #c9d1d9; }
+.pl-stored { color: #7ee787; }
+.pl-price { color: #8b949e; }
+.pl-acts { display: flex; flex-direction: column; gap: 4px; }
+.pl-acts button { font-size: 14px; white-space: normal; text-align: left; }
+.pl-acts button:disabled { opacity: 0.45; cursor: not-allowed; }
+.pl-note { margin-top: 10px; font-size: 14px; color: #8b949e; }
+#confirm-modal { position: fixed; inset: 0; background: rgba(5, 8, 8, 0.72); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 10px; }
+#confirm-frame { width: 100%; max-width: 520px; background: #0d1110; border: 2px solid #3d6b5a; border-radius: 6px; padding: 14px 16px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.85); }
+#confirm-frame.danger { border-color: #d0453a; box-shadow: 0 0 0 1px #4a1512, 0 18px 50px rgba(0, 0, 0, 0.85); }
+#confirm-title { font-size: 24px; color: #e6ffef; letter-spacing: 1px; margin-bottom: 8px; }
+#confirm-frame.danger #confirm-title { color: #ff7b72; }
+#confirm-body p { margin: 0 0 6px; font-size: 16px; line-height: 1.2; color: #c9d1d9; }
+#confirm-body p.warn { color: #ffa657; }
+#confirm-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
+.confirm-btn.danger { border-color: #d0453a; color: #ffb3ab; }

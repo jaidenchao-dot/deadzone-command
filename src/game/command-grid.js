@@ -518,6 +518,8 @@ defineGameMethods({
                         action: () => this.deployStoredAircraft(ab, true, i)
                     } : { icon: 'runway_empty', label: `RUNWAY ${i + 1}`, title: `Runway bay ${i + 1} (empty)`, cost: 'Empty', desc: 'Right-click this Airbase with a plane selected to land & park it here. Planes can only land at an Airbase runway.', disabled: true };
                 }
+                this.airbasePayloadSlots(ab, place);   // V13: MANAGE BOMBER PAYLOAD per parked Bomber
+                this.bindPayloadModal();
             } else if (sharedBldType === 'artillery') {
                 const autoTiles = Math.round(this.artilleryAutoRange() / TILE_SIZE);
                 slots[0] = {
@@ -732,12 +734,13 @@ defineGameMethods({
                 title: `Dismantle Structure${dismantlable.length > 1 ? ` (x${dismantlable.length})` : ''}`,
                 cost: dismantlable.some(b => b.underConstruction) ? 'Blueprints refund up to 100%, finished structures 60%' : 'Refunds 60% Scrap & Fuel',
                 desc: 'Deconstruct selected structure(s) and salvage construction resources (60% when finished; an untouched blueprint refunds everything). Cancelling a site also releases the engineers working on it.',
-                action: () => this.dismantleSelectedBuildings()
+                action: () => this.requestDismantle()   // V13: confirmation (Settings → Confirm Building Dismantling)
             };
         }
 
         // V13: HAVOC Marines (stimulant, remove equipment, Obliteration) and soldiers carrying a HAVOC box (equip) —
         // placed last so they always take free slots and never displace an existing command
+        if (hasMobile) this.bomberCommandSlots(selected, place);   // V13: altitude / Auto Drop / Drop Bomb / Target Location
         if (hasMobile) this.havocCommandSlots(selected, place);
 
         const tooltip = document.getElementById('cmd-tooltip');

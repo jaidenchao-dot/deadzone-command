@@ -107,6 +107,7 @@ defineGameMethods({
         if (def.isAir && !def.hasRotor) v.bank = 0;      // fixed-wing banking
         this.initLogistics(v);
         this.initMagazine(v);
+        if (type === 'bomber') this.initBomber(v, true);   // V13: payload (Default, factory load), altitude 5,000m, Auto Drop
         this.entities.push(v);
         return v;
     },

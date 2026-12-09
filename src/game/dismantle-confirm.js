@@ -1,0 +1,97 @@
+'use strict';
+// V13 (bomber payload update): a small generic confirmation dialog (`#confirm-modal`) and the building dismantle
+// confirmation that uses it.
+// • showConfirmDialog({ title, lines, buttons: [{ label, cls, cancel, action }], danger }) — text is set with
+//   textContent only; the first click on any button closes the dialog and runs that button's action exactly once
+//   (double clicks never run two actions). Q / Esc close it like the button marked `cancel` (rotation-controls.js
+//   CANCEL_STEPS 'confirm'; input.js blocks the other hotkeys while it is open). `confirmOpen` is not saved.
+// • requestDismantle(): captures the exact building ids at request time. Settings → Confirm Building Dismantling
+//   (`settings.confirmDismantle`, default ON) shows "Dismantle this building?" with DISMANTLE / CANCEL / DON'T ASK
+//   AGAIN (turns the setting off, saved, then dismantles). Q never dismantles.
+defineGameMethods({
+    showConfirmDialog(opts) {
+        const m = document.getElementById('confirm-modal');
+        if (!m) { const b = (opts.buttons || [])[0]; if (b && b.action) b.action(); return; }
+        this.closeConfirmDialog();
+        const token = {};
+        this.confirmOpen = { token, opts };
+        const frame = document.getElementById('confirm-frame');
+        if (frame) frame.classList.toggle('danger', !!opts.danger);
+        const t = document.getElementById('confirm-title');
+        if (t) t.textContent = opts.title || 'CONFIRM';
+        const body = document.getElementById('confirm-body');
+        if (body) {
+            body.innerHTML = '';
+            for (const ln of (opts.lines || [])) { const p = document.createElement('p'); p.textContent = ln; if (/^⚠|WARNING/.test(ln)) p.className = 'warn'; body.appendChild(p); }
+        }
+        const row = document.getElementById('confirm-btns');
+        if (row) {
+            row.innerHTML = '';
+            (opts.buttons || []).forEach((bd, i) => {
+                const b = document.createElement('button');
+                b.className = 'tactical-btn confirm-btn' + (bd.cls ? ' ' + bd.cls : '');
+                b.textContent = bd.label;
+                b.dataset.cfIdx = String(i);
+                b.addEventListener('click', (e) => { e.stopPropagation(); this.pressConfirmButton(token, i); });
+                row.appendChild(b);
+            });
+        }
+        m.style.display = 'flex';
+        sfx.playRadioAck('select');
+    },
+
+    // runs button i once (only for the dialog instance it was created for)
+    pressConfirmButton(token, i) {
+        const c = this.confirmOpen;
+        if (!c || c.token !== token) return false;
+        const bd = (c.opts.buttons || [])[i];
+        this.closeConfirmDialog();
+        if (bd && typeof bd.action === 'function') bd.action();
+        return true;
+    },
+
+    // Q / Esc: the button marked `cancel` (if any) — never the confirming action
+    cancelConfirmDialog() {
+        const c = this.confirmOpen;
+        if (!c) return false;
+        const i = (c.opts.buttons || []).findIndex(b => b.cancel);
+        if (i >= 0) this.pressConfirmButton(c.token, i); else this.closeConfirmDialog();
+        return true;
+    },
+
+    closeConfirmDialog() {
+        this.confirmOpen = null;
+        const m = typeof document !== 'undefined' && document.getElementById('confirm-modal');
+        if (m) m.style.display = 'none';
+    },
+
+    // DISMANTLE [X]
+    dismantleTargets() {
+        return this.entities.filter(e => this.selectedIds.has(e.id) && e.faction === 'player' && e.category === 'building' && e.type !== 'hq').map(e => e.id);
+    },
+
+    requestDismantle() {
+        const ids = this.dismantleTargets();
+        if (!ids.length) return;
+        if (!this.settings || this.settings.confirmDismantle === false) { this.dismantleSelectedBuildings(ids); return; }
+        const blds = ids.map(id => this.getEntityById(id)).filter(Boolean);
+        const name = (b) => (BUILDING_DEFS[b.type] && BUILDING_DEFS[b.type].name) || b.type;
+        const ref = blds.reduce((a, b) => { const r = this.dismantleRefund(b); a.s += r.scrap; a.f += r.fuel; return a; }, { s: 0, f: 0 });
+        const lines = [blds.length === 1 ? `${name(blds[0]).toUpperCase()}${blds[0].underConstruction ? ' (BLUEPRINT)' : ''}` : `${blds.length} STRUCTURES: ${[...new Set(blds.map(name))].join(', ').toUpperCase()}`,
+            `SALVAGE: +${ref.s} SCRAP, +${ref.f} FUEL. This cannot be undone.`];
+        this.showConfirmDialog({
+            title: blds.length === 1 ? 'Dismantle this building?' : `Dismantle these ${blds.length} buildings?`,
+            lines,
+            buttons: [
+                { label: 'DISMANTLE', cls: 'danger', action: () => this.dismantleSelectedBuildings(ids) },
+                { label: 'CANCEL', cancel: true, action: () => {} },
+                { label: "DON'T ASK AGAIN", action: () => {
+                    this.settings.confirmDismantle = false;
+                    this.saveSettings();
+                    if (this.refreshSettingsUI) this.refreshSettingsUI();
+                    this.dismantleSelectedBuildings(ids);
+                } }
+            ]
+        });
+    }
+});

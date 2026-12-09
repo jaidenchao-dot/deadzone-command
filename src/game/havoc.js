@@ -33,6 +33,12 @@ const HAVOC = {
     secondaryArc: 1.75,        // rad — the off hand engages its own target inside ±100° of the facing
     medPatients: 5, medRange: 165, medRate: 9, medScan: 0.5,
     bulwark: { frontArc: 1.05, frontTaken: 0.45, zapEvery: 4, zapRange: 62, zapArc: 1.3, zapDmg: 34, zapMax: 4 },
+    // V13 (shield fix): the Bulwark's HANDHELD shield has its own 500 HP pool — separate from the 200 HP belt and the
+    // 500 HP main health. It stops frontal hits only (inside ±frontArc): the hit is taken by the hand shield first, any
+    // overflow continues to the belt and then the main HP. Lazy regeneration like the belt. (`frontTaken` is no longer
+    // used for damage — a broken hand shield gives no frontal protection.) Saved with the Marine and packed into the
+    // box; re-equipping never refills it.
+    handShield: { max: 500, regen: 25, delay: 5 },
     flashTime: 0.07,
     boxSize: 2
 };
@@ -367,6 +373,13 @@ defineGameMethods({
         u.shield = pkg && typeof pkg.shield === 'number' ? Math.max(0, Math.min(HAVOC.shieldMax, pkg.shield)) : HAVOC.shieldMax;
         u.shieldAt = now;
         u.shieldHitAt = pkg && pkg.delayLeft > 0 ? now - HAVOC.shieldDelay + pkg.delayLeft : now - HAVOC.shieldDelay;
+        // V13: the Bulwark's handheld shield (an old box without the field starts full)
+        if (role === 'bulwark') {
+            const HS = HAVOC.handShield;
+            u.hshield = pkg && typeof pkg.hshield === 'number' ? Math.max(0, Math.min(HS.max, pkg.hshield)) : HS.max;
+            u.hshieldAt = now;
+            u.hshieldHitAt = pkg && pkg.hdelayLeft > 0 ? now - HS.delay + pkg.hdelayLeft : now - HS.delay;
+        } else { delete u.hshield; delete u.hshieldAt; delete u.hshieldHitAt; }
         // stimulant (absolute timeline, travels with the box) & Obliteration cooldown
         u.stimAt = pkg && typeof pkg.stimAt === 'number' ? pkg.stimAt : null;
         u.stimUsed = !!(pkg && pkg.stimUsed);
@@ -400,6 +413,14 @@ defineGameMethods({
         const now = this.elapsedTime;
         const from = Math.max((ent.shieldHitAt || 0) + HAVOC.shieldDelay, ent.shieldAt || 0);
         return Math.min(HAVOC.shieldMax, (ent.shield || 0) + HAVOC.shieldRegen * Math.max(0, now - from));
+    },
+
+    // V13: the Bulwark's handheld shield charge (lazy regeneration; 0 for every other role)
+    havocHandShield(ent) {
+        if (!ent || ent.havoc !== 'bulwark' || typeof ent.hshield !== 'number') return 0;
+        const HS = HAVOC.handShield, now = this.elapsedTime;
+        const from = Math.max((ent.hshieldHitAt || 0) + HS.delay, ent.hshieldAt || 0);
+        return Math.min(HS.max, ent.hshield + HS.regen * Math.max(0, now - from));
     },
 
     // 'available' | 'active' | 'exhaust' | 'consumed' (+ seconds left in that phase)
@@ -534,6 +555,10 @@ defineGameMethods({
         pkg.hw = (ent.hw || []).map(w => ({ mag: w.mag || 0, rel: w.rel > 0 ? w.rel : 0 }));
         pkg.shield = Math.round(this.havocShield(ent) * 10) / 10;
         pkg.delayLeft = Math.max(0, (ent.shieldHitAt || 0) + HAVOC.shieldDelay - now);
+        if (ent.havoc === 'bulwark') {   // V13: the handheld shield travels with the box (never refilled by re-equipping)
+            pkg.hshield = Math.round(this.havocHandShield(ent) * 10) / 10;
+            pkg.hdelayLeft = Math.max(0, (ent.hshieldHitAt || 0) + HAVOC.handShield.delay - now);
+        }
         pkg.stimAt = typeof ent.stimAt === 'number' ? ent.stimAt : null;
         pkg.stimUsed = !!ent.stimUsed;
         if (ent.havoc === 'demo') pkg.oblitReadyAt = typeof ent.oblitReadyAt === 'number' ? ent.oblitReadyAt : null;
@@ -603,7 +628,7 @@ defineGameMethods({
         if (k.treatMax) { ent.treatCharges = k.treatCharges; ent.treatMax = k.treatMax; ent.treatCooldown = k.treatCooldown || 0; }
         else { delete ent.treatCharges; delete ent.treatMax; delete ent.treatCooldown; }
         if (k.type === 'fooddelivery') { ent.foodCargo = k.foodCargo || 0; ent.zone = k.zone || null; if (!ent.fd) ent.fd = { job: null, status: 'NO ZONE', scan: 0 }; }
-        for (const f of ['havoc', 'havocBoxId', 'havocBn', 'havocBorn', 'hw', 'shield', 'shieldAt', 'shieldHitAt', 'shieldFlashAt', 'frontFlashAt', 'stimAt', 'stimUsed',
+        for (const f of ['havoc', 'havocBoxId', 'havocBn', 'havocBorn', 'hw', 'shield', 'shieldAt', 'shieldHitAt', 'shieldFlashAt', 'frontFlashAt', 'hshield', 'hshieldAt', 'hshieldHitAt', 'stimAt', 'stimUsed',
             'oblitReadyAt', 'medIds', '_medScan', '_medFx', '_baseKit', '_hvAmmoWarn']) delete ent[f];
         this.initMagazine(ent);
     },
@@ -658,7 +683,8 @@ defineGameMethods({
             stim = t < HAVOC.stimActive ? 'STIM ACTIVE' : (t < HAVOC.stimActive + HAVOC.stimExhaust ? 'STIM EXHAUSTION' : 'STIM USED');
         } else if (p.stimUsed) stim = 'STIM USED';
         const sh = typeof p.shield === 'number' ? Math.floor(p.shield) : HAVOC.shieldMax;
-        return `${R.label} KIT · SHIELD ${sh}/${HAVOC.shieldMax} · ${stim}`;
+        const hs = p.role === 'bulwark' ? ` · HAND SHIELD ${typeof p.hshield === 'number' ? Math.floor(p.hshield) : HAVOC.handShield.max}/${HAVOC.handShield.max}` : '';   // V13
+        return `${R.label} KIT · SHIELD ${sh}/${HAVOC.shieldMax}${hs} · ${stim}`;
     },
 
     // ------------------------------------------------------------------ damage hook ----------------------------
@@ -674,8 +700,15 @@ defineGameMethods({
             if (src && typeof src.x === 'number') {
                 const a = Math.atan2(src.y - ent.y, src.x - ent.x);
                 if (Math.hypot(src.x - ent.x, src.y - ent.y) > 1 && this.angleDiff(a, ent.angle || 0) <= HAVOC.bulwark.frontArc) {
-                    amount *= HAVOC.bulwark.frontTaken;
-                    ent.frontFlashAt = now;
+                    // V13: a frontal hit is taken by the handheld shield's own 500 HP first; the overflow carries on
+                    const hs = this.havocHandShield(ent);
+                    if (hs > 0) {
+                        const ht = Math.min(hs, amount);
+                        ent.hshield = hs - ht; ent.hshieldAt = now; ent.hshieldHitAt = now;
+                        amount -= ht;
+                        ent.frontFlashAt = now;
+                    } else if (typeof ent.hshield === 'number') { ent.hshield = 0; ent.hshieldAt = now; ent.hshieldHitAt = now; }   // broken: regen waits
+                    if (!(amount > 0)) return 0;
                 }
             }
         }
@@ -1102,7 +1135,12 @@ defineGameMethods({
         parts.push(`<span class="cmp" style="color:#ff7b72">☢ ${R.label}${ent.havocBn ? ` · BN ${ent.havocBn}` : ''}</span>`,
             `<span class="xd" style="color:#ff7b72">☢ HAVOC ${R.label}${ent.havocBn ? ` — BATTALION ${ent.havocBn}` : ''} · 2 POP · 2 SEATS</span>`);
         const regen = this.elapsedTime < (ent.shieldHitAt || 0) + HAVOC.shieldDelay;
-        parts.push(`<span style="color:${sh <= 0 ? '#f85149' : '#62d6e6'}">🛡 SHIELD: ${sh}/${HAVOC.shieldMax}</span>`);
+        parts.push(`<span style="color:${sh <= 0 ? '#f85149' : '#62d6e6'}">🛡 ${ent.havoc === 'bulwark' ? 'BELT' : 'SHIELD'}: ${sh}/${HAVOC.shieldMax}</span>`);
+        if (ent.havoc === 'bulwark') {   // V13: HP / BELT / SHIELD — the handheld shield is its own pool
+            const hs = Math.floor(this.havocHandShield(ent)), HS = HAVOC.handShield;
+            parts.push(`<span style="color:${hs <= 0 ? '#f85149' : '#79c0ff'}">⛨ SHIELD: ${hs}/${HS.max}</span>`);
+            if (hs < HS.max) parts.push(`<span class="xd" style="color:#79c0ff">HAND SHIELD ${this.elapsedTime < (ent.hshieldHitAt || 0) + HS.delay ? `REGEN IN ${Math.ceil((ent.hshieldHitAt || 0) + HS.delay - this.elapsedTime)}s` : `REGENERATING ${HS.regen}/s`} · BLOCKS FRONTAL HITS ONLY</span>`);
+        }
         if (sh < HAVOC.shieldMax) parts.push(`<span class="xd" style="color:#62d6e6">${regen ? `REGEN IN ${Math.ceil((ent.shieldHitAt || 0) + HAVOC.shieldDelay - this.elapsedTime)}s` : `REGENERATING ${HAVOC.shieldRegen}/s`}</span>`);
         R.slots.forEach((s, i) => {
             const w = (ent.hw && ent.hw[i]) || {};
@@ -1115,7 +1153,7 @@ defineGameMethods({
             } else if (s.kind === 'melee') {
                 parts.push(`<span class="xd" style="color:${s.heat ? '#ffa657' : '#c9d1d9'}">⚙ ${s.name.toUpperCase()} — ${s.dmg} PER SWING, HITS EVERY ENEMY IN THE ARC${s.heat ? ', SETS THEM ALIGHT' : ''}</span>`);
             } else if (s.kind === 'shield') {
-                parts.push(`<span class="xd" style="color:#79c0ff">⛨ ENERGY SHIELD — FRONTAL DAMAGE −${Math.round((1 - HAVOC.bulwark.frontTaken) * 100)}% · DISCHARGE ${w.cd > 0 ? `IN ${Math.ceil(w.cd)}s` : 'READY'}</span>`);
+                parts.push(`<span class="xd" style="color:#79c0ff">⛨ ENERGY SHIELD — ${HAVOC.handShield.max} HP, STOPS FRONTAL HITS · DISCHARGE ${w.cd > 0 ? `IN ${Math.ceil(w.cd)}s` : 'READY'}</span>`);
             } else if (s.kind === 'med') {
                 const n = (ent.medIds || []).length;
                 parts.push(`<span style="color:#7ee787">✚ MED PACK: ${n ? `HEALING ${n}/${HAVOC.medPatients}` : 'READY'}</span>`);
@@ -1224,6 +1262,11 @@ defineGameMethods({
             const w = 28, x = ent.x - w / 2, y = ent.y - 27 - lift;
             ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x - 1, y - 1, w + 2, 4);
             ctx.fillStyle = '#62d6e6'; ctx.fillRect(x, y, Math.round(w * sh / HAVOC.shieldMax), 2);
+            if (ent.havoc === 'bulwark') {   // V13: handheld shield bar right above the belt bar
+                const hs = this.havocHandShield(ent);
+                ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x - 1, y - 4, w + 2, 3);
+                ctx.fillStyle = '#79c0ff'; ctx.fillRect(x, y - 3, Math.round(w * hs / HAVOC.handShield.max), 1);
+            }
         }
         const ph = this.havocStimPhase(ent);
         if (ph.phase === 'active' || ph.phase === 'exhaust' || this.havocExhausted(ent)) {

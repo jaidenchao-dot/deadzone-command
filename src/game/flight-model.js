@@ -94,7 +94,10 @@ defineGameMethods({
                     this.steerPlane(p, prof, ax, ay, dt, 'direct');
                     if (p.runT <= 0) p.run = 'in';
                 }
-                if (dist <= this.effectiveRange(p) + (t.radius || 0)) this.engageTarget(p, t, dt);
+                if (dist <= this.effectiveRange(p) + (t.radius || 0)) {
+                    this._bomberManual = true;   // V13: an ordered attack is a manual release (Auto Drop OFF still bombs the ordered target)
+                    try { this.engageTarget(p, t, dt); } finally { this._bomberManual = false; }
+                }
                 else this.autoEngage(p, dt, false);
                 return;
             }

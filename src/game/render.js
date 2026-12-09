@@ -240,6 +240,8 @@ defineGameMethods({
         this.renderAcidPuddles(ctx);
         // Update 10.1: bodies & wrecks lie on the ground under everything that still lives
         this.renderCorpses(ctx, this.cam.x - 80, this.cam.y - 80, this.cam.x + viewW + 80, this.cam.y + viewH + 80);
+        this.renderRadZones(ctx);    // V13: radiation zones (faint tint + boundary) under everything
+        this.renderFireZones(ctx);   // V13: napalm fire on the ground
 
         // 4. Urban Street Props (Wrecked Yellow Taxis, NYPD Cars, Buses, Subway Entrances)
         for (const prop of this.cityProps) {
@@ -343,7 +345,8 @@ defineGameMethods({
             }
             if (p.weapon === 'hellfire' || p.weapon === 'rockets' || p.weapon === 'bomb') {
                 // Update 10.1: physical missile / rocket / bomb bodies pointing along their flight path, with exhaust
-                const spr = p.weapon === 'hellfire' ? SpriteBank.missile_hellfire : (p.weapon === 'rockets' ? SpriteBank.missile_rocket : SpriteBank.bomb_body);
+                const spr = p.weapon === 'hellfire' ? SpriteBank.missile_hellfire : (p.weapon === 'rockets' ? SpriteBank.missile_rocket
+                    : ((p.payload && BOMB_PAYLOADS[p.payload] && SpriteBank[BOMB_PAYLOADS[p.payload].sprite]) || SpriteBank.bomb_body));   // V13: payload bomb bodies
                 ctx.save();
                 ctx.translate(p.x, p.y);
                 ctx.rotate(Math.atan2(p.vy, p.vx));
@@ -439,6 +442,7 @@ defineGameMethods({
         // 9c. V11: A-10 gun runs (jet, tracers, strafed strip) and the strike-point preview
         this.renderAirstrikes(ctx);
         this.renderHavocOverlays(ctx);   // V13: Bulwark discharges, Obliteration targeting sheaf
+        this.renderBomberTargeting(ctx); // V13: Bomber missions, TARGET LOCATION marker / carpet strip preview
 
         // 10. Tactical Order Waypoint Lines (Update 10: + queued orders, strict targets, delivery zones)
         for (const ent of this.entities) {
@@ -534,6 +538,7 @@ defineGameMethods({
             this.renderParticle(ctx, pt);
         }
         ctx.globalAlpha = 1.0;
+        this.renderAtomicBlasts(ctx);   // V13: atomic flash, shock front & mushroom cloud (above everything on the ground)
 
         // 12. Pings
         for (const ping of this.pings) {
@@ -606,7 +611,7 @@ defineGameMethods({
         }
 
         // 14. Targeting Reticle (Cruise Missile / Artillery / Update 10: strict target & delivery zone)
-        if (this.targetingMode && this.targetingMode !== 'zone' && this.targetingMode !== 'airstrike' && this.targetingMode !== 'obliterate') {   // V13: Obliteration draws its own sheaf
+        if (this.targetingMode && this.targetingMode !== 'zone' && this.targetingMode !== 'airstrike' && this.targetingMode !== 'obliterate' && this.targetingMode !== 'bomb_loc' && this.targetingMode !== 'bomb_carpet') {   // V13: Obliteration / Bomber targeting draw their own previews
             const rad = this.targetingMode === 'missile' ? 155 : ((this.targetingMode === 'treat' || this.targetingMode === 'repair' || this.targetingMode === 'strict' || this.targetingMode === 'installitem' || this.targetingMode === 'supplyrun') ? 18 : (this.targetingMode === 'deployitem' ? 12 : 64));
             ctx.strokeStyle = this.targetingMode === 'missile' ? '#f85149' : (this.targetingMode === 'treat' ? '#7ee787' : (this.targetingMode === 'repair' || this.targetingMode === 'installitem' ? '#58a6ff' : (this.targetingMode === 'strict' ? '#ff7b72' : (this.targetingMode === 'deployitem' ? '#d2a8ff' : (this.targetingMode === 'supplyrun' ? '#f2cc60' : '#ffa657')))));
             ctx.lineWidth = 2;

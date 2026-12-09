@@ -12,12 +12,12 @@ defineGameMethods({
         const dy = ty - o.y;
         const dist = Math.max(1, Math.hypot(dx, dy));
         const NEW_WEAPON_SPEED = { rockets: 430, bomb: 240, hellfire: 620, flame: 360, grenade: 420 };   // V13: HAVOC incendiary grenade
-        const speed = NEW_WEAPON_SPEED[weaponType] || (weaponType === 'artillery' ? 460 : (weaponType === 'cannon' ? 580 : (weaponType === 'acid' ? 320 : 760)));
+        const speed = (opts && opts.speed) || NEW_WEAPON_SPEED[weaponType] || (weaponType === 'artillery' ? 460 : (weaponType === 'cannon' ? 580 : (weaponType === 'acid' ? 320 : 760)));
         const soundType = { rockets: 'cannon', bomb: 'artillery', hellfire: 'cannon', flame: 'shotgun', grenade: 'shotgun' }[weaponType] || weaponType;
 
         // Update 5 HIVE-MIND: the infestation hears the player's gunfire (louder weapons carry further)
         if (shooter.faction === 'player') this.raiseAlert(shooter.x, shooter.y, HEAVY_EXPLOSIVE_WEAPONS.has(weaponType) ? 0.5 : 0.12);
-        if (shooter.faction === 'player' || ((shooter.faction === 'merc' || shooter.faction === 'survivor') && this.isWorldPointVisible(shooter.x, shooter.y))) {
+        if (!(opts && opts.quiet) && (shooter.faction === 'player' || ((shooter.faction === 'merc' || shooter.faction === 'survivor') && this.isWorldPointVisible(shooter.x, shooter.y)))) {   // V13: opts.quiet (carpet sticks: one whistle per row)
             // Update 5: weapon-specific launch sounds, quieter with distance from the camera
             if (weaponType === 'rockets' || weaponType === 'hellfire') sfx.at(shooter.x, shooter.y).playLaunchWhoosh(weaponType === 'rockets');
             else if (weaponType === 'bomb') sfx.at(shooter.x, shooter.y).playBombWhistle();
@@ -74,12 +74,13 @@ defineGameMethods({
     applyProjectileImpact(p) {
         if (p.missionId) this.onMissionImpact(p.missionId, p.x, p.y);   // V11: fire mission feedback (real impact point)
         if (p.incendiary || p.burn) this.havocImpactExtras(p);         // V13: HAVOC flamethrower / incendiary grenade set targets alight
+        if (p.payload && this.onPayloadImpact(p)) return;              // V13: Bomber payloads (atomic handled there entirely)
         if (p.splash > 0) {
             const heavy = HEAVY_EXPLOSIVE_WEAPONS.has(p.weapon);
             if (heavy) {
                 // Update 10.1: staged explosion (flash, fireball, shock ring, sparks, debris, smoke, crater) sized to
                 // the weapon's real blast radius — replaces the V5 flash / ring / smoke set
-                this.spawnExplosion(p.x, p.y, p.splash, p.weapon);
+                this.spawnExplosion(p.x, p.y, p.splash, p.fxKind || p.weapon);   // V13: payload explosion kind (napalm / carpet)
                 // V13: the city's buildings take localised structural damage around the ACTUAL impact point, from the
                 // weapon's own damage & blast radius (entity damage below is unchanged)
                 this.damageCityStructuresAt(p.x, p.y, p.splash, p.damage);
@@ -92,12 +93,14 @@ defineGameMethods({
             const hits = [];
             this.forEachInRadius(p.x, p.y, p.splash + MAX_ENTITY_RADIUS, (ent) => {
                 // V11: artillery shells hurt friendly troops, vehicles & structures too (same falloff, once per blast)
-                if (!this.areHostile(p.faction, ent.faction) && !this.blastHitsFriendly(p.weapon, p.faction, ent)) return;
+                if (!this.areHostile(p.faction, ent.faction) && !this.blastHitsFriendly(p.ffw || p.weapon, p.faction, ent)) return;
+                if (p.payload && ent.isAir && !ent.landed) return;   // V13: a falling bomb's ground blast never reaches aircraft aloft
                 const d = Math.hypot(ent.x - p.x, ent.y - p.y);
                 if (d <= p.splash + ent.radius) hits.push([ent, d]);
             });
             const falloffWeapon = FX.FALLOFF_WEAPONS.has(p.weapon);
-            const blast = heavy ? { x: p.x, y: p.y, R: p.splash, kind: p.weapon, power: FX.KB[p.weapon] || 150 } : null;
+            const bk = p.fxKind || p.weapon;   // V13: payload kinds have their own shove strength
+            const blast = heavy ? { x: p.x, y: p.y, R: p.splash, kind: bk, power: FX.KB[bk] || FX.KB[p.weapon] || 150 } : null;
             // damage first (every target exactly once), then the physical shove on whoever is still standing
             for (const [ent, d] of hits) {
                 let dmg;
@@ -118,7 +121,7 @@ defineGameMethods({
                 this.damageEntity(ent, dmg, p.faction);
                 this._blast = null; this._hitFrom = null;
             }
-            if (blast) this.applyBlastKnockback(p.x, p.y, p.splash, p.weapon, hits);
+            if (blast) this.applyBlastKnockback(p.x, p.y, p.splash, FX.KB[bk] ? bk : p.weapon, hits);
         } else {
             const sparkCol = p.weapon === 'strafe' ? '#ffd166' : (p.faction === 'player' ? '#f2cc60' : (p.faction === 'merc' ? '#ff8e5a' : (p.faction === 'survivor' ? '#a5d6ff' : '#7ee787')));
             this.spawnImpactParticles(p.x, p.y, sparkCol, 4);
@@ -179,7 +182,8 @@ defineGameMethods({
 
     damageEntity(ent, amount, srcFaction = null) {
         if (!ent || typeof ent.hp !== 'number' || ent.hp <= 0) return;
-        if (ent.havoc) amount = this.havocAbsorb(ent, amount);   // V13: stimulant / Bulwark shield / 200 HP belt shield first, the excess carries over
+        if (ent.havoc) amount = this.havocAbsorb(ent, amount);
+        else if (ent.category === 'zombie' && ent.radUntil > this.elapsedTime) amount *= RADIATION.taken;   // V13: irradiated infected shrug off some damage   // V13: stimulant / Bulwark shield / 200 HP belt shield first, the excess carries over
         ent.hp -= amount;
         // Any hit on a bandit puts its whole camp on alert (extended aggro & pursuit)
         if (ent.faction === 'merc' && ent.campId) {
@@ -326,6 +330,7 @@ defineGameMethods({
             if (!this.areHostile(src.faction, ent.faction)) return;
             if (typeof ent.hp !== 'number') return;
             if (src.faction === 'zombie' && ent.isAir && !canHitAir) return;
+            if (src.faction === 'zombie' && ent.isAir && ent.type === 'bomber' && this.bomberHiddenFromZombies(ent)) return;   // V13: above 6,000 m the infected cannot detect a Bomber
             // Update 10: melee attackers cannot reach soldiers standing on top of a wall (they go for the wall instead)
             if (ent.onWall && src.category === 'zombie' && !canHitAir) return;
             if (ent.category === 'building' && ent.type === 'turret' && ent.mountedOn && src.category === 'zombie' && !canHitAir) return;   // V11.3: nor a turret mounted on a wall — the wall is the melee target

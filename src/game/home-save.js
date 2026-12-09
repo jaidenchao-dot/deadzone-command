@@ -183,6 +183,7 @@ defineGameMethods({
         g('set-infinite').checked = !!st.infiniteStart;
         g('set-autosave').checked = !!st.autosave;
         if (g('set-showfps')) g('set-showfps').checked = st.showFps !== false;   // V13
+        if (g('set-confirmdismantle')) g('set-confirmdismantle').checked = st.confirmDismantle !== false;   // V13 (bomber payloads update)
         this.applyFpsSetting();
         if (g('set-inf-render')) g('set-inf-render').value = String(st.infRender || 2);
         if (g('set-inf-load')) g('set-inf-load').value = String(st.infLoad || 3);
@@ -345,7 +346,11 @@ defineGameMethods({
             '_sIdx', '_sIdxList', '_sIdxLen', '_sIdxCols', '_sCacheList', '_sBuildFrame', '_sBuilds', '_collapseQ', '_smolderList', '_smolderT',
             '_collapseSfxT', '_rFrame', '_laneCols',
             // V13 (data logs / flame / FPS update): render-only flame streams & their scratch canvases, FPS meter, Data Logs screen
-            'flameStreams', '_flameCvs', '_flameCvIdx', 'logsOpen', '_logsSel', '_logsSig', '_fps']);
+            'flameStreams', '_flameCvs', '_flameCvIdx', 'logsOpen', '_logsSel', '_logsSig', '_fps',
+            // V13 (bomber payloads): screens, targeting & render caches (fire / blast / radiation zones, bombs in flight,
+            // Airbase stores and Bomber payload state ARE saved)
+            'payloadOpen', '_plSig', '_plBound', 'confirmOpen', '_confirmBound', '_nukeQ', '_bombUnitIds', '_carpetAngle', '_bomberManual',
+            '_flameSprites', '_poolCache', '_mushCache', '_fzTick', '_radT']);
         const state = {};
         for (const key of Object.keys(this)) {
             if (skip.has(key)) continue;
@@ -386,6 +391,8 @@ defineGameMethods({
             infSeed: this.infSeed || 0,
             chunks: chunkRecs,
             alerts,
+            // V13 (bomber payloads): bombs already released are part of the save (a reload never returns or duplicates them)
+            bombsInFlight: this.projectiles.filter(p => p.payload).map(p => DeadzoneRTSGame.roundForSave(p)),
             selected: [...this.selectedIds]
         };
     },
@@ -511,6 +518,9 @@ defineGameMethods({
         this.dataLogs = { unlocked: {}, read: {} };
         // V13: a save without Project HAVOC (every older save) has no research, no clock and no escalation
         this.havocState = { unlockedAt: null, escalated: false, bnSeq: 0 }; this.havocZaps = []; this._oblitUnitId = null; this.havocCoresSpawned = undefined;
+        // V13 (bomber payloads): a save without them has no fires, blasts or radiation
+        this.fireZones = []; this.atomicBlasts = []; this.radZones = []; this._nukeQ = null; this._bombUnitIds = null; this._carpetAngle = null;
+        this.closePayloadManager(); this.closeConfirmDialog();
         // scalar & array state
         for (const [key, v] of Object.entries(data.state)) this[key] = v;
         if (!this.havocState || typeof this.havocState !== 'object') this.havocState = { unlockedAt: null, escalated: false, bnSeq: 0 };
@@ -527,6 +537,10 @@ defineGameMethods({
         // V11: items & missions follow their records; saves older than V11 get the starting Radios in HQ storage
         this.migrateSpecialItems(data.state.specialItems === undefined);
         this.airstrikes = Array.isArray(this.airstrikes) ? this.airstrikes.filter(s => s && typeof s.t === 'number') : [];
+        // V13 (bomber payloads): persistent effects with their remaining durations
+        this.fireZones = Array.isArray(this.fireZones) ? this.fireZones.filter(z => z && z.t > 0 && typeof z.x === 'number') : [];
+        this.atomicBlasts = Array.isArray(this.atomicBlasts) ? this.atomicBlasts.filter(b => b && typeof b.x === 'number' && b.R > 0) : [];
+        this.radZones = Array.isArray(this.radZones) ? this.radZones.filter(z => z && z.t > 0 && typeof z.x === 'number') : [];
         if (this._flaresPlaced === undefined) this._flaresPlaced = this.specialItems.some(r => r.type === 'airstrike');
         // V13: a save from before the HAVOC Cores gets its three cores scattered now (infinite worlds: in chunks generated from now on)
         if (typeof this.havocCoresSpawned !== 'number') { this.havocCoresSpawned = this.specialItems.filter(r => r.type === 'havoc_core').length; this.placeHavocCores(); }
@@ -538,7 +552,8 @@ defineGameMethods({
         this.endModalPending = false;
         this.endKind = null;
         this.wallTiles = new Map(); this.wallVis = new Map(); this.wallVersion = 0;
-        this.projectiles = [];
+        // V13 (bomber payloads): released bombs keep falling after a load (never returned to the Bomber, never duplicated)
+        this.projectiles = Array.isArray(data.bombsInFlight) ? data.bombsInFlight.filter(p => p && p.payload && BOMB_PAYLOADS[p.payload] && typeof p.x === 'number') : [];
         this.particles = [];
         this.pings = [];
         this.decals = Array.isArray(this.decals) ? this.decals : [];

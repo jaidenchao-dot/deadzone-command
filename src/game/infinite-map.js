@@ -568,6 +568,7 @@ defineGameMethods({
         for (const ent of this.entities) {
             if (ent.faction !== 'player' || !ent.vision) continue;
             const vis = this.entityVision(ent);   // Update 10: blueprints see little, troops on walls see further
+            if (!(vis > 0)) continue;             // V13: a Bomber at maximum altitude reveals nothing
             const c0 = Math.floor(ent.x / TILE_SIZE), r0 = Math.floor(ent.y / TILE_SIZE);
             const tileRad = Math.ceil(vis / TILE_SIZE);
             for (let r = r0 - tileRad; r <= r0 + tileRad; r++) {

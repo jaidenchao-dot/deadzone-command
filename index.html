@@ -199,6 +199,7 @@
                 <div class="set-row"><div><span class="set-label">∞ SIMULATION DISTANCE</span><span class="set-help">Infinite Map: world loaded around your forces so hordes can gather & travel.</span></div>
                     <select id="set-inf-load"><option value="2">2 chunks</option><option value="3">3 chunks (Default)</option><option value="4">4 chunks</option><option value="5">5 chunks</option></select></div>
                 <div class="set-row"><div><span class="set-label">SHOW FPS</span><span class="set-help">Small frame-rate readout at the bottom of the battlefield (ON by default).</span></div><input type="checkbox" id="set-showfps"></div>
+                <div class="set-row"><div><span class="set-label">CONFIRM BUILDING DISMANTLING</span><span class="set-help">Ask "Dismantle this building?" before a structure is taken down (ON by default).</span></div><input type="checkbox" id="set-confirmdismantle"></div>
                 <div class="set-row"><div><span class="set-label">AUTOSAVE</span><span class="set-help">Saves to the Autosave slot every 2 minutes.</span></div><input type="checkbox" id="set-autosave"></div>
                 <div class="set-row"><span class="set-help">Logistics toggles &amp; difficulty apply immediately; map &amp; density apply to the next deployment.</span><button class="home-mini-btn" id="btn-set-default">RESET TO DEFAULT</button></div>
             </div>
@@ -280,6 +281,27 @@
     </div>
 </div>
 
+<!-- V13 (bomber payloads): Airbase payload manager — rows built by refreshPayloadModal (bomber-payloads.js) -->
+<div id="payload-modal" style="display:none;">
+    <div id="pl-frame">
+        <div id="pl-headbar">
+            <span class="pl-wtitle" data-px-icon="payload">MANAGE BOMBER PAYLOAD</span>
+            <span class="logs-spacer"></span>
+            <button class="tactical-btn" data-pl-act="close" data-px-icon="close" title="Close [Q / Esc]"><span class="px-txt">CLOSE [Q]</span></button>
+        </div>
+        <div id="pl-body"></div>
+    </div>
+</div>
+
+<!-- V13 (bomber payloads): generic confirmation dialog (dismantle, atomic strike) — dismantle-confirm.js -->
+<div id="confirm-modal" style="display:none;">
+    <div id="confirm-frame">
+        <div id="confirm-title"></div>
+        <div id="confirm-body"></div>
+        <div id="confirm-btns"></div>
+    </div>
+</div>
+
 <!-- V13: DATA LOGS — intelligence archive (Control Panel). Entries come from DATA_LOGS in data-logs.js (none yet). -->
 <div id="logs-modal" style="display:none;">
     <div id="logs-frame">
@@ -344,6 +366,7 @@
     <script src="src/engine/sprites-v13.js"></script>
     <script src="src/engine/ui-icons.js"></script>
     <script src="src/engine/sprites-havoc.js"></script>
+    <script src="src/engine/sprites-bomber.js"></script>
     <script src="src/game/game.js"></script>
     <!-- Update 10 systems -->
     <!-- Update 10.1 systems -->
@@ -399,6 +422,9 @@
     <script src="src/game/flame-stream.js"></script>
     <script src="src/game/data-logs.js"></script>
     <script src="src/game/havoc.js"></script>
+    <script src="src/game/bomber-payloads.js"></script>
+    <script src="src/game/bomber-effects.js"></script>
+    <script src="src/game/dismantle-confirm.js"></script>
     <script src="src/main.js"></script>
 </body>
 </html>

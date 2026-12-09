@@ -694,6 +694,7 @@ defineGameMethods({
         if (u.supply) { u.pending = []; u._runStarted = null; }
         if (u.fd) { if (this.fdReleaseClaims) this.fdReleaseClaims(u); u.fd.job = null; u.fd.status = u.zone ? 'WAITING' : 'NO ZONE'; }
         u.installItemId = null; u.storeItemId = null;
+        if (u.type === 'bomber' && u.category === 'vehicle') { u.bombRun = null; u.volley = null; }   // V13: aborts a bombing mission / the rest of a volley (unreleased bombs stay aboard)
         this.clearOrders(u);
         u.strictTargetId = null;
         u.state = 'idle';
@@ -770,6 +771,11 @@ defineGameMethods({
             }
             if (!mech || !veh) { sfx.playRadioAck('alert'); this.showRadio('🔧 CLICK A FRIENDLY VEHICLE OR AIRCRAFT (RIGHT-CLICK TO CANCEL).'); return; }
             if (this.orderInstallItem(mech, this._installItemId, veh, queue)) { this.targetingMode = null; this._installItemId = null; this.updateSelectionUI(); }
+            return;
+        }
+        // V13 (bomber payloads): TARGET LOCATION (point) / carpet strip (rotated with hold-R)
+        if (this.targetingMode === 'bomb_loc' || this.targetingMode === 'bomb_carpet') {
+            this.confirmBomberTarget(wx, wy, queue);
             return;
         }
         // V13: HAVOC Demolitionist — OBLITERATION on the (rotated) sheaf centre

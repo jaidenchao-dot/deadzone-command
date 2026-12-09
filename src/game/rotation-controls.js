@@ -24,6 +24,9 @@ const TAC_ROTATABLE = new Set(['line', 'column', 'saturate', 'ring']);   // V11.
 const CANCEL_STEPS = [
     // V11.6: an open Control Panel dropdown is the most immediate thing on screen
     { name: 'control-panel', level: 1, active: g => !!g.cpOpen, cancel: g => g.closeControlPanel() },
+    // V13 (bomber payloads): a confirmation dialog (cancel button) and the Airbase payload screen
+    { name: 'confirm', level: 1, active: g => !!g.confirmOpen, cancel: g => g.cancelConfirmDialog() },
+    { name: 'payload', level: 1, active: g => !!g.payloadOpen, cancel: g => g.closePayloadManager() },
     // --- screens layered over the battlefield: their own pending action first, then their selection, then the screen
     { name: 'tac-pending', level: 1, active: g => g.tacOpen && !!g._tacPending, cancel: g => g.tacCancelPending() },
     { name: 'tac-assets', level: 2, active: g => g.tacOpen && g.tacSelected().length > 0, cancel: g => { g.tacClearSelection(); sfx.playRadioAck('select'); } },
@@ -34,6 +37,7 @@ const CANCEL_STEPS = [
     { name: 'formation-preview', level: 1, active: g => !!g.formPreview, cancel: g => { g.formPreview = null; g._formCache = null; sfx.playRadioAck('select'); } },
     { name: 'targeting', level: 1, active: g => !!g.targetingMode || !!g.zoneDrag, cancel: g => {
         g.targetingMode = null; g.zoneDrag = null; g._airstrikeAngle = null; g._oblitUnitId = null;   // V13: Obliteration targeting
+        g._bombUnitIds = null; g._carpetAngle = null;   // V13: Bomber TARGET LOCATION / carpet strip
         g._useItemId = null; g._useUnitId = null; g._deployItemId = null; g._installItemId = null; g._installMechId = null;
         g.showRadio('TARGETING CANCELLED.');
         g.updateSelectionUI();
@@ -56,6 +60,7 @@ defineGameMethods({
         if (this.tacOpen) return (this._tacPending && TAC_ROTATABLE.has(this._tacPattern || 'converge')) ? 'tac' : null;
         if (this.targetingMode === 'airstrike') return 'airstrike';
         if (this.targetingMode === 'obliterate') return 'obliterate';   // V13: the Demolitionist's SATURATE sheaf
+        if (this.targetingMode === 'bomb_carpet') return 'carpet';      // V13: the carpet-bombing strip
         if (this.targetingMode || this.buildPlacementType || this.isDragBuilding) return null;
         if (this.formPreview) return 'formation';
         if (this.getSelectedMobileForces().filter(u => !u.landed).length >= 2) return 'formation';
@@ -68,7 +73,7 @@ defineGameMethods({
         if (!kind || (this.rot && this.rot.held)) return false;
         let anchor;
         if (kind === 'tac') anchor = { x: this._tacPending.x, y: this._tacPending.y };
-        else if (kind === 'airstrike' || kind === 'obliterate') anchor = { x: this.mouseWorld.x, y: this.mouseWorld.y };
+        else if (kind === 'airstrike' || kind === 'obliterate' || kind === 'carpet') anchor = { x: this.mouseWorld.x, y: this.mouseWorld.y };
         else {
             if (!this.formPreview) this.formPreview = { x: this.mouseWorld.x, y: this.mouseWorld.y, facing: null, fresh: true };
             anchor = { x: this.formPreview.x, y: this.formPreview.y };
@@ -96,6 +101,8 @@ defineGameMethods({
             if (this._tacPending) { this._tacPending = this.tacBuildPending(this._tacPending.x, this._tacPending.y); this._tacPanelSig = null; }
         } else if (kind === 'airstrike') {
             this._airstrikeAngle = a;
+        } else if (kind === 'carpet') {
+            this._carpetAngle = a;   // V13: the run direction along the strip
         } else if (kind === 'obliterate') {
             this._oblitAngle = a;   // V13: the sheaf's orientation (first ring point toward the mouse)
         } else if (this.formPreview) {

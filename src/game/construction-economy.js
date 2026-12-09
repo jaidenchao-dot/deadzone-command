@@ -274,9 +274,13 @@ defineGameMethods({
         if (generic && !queue) { this.buildPlacementType = null; this.updateRotateButtonUI(); this.updateCommandGrid(); }
     },
 
-    dismantleSelectedBuildings() {
+    // V13: `ids` = the exact buildings captured when the dismantle was requested (the confirmation dialog binds to
+    // them); without it the current selection is used as before. Already-removed buildings are skipped, so a second
+    // confirmation can never dismantle (or refund) the same structure twice.
+    dismantleSelectedBuildings(ids = null) {
+        const pick = ids ? new Set(ids) : this.selectedIds;
         const selectedBlds = this.entities.filter(e =>
-            this.selectedIds.has(e.id) &&
+            pick.has(e.id) && !e._removed &&
             e.faction === 'player' &&
             e.category === 'building' &&
             e.type !== 'hq'
@@ -577,7 +581,7 @@ defineGameMethods({
         if (bld.type === 'medictent') this.updateMedicTent(bld, dt);
         // Update 5: stored aircraft refuel gradually at the Airbase
         // V13: ... and are rearmed and fully repaired; helicopters LANDED on the Airbase are serviced too (paid, gradual)
-        if (bld.type === 'airbase') this.updateAirbaseService(bld, dt);
+        if (bld.type === 'airbase') { this.updateAirbaseService(bld, dt); this.updateBomberPayloadJobs(bld, dt); }   // V13: payload loading / unloading
         if (bld.type === 'collector') {
             bld.harvestTimer += dt;
             if (bld.harvestTimer >= 5.0) {

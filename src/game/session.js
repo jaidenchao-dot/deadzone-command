@@ -39,6 +39,8 @@ defineGameMethods({
         this.closeTacticalMap();
         this.closeTechTree(true);   // V11.4
         this.closeDataLogs(true);   // V13
+        this.fireZones = []; this.atomicBlasts = []; this.radZones = []; this._nukeQ = null; this._bombUnitIds = null; this._carpetAngle = null;   // V13 bomber payloads
+        this.closePayloadManager(); this.closeConfirmDialog();
         this.corpses = []; this.wrecks = []; this.corpseActive = []; this.kbList = [];
         this.shake = { mag: 0, t: 0, dur: 0.35 };
         this.toggleCheatMenu(false);
@@ -120,6 +122,18 @@ defineGameMethods({
     // ---- save migration: every entity restored from an older (or V10) save gets the V10 fields it lacks ----
     migrateLoadedEntities(entities) {
         const byId = new Map(entities.map(e => [e.id, e]));
+        // V13 (bomber payloads): Bombers (flying or parked on a runway) get their payload fields — an older save gets the
+        // Default payload with the bombs it had (never anything else, never an atomic); every Airbase gets its own empty
+        // bomb storage
+        for (const e of entities) {
+            if (e.type === 'bomber' && e.category === 'vehicle') this.initBomber(e);
+            // V13 (shield fix): a Bulwark saved before the handheld shield existed gets it full (once)
+            if (e.havoc === 'bulwark' && typeof e.hshield !== 'number') { e.hshield = HAVOC.handShield.max; e.hshieldAt = 0; e.hshieldHitAt = -HAVOC.handShield.delay; }
+            if (e.type === 'airbase' && e.category === 'building') {
+                this.airbaseBombStore(e);
+                (e.storedPlanes || []).forEach(p => { if (p && p.type === 'bomber') { this.initBomber(p); p.volley = null; p.bombRun = null; } });
+            }
+        }
         for (const e of entities) {
             if (e.category === 'unit' || e.category === 'vehicle') {
                 if (!Array.isArray(e.orders)) e.orders = [];

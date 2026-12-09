@@ -16,6 +16,7 @@ defineGameMethods({
         }
         if (ent.faction !== 'player') return null;              // bandits / militia keep the V9 unlimited belts
         if (ent.havoc) return null;                             // V13: HAVOC Marines keep one magazine per weapon slot (ent.hw, havoc.js)
+        if (ent.type === 'bomber' && ent.category === 'vehicle') return null;   // V13: the bomb racks ARE the load (volleys / release interval, bomber-payloads.js)
         if (MAGAZINE_OVERRIDES[ent.type]) return MAGAZINE_OVERRIDES[ent.type];
         if (ent.ammoType && MAGAZINE_DEFS[ent.ammoType]) return MAGAZINE_DEFS[ent.ammoType];
         return null;
@@ -112,6 +113,7 @@ defineGameMethods({
     // Standard "aim is set, pull the trigger" step used by every firing site (respects cooldown, magazine & reload)
     tryFire(ent, tx, ty) {
         if (ent.havoc) return this.havocTryFire(ent, tx, ty);   // V13: every HAVOC weapon slot has its own cooldown / magazine / muzzle
+        if (ent.type === 'bomber' && ent.category === 'vehicle' && ent.isAir) return this.bomberTryFire(ent, tx, ty);   // V13: payload volleys, Auto Drop, altitude rules
         if (!this.weaponReady(ent)) return false;
         ent.cooldown = ent.fireRate;
         ent.muzzleFlash = 0.06;

@@ -121,7 +121,8 @@ function mixHex(hex, target, t) {
 
 const DEFAULT_SETTINGS = { difficulty: 'standard', ammo: true, hunger: true, fuel: true, density: 10, infiniteStart: false, autosave: true, mapId: 'manhattan',
     worldMode: 'standard', infRender: 2, infLoad: 3, infActive: 1,
-    showFps: true };   // V13: FPS readout ON by default (a stored settings object without the key gets it from here)
+    showFps: true,
+    confirmDismantle: true };   // V13 (bomber payloads update): ask before dismantling a building   // V13: FPS readout ON by default (a stored settings object without the key gets it from here)
 const AIRBASE_REFUEL_RATE = 4;    // fuel per second while stored
 // V13: Airbase servicing (aircraft.js updateAirbaseService): fuel at the refuel rate above, full rearm in ~rearmTime s,
 // full repair (0 -> 100% HP) in ~repairTime s; paid at the AMMO_DEFS / FORT_REPAIR prices; padMargin = how far beyond the

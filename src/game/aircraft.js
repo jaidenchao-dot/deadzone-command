@@ -357,6 +357,7 @@ defineGameMethods({
         a.landed = false;
         a.flightTransition = 0;
         a.burstLeft = 0;
+        if (this.isBomber(a)) { a.volley = null; a.bombRun = null; a.orders = []; }   // V13: nothing is released on the runway
         list.push(a);
         if (this.isWorldPointVisible(ab.x, ab.y)) sfx.playRotorTransition(false);
         this.showRadio(`🅿 ${a.name.toUpperCase()} STORED AT AIRBASE (${isPlane ? 'RUNWAY' : 'HELIPAD'} ${list.length}/3) — REFUELING.`);
@@ -383,6 +384,13 @@ defineGameMethods({
         if (HELI_TYPES.has(a.type)) { a.altitude = 0; a.flightTransition = 1.2; a.flightDir = 1; }
         else { a.altitude = 1; a.flightTransition = 0; }
         a._lowFuelWarned = false;
+        // V13: a Bomber leaving mid-load keeps what is already in its racks; the rest stays in storage. It takes off
+        // low and climbs to the standard cruising altitude
+        if (this.isBomber(a)) {
+            this.bomberCancelJob(ab, a, true);
+            a.altM = BOMBER_ALT.min; a.altTgt = BOMBER_ALT.start; a.volley = null; a.bombRun = null;
+            if (this.payloadOpen && this.payloadOpen.bomberId === a.id) this.closePayloadManager();
+        }
         this.entities.push(a);
         if (this.isWorldPointVisible(ab.x, ab.y)) sfx.playRotorTransition(true);
         this.showRadio(`🛫 ${a.name.toUpperCase()} DEPLOYED FROM AIRBASE (FUEL ${Math.round(a.fuel / a.fuelMax * 100)}%).`);
@@ -427,7 +435,10 @@ defineGameMethods({
         const out = { fuel: 0, hp: 0, ammo: {}, any: false };
         if (a.fuelMax) out.fuel = Math.max(0, a.fuelMax - (a.fuel || 0));
         out.hp = Math.max(0, (a.maxHp || 0) - (a.hp || 0));
-        if (a.ammoMax) for (const t in a.ammoMax) { const m = Math.max(0, a.ammoMax[t] - Math.floor((a.ammo && a.ammo[t]) || 0)); if (m > 0) out.ammo[t] = m; }
+        if (a.ammoMax) for (const t in a.ammoMax) {
+            if (t === 'bombs' && this.isBomber(a) && !this.airbaseServicesBombs(a)) continue;   // V13: special payloads are loaded only through MANAGE PAYLOAD
+            const m = Math.max(0, a.ammoMax[t] - Math.floor((a.ammo && a.ammo[t]) || 0)); if (m > 0) out.ammo[t] = m;
+        }
         out.any = out.fuel > 0.01 || out.hp > 0.01 || Object.keys(out.ammo).length > 0;
         return out;
     },
@@ -462,7 +473,14 @@ defineGameMethods({
             for (const t in need.ammo) {
                 const def = AMMO_DEFS[t] || { scrap: 0, fuel: 0 };
                 const per = Math.max(1, Math.ceil(a.ammoMax[t] * step / SV.rearmTime));
-                const want = Math.min(need.ammo[t], per), q = Math.floor(afford(want, def.scrap, def.fuel) + 1e-9);
+                let want = Math.min(need.ammo[t], per);
+                // V13: default bombs already in THIS Airbase's storage are loaded first (free — they were paid once)
+                if (t === 'bombs' && this.isBomber(a)) {
+                    const st = this.airbaseBombStore(ab), fs = Math.min(want, Math.floor(st.standard || 0));
+                    if (fs > 0) { st.standard -= fs; a.ammo.bombs = Math.floor(a.ammo.bombs || 0) + fs; want -= fs; did = true; }
+                    if (want <= 0) continue;
+                }
+                const q = Math.floor(afford(want, def.scrap, def.fuel) + 1e-9);
                 if (q < want) short = true;
                 if (q > 0) { a.ammo[t] = Math.floor(a.ammo[t] || 0) + q; owS += q * def.scrap; owF += q * def.fuel; did = true; }
             }

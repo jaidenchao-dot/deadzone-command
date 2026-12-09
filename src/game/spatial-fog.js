@@ -117,6 +117,7 @@ defineGameMethods({
         for (const ent of this.entities) {
             if (ent.faction !== 'player' || !ent.vision) continue;
             const vis = this.entityVision(ent);   // Update 10
+            if (!(vis > 0)) continue;             // V13: a Bomber at maximum altitude reveals nothing
             const c0 = Math.floor(ent.x / TILE_SIZE);
             const r0 = Math.floor(ent.y / TILE_SIZE);
             const tileRad = Math.ceil(vis / TILE_SIZE);
@@ -139,6 +140,7 @@ defineGameMethods({
     entityVision(ent) {
         if (ent.category === 'building' && ent.underConstruction) return Math.min(ent.vision, 120);
         if (ent.onWall) return ent.vision * WALL_VISION_BONUS;
+        if (ent.type === 'bomber' && ent.category === 'vehicle' && ent.isAir) return ent.vision * this.bomberVisionFactor(ent);   // V13: altitude (16,000 m sees nothing)
         return ent.vision;
     },
 

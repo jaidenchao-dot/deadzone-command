@@ -253,11 +253,12 @@ await run('Medical Pack, Bulwark frontal shield & discharge', {}, `
     o['the most wounded are treated first'] = pats.slice(0, 4).every((p, i) => p.hp > hp0[i]);
     // Bulwark frontal reduction
     const bw = g.havocMarines().find(u => u.havoc === 'bulwark');
+    // (V13 shield fix: frontal hits now go into the separate 500 HP handheld shield — tests/v13-4.mjs covers it in depth)
     bw.angle = 0; bw.shield = 0; bw.shieldAt = bw.shieldHitAt = g.elapsedTime;
-    g._hitFrom = { x: bw.x + 100, y: bw.y }; const h0 = bw.hp; g.damageEntity(bw, 100, 'zombie'); const front = h0 - bw.hp;
+    g._hitFrom = { x: bw.x + 100, y: bw.y }; const h0 = bw.hp, hs0 = g.havocHandShield(bw); g.damageEntity(bw, 100, 'zombie'); const front = h0 - bw.hp;
     bw.shield = 0; bw.shieldAt = bw.shieldHitAt = g.elapsedTime;
     g._hitFrom = { x: bw.x - 100, y: bw.y }; const h1 = bw.hp; g.damageEntity(bw, 100, 'zombie'); const back = h1 - bw.hp; g._hitFrom = null;
-    o['Bulwark: frontal hits are reduced, hits from behind are not'] = front < back && back === 100 && front === Math.round(100 * HAVOC.bulwark.frontTaken);
+    o['Bulwark: frontal hits are stopped by the shield, hits from behind are not'] = front === 0 && back === 100 && Math.abs(hs0 - g.havocHandShield(bw) - 100) < 0.01;
     // discharge
     bw.x = hq.x + 200; bw.y = hq.y + 200; bw.angle = 0; bw.hw[0].cd = 0;
     const zb = g.createZombie('walker', bw.x + 40, bw.y, false); zb.hp = zb.maxHp = 5000; zb.speed = 0; sync();

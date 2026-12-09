@@ -73,6 +73,8 @@ defineGameMethods({
         // V13: a HAVOC Marine lists role, belt shield, each weapon slot (magazine · reserve), stimulant, Obliteration
         if (ent.havoc) {
             parts.push(...this.havocStatusParts(ent));
+        } else if (ent.type === 'bomber' && ent.category === 'vehicle' && ent.faction === 'player') {
+            parts.push(...this.bomberStatusParts(ent));   // V13: payload, loaded / max, altitude, Auto Drop (+ vision / exposure in DETAILS)
         } else if (ent.ammoMax && Object.keys(ent.ammoMax).length > 0) {
             const ammoTxt = Object.keys(ent.ammoMax).map(t => {
                 const cur = Math.floor(ent.ammo[t]), mx = ent.ammoMax[t];

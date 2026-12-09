@@ -186,6 +186,8 @@ defineGameMethods({
                 u.state = 'storeitem'; u.targetId = hq.id; u.targetPos = null; u.storeItemId = rec.id;
                 return true;
             }
+            case 'bombloc':   // V13: Bomber TARGET LOCATION mission (point or carpet strip; atomic only when confirmed)
+                return this.applyBombOrder(u, o);
             default:
                 return false;
         }

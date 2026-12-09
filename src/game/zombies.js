@@ -6,18 +6,29 @@ defineGameMethods({
         if (!z.esc && this.havocState && this.havocState.escalated) this.escalateZombie(z);   // V13: Project HAVOC escalation (once per zombie)
         // Update 3: temporary speed modifiers (Screamer frenzy, Stalker lunge, wave marching pace)
         const baseSpeed = z.speed;
+        // V13 (bomber payloads): radiation exposure (`radUntil`, refreshed by updateRadZones, never stacked) — faster,
+        // harder-hitting, quicker attacks for this frame only; the stored stats are restored below
+        const rad = z.radUntil > this.elapsedTime;
+        const baseDmg = z.damage, baseFire = z.fireRate;
+        if (rad) {
+            z.speed = baseSpeed * RADIATION.speed;
+            if (typeof baseDmg === 'number') z.damage = baseDmg * RADIATION.dmg;
+            if (typeof baseFire === 'number') z.fireRate = baseFire * RADIATION.fire;
+        }
+        const curSpeed = z.speed;
         if (z.frenzyTimer > 0) {
             z.frenzyTimer -= dt;
-            z.speed = baseSpeed * 1.3;
+            z.speed = curSpeed * 1.3;
         }
         if (z.lungeTimer > 0) {
             z.lungeTimer -= dt;
-            z.speed = baseSpeed * 2.6;
+            z.speed = curSpeed * 2.6;
         }
         try {
             this.updateZombieCore(z, dt);
         } finally {
             z.speed = baseSpeed;
+            if (rad) { z.damage = baseDmg; z.fireRate = baseFire; }
         }
     },
 
@@ -30,7 +41,8 @@ defineGameMethods({
         const zdefAA = ZOMBIE_DEFS[z.type];
         const canHitAir = !!(zdefAA && zdefAA.antiAir);
         let target = z.targetId ? this.getEntityById(z.targetId) : null;
-        if (target && (target.hp <= 0 || (target.isAir && !canHitAir) || (target.onWall && !canHitAir) ||
+        if (target && (target.hp <= 0 || (target.isAir && !canHitAir) ||
+            (target.isAir && target.type === 'bomber' && this.bomberHiddenFromZombies(target)) ||   // V13: a Bomber that climbs above 6,000 m is lost (target.onWall && !canHitAir) ||
             (target.category === 'building' && target.type === 'turret' && target.mountedOn && !canHitAir) ||   // V11.3: melee cannot reach a wall-mounted turret either — it claws the wall (the turret is only hit by aimed fire / blasts)
             (target.category === 'building' && target.type === 'gate' && target.isOpen) ||
             Math.hypot(target.x - z.x, target.y - z.y) > (z.esc ? 300 * HAVOC_ESCALATION.drop : 300))) {   // V13: escalated infected pursue further

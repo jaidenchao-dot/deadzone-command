@@ -39,6 +39,7 @@ class DeadzoneRTSGame {
         this.fireMissions = [];
         this.airstrikes = [];
         this.burning = []; this.beams = []; this.flameStreams = {};   // V11.7 (V13: + render-only flame streams): Laser Turret burning ids & render-only beams
+        this.fireZones = []; this.atomicBlasts = []; this.radZones = []; this.payloadOpen = null;   // V13 bomber payloads: napalm fires, atomic blasts, radiation
         this.nextItemId = 1;
         this.nextMissionId = 1;
         this.tacOrigin = null;
@@ -109,6 +110,7 @@ class DeadzoneRTSGame {
         initSpritesV117();        // V11.7: player-building detail pass + turret specialization mounts (same keys / sizes)
         initSpritesV13();         // V13: terrain variants & transitions, street-prop weathering (explosion sheets are lazy)
         initSpritesHavoc();       // V13: HAVOC Marines (7 roles + corpses), the HAVOC Equipment Box, HAVOC command icons
+        initSpritesBomber();      // V13: bomber payload bombs (napalm / carpet / atomic) and the bomber command icons
         this.bindEvents();
         this.applyVersionLabels();
         this.initPanelToggles();
@@ -218,6 +220,7 @@ class DeadzoneRTSGame {
         this.shake = { mag: 0, t: 0, dur: 0.35 };
         // V11
         this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this.burning = []; this.beams = []; this.flameStreams = {}; this._flaresPlaced = false; this.nextItemId = 1; this.nextMissionId = 1;
+        this.fireZones = []; this.atomicBlasts = []; this.radZones = []; this._nukeQ = null; this.closePayloadManager(); this.closeConfirmDialog();   // V13 bomber payloads
         this.havocCoresSpawned = 0;   // V13: HAVOC Cores scattered so far (max HAVOC_CORE.count per world)
         this.dataLogs = { unlocked: {}, read: {} };   // V13: Data Logs archive (saved; empty — no records exist yet)
         this.closeDataLogs(true);
@@ -426,6 +429,7 @@ class DeadzoneRTSGame {
             this.renderMinimap();
             if (this.tacOpen) this.renderTacticalMap();   // V11: planning map (only while open)
             if (this.techOpen) this.refreshTechTree();    // V11.4: research screen (only while open, redrawn only on change)
+            if (this.payloadOpen) this.refreshPayloadModal();   // V13: Airbase payload screen (job progress, resources; signature-gated)
         } catch (err) {
             // Safety net only — errors are still reported to the console instead of silently freezing the game.
             console.error('[DEADZONE] Frame error:', err);
@@ -646,6 +650,10 @@ class DeadzoneRTSGame {
         this.updateFireMissions(dt);
         this.updateAirstrikes(dt);
         this.updateHavocEscalation();   // V13: Project HAVOC escalation clock (one-way flag; zombies escalate lazily)
+        // V13 (bomber payloads): napalm fire zones, atomic shock fronts, radiation zones
+        this.updateFireZones(dt);
+        this.updateAtomicBlasts(dt);
+        this.updateRadZones(dt);
         // V11.7: Laser Turret burning (DoT + limited contact spread) and fading beams
         this.updateBurning(dt);
         this.updateBeams(dt);

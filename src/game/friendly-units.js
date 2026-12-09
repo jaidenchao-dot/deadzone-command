@@ -326,6 +326,8 @@ defineGameMethods({
         if (ent.state === 'tostore') { this.updateStoreRun(ent, dt); return; }
         if (ent.landed && ent.state === 'move') { ent.state = 'idle'; ent.targetPos = null; }
         // Update 10: fixed-wing aircraft never hover — their own flight model handles move / attack / holding patterns
+        // V13 (bomber payloads): altitude, volleys in progress and confirmed bombing missions (Target Location / carpet runs)
+        if (ent.type === 'bomber' && ent.category === 'vehicle' && !ent.landed && this.updateBomberSystems(ent, dt)) return;
         if (ent.canFly && PLANE_TYPES.has(ent.type) && !ent.landed) { this.updatePlaneFlight(ent, dt); return; }
         // Update 10: helicopter attitude (cosmetic tilt / bank)
         if (ent.canFly && ent.hasRotor) this.updateHeliTilt(ent, dt);
