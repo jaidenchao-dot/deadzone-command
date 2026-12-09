@@ -317,6 +317,7 @@ defineGameMethods({
 
         // 7. Projectiles & Tracers
         for (const p of this.projectiles) {
+            if (p.weapon === 'flame') continue;   // V13: flamethrower rounds are invisible — drawn as one continuous stream below
             if (p.faction !== 'player' && !this.isWorldPointVisible(p.x, p.y)) continue;
             if (p.acid) {
                 // Update 6: lobbed glob — ground shadow + body raised on a parabolic arc with a short trail
@@ -377,6 +378,9 @@ defineGameMethods({
                 ctx.fillRect(p.x - 1, p.y - 1, 2, 2);
             }
         }
+
+        // V13: continuous flamethrower streams (render-only; the damage is the invisible flame rounds above)
+        this.renderFlameStreams(ctx);
 
         // V11.7: laser beams & burning enemies (Laser Turret)
         this.renderTurretEffects(ctx);
@@ -594,8 +598,8 @@ defineGameMethods({
 
         // 14. Targeting Reticle (Cruise Missile / Artillery / Update 10: strict target & delivery zone)
         if (this.targetingMode && this.targetingMode !== 'zone' && this.targetingMode !== 'airstrike') {
-            const rad = this.targetingMode === 'missile' ? 155 : ((this.targetingMode === 'treat' || this.targetingMode === 'repair' || this.targetingMode === 'strict' || this.targetingMode === 'installitem') ? 18 : (this.targetingMode === 'deployitem' ? 12 : 64));
-            ctx.strokeStyle = this.targetingMode === 'missile' ? '#f85149' : (this.targetingMode === 'treat' ? '#7ee787' : (this.targetingMode === 'repair' || this.targetingMode === 'installitem' ? '#58a6ff' : (this.targetingMode === 'strict' ? '#ff7b72' : (this.targetingMode === 'deployitem' ? '#d2a8ff' : '#ffa657'))));
+            const rad = this.targetingMode === 'missile' ? 155 : ((this.targetingMode === 'treat' || this.targetingMode === 'repair' || this.targetingMode === 'strict' || this.targetingMode === 'installitem' || this.targetingMode === 'supplyrun') ? 18 : (this.targetingMode === 'deployitem' ? 12 : 64));
+            ctx.strokeStyle = this.targetingMode === 'missile' ? '#f85149' : (this.targetingMode === 'treat' ? '#7ee787' : (this.targetingMode === 'repair' || this.targetingMode === 'installitem' ? '#58a6ff' : (this.targetingMode === 'strict' ? '#ff7b72' : (this.targetingMode === 'deployitem' ? '#d2a8ff' : (this.targetingMode === 'supplyrun' ? '#f2cc60' : '#ffa657')))));
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.arc(this.mouseWorld.x, this.mouseWorld.y, rad, 0, Math.PI * 2);

@@ -225,14 +225,14 @@ const BUILDING_DEFS = {
     airbase: {
         name: 'Airbase', hotkey: 'P',
         scrap: 600, fuel: 220, size: 4, hp: 1500, vision: 340, popBonus: 6, buildTime: 35,
-        desc: 'Builds helicopters & planes. Stores up to 3 helicopters (helipads) and 3 planes (runway): right-click it with aircraft selected to land & store them. Stored aircraft stop burning fuel and refuel over time.'
+        desc: 'Builds helicopters & planes. Stores up to 3 helicopters (helipads) and 3 planes (runway): right-click it with aircraft selected to land & store them. Stored aircraft stop burning fuel and are SERVICED: refuelled, rearmed and repaired to 100% over time (helicopters LANDED on its apron, right beside it, too — up to the free helipads), paid in Scrap & Fuel at the usual refill / repair prices.'   // V13: full servicing
     },
     // Update 6: field hospital — automatically treats wounded friendly troops inside its radius, one patient at a time
     medictent: {
         name: 'Medic Tent', hotkey: 'C',
         scrap: 240, fuel: 40, size: 2, hp: 520, vision: 260, buildTime: 16,
         healRadius: 190, healRate: 14, healSlots: 3,   // V11.3: 3 patients at once at 14 HP/s (was 1 at 11); two upgrades (MEDIC_TENT_UPGRADES)
-        desc: 'Field hospital. Automatically treats the most injured friendly troops inside its radius (190) — three patients at a time at 14 HP/s (a Combat Medic treats one at 7 HP/s). UPGRADE TENT [U] twice for more beds and faster treatment. Does not heal vehicles, buildings or enemies. Complements Combat Medics (it cannot cure infection).'
+        desc: 'Field hospital. Automatically treats the most injured friendly troops inside its radius (190) — three patients at a time at 14 HP/s (a Combat Medic treats one at 7 HP/s). UPGRADE TENT [U] twice for more beds and faster treatment. Does not heal vehicles, buildings or enemies. Also cures INFECTION inside its radius: 10 anti-viral treatments (one per cure), all 10 reloaded after the same ' + UNIT_DEFS.medic.treatCooldown + 's as a Combat Medic once spent.'   // V13: + infection cures
     },
     // V11.3: Barracks Housing — accommodation that raises the Command Population limit (no production of its own)
     housing: {
@@ -248,6 +248,7 @@ const BUILDING_DEFS = {
     }
 };
 const MEDIC_TENT_HEAL_SCAN = 0.5;
+const MEDIC_TENT_TREATMENTS = 10;   // V13: anti-viral treatments per tent (reload = UNIT_DEFS.medic.treatCooldown, the Medic's own)
 
 // Update 6: Spitter acid — slow lobbed glob. A direct hit does heavy single-target damage; a miss leaves a short-lived
 // poison puddle that only does small periodic damage to anyone standing in it.

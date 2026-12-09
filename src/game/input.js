@@ -30,6 +30,7 @@ defineGameMethods({
         bindSet('set-fuel', 'fuel', true);
         bindSet('set-infinite', 'infiniteStart', true);
         bindSet('set-autosave', 'autosave', true);
+        bindSet('set-showfps', 'showFps', true);   // V13: applies at once (applyFpsSetting via refreshSettingsUI)
         bindSet('set-inf-render', 'infRender', false, v => +v);
         bindSet('set-inf-load', 'infLoad', false, v => +v);
         document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => {
@@ -47,6 +48,7 @@ defineGameMethods({
             this.settings = Object.assign({}, DEFAULT_SETTINGS, { mapId: keepMap });
             this.saveSettings();
             this.refreshSettingsUI();
+            this.applyFpsSetting();
             this.setHomeNote('Settings restored to the default mode (Standard).');
         });
         document.getElementById('btn-export-save').addEventListener('click', () => this.exportSaveFile());
@@ -89,7 +91,8 @@ defineGameMethods({
         document.getElementById('btn-cheats-close').addEventListener('click', () => this.toggleCheatMenu(false));
         this.bindTacticalMap();   // V11: Tactical Map button, canvas & side panel
         applyPixelIcons(document);   // V11.6: pixel-art icons of the static buttons (data-px-icon)
-        this.bindControlPanel();     // V11.6: top-right Control Panel dropdown (Tactical Map, Tech Tree)
+        this.bindControlPanel();     // V11.6: top-right Control Panel dropdown (Tactical Map, Tech Tree; V13: + Data Logs)
+        this.bindDataLogs();         // V13: Data Logs archive screen (close button, surround click, entry list)
         document.getElementById('btn-xfer-go').addEventListener('click', () => this.executeTransferFromModal());
         document.getElementById('btn-xfer-cancel').addEventListener('click', () => {
             document.getElementById('transfer-modal').style.display = 'none';
@@ -313,6 +316,12 @@ defineGameMethods({
                 else if (WASD_CODES.has(e.code)) { e.preventDefault(); if (!e.ctrlKey && !e.metaKey && !e.altKey) (this.tacKeys || (this.tacKeys = {}))[e.code] = true; }
                 else if (e.code === 'KeyR' && !e.repeat) this.beginRotation();
                 else if (e.code === 'KeyQ') this.cancelActiveAction();
+                return;
+            }
+            // V13: the Data Logs archive is a screen of its own too — Esc / Q close it, Space pauses, nothing else reaches the game
+            if (this.logsOpen) {
+                if (e.code === 'Escape' || e.code === 'KeyQ') { e.preventDefault(); this.cancelActiveAction(); }
+                else if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
                 return;
             }
             // V11.4: the Technology Tree is a screen of its own — battlefield hotkeys do not reach the game under it

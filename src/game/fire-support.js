@@ -21,7 +21,8 @@ const FIRE_SUPPORT = {
     markerLinger: 8,                           // s a finished mission marker stays visible
     unsafeMemory: 1.5,                         // s an unsafe automatic target is skipped before being re-checked
     friendlyFireWeapons: new Set(['artillery', 'missile', 'strafe']),   // + the A-10 gun run
-    missileRange: 4000                         // px — fallback when BUILDING_DEFS.silo.range is missing
+    missileRange: 4000,                        // px — fallback when BUILDING_DEFS.silo.range is missing (main-map click range)
+    missileFlight: 2.3                         // s — V13: flight time up to missileRange; farther tactical strikes keep that speed
 };
 // Fire mission kinds (one list; the Tactical Map builds its command buttons from it)
 const FIRE_MISSION_KINDS = [
@@ -37,7 +38,27 @@ defineGameMethods({
     artilleryMaxRange(bld) { return Infinity; },
     siloMaxRange(bld) { return BUILDING_DEFS.silo.range || FIRE_SUPPORT.missileRange; },
 
-    weaponMaxRange(w) { return w.type === 'silo' ? this.siloMaxRange(w) : this.artilleryMaxRange(w); },
+    // V13: `tactical` = a fire mission designated on the Tactical Map. A silo has NO range limit there (radio coverage,
+    // fuel, cooldown and the world bounds still apply); the classic main-map / minimap missile click keeps siloMaxRange.
+    weaponMaxRange(w, tactical = false) {
+        if (w.type === 'silo') return tactical ? Infinity : this.siloMaxRange(w);
+        return this.artilleryMaxRange(w);
+    },
+
+    // V13: a cruise missile flies at its classic pace (2.3 s for anything up to the old 4000 px range); a longer
+    // tactical strike keeps the same cruise speed, so it takes longer to arrive instead of crossing the map instantly
+    missileFlightTime(dist) {
+        const base = FIRE_SUPPORT.missileFlight, speed = FIRE_SUPPORT.missileRange / base;
+        return Math.max(base, dist / speed);
+    },
+
+    // V13: a valid target point of the current world (standard map: inside its bounds; infinite: any coordinate — the
+    // radio-coverage rule already keeps it next to an observer, i.e. inside the streamed area)
+    worldPointValid(x, y) {
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+        if (this.infinite) return true;
+        return x >= 0 && y >= 0 && x <= MAP_WIDTH && y <= MAP_HEIGHT;
+    },
 
     // dispersion radius for a shot over `dist` px (V11.3: a battery's fire-control upgrades tighten it)
     artilleryDispersion(dist, bld = null) {
@@ -211,9 +232,11 @@ defineGameMethods({
         const cx = opts.coverAt ? opts.coverAt.x : x, cy = opts.coverAt ? opts.coverAt.y : y;
         out.covered = this.radioCoverageAt(cx, cy);
         if (!out.covered) out.why.push('NO RADIO COVERAGE — AN EQUIPPED RADIO OPERATOR MUST SEE THE TARGET');
-        const maxR = this.weaponMaxRange(weapon);
-        out.inRange = out.dist <= maxR;   // artillery: Infinity (any radio-observed point); silo: its missile range
-        if (!out.inRange) out.why.push(`OUT OF RANGE (${Math.round(out.dist / TILE_SIZE)} > ${Math.round(maxR / TILE_SIZE)} TILES)`);
+        // artillery: Infinity (any radio-observed point); silo: Infinity on the Tactical Map (V13), else its missile range
+        const maxR = this.weaponMaxRange(weapon, !!opts.tactical);
+        out.inRange = out.dist <= maxR && this.worldPointValid(x, y);
+        if (!this.worldPointValid(x, y)) out.why.push('OUTSIDE THE OPERATIONAL AREA');
+        else if (!out.inRange) out.why.push(`OUT OF RANGE (${Math.round(out.dist / TILE_SIZE)} > ${Math.round(maxR / TILE_SIZE)} TILES)`);
         const rs = this.weaponReadyState(weapon);
         out.ready = rs.ready; out.readyText = rs.why;
         if (!rs.ready) out.why.push(rs.why);
@@ -235,6 +258,7 @@ defineGameMethods({
         const m = { id: this.nextMissionId++, weaponId: w.id, weaponType: w.type, kind: kindKey, x, y, gx: g.gx, gy: g.gy, rounds: chk.kind.rounds, fired: 0,
                     status: 'designated', createdAt: this.elapsedTime, impacts: [], doneAt: null, observerId: chk.covered.ent.id,
                     spread: Math.max(0, opts.spread || 0), pattern: opts.pattern || 'converge' };   // V11: AREA pattern scatter
+        if (opts.tactical) m.tactical = true;   // V13: designated on the Tactical Map (silo: no range limit)
         this.fireMissions.push(m);
         if (w.type === 'silo') {
             const mp = this.missionAimPoint(m);
@@ -298,7 +322,8 @@ defineGameMethods({
             const w = this.getEntityById(m.weaponId);
             if (!w || w._removed || w.underConstruction) { this.finishMission(m, 'unable'); continue; }
             // every round is in the air: wait for the impacts (safety: never longer than 6 s)
-            if (m.allFired && now - (m.lastShotAt || m.createdAt) > 6) this.finishMission(m, 'complete');
+            // (V13: + the missile's own flight time — a long tactical strike is still in the air after 6 s)
+            if (m.allFired && now - (m.lastShotAt || m.createdAt) > 6 + (m.flightTime || 0)) this.finishMission(m, 'complete');
         }
     },
 
@@ -307,15 +332,21 @@ defineGameMethods({
     launchCruiseMissile(silo, wx, wy, mission = null) {
         if (!silo || silo.underConstruction || silo.missileCooldown > 0) { this.showRadio('NO MISSILE SILO READY.'); return false; }
         if (this.fuel < MISSILE_LAUNCH_FUEL) { sfx.playRadioAck('alert'); this.showRadio(`INSUFFICIENT FUEL — EACH CRUISE MISSILE LAUNCH NEEDS ${MISSILE_LAUNCH_FUEL} FUEL.`); return false; }
-        if (Math.hypot(wx - silo.x, wy - silo.y) > this.siloMaxRange(silo)) { sfx.playRadioAck('alert'); this.showRadio(`🚀 TARGET BEYOND MISSILE RANGE (${Math.round(this.siloMaxRange(silo) / TILE_SIZE)} TILES).`); return false; }
+        // V13: a Tactical Map mission has no range limit (same rule as missionChecks — no second hidden check)
+        const tactical = !!(mission && mission.tactical);
+        const dist = Math.hypot(wx - silo.x, wy - silo.y);
+        if (!this.worldPointValid(wx, wy)) { sfx.playRadioAck('alert'); this.showRadio('🚀 TARGET OUTSIDE THE OPERATIONAL AREA.'); return false; }
+        if (dist > this.weaponMaxRange(silo, tactical)) { sfx.playRadioAck('alert'); this.showRadio(`🚀 TARGET BEYOND MISSILE RANGE (${Math.round(this.siloMaxRange(silo) / TILE_SIZE)} TILES) — THE TACTICAL MAP [TAB] HAS NO RANGE LIMIT.`); return false; }
         this.fuel -= MISSILE_LAUNCH_FUEL;
         silo.missileCooldown = silo.missileMaxCooldown;
-        this.missiles.push({ startX: silo.x, startY: silo.y, targetX: wx, targetY: wy, progress: 0, duration: 2.3, missionId: mission ? mission.id : null });
-        // BUGFIX (Update 2): this ping lives 2.3s — maxLife keeps the ring radius positive
-        this.pings.push({ x: wx, y: wy, color: '#f85149', life: 2.3, maxLife: 2.3 });
+        const flight = this.missileFlightTime(dist);   // 2.3 s up to the old range, same speed beyond it
+        if (mission) mission.flightTime = flight;
+        this.missiles.push({ startX: silo.x, startY: silo.y, targetX: wx, targetY: wy, progress: 0, duration: flight, missionId: mission ? mission.id : null });
+        // BUGFIX (Update 2): this ping lives as long as the flight — maxLife keeps the ring radius positive
+        this.pings.push({ x: wx, y: wy, color: '#f85149', life: flight, maxLife: flight });
         sfx.playMissileLaunch();
         this.spawnLaunchFx(silo, wx, wy);   // Update 10.1: flash, exhaust smoke & sparks at the launcher
-        this.showRadio('TACTICAL CRUISE MISSILE LAUNCHED — IMPACT IN 2.3 SECONDS!');
+        this.showRadio(`TACTICAL CRUISE MISSILE LAUNCHED — IMPACT IN ${flight.toFixed(1)} SECONDS!`);
         return true;
     },
 

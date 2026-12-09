@@ -182,6 +182,8 @@ defineGameMethods({
         g('set-fuel').checked = !!st.fuel;
         g('set-infinite').checked = !!st.infiniteStart;
         g('set-autosave').checked = !!st.autosave;
+        if (g('set-showfps')) g('set-showfps').checked = st.showFps !== false;   // V13
+        this.applyFpsSetting();
         if (g('set-inf-render')) g('set-inf-render').value = String(st.infRender || 2);
         if (g('set-inf-load')) g('set-inf-load').value = String(st.infLoad || 3);
         this.refreshModeUI();
@@ -340,7 +342,9 @@ defineGameMethods({
             'beams',
             // V13: building art cache, structure index, collapse queue & smoke bookkeeping (the damage itself — structDamage — IS saved)
             '_sIdx', '_sIdxList', '_sIdxLen', '_sIdxCols', '_sCacheList', '_sBuildFrame', '_sBuilds', '_collapseQ', '_smolderList', '_smolderT',
-            '_collapseSfxT', '_rFrame', '_laneCols']);
+            '_collapseSfxT', '_rFrame', '_laneCols',
+            // V13 (data logs / flame / FPS update): render-only flame streams & their scratch canvases, FPS meter, Data Logs screen
+            'flameStreams', '_flameCvs', '_flameCvIdx', 'logsOpen', '_logsSel', '_logsSig', '_fps']);
         const state = {};
         for (const key of Object.keys(this)) {
             if (skip.has(key)) continue;
@@ -499,9 +503,11 @@ defineGameMethods({
         // Update 10.1: a save that predates bodies / wrecks / cheats must not inherit them from the previous session
         this.corpses = []; this.wrecks = []; this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false, noFog: false };
         // V11: a save that predates special items / missions must not inherit them from the previous session either
-        this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this.burning = []; this.beams = []; this._flaresPlaced = false; this.tacOrigin = null; this.nextItemId = 1; this.nextMissionId = 1;
+        this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this.burning = []; this.beams = []; this.flameStreams = {}; this._flaresPlaced = false; this.tacOrigin = null; this.nextItemId = 1; this.nextMissionId = 1;
         // V13: a save without structural damage (any pre-V13 save) starts with every city building intact
         this.structDamage = {};
+        // V13: a save without a Data Logs archive (every older save) starts with an empty one
+        this.dataLogs = { unlocked: {}, read: {} };
         // scalar & array state
         for (const [key, v] of Object.entries(data.state)) this[key] = v;
         // V13: re-apply saved building damage to the regenerated map (opened tiles) before the nav grid is rebuilt
@@ -519,6 +525,7 @@ defineGameMethods({
         if (this._flaresPlaced === undefined) this._flaresPlaced = this.specialItems.some(r => r.type === 'airstrike');
         this.ensureTacticalOrigin();
         this.closeTechTree(true);   // V11.4
+        this.closeDataLogs(true);   // V13
         this.closeTacticalMap(); this._tacLayer = null; this._tacPending = null; this._tacSelWeapon = null; this._tacSel = []; this._selItemId = null; this._deployItemId = null;
         this.zoneDrag = null;
         this.endModalPending = false;

@@ -150,7 +150,8 @@ defineGameMethods({
             muzzleFlash: 0
         };
         if (type === 'airbase') { bld.storedHelis = []; bld.storedPlanes = []; }
-        if (type === 'medictent') { bld.healRadius = def.healRadius; bld.healRate = def.healRate; bld.healTargetId = null; bld.healTargetIds = []; bld.tier = 0; }   // V11.3: several patients, upgrade tier
+        if (type === 'medictent') { bld.healRadius = def.healRadius; bld.healRate = def.healRate; bld.healTargetId = null; bld.healTargetIds = []; bld.tier = 0;
+            bld.treatCharges = MEDIC_TENT_TREATMENTS; bld.treatMax = MEDIC_TENT_TREATMENTS; bld.treatCooldown = 0; }   // V13: infection cures (Medic rules)   // V11.3: several patients, upgrade tier
         // Update 10: fortifications & observation posts
         if (type === 'wall') { bld.occupants = []; bld.mountedTurret = null; bld.orient = (rotation % 2) ? 'v' : 'h'; bld.tier = 0; }   // V11.2: upgrade tier
         if (type === 'gate') bld.tier = 0;                 // V11.3: gate upgrade tier (GATE_UPGRADES)

@@ -38,7 +38,7 @@ class DeadzoneRTSGame {
         this.hqItems = [];
         this.fireMissions = [];
         this.airstrikes = [];
-        this.burning = []; this.beams = [];   // V11.7: Laser Turret burning ids & render-only beams
+        this.burning = []; this.beams = []; this.flameStreams = {};   // V11.7 (V13: + render-only flame streams): Laser Turret burning ids & render-only beams
         this.nextItemId = 1;
         this.nextMissionId = 1;
         this.tacOrigin = null;
@@ -214,7 +214,9 @@ class DeadzoneRTSGame {
         this.corpses = []; this.wrecks = []; this.corpseActive = []; this.kbList = [];
         this.shake = { mag: 0, t: 0, dur: 0.35 };
         // V11
-        this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this.burning = []; this.beams = []; this._flaresPlaced = false; this.nextItemId = 1; this.nextMissionId = 1;
+        this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this.burning = []; this.beams = []; this.flameStreams = {}; this._flaresPlaced = false; this.nextItemId = 1; this.nextMissionId = 1;
+        this.dataLogs = { unlocked: {}, read: {} };   // V13: Data Logs archive (saved; empty — no records exist yet)
+        this.closeDataLogs(true);
         this.tacOrigin = null; this._tacLayer = null; this._tacPending = null; this._tacSelWeapon = null; this._tacSel = []; this._tacZoomed = false; this.tac = null;
         this._selItemId = null; this._deployItemId = null;
         this.closeTacticalMap();
@@ -399,6 +401,7 @@ class DeadzoneRTSGame {
         requestAnimationFrame((t) => this.loop(t));
         const dt = Math.min(0.05, (timestamp - this.lastFrameTime) / 1000 || 0.016);
         this.lastFrameTime = timestamp;
+        this.tickFps(timestamp);   // V13: FPS readout (real frames, not simulation ticks)
 
         try {
             this.applyInfiniteResources();
@@ -429,7 +432,7 @@ class DeadzoneRTSGame {
         // V11.2: edge scrolling removed — the cursor touching a screen edge (or a UI panel beside it) never moves the
         // camera; keyboard, minimap, middle-drag panning and zoom are the camera controls. While the Tactical Map is
         // open its own WASD camera takes the keys.
-        if (!this.tacOpen && !this.techOpen) {
+        if (!this.tacOpen && !this.techOpen && !this.logsOpen) {
             if (this.keys['ArrowUp'] || this.keys['KeyW']) this.cam.y -= camSpeed;
             if (this.keys['ArrowDown'] || this.keys['KeyS']) this.cam.y += camSpeed;
             if (this.keys['ArrowLeft'] || this.keys['KeyA']) this.cam.x -= camSpeed;
@@ -622,6 +625,8 @@ class DeadzoneRTSGame {
             }
         }
 
+        // V13: flamethrower streams (released trigger, expiry, embers & smoke — render-only state)
+        this.updateFlameStreams(dt);
         // Update Particles & Pings (Update 10.1: drag, gravity, delayed smoke, fireball growth live in fx.js)
         this.updateParticles(dt);
         // Update 10.1: blast knockback on living units, thrown bodies, crashing aircraft, wreck smoke, corpse expiry

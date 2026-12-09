@@ -22,8 +22,9 @@ const TAC_COMMANDS = {
         label: 'FIRE MISSION',
         modes: () => FIRE_MISSION_KINDS,
         assets: (g) => g.fireSupportAssets(),
-        validate: (g, asset, mode, x, y, opts) => g.missionChecks(asset, mode, x, y, opts),
-        execute: (g, asset, mode, x, y, opts) => g.createFireMission(asset.id, mode, x, y, opts),
+        // V13: `tactical` — a mission designated here gives the Missile Silo unlimited range (fire-support.js)
+        validate: (g, asset, mode, x, y, opts) => g.missionChecks(asset, mode, x, y, Object.assign({}, opts, { tactical: true })),
+        execute: (g, asset, mode, x, y, opts) => g.createFireMission(asset.id, mode, x, y, Object.assign({}, opts, { tactical: true })),
         // V11: fire patterns ("sheafs"). Only the centre of the formation needs radio coverage; every aim point of a
         // spread pattern gets its own scatter zone, packed so the zones overlap and leave no gap.
         patterns: [
@@ -132,6 +133,7 @@ defineGameMethods({
         const modal = document.getElementById('tacmap-modal');
         if (!modal) return;
         this.ensureTacticalOrigin();
+        if (this.logsOpen) this.closeDataLogs(true);   // V13: one full screen at a time
         if (!this.tac) {
             const z = this.cam.zoom || 1;
             const cx = this.cam.x + this.canvas.width / (2 * z), cy = this.cam.y + this.canvas.height / (2 * z);
@@ -557,14 +559,9 @@ defineGameMethods({
                 ctx.beginPath(); ctx.arc(p.x, p.y, ar, 0, Math.PI * 2); ctx.stroke();
             }
             if (sel) {
-                if (a.type === 'silo') {   // artillery missions have no range limit (only the local auto ring above)
-                    const mr = this.weaponMaxRange(a) / TILE_SIZE * z;
-                    ctx.strokeStyle = 'rgba(255, 142, 90, 0.7)'; ctx.setLineDash([8, 6]); ctx.lineWidth = 1.5;
-                    ctx.beginPath(); ctx.arc(p.x, p.y, mr, 0, Math.PI * 2); ctx.stroke();
-                    ctx.setLineDash([]);
-                }
+                // (V13: Tactical Map missions have no range limit for batteries OR silos — no maximum range ring here)
                 ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 2; ctx.strokeRect(p.x - 9, p.y - 9, 18, 18);
-                if (z >= 3) { ctx.font = '12px VT323, monospace'; ctx.fillStyle = TAC_STYLE.fire; ctx.fillText(a.type === 'silo' ? `MAX RANGE ${Math.round(this.weaponMaxRange(a) / TILE_SIZE)}` : `LOCAL ${Math.round(this.artilleryAutoRange(a) / TILE_SIZE)} · MISSIONS: ANY RADIO-OBSERVED POINT`, p.x + 12, p.y - 10); }
+                if (z >= 3) { ctx.font = '12px VT323, monospace'; ctx.fillStyle = TAC_STYLE.fire; ctx.fillText(a.type === 'silo' ? 'MISSIONS: ANY RADIO-OBSERVED POINT' :`LOCAL ${Math.round(this.artilleryAutoRange(a) / TILE_SIZE)} · MISSIONS: ANY RADIO-OBSERVED POINT`, p.x + 12, p.y - 10); }
             }
             ctx.setLineDash([]);
         }
@@ -804,7 +801,7 @@ defineGameMethods({
                 const b = document.createElement('button');
                 b.className = 'tac-asset' + (isSel ? ' selected' : '') + (rs.ready ? '' : ' busy');
                 b.innerHTML = `<span class="ta-name">${isSel ? '☑' : '☐'} ${a.name.toUpperCase()}</span><span class="ta-meta">${this.formatGrid(a.x, a.y)} · ${rs.why}${a.type === 'artillery' ? (a.holdFire ? ' · HOLD FIRE' : ' · AUTO') : ''}</span>`;
-                b.title = (a.type === 'silo' ? `Max range ${Math.round(this.weaponMaxRange(a) / TILE_SIZE)} tiles · ${MISSILE_LAUNCH_FUEL} fuel per launch` : `Local automatic range ${Math.round(this.artilleryAutoRange(a) / TILE_SIZE)} tiles · fire missions at any radio-observed distance (dispersion grows slightly)`) + ' · click = select only, Shift-click = add / remove, double-click = centre';
+                b.title = (a.type === 'silo' ? `Tactical Map missions: no range limit (any radio-observed point; a longer flight takes longer) · ${MISSILE_LAUNCH_FUEL} fuel per launch` : `Local automatic range ${Math.round(this.artilleryAutoRange(a) / TILE_SIZE)} tiles · fire missions at any radio-observed distance (dispersion grows slightly)`) + ' · click = select only, Shift-click = add / remove, double-click = centre';
                 b.addEventListener('click', (ev) => this.tacSelectWeapon(a.id, !!(ev.shiftKey || ev.ctrlKey || ev.metaKey)));
                 b.addEventListener('dblclick', () => this.tacCenterOn(a.x, a.y));
                 assetsEl.appendChild(b);

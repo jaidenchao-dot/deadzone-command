@@ -149,10 +149,13 @@ defineGameMethods({
                 ? `<span style="color:#7ee787">✚ HEALING ${pt.name.toUpperCase()}: ${Math.ceil(pt.hp)}/${pt.maxHp} HP</span>`
                 : '<span class="xd" style="color:#8b949e">✚ PASSIVE HEAL READY (NO INJURED NEARBY)</span>');
         }
+        // V13: Airbase servicing of this aircraft (stored ones are not selectable; this is a helicopter landed on the pads)
+        if (ent.category === 'vehicle' && AIRCRAFT_TYPES.has(ent.type)) { const sv = this.aircraftServiceStatus(ent); if (sv) parts.push(`<span style="color:#f2cc60">${sv}</span>`); }
         if (ent.treatMax) {
+            const tl = ent.category === 'building' ? 'INFECTION TREATMENTS' : 'TREATMENTS';   // V13: Medic Tent cures
             parts.push(ent.treatCharges > 0
-                ? `<span style="color:#7ee787">✚ TREATMENTS: ${ent.treatCharges}/${ent.treatMax}</span>`
-                : `<span style="color:#d29922">✚ RECHARGING: ${Math.ceil(ent.treatCooldown)}s</span>`);
+                ? `<span style="color:#7ee787">✚ ${tl}: ${ent.treatCharges}/${ent.treatMax}</span>`
+                : `<span style="color:#d29922">✚ ${ent.category === 'building' ? 'TREATMENTS ' : ''}RECHARGING: ${Math.ceil(ent.treatCooldown)}s</span>`);
         }
         if (ent.isSurvivor && ent.faction === 'player') {
             const hq = this.entities.find(e => e.faction === 'player' && e.type === 'hq');
@@ -410,6 +413,10 @@ defineGameMethods({
                         `<span style="color:#a5d6ff">🚁 HELIPADS: ${ent.storedHelis.length}/3</span>` +
                         `<span style="color:#a5d6ff">✈ RUNWAY: ${ent.storedPlanes.length}/3</span>`;
                     const list = ent.storedHelis.concat(ent.storedPlanes).map(a => `${VEHICLE_DEFS[a.type].shortLabel || a.type} ${Math.round(a.fuel / a.fuelMax * 100) || 100}%`).join(', ');
+                    // V13: servicing status (fuel · ammunition · hull) of everything stored / landed on the pads
+                    const svc = this.airbaseServiceList(ent);
+                    const busy = svc.filter(a => this.aircraftServiceNeeds(a).any).length;
+                    document.getElementById('sel-stats').innerHTML += `<span style="color:${busy ? '#f2cc60' : '#7ee787'}">🛠 ${busy ? `SERVICING ${busy} AIRCRAFT` : (svc.length ? 'ALL AIRCRAFT SERVICED' : 'SERVICE: LAND OR STORE AIRCRAFT')}</span>`;
                     document.getElementById('sel-desc').textContent = (list ? `STORED (fuel): ${list}. ` : 'No aircraft stored. ') + BUILDING_DEFS.airbase.desc;
                 } else if (ent.type === 'artillery') {
                     // V11: fire mission / local bombardment / auto-defence / hold fire, plus both ranges
@@ -559,5 +566,35 @@ defineGameMethods({
         }
 
         this.updateCommandGrid();
+    },
+
+    // V13: FPS READOUT (Settings → Show FPS, ON by default). Counts REAL rendered frames (requestAnimationFrame
+    // timestamps — not simulation ticks, which are capped at 50 ms) and rewrites the text twice a second only when the
+    // number changed. With the setting OFF the element is hidden and nothing is written.
+    tickFps(ts) {
+        if (!Number.isFinite(ts)) return;
+        if (!this._fps) { this._fps = { t0: ts, n: 0, shown: -1, el: null }; return; }   // the first timestamp only starts the clock
+        const f = this._fps;
+        f.n++;
+        const span = ts - f.t0;
+        if (span < 500) return;
+        const fps = Math.round((f.n * 1000) / span);
+        f.t0 = ts; f.n = 0;
+        f.value = fps;
+        if (!this.settings || this.settings.showFps === false) return;
+        const el = f.el || (f.el = document.getElementById('fps-meter'));
+        if (!el || fps === f.shown) return;
+        f.shown = fps;
+        el.textContent = 'FPS ' + fps;
+        el.classList.toggle('low', fps < 45 && fps >= 25);
+        el.classList.toggle('bad', fps < 25);
+    },
+
+    applyFpsSetting() {
+        const el = document.getElementById('fps-meter');
+        if (!el) return;
+        const on = !this.settings || this.settings.showFps !== false;
+        el.classList.toggle('off', !on);
+        if (on && this._fps && this._fps.value) { this._fps.shown = this._fps.value; el.textContent = 'FPS ' + this._fps.value; }
     }
 });

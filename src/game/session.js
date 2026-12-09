@@ -34,10 +34,11 @@ defineGameMethods({
         this.infiniteResources = false;
         this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false, noFog: false };
         // V11
-        this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this.burning = []; this.beams = []; this._flaresPlaced = false; this.tacOrigin = null; this._tacLayer = null; this._tacPending = null; this._tacSelWeapon = null; this._tacSel = []; this.tac = null; this._tacZoomed = false;
+        this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this.burning = []; this.beams = []; this.flameStreams = {}; this._flaresPlaced = false; this.tacOrigin = null; this._tacLayer = null; this._tacPending = null; this._tacSelWeapon = null; this._tacSel = []; this.tac = null; this._tacZoomed = false;
         this._selItemId = null; this._deployItemId = null;
         this.closeTacticalMap();
         this.closeTechTree(true);   // V11.4
+        this.closeDataLogs(true);   // V13
         this.corpses = []; this.wrecks = []; this.corpseActive = []; this.kbList = [];
         this.shake = { mag: 0, t: 0, dur: 0.35 };
         this.toggleCheatMenu(false);
@@ -191,6 +192,11 @@ defineGameMethods({
                 if (e.type === 'medictent') {
                     // V11.3: several patients at once + upgrade tier; the old single healTargetId becomes the first bed
                     if (e.tier === undefined || e.tier === null) e.tier = 0;
+                    // V13: infection treatments — a tent from an older save starts fully stocked; saved counts are kept (clamped)
+                    if (!(e.treatMax > 0)) { e.treatMax = MEDIC_TENT_TREATMENTS; e.treatCharges = MEDIC_TENT_TREATMENTS; e.treatCooldown = 0; }
+                    e.treatMax = MEDIC_TENT_TREATMENTS;
+                    e.treatCharges = Math.max(0, Math.min(e.treatMax, Math.floor(+e.treatCharges || 0)));
+                    e.treatCooldown = Math.max(0, Math.min(UNIT_DEFS.medic.treatCooldown, +e.treatCooldown || 0));
                     if (!Array.isArray(e.healTargetIds)) e.healTargetIds = e.healTargetId && byId.has(e.healTargetId) ? [e.healTargetId] : [];
                     e.healTargetIds = e.healTargetIds.filter(id => byId.has(id));
                     const ms = this.medicTentSpec(e); e.healRate = ms.rate; e.healRadius = BUILDING_DEFS.medictent.healRadius;

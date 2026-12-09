@@ -383,6 +383,111 @@ defineGameMethods({
         this.updateSelectionUI();
     },
 
+    // ========================================================================
+    // V13: AIRBASE SERVICING — refuel, rearm and FULL repair
+    // ========================================================================
+    // Valid service state (never an aircraft merely flying past):
+    //   • STORED at the Airbase (helipads / runway — the existing store run, right-click the Airbase), or
+    //   • a helicopter LANDED on the Airbase's apron (LAND right beside it — within padMargin of its footprint); landed helicopters use the free helipads — stored
+    //     helicopters + serviced landed ones never exceed the 3 helipads (nearest first)
+    // Every AIRBASE_SERVICE.tick seconds each aircraft in service gets fuel (the Airbase's existing refuel rate), a slice
+    // of each of ITS OWN ammunition types (up to its own maximum — never a type it does not carry) and hull repair, until
+    // it is at 100% fuel, full ammunition and 100% HP. Everything is paid from the player's Scrap / Fuel at the prices the
+    // game already uses: fuel & rounds at their AMMO_DEFS price (the Command Center refill price), hull at the
+    // fortification-repair price per 1000 HP (FORT_REPAIR). Fractions are carried on the Airbase (`_svcS`, `_svcF`) and
+    // only whole points are charged, and nothing is added that cannot be paid for → partial service when resources run
+    // short, no duplication, no over-charge, several aircraft share one budget in a fixed order. What was added stays
+    // added if the aircraft leaves early. Infinite Resources: the normal charge (the cheat tops the pools up).
+    airbaseServiceList(ab) {
+        const list = ab.storedHelis.concat(ab.storedPlanes);
+        const freePads = Math.max(0, 3 - ab.storedHelis.length);
+        if (freePads > 0) {
+            const R = (ab.size || 4) * TILE_SIZE / 2 + AIRBASE_SERVICE.padMargin, landed = [];
+            this.forEachInRadius(ab.x, ab.y, R + MAX_ENTITY_RADIUS, (e) => {
+                if (e.faction !== 'player' || e.category !== 'vehicle' || !HELI_TYPES.has(e.type) || !e.landed || e._removed || e.hp <= 0) return;
+                if (e.flightTransition > 0) return;   // still touching down / lifting off
+                const d = Math.hypot(e.x - ab.x, e.y - ab.y);
+                if (d <= R) landed.push([e, d]);
+            });
+            landed.sort((a, b) => a[1] - b[1]);
+            for (let i = 0; i < landed.length && i < freePads; i++) list.push(landed[i][0]);
+        }
+        return list;
+    },
+
+    // what an aircraft still needs: { fuel, hp, ammo: {type: rounds} } (all >= 0)
+    aircraftServiceNeeds(a) {
+        const out = { fuel: 0, hp: 0, ammo: {}, any: false };
+        if (a.fuelMax) out.fuel = Math.max(0, a.fuelMax - (a.fuel || 0));
+        out.hp = Math.max(0, (a.maxHp || 0) - (a.hp || 0));
+        if (a.ammoMax) for (const t in a.ammoMax) { const m = Math.max(0, a.ammoMax[t] - Math.floor((a.ammo && a.ammo[t]) || 0)); if (m > 0) out.ammo[t] = m; }
+        out.any = out.fuel > 0.01 || out.hp > 0.01 || Object.keys(out.ammo).length > 0;
+        return out;
+    },
+
+    updateAirbaseService(ab, dt) {
+        ab._svcT = (ab._svcT || 0) - dt;
+        if (ab._svcT > 1e-6) return;
+        const step = AIRBASE_SERVICE.tick;
+        ab._svcT = Math.max(0, ab._svcT + step);   // keep the remainder: exactly one tick per `step` seconds
+        const SV = AIRBASE_SERVICE;
+        let owS = ab._svcS || 0, owF = ab._svcF || 0;
+        // affordable amount of something priced (ps, pf) per unit, given what is already owed this tick
+        const afford = (want, ps, pf) => {
+            let q = want;
+            if (ps > 0) q = Math.min(q, Math.max(0, (this.scrap - owS) / ps));
+            if (pf > 0) q = Math.min(q, Math.max(0, (this.fuel - owF) / pf));
+            return q;
+        };
+        for (const a of this.airbaseServiceList(ab)) {
+            if (a._svcFrame === this.frameStamp) continue;   // one Airbase per aircraft per tick
+            a._svcFrame = this.frameStamp;
+            const need = this.aircraftServiceNeeds(a);
+            if (!need.any) { if (a._svc && a._svc.active) { a._svc.active = false; a._svc.done = true; if (!a._removed) this.showRadio(`🛠 ${a.name.toUpperCase()} FULLY SERVICED AT THE AIRBASE — FUEL, AMMUNITION & HULL 100%.`); } continue; }
+            let short = false, did = false;
+            // fuel (same rate the Airbase always refuelled at)
+            if (need.fuel > 0) {
+                const want = Math.min(need.fuel, SV.fuelRate * step), q = afford(want, 0, AMMO_DEFS.fuel.fuel);
+                if (q < want - 1e-6) short = true;
+                if (q > 0) { a.fuel = Math.min(a.fuelMax, a.fuel + q); owF += q * AMMO_DEFS.fuel.fuel; a._lowFuelWarned = false; did = true; }
+            }
+            // ammunition: every type this aircraft carries, a share of its own capacity per tick (whole rounds)
+            for (const t in need.ammo) {
+                const def = AMMO_DEFS[t] || { scrap: 0, fuel: 0 };
+                const per = Math.max(1, Math.ceil(a.ammoMax[t] * step / SV.rearmTime));
+                const want = Math.min(need.ammo[t], per), q = Math.floor(afford(want, def.scrap, def.fuel) + 1e-9);
+                if (q < want) short = true;
+                if (q > 0) { a.ammo[t] = Math.floor(a.ammo[t] || 0) + q; owS += q * def.scrap; owF += q * def.fuel; did = true; }
+            }
+            // hull: up to 100% of max HP (never beyond)
+            if (need.hp > 0) {
+                const want = Math.min(need.hp, a.maxHp * step / SV.repairTime);
+                const q = afford(want, FORT_REPAIR.scrapPer1000 / 1000, FORT_REPAIR.fuelPer1000 / 1000);
+                if (q < want - 1e-6) short = true;
+                if (q > 0) { a.hp = Math.min(a.maxHp, a.hp + q); if (a.maxHp - a.hp < 0.05) a.hp = a.maxHp; owS += q * FORT_REPAIR.scrapPer1000 / 1000; owF += q * FORT_REPAIR.fuelPer1000 / 1000; did = true; }
+            }
+            a._svc = { active: true, at: this.elapsedTime, short: short && !did ? 'stalled' : (short ? 'partial' : ''), abId: ab.id };
+            if (short && !did && (!ab._svcShortAt || this.elapsedTime - ab._svcShortAt > 20)) {
+                ab._svcShortAt = this.elapsedTime;
+                this.showRadio(`🛠 AIRBASE SERVICE PAUSED — NOT ENOUGH SCRAP / FUEL TO SERVICE ${a.name.toUpperCase()}.`);
+            }
+        }
+        // charge whole points only; the fractions stay owed on this Airbase
+        const cS = Math.floor(owS + 1e-6), cF = Math.floor(owF + 1e-6);
+        this.scrap = Math.max(0, this.scrap - cS); this.fuel = Math.max(0, this.fuel - cF);
+        ab._svcS = Math.max(0, owS - cS); ab._svcF = Math.max(0, owF - cF);
+    },
+
+    // one-line service status for the selection panel (aircraft) — '' when not in service
+    aircraftServiceStatus(a) {
+        if (!a._svc || !a._svc.active || this.elapsedTime - a._svc.at > AIRBASE_SERVICE.tick * 3) return '';
+        const n = this.aircraftServiceNeeds(a), parts = [];
+        if (n.fuel > 0.01) parts.push(`FUEL ${Math.floor(a.fuel / a.fuelMax * 100)}%`);
+        if (Object.keys(n.ammo).length) parts.push('REARMING');
+        if (n.hp > 0.01) parts.push(`HULL ${Math.floor(a.hp / a.maxHp * 100)}%`);
+        return `🛠 AIRBASE SERVICE${a._svc.short === 'stalled' ? ' PAUSED (RESOURCES)' : (a._svc.short ? ' (LOW RESOURCES)' : '')}: ${parts.join(' · ') || 'FINISHING'}`;
+    },
+
     renderAirbaseStorage(ctx, ab) {
         const draw = (a, pos, isPlane) => {
             const spr = SpriteBank['veh_' + a.type];
@@ -398,6 +503,12 @@ defineGameMethods({
             ctx.fillRect(pos.x - 14, pos.y + 13, 28, 4);
             ctx.fillStyle = fp < 0.999 ? '#58a6ff' : '#3fb950';
             ctx.fillRect(pos.x - 13, pos.y + 14, 26 * fp, 2);
+            // V13: hull bar under the fuel bar while the aircraft is damaged (repairing)
+            if (a.hp < a.maxHp) {
+                const hp = Math.max(0, a.hp / a.maxHp);
+                ctx.fillStyle = '#0d1117'; ctx.fillRect(pos.x - 14, pos.y + 17, 28, 4);
+                ctx.fillStyle = '#f2cc60'; ctx.fillRect(pos.x - 13, pos.y + 18, 26 * hp, 2);
+            }
         };
         ab.storedHelis.forEach((a, i) => draw(a, this.airbaseSlotPos(ab, false, i), false));
         ab.storedPlanes.forEach((a, i) => draw(a, this.airbaseSlotPos(ab, true, i), true));

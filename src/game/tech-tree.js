@@ -137,6 +137,7 @@ defineGameMethods({
         const modal = document.getElementById('tech-modal');
         if (!modal) return false;
         if (this.tacOpen) this.closeTacticalMap();
+        if (this.logsOpen) this.closeDataLogs(true);   // V13: one full screen at a time
         // battlefield commands in progress do not carry into the research screen, and the camera stops scrolling under it
         this.cancelPendingAction();
         WASD_CODES.forEach(k => { this.keys[k] = false; });

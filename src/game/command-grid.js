@@ -242,14 +242,28 @@ defineGameMethods({
                     icon: 'resupply', label: 'RESUPPLY', hotkey: 'E',
                     title: 'Resupply Nearby Units',
                     cost: `Radius ${Math.round(SUPPLY_ORDER_RADIUS / TILE_SIZE)} tiles · ammo, rations & fuel`,
-                    desc: 'Immediately hand out ammunition (only types each unit uses), rations and vehicle fuel to every friendly unit & vehicle nearby. Supply vehicles also auto-resupply units right next to them. Right-click a friendly unit to drive over and resupply it.',
+                    desc: 'Immediately hand out ammunition (only types each unit uses), rations and vehicle fuel to every friendly unit & vehicle nearby. Supply vehicles also auto-resupply units right next to them. DIRECT RESUPPLY [J] (or right-clicking a friendly soldier) drives over to one unit or vehicle.',
                     action: () => selSupply.forEach(v => this.supplyPulse(v, SUPPLY_ORDER_RADIUS, true))
                 };
+                // V13: the explicit targeted resupply (a right-clicked VEHICLE is boarded / ignored, never resupplied implicitly)
+                place(12, {
+                    icon: 'resupply', label: 'DIRECT RESUPPLY', hotkey: 'J',
+                    title: 'Drive over and resupply one unit or vehicle',
+                    cost: 'Click a friendly unit or vehicle · Shift queues',
+                    desc: 'Choose a friendly soldier, vehicle or aircraft: the supply vehicle drives to it and hands over the ammunition it uses, rations and fuel (same rules and range as before). Right-clicking a Transport Chinook boards it instead; right-clicking other vehicles no longer starts a supply action.',
+                    active: this.targetingMode === 'supplyrun',
+                    action: () => {
+                        this.buildPlacementType = null;
+                        this.targetingMode = (this.targetingMode === 'supplyrun') ? null : 'supplyrun';
+                        if (this.targetingMode) this.showRadio('📦 CLICK THE FRIENDLY UNIT OR VEHICLE TO RESUPPLY.');
+                        this.updateCommandGrid();
+                    }
+                });
                 slots[10] = {
                     icon: 'transfer', label: 'TRANSFER', hotkey: 'F',
                     title: 'Transfer Supplies to Another Supply Vehicle',
                     cost: 'Choose types & quantities',
-                    desc: 'Click another friendly supply vehicle (or right-click it). This vehicle drives over and opens the transfer screen where you pick which supplies and how many to move.',
+                    desc: 'Click another friendly supply vehicle. This vehicle drives over and opens the transfer screen where you pick which supplies and how many to move. (V13: right-clicking a vehicle no longer opens a transfer — a Transport Chinook is boarded instead.)',
                     active: this.targetingMode === 'transfer',
                     action: () => {
                         this.targetingMode = (this.targetingMode === 'transfer') ? null : 'transfer';
@@ -577,7 +591,7 @@ defineGameMethods({
                 // V11: the silo is a Tactical Map fire support asset
                 slots[1] = {
                     icon: 'tacmap', label: 'TACTICAL MAP', hotkey: 'T',
-                    title: 'Open the Tactical Operations Map', cost: `Missile range ${Math.round(this.siloMaxRange(selectedPlayerBlds[0]) / TILE_SIZE)} tiles · needs a radio operator`,
+                    title: 'Open the Tactical Operations Map', cost: `Tactical Map: no range limit · map click: ${Math.round(this.siloMaxRange(selectedPlayerBlds[0]) / TILE_SIZE)} tiles · needs a radio operator`,
                     desc: 'Opens the military planning map: select this silo, click coordinates inside a radio operator\'s view range, confirm the cruise missile strike.',
                     active: !!this.tacOpen,
                     action: () => this.toggleTacticalMap()
@@ -630,7 +644,7 @@ defineGameMethods({
                 }
             } else if (sharedBldType === 'medictent') {
                 // V11.3: two upgrades — more beds, faster treatment
-                slots[0] = this.upgradeSlot(selectedPlayerBlds, 'medictent', 'MEDIC TENT', (up) => `${up.slots} patients treated at once at ${up.rate} HP/s (a Combat Medic: one at ${MEDIC_HEAL_RATE} HP/s). Same radius, same rules — it still cannot cure infection.`,
+                slots[0] = this.upgradeSlot(selectedPlayerBlds, 'medictent', 'MEDIC TENT', (up) => `${up.slots} patients treated at once at ${up.rate} HP/s (a Combat Medic: one at ${MEDIC_HEAL_RATE} HP/s). Same radius, same rules — the 10 infection treatments are not changed by upgrades.`,
                     (b) => { const s = this.medicTentSpec(b); return `${s.slots} BEDS · ${s.rate} HP/s`; });
             } else if (sharedBldType === 'housing') {
                 // V11.3: two capacity upgrades

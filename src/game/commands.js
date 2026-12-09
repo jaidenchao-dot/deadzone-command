@@ -390,8 +390,19 @@ defineGameMethods({
         }
 
         // 0a. Update 5: only supply vehicles selected + right-click a friendly -> resupply it (or transfer to a supply vehicle)
+        // V13: a right-clicked VEHICLE is never an implicit supply action any more. A compatible transport (the Transport
+        // Chinook) is BOARDED — handled by the ordinary boarding rules in step 1 (landed, free seats, seat cost by size,
+        // Shift queue, Stop); any other vehicle gets a hint and the ordinary right-click. TRANSFER [F] and DIRECT
+        // RESUPPLY [J] in the action panel are the explicit supply actions; right-clicking a friendly SOLDIER still sends
+        // the truck over to resupply them (no boarding is possible there, so nothing conflicts).
+        let supplyClickHint = null;
         if (targetEnt && mobile.length > 0 && mobile.every(u => u.supply) && targetEnt.faction === 'player' &&
-            (targetEnt.category === 'unit' || targetEnt.category === 'vehicle') && !mobile.includes(targetEnt)) {
+            targetEnt.category === 'vehicle' && !mobile.includes(targetEnt)) {
+            if (!(this.isTransportVehicle(targetEnt) && mobile.some(u => !u.isAir))) {
+                supplyClickHint = `📦 ${targetEnt.name.toUpperCase()} CANNOT CARRY ${mobile.length > 1 ? 'SUPPLY VEHICLES' : mobile[0].name.toUpperCase()} — USE ${targetEnt.supply ? 'TRANSFER [F]' : 'DIRECT RESUPPLY [J]'} IN THE ACTION PANEL TO ${targetEnt.supply ? 'MOVE SUPPLIES' : 'RESUPPLY IT'}.`;
+            }
+        } else if (targetEnt && mobile.length > 0 && mobile.every(u => u.supply) && targetEnt.faction === 'player' &&
+            targetEnt.category === 'unit' && !mobile.includes(targetEnt)) {
             const sv = mobile[0];
             if (targetEnt.supply) {
                 if (queue) this.issueOrders([sv], { kind: 'gotransfer', targetId: targetEnt.id }, true);
@@ -404,6 +415,8 @@ defineGameMethods({
             }
             return;
         }
+
+        if (supplyClickHint) { sfx.playRadioAck('alert'); this.showRadio(supplyClickHint); }
 
         // 0b. Update 3: Medic selected + right-click an infected friendly -> cure them
         if (targetEnt && targetEnt.infected && this.isFriendlyHuman(targetEnt)) {
@@ -843,6 +856,31 @@ defineGameMethods({
                 sfx.playRadioAck('confirm');
                 this.showRadio(`🔧 MECHANIC MOVING TO REPAIR ${target.name.toUpperCase()}.`);
             }
+            this.targetingMode = null;
+            this.updateSelectionUI();
+        } else if (this.targetingMode === 'supplyrun') {
+            // V13: DIRECT RESUPPLY — the explicit "drive over and resupply this unit / vehicle" action of a supply vehicle
+            const svs = this.entities.filter(e => this.selectedIds.has(e.id) && e.faction === 'player' && e.supply);
+            let target = null, best = Infinity;
+            for (const e of this.entities) {
+                if (e.faction !== 'player' || (e.category !== 'unit' && e.category !== 'vehicle') || svs.includes(e)) continue;
+                const d = Math.hypot(e.x - wx, e.y - wy);
+                if (d <= (e.radius || 10) + 14 && d < best) { best = d; target = e; }
+            }
+            if (!svs.length || !target) {
+                sfx.playRadioAck('alert');
+                this.showRadio('📦 CLICK A FRIENDLY UNIT OR VEHICLE TO RESUPPLY (RIGHT-CLICK / Q TO CANCEL).');
+                return;
+            }
+            if (target.supply) {
+                sfx.playRadioAck('alert');
+                this.showRadio('📦 THAT IS A SUPPLY VEHICLE — USE TRANSFER [F] TO MOVE SUPPLIES BETWEEN SUPPLY VEHICLES.');
+                return;
+            }
+            this.issueOrders(svs, { kind: 'resupply', targetId: target.id }, queue);
+            this.pings.push({ x: target.x, y: target.y, color: '#f2cc60', life: 0.6 });
+            sfx.playRadioAck('confirm');
+            this.showRadio(`📦 SUPPLY RUN TO ${target.name.toUpperCase()}${queue ? ' QUEUED' : ''}.`);
             this.targetingMode = null;
             this.updateSelectionUI();
         } else if (this.targetingMode === 'treat') {

@@ -19,6 +19,11 @@ const CONTROL_PANEL_ENTRIES = [
         key: 'techtree', label: 'TECH TREE', icon: 'tech_tree', hotkey: null,
         desc: 'Technology Tree — every research and its requirements (also opened from a selected Armory [T]). Researching still needs a finished Armory.',
         open: g => g.openTechTree(), isOpen: g => !!g.techOpen
+    },
+    {   // V13: the intelligence archive (empty until a future update adds records — see data-logs.js)
+        key: 'datalogs', label: 'DATA LOGS', icon: 'data_logs', hotkey: null,
+        desc: 'Data Logs — the intelligence archive: recovered records, messages and special information.',
+        open: g => g.openDataLogs(), isOpen: g => !!g.logsOpen
     }
 ];
 

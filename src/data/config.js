@@ -290,6 +290,8 @@ const HORDE_AI = {
 };
 const WALL_RANGE_BONUS = 1.15;        // elevated firing position
 const WALL_VISION_BONUS = 1.35;
+// V13: engineers walk to the nearest REACHABLE working position within BUILD_REACH (engineering.js engineerWorkSpot)
+const ENGINEER_SPOT = { margin: 10, maxExpand: 5000, spreadTiles: 3, keepTiles: 2, refresh: 4, failMemory: 3 };
 const BUILD_REACH = 70;               // V11.3: 26 -> 70 — engineers build ANY structure from this far (beyond radii), incl. past a wall section
 const CLIMB_TIME = 0.8;
 // Vehicle fuel: max tank, burn rate (ground: per 100px driven; air: per second airborne). Supply vehicles are exempt.

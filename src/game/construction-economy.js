@@ -553,11 +553,8 @@ defineGameMethods({
         // Update 6: Medic Tent treats one wounded friendly soldier at a time
         if (bld.type === 'medictent') this.updateMedicTent(bld, dt);
         // Update 5: stored aircraft refuel gradually at the Airbase
-        if (bld.type === 'airbase') {
-            for (const a of bld.storedHelis.concat(bld.storedPlanes)) {
-                if (a.fuelMax) { a.fuel = Math.min(a.fuelMax, a.fuel + AIRBASE_REFUEL_RATE * dt); a._lowFuelWarned = false; }
-            }
-        }
+        // V13: ... and are rearmed and fully repaired; helicopters LANDED on the Airbase are serviced too (paid, gradual)
+        if (bld.type === 'airbase') this.updateAirbaseService(bld, dt);
         if (bld.type === 'collector') {
             bld.harvestTimer += dt;
             if (bld.harvestTimer >= 5.0) {

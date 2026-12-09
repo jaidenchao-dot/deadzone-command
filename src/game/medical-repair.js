@@ -56,6 +56,8 @@ defineGameMethods({
         const rate = spec.rate;
         if (!Array.isArray(tent.healTargetIds)) tent.healTargetIds = tent.healTargetId ? [tent.healTargetId] : [];
         const ids = tent.healTargetIds;
+        // V13: infection treatment — the Combat Medic's cure (cureInfection) with the tent's own 10 charges
+        this.updateMedicTentCures(tent, R, dt);
         // 1. validate the occupied beds
         let k = 0;
         for (let i = 0; i < ids.length; i++) {
@@ -96,6 +98,39 @@ defineGameMethods({
             if (p.hp >= p.maxHp) ids.splice(i, 1);
         }
         tent.healTargetId = ids.length ? ids[0] : null;
+    },
+
+    // V13: MEDIC TENT INFECTION CURES. The tent carries MEDIC_TENT_TREATMENTS anti-viral treatments (10) and reloads
+    // them EXACTLY like a Combat Medic: once every treatment is spent it recharges for UNIT_DEFS.medic.treatCooldown
+    // seconds and then has its full load again (no supplies — the Medic's rule). Each scan (MEDIC_TENT_HEAL_SCAN) it
+    // cures at most ONE infected friendly soldier / survivor inside its heal radius (most urgent first) through the
+    // Medic's own cureInfection, which consumes exactly one treatment per cure. Upgrades (beds / heal rate) do not
+    // change the treatment count. Uninfected units are never treated; a patient cured this frame is not infected any more.
+    updateMedicTentCures(tent, R, dt) {
+        if (!tent.treatMax) { tent.treatMax = MEDIC_TENT_TREATMENTS; tent.treatCharges = MEDIC_TENT_TREATMENTS; tent.treatCooldown = 0; }
+        if (tent.treatCharges <= 0) {
+            tent.treatCharges = 0;
+            if (!(tent.treatCooldown > 0)) tent.treatCooldown = UNIT_DEFS.medic.treatCooldown;
+            tent.treatCooldown = Math.max(0, tent.treatCooldown - dt);
+            if (tent.treatCooldown <= 0) {
+                tent.treatCharges = tent.treatMax;
+                if (this.selectedIds.has(tent.id)) this.updateSelectionUI();
+                this.showRadio(`✚ MEDIC TENT RESUPPLIED — ${tent.treatMax} ANTI-VIRAL TREATMENTS READY.`);
+            }
+            return;
+        }
+        tent.cureScan = (tent.cureScan || 0) - dt;
+        if (tent.cureScan > 0) return;
+        tent.cureScan = MEDIC_TENT_HEAL_SCAN;
+        let best = null, bt = Infinity;
+        this.forEachInRadius(tent.x, tent.y, R, (e) => {
+            if (!e.infected || e._removed || !(e.hp > 0) || e.hoistTimer > 0 || !this.isFriendlyHuman(e)) return;
+            if (e.category !== 'unit' && e.category !== 'survivor') return;
+            if (Math.hypot(e.x - tent.x, e.y - tent.y) > R) return;
+            const t = e.infectionTimer || 0;
+            if (t < bt) { bt = t; best = e; }
+        });
+        if (best) this.cureInfection(tent, best);
     },
 
     updateMedicPassiveHeal(medic, dt) {
@@ -248,7 +283,7 @@ defineGameMethods({
         this.particles.push({ x: patient.x, y: patient.y, radius: 6, expandRate: 90, color: '#7ee787', life: 0.45, maxLife: 0.45 });
         this.particles.push({ x: patient.x, y: patient.y - 14, vy: -18, text: '✚ CURED', color: '#7ee787', life: 1.2, maxLife: 1.2 });
         sfx.playRadioAck('build');
-        this.showRadio(`✚ ${patient.name.toUpperCase()} CURED — MEDIC TREATMENTS LEFT: ${medic.treatCharges}/${medic.treatMax}` +
+        this.showRadio(`✚ ${patient.name.toUpperCase()} CURED — ${medic.category === 'building' ? 'MEDIC TENT' : 'MEDIC'} TREATMENTS LEFT: ${medic.treatCharges}/${medic.treatMax}` +
             (medic.treatCharges <= 0 ? ` (RECHARGING ${UNIT_DEFS.medic.treatCooldown}s)` : ''));
         this.updateSelectionUI();
         return true;

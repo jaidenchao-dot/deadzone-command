@@ -42,6 +42,8 @@ defineGameMethods({
             // V11.3: where the shot came from & what it was aimed at (horde response, wall-vs-mounted-turret damage)
             sx: o.x, sy: o.y, shooterId: shooter.id !== undefined ? shooter.id : null, targetId: aimId
         });
+        // V13: the flame round stays the damage carrier (unchanged); what the player sees is the continuous stream
+        if (weaponType === 'flame') this.noteFlameShot(shooter, tx, ty, o);
     },
 
     // V11.3: the bullet landed next to several hostiles — which one does it hit? The entity it was aimed at when that is

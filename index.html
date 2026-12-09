@@ -29,9 +29,9 @@
             <button id="btn-rotate" class="tactical-btn" style="display:none; border-color:#d29922; color:#ffd166;" title="Rotate Structure [R]">ROTATE [R]</button>
             <button id="btn-pause" class="tactical-btn" data-px-icon="pause" title="Toggle Tactical Pause [Space]"><span class="px-txt">PAUSE [SPACE]</span></button>
             <button id="btn-center-hq" class="tactical-btn" data-px-icon="hq" title="Center Camera on HQ [Home]"><span class="px-txt">HQ</span></button>
-            <!-- V11.6: CONTROL PANEL — a dropdown of global screens (Tactical Map, Tech Tree; entries in control-panel.js) -->
+            <!-- V11.6: CONTROL PANEL — a dropdown of global screens (Tactical Map, Tech Tree, V13: Data Logs; entries in control-panel.js) -->
             <div id="control-panel" class="cp-wrap">
-                <button id="btn-control-panel" class="tactical-btn" data-px-icon="control_panel" aria-haspopup="true" aria-expanded="false" title="Control Panel — Tactical Map [Tab], Technology Tree"><span class="px-txt">CONTROL PANEL</span><span class="cp-caret">▾</span></button>
+                <button id="btn-control-panel" class="tactical-btn" data-px-icon="control_panel" aria-haspopup="true" aria-expanded="false" title="Control Panel — Tactical Map [Tab], Technology Tree, Data Logs"><span class="px-txt">CONTROL PANEL</span><span class="cp-caret">▾</span></button>
                 <div id="cp-menu" class="cp-menu" role="menu"></div>
             </div>
             <button id="btn-mute" class="tactical-btn" data-px-icon="sfx_on" title="Toggle Tactical Audio"><span class="px-txt">SFX: ON</span></button>
@@ -44,6 +44,7 @@
     <div id="game-wrapper">
         <canvas id="game-canvas"></canvas>
         <div id="radio-banner">HQ ONLINE — BATTERY PARK LZ ESTABLISHED.</div>
+        <div id="fps-meter" title="Frames per second (Settings → Show FPS)">FPS --</div>
         <div id="pause-banner">⏸ TACTICAL PAUSE ACTIVE — ISSUE ORDERS, FORMATIONS &amp; QUEUES FREELY</div>
         <!-- Update 10.1: developer cheat menu (replaces the single ∞ RESOURCES button) -->
         <div id="cheat-panel" style="display:none;">
@@ -197,6 +198,7 @@
                     <select id="set-inf-render"><option value="1">1 chunk</option><option value="2">2 chunks (Default)</option><option value="3">3 chunks</option><option value="4">4 chunks</option></select></div>
                 <div class="set-row"><div><span class="set-label">∞ SIMULATION DISTANCE</span><span class="set-help">Infinite Map: world loaded around your forces so hordes can gather & travel.</span></div>
                     <select id="set-inf-load"><option value="2">2 chunks</option><option value="3">3 chunks (Default)</option><option value="4">4 chunks</option><option value="5">5 chunks</option></select></div>
+                <div class="set-row"><div><span class="set-label">SHOW FPS</span><span class="set-help">Small frame-rate readout at the bottom of the battlefield (ON by default).</span></div><input type="checkbox" id="set-showfps"></div>
                 <div class="set-row"><div><span class="set-label">AUTOSAVE</span><span class="set-help">Saves to the Autosave slot every 2 minutes.</span></div><input type="checkbox" id="set-autosave"></div>
                 <div class="set-row"><span class="set-help">Logistics toggles &amp; difficulty apply immediately; map &amp; density apply to the next deployment.</span><button class="home-mini-btn" id="btn-set-default">RESET TO DEFAULT</button></div>
             </div>
@@ -274,6 +276,25 @@
                     LINES SHOW WHAT A TECHNOLOGY REQUIRES. RESEARCH IS PAID IN SCRAP &amp; FUEL AND IS PERMANENT.
                 </div>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- V13: DATA LOGS — intelligence archive (Control Panel). Entries come from DATA_LOGS in data-logs.js (none yet). -->
+<div id="logs-modal" style="display:none;">
+    <div id="logs-frame">
+        <div id="logs-head">
+            <span class="logs-title" data-px-icon="data_logs">DATA LOGS</span>
+            <span id="logs-count"></span>
+            <span class="logs-spacer"></span>
+            <button id="btn-logs-close" class="tactical-btn" data-px-icon="close" title="Close Data Logs [Q / Esc]"><span class="px-txt">CLOSE [Q]</span></button>
+        </div>
+        <div id="logs-body">
+            <div id="logs-side">
+                <div class="logs-side-head">ARCHIVE</div>
+                <div id="logs-list"></div>
+            </div>
+            <div id="logs-view"></div>
         </div>
     </div>
 </div>
@@ -374,6 +395,8 @@
     <script src="src/game/turret-specs.js"></script>
     <script src="src/game/building-idle.js"></script>
     <script src="src/game/city-destruction.js"></script>
+    <script src="src/game/flame-stream.js"></script>
+    <script src="src/game/data-logs.js"></script>
     <script src="src/main.js"></script>
 </body>
 </html>
