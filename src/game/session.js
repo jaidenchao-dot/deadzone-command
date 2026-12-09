@@ -34,7 +34,7 @@ defineGameMethods({
         this.infiniteResources = false;
         this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false, noFog: false };
         // V11
-        this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this.burning = []; this.beams = []; this.flameStreams = {}; this._flaresPlaced = false; this.tacOrigin = null; this._tacLayer = null; this._tacPending = null; this._tacSelWeapon = null; this._tacSel = []; this.tac = null; this._tacZoomed = false;
+        this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this.burning = []; this.beams = []; this.flameStreams = {}; this._flaresPlaced = false; this.havocCoresSpawned = 0; this.tacOrigin = null; this._tacLayer = null; this._tacPending = null; this._tacSelWeapon = null; this._tacSel = []; this.tac = null; this._tacZoomed = false;
         this._selItemId = null; this._deployItemId = null;
         this.closeTacticalMap();
         this.closeTechTree(true);   // V11.4

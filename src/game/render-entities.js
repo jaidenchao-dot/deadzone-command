@@ -470,8 +470,10 @@ defineGameMethods({
             }
 
             if (ent.hp < ent.maxHp || isSelected) {
-                this.renderHealthBar(ctx, ent.x, ent.y - 16 - lift, 22, ent.hp, ent.maxHp, ent.isSurvivor ? '#56d4dd' : '#3fb950');
+                // V13: the bigger HAVOC suit carries its bars higher and wider
+                this.renderHealthBar(ctx, ent.x, ent.y - (ent.havoc ? 22 : 16) - lift, ent.havoc ? 28 : 22, ent.hp, ent.maxHp, ent.isSurvivor ? '#56d4dd' : '#3fb950');
             }
+            if (ent.havoc) this.renderHavocBars(ctx, ent, lift, isSelected);   // V13: belt shield bar, shield impact, medic links, stimulant marker
             if (ent.reloading > 0) this.renderReloadBar(ctx, ent.x, ent.y - 21 - lift, 22, ent.reloading, ent.reloadTime, isSelected);
             // Update 4: medic healing link & mechanic repair link
             if (ent.type === 'medic' && ent.healTargetId) {
@@ -688,6 +690,7 @@ defineGameMethods({
     // Soldier / bandit / survivor in sprite space (origin = body centre, facing +X): walking boots under a
     // leg-less body, a small stride bob, recoil when firing and a magazine swap while reloading.
     drawInfantry(ctx, ent, key) {
+        if (ent.havoc && this.drawHavocMarine(ctx, ent)) return;   // V13: 36 px mechanized suit, heavy stride, per-hand weapon effects
         const full = SpriteBank[key], body = SpriteBank[key + '_body'];
         const anim = (this.cam.zoom || 1) >= 0.7;
         const moving = anim && this.isAnimMoving(ent);

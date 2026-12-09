@@ -16,7 +16,8 @@
 const TECH_BRANCHES = [
     { key: 'core',       name: 'FACILITIES', color: '#f2cc60' },
     { key: 'weapons',    name: 'WEAPONS',    color: '#ff7b72' },
-    { key: 'protection', name: 'PROTECTION', color: '#79c0ff' }
+    { key: 'protection', name: 'PROTECTION', color: '#79c0ff' },
+    { key: 'experimental', name: 'EXPERIMENTAL', color: '#ff7b72' }   // V13: Project HAVOC
 ];
 // kind 'building': completed by owning a finished structure of that type (the tree's root — research needs the lab)
 // kind 'upgrade' : an UPGRADE_DEFS entry bought with Scrap & Fuel; `effects` are the inspector's bullet points
@@ -26,7 +27,12 @@ const TECH_TREE = [
     { key: 'ballistics', kind: 'upgrade', branch: 'weapons', icon: 't_ballistics', requires: ['armory'],
       effects: ['+25% weapon damage for all infantry, turrets and vehicles', 'Applies at once to every unit in the field and to everything produced afterwards'] },
     { key: 'armor', kind: 'upgrade', branch: 'protection', icon: 't_armor', requires: ['armory'],
-      effects: ['+25% maximum HP for all infantry, vehicles and structures', 'Applies at once to everything in the field (current health scales with it) and to everything built afterwards'] }
+      effects: ['+25% maximum HP for all infantry, vehicles and structures', 'Applies at once to everything in the field (current health scales with it) and to everything built afterwards'] },
+    // V13: Project HAVOC — unlocks the HAVOC Marine Battalion (Battalion HQ) and starts the infestation's escalation clock
+    { key: 'havoc', kind: 'upgrade', branch: 'experimental', icon: 't_havoc', requires: ['armory'],
+      effects: ['Unlocks the HAVOC Marine Battalion at the Battalion HQ: 10 elite mechanized Marines, 20 Command Pop (2 each)',
+                'No Marines are delivered by the research itself — each battalion is produced and paid for at the Battalion HQ',
+                'WARNING: 10 minutes after the program starts, the infected escalate once: about +10% health and damage, faster and more aggressive pursuit'] }
 ];
 const TECH_UI = { nodeW: 216, nodeH: 84, colGap: 96, rowGap: 28, pad: 34, laneGap: 30 };
 

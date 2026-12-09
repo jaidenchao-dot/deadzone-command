@@ -80,34 +80,39 @@ defineGameMethods({
     // UPDATE 6: HELICOPTER ROPE PICKUP (one soldier at a time, helicopter stays airborne)
     // ========================================================================
     // Update 10.1 fix: seats taken by one passenger (a carried vehicle takes several) and by a whole passenger list
-    passengerSlots(p) { return p && p.category === 'vehicle' ? (TRANSPORT_SLOTS[p.type] || 10) : 1; },
+    // V13: a HAVOC Marine takes 2 seats (UNIT_DEFS seats); every other soldier 1
+    passengerSlots(p) { return p && p.category === 'vehicle' ? (TRANSPORT_SLOTS[p.type] || 10) : ((p && UNIT_DEFS[p.type] && UNIT_DEFS[p.type].seats) || 1); },
     passengerLoad(veh) { let n = 0; if (veh && veh.passengers) for (const p of veh.passengers) n += this.passengerSlots(p); return n; },
     isTransportVehicle(v) { return !!(v && v.category === 'vehicle' && VEHICLE_DEFS[v.type] && VEHICLE_DEFS[v.type].transport); },
 
     heliSeatsFree(h) {
-        const pending = (h.hoisting ? 1 : 0);
+        const pending = (h.hoisting ? this.passengerSlots(this.getEntityById(h.hoisting.id)) : 0);   // V13: the soldier on the rope (2 for a HAVOC Marine)
         return Math.max(0, (h.capacity || 0) - this.passengerLoad(h) - pending);
     },
 
     orderHoistToHeli(infantry, h) {
-        const heading = this.entities.filter(e => e.category === 'unit' && (e.state === 'hoist' || e.state === 'hoistwait') && e.targetId === h.id && !infantry.includes(e)).length;
-        const open = Math.max(0, this.heliSeatsFree(h) - heading);
+        // V13: counted in seats (a HAVOC Marine needs 2)
+        const heading = this.entities.filter(e => e.category === 'unit' && (e.state === 'hoist' || e.state === 'hoistwait') && e.targetId === h.id && !infantry.includes(e)).reduce((n, e) => n + this.passengerSlots(e), 0);
+        let open = Math.max(0, this.heliSeatsFree(h) - heading);
         if (open <= 0) {
             sfx.playRadioAck('alert');
             this.showRadio(`${h.name.toUpperCase()} IS AT FULL CAPACITY (${this.passengerLoad(h)}/${h.capacity}).`);
             return;
         }
-        const go = infantry.slice(0, open);
+        const go = [];
+        for (const u of infantry) { const s = this.passengerSlots(u); if (s <= open) { go.push(u); open -= s; } }
+        if (!go.length) { sfx.playRadioAck('alert'); this.showRadio(`${h.name.toUpperCase()}: NOT ENOUGH FREE SEATS (${this.passengerLoad(h)}/${h.capacity}).`); return; }
         go.forEach(u => { u.state = 'hoist'; u.targetId = h.id; u.targetPos = null; u.holdPosition = false; });
         this.pings.push({ x: h.x, y: h.y, color: '#58a6ff', life: 0.6 });
         sfx.playRadioAck('confirm');
-        this.showRadio(`🪢 ${go.length} TROOP(S) MOVING UNDER ${h.name.toUpperCase()} — WINCHING UP ONE AT A TIME` + (infantry.length > open ? ` (${infantry.length - open} LEFT BEHIND — NO SEATS).` : '.'));
+        this.showRadio(`🪢 ${go.length} TROOP(S) MOVING UNDER ${h.name.toUpperCase()} — WINCHING UP ONE AT A TIME` + (infantry.length > go.length ? ` (${infantry.length - go.length} LEFT BEHIND — NO SEATS).` : '.'));
     },
 
     // Queue a specific soldier for pickup; the helicopter with a free seat closest to them flies over
     queueHoistPickup(helis, unit) {
         if (helis.some(h => h.pickupQueue && h.pickupQueue.includes(unit.id))) return;
-        const avail = helis.filter(h => !h.landed && this.heliSeatsFree(h) - ((h.pickupQueue || []).length) > 0);
+        const queuedSeats = (h) => (h.pickupQueue || []).reduce((n, id) => n + this.passengerSlots(this.getEntityById(id)), 0);   // V13: seats, not heads
+        const avail = helis.filter(h => !h.landed && this.heliSeatsFree(h) - queuedSeats(h) >= this.passengerSlots(unit));
         if (avail.length === 0) {
             sfx.playRadioAck('alert');
             const landed = helis.some(h => h.landed);
@@ -182,6 +187,7 @@ defineGameMethods({
         while (h.pickupQueue && h.pickupQueue.length) {
             const u = this.getEntityById(h.pickupQueue[0]);
             if (!u || u._removed || u.faction !== 'player' || u.category !== 'unit') { h.pickupQueue.shift(); continue; }
+            if (this.heliSeatsFree(h) < this.passengerSlots(u)) { h.pickupQueue.shift(); if (u.targetId === h.id) { u.state = 'idle'; u.targetId = null; } continue; }   // V13: no room for a 2-seat Marine
             const d = Math.hypot(u.x - h.x, u.y - h.y);
             if (d <= 22) { h.pickupQueue.shift(); this.startHoist(h, u); return true; }
             this.moveEntityToward(h, u.x, u.y, dt);
@@ -191,6 +197,7 @@ defineGameMethods({
         let cand = null, cd = Infinity;
         this.forEachInRadius(h.x, h.y, h.radius + 22, (e) => {
             if (e.state !== 'hoist' || e.targetId !== h.id || e.hoistTimer > 0) return;
+            if (this.heliSeatsFree(h) < this.passengerSlots(e)) return;   // V13
             const d = Math.hypot(e.x - h.x, e.y - h.y);
             if (d <= h.radius + 18 && d < cd) { cd = d; cand = e; }
         });
@@ -213,7 +220,7 @@ defineGameMethods({
     completeHoist(h, u) {
         h.hoisting = null;
         u.hoistTimer = 0;
-        if (this.passengerLoad(h) + 1 > h.capacity || h.passengers.includes(u)) { u.state = 'idle'; u.targetId = null; return; }
+        if (this.passengerLoad(h) + this.passengerSlots(u) > h.capacity || h.passengers.includes(u)) { u.state = 'idle'; u.targetId = null; return; }   // V13: seats of THIS soldier
         const idx = this.entities.indexOf(u);
         if (idx !== -1) this.entities.splice(idx, 1);
         u._removed = true;

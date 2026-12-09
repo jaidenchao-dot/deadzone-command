@@ -350,6 +350,12 @@ defineGameMethods({
 
         this.entities.forEach(e => {
             if (e.faction !== 'player') return;
+            // V13: a HAVOC Marine's main HP stays exactly 500 — only the soldier's own stashed kit gets the research
+            if (e.havoc) {
+                if (e._baseKit && uKey === 'armor') e._baseKit.maxHp = Math.round(e._baseKit.maxHp * 1.25);
+                if (e._baseKit && uKey === 'ballistics' && e._baseKit.damage) e._baseKit.damage = Math.round(e._baseKit.damage * 1.25);
+                if (uKey === 'armor') return;
+            }
             if (uKey === 'ballistics' && e.damage) {
                 e.damage = Math.round(e.damage * 1.25);
             } else if (uKey === 'armor') {
@@ -357,6 +363,7 @@ defineGameMethods({
                 e.hp = Math.min(e.maxHp, Math.round(e.hp * 1.25));
             }
         });
+        if (uKey === 'havoc') this.onHavocResearched();   // V13: unlocks the HAVOC Marine Battalion & starts the escalation clock (nothing spawns)
 
         sfx.playRadioAck('build');
         this.showRadio(`TECH RESEARCHED: ${def.name.toUpperCase()}!`);
@@ -384,10 +391,24 @@ defineGameMethods({
             sfx.playRadioAck('alert');
             return false;
         }
+        // V13: the HAVOC Marine Battalion needs the Project HAVOC research (Technology Tree)
+        if (def.requiresHavoc && this.havocLocked()) {
+            this.showRadio('REQUIRES PROJECT HAVOC: MECHANIZED WARFARE PROGRAM (ARMORY → TECHNOLOGY TREE).');
+            sfx.playRadioAck('alert');
+            return false;
+        }
+        // V13: every HAVOC battalion consumes one HAVOC Core from the Command Center's Special Items Storage
+        if (def.requiresCore && !this.havocCoresInHq().length) {
+            this.showRadio('REQUIRES A HAVOC CORE IN HQ STORAGE — FIND ONE IN THE CITY AND STORE IT AT THE COMMAND CENTER.');
+            sfx.playRadioAck('alert');
+            return false;
+        }
 
         this.scrap -= def.scrap;
         this.fuel -= def.fuel;
-        bld.queue.push({ unitType, isVehicle, isBattalion, progress: 0, totalTime: def.buildTime });
+        const qItem = { unitType, isVehicle, isBattalion, progress: 0, totalTime: def.buildTime };
+        if (def.requiresCore && this.takeHavocCore()) qItem.coreUsed = true;   // V13: consumed now, returned on cancel
+        bld.queue.push(qItem);
         // Update 10.1: INSTANT TROOP PRODUCTION cheat — the order (cost already paid) completes right away
         if (this.cheatOn('instantProduction') && !bld.underConstruction) this.flushProductionQueue(bld);
         return true;
@@ -400,7 +421,7 @@ defineGameMethods({
         if (!bld || !Array.isArray(bld.queue) || index < 0 || index >= bld.queue.length) return false;
         const [item] = bld.queue.splice(index, 1);
         const def = item.isBattalion ? BATTALION_DEFS[item.unitType] : (item.isVehicle ? VEHICLE_DEFS[item.unitType] : UNIT_DEFS[item.unitType]);
-        if (def && !item.refunded) { item.refunded = true; this.scrap += def.scrap || 0; this.fuel += def.fuel || 0; }
+        if (def && !item.refunded) { item.refunded = true; this.scrap += def.scrap || 0; this.fuel += def.fuel || 0; if (item.coreUsed) this.returnHavocCore(); }   // V13: the HAVOC Core goes back to HQ storage
         sfx.playRadioAck('select');
         this.showRadio(`❎ PRODUCTION CANCELLED: ${def ? def.name.toUpperCase() : 'ORDER'}${def ? ` — +${def.scrap} SCRAP${def.fuel ? `, +${def.fuel} FUEL` : ''} REFUNDED` : ''}.`);
         this.recalcPopulation();
@@ -431,7 +452,9 @@ defineGameMethods({
         const spawnX = bld.x + (Math.random() - 0.5) * 8 + lane * 24;
         const spawnY = bld.y + bld.radius + 22 + Math.floor(k / 4) * 22;
 
-        if (item.isBattalion) {
+        if (item.isBattalion && BATTALION_DEFS[item.unitType] && BATTALION_DEFS[item.unitType].havoc) {
+            this.spawnHavocBattalion(bld, item, k);   // V13: ten HAVOC Marines, each with its own equipment box record
+        } else if (item.isBattalion) {
             const batDef = BATTALION_DEFS[item.unitType];
             const spawnedTroops = [];
             let idx = 0;

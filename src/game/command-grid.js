@@ -122,7 +122,7 @@ defineGameMethods({
         // Update 3: Survivor, Medic & infection actions (build slots take priority when an engineer is selected)
         if (!hasEngineer) {
             const selSurvivors = selected.filter(e => e.faction === 'player' && e.category === 'unit' && e.isSurvivor);
-            const selMedics = selected.filter(e => e.faction === 'player' && e.type === 'medic');
+            const selMedics = selected.filter(e => e.faction === 'player' && this.isMedicUnit(e));   // V13: + HAVOC Combat Medic
             const selInfected = selected.filter(e => this.isFriendlyHuman(e) && e.infected);
 
             if (selSurvivors.length > 0) {
@@ -167,7 +167,7 @@ defineGameMethods({
             }
 
             if (selInfected.length > 0) {
-                const anyMedic = this.entities.some(e => e.faction === 'player' && e.type === 'medic' && e.treatCharges > 0);
+                const anyMedic = this.entities.some(e => e.faction === 'player' && this.isMedicUnit(e) && e.treatCharges > 0);
                 slots[5] = {
                     icon: 'call_medic',
                     label: 'CALL MEDIC',
@@ -430,18 +430,21 @@ defineGameMethods({
                     };
                 }
             } else if (sharedBldType === 'battalionhq') {
-                const batKeys = ['platoon_rifle', 'platoon_breacher', 'platoon_recon', 'platoon_company'];
+                const batKeys = ['platoon_rifle', 'platoon_breacher', 'platoon_recon', 'platoon_company', 'havoc_battalion'];   // V13: + HAVOC
                 batKeys.forEach((bKey, idx) => {
                     const def = BATTALION_DEFS[bKey];
-                    const locked = def.requiresArmory && !hasArmory;
+                    const havocLocked = !!def.requiresHavoc && this.havocLocked();   // V13: Project HAVOC research
+                    const locked = (def.requiresArmory && !hasArmory) || havocLocked;
+                    const cores = def.requiresCore ? this.havocCoresInHq().length : 0;   // V13: HAVOC Cores in HQ storage
+                    const noCore = !!def.requiresCore && cores === 0;
                     slots[idx] = {
                         icon: bKey,
                         label: def.shortLabel,
                         hotkey: def.hotkey,
                         title: `Deploy ${def.name}${countBadge}` + (locked ? ' [LOCKED]' : ''),
-                        cost: `${def.scrap} Scrap, ${def.fuel} Fuel | ${def.pop} Pop`,
-                        desc: locked ? 'Requires Armory & Tech Lab [Y]. ' + def.desc : def.desc,
-                        disabled: locked || this.scrap < def.scrap || this.fuel < def.fuel || this.popUsed + def.pop > this.popMax,
+                        cost: `${def.scrap} Scrap, ${def.fuel} Fuel | ${def.pop} Pop` + (def.requiresCore ? ` | 1 HAVOC Core (${cores} in HQ)` : ''),
+                        desc: havocLocked ? 'LOCKED — research Project HAVOC: Mechanized Warfare Program (Armory → Technology Tree). ' + def.desc : (locked ? 'Requires Armory & Tech Lab [Y]. ' + def.desc : (noCore ? 'NO HAVOC CORE IN HQ STORAGE — find one in the city and store it at the Command Center. ' + def.desc : def.desc)),
+                        disabled: locked || noCore || this.scrap < def.scrap || this.fuel < def.fuel || this.popUsed + def.pop > this.popMax,
                         action: () => this.queueAcrossSelectedBuildings(selectedPlayerBlds, bKey, 'battalion')
                     };
                 });
@@ -732,6 +735,10 @@ defineGameMethods({
                 action: () => this.dismantleSelectedBuildings()
             };
         }
+
+        // V13: HAVOC Marines (stimulant, remove equipment, Obliteration) and soldiers carrying a HAVOC box (equip) —
+        // placed last so they always take free slots and never displace an existing command
+        if (hasMobile) this.havocCommandSlots(selected, place);
 
         const tooltip = document.getElementById('cmd-tooltip');
         // V11.3: commands that want the same slot never overwrite each other (place() above)

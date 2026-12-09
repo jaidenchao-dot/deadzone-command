@@ -304,6 +304,25 @@ const BATTALION_DEFS = {
             { type: 'engineer', count: 1 }
         ],
         desc: 'Composition: 4x Riflemen + 2x Heavy Gunners + 2x Snipers + 1x Combat Engineer. Combined-arms city liberation force.'
+    },
+    // V13: HAVOC Marine Battalion — the ONLY way to produce HAVOC Marines (never individually). Needs the Project HAVOC
+    // research (`requiresHavoc`); 10 Marines x 2 Command Pop = 20 Pop. Every battalion is independent.
+    havoc_battalion: {
+        name: 'HAVOC Marine Battalion (10x)',
+        shortLabel: 'HAVOC BN',
+        hotkey: 'H',
+        scrap: 4200, fuel: 1600, pop: 20, buildTime: 60.0,
+        requiresHavoc: true, havoc: true, requiresCore: true,   // V13: + one HAVOC Core from HQ storage per battalion
+        composition: [
+            { type: 'havoc_commander', count: 1 },
+            { type: 'havoc_medic', count: 1 },
+            { type: 'havoc_bulwark', count: 2 },
+            { type: 'havoc_incinerator', count: 1 },
+            { type: 'havoc_gunner', count: 1 },
+            { type: 'havoc_demo', count: 1 },
+            { type: 'havoc_assault', count: 3 }
+        ],
+        desc: 'Composition: 1x Commander, 1x Combat Medic, 2x Bulwark, 1x Incinerator, 1x Heavy Gunner, 1x Demolitionist, 3x Assault Marines — ten elite mechanized Marines occupying 20 Command Pop (2 each, 2 transport seats each). Requires Project HAVOC (Technology Tree) and consumes one HAVOC Core stored at the Command Center.'
     }
 };
 
@@ -319,6 +338,14 @@ const UPGRADE_DEFS = {
         hotkey: 'P',
         scrap: 480, fuel: 200,
         desc: 'Reinforces all infantry, vehicles, and structures with +25% maximum HP.'
+    },
+    // V13: Project HAVOC — unlocks the HAVOC Marine Battalion at the Battalion HQ and starts the infestation's
+    // escalation clock (HAVOC_ESCALATION in havoc.js). Nothing spawns when it completes.
+    havoc: {
+        name: 'Project HAVOC: Mechanized Warfare Program',
+        hotkey: 'J',
+        scrap: 7500, fuel: 2000,
+        desc: 'Unlocks production of the experimental HAVOC Marine Battalion at Battalion HQ. Each battalion contains ten elite mechanized Marines occupying twenty population capacity. WARNING: the infected will become more aggressive — 10 minutes after the program starts, every infected gains about +10% health and damage and hunts more aggressively.'
     }
 };
 

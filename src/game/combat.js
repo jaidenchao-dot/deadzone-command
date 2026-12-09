@@ -11,9 +11,9 @@ defineGameMethods({
         const dx = tx - o.x;
         const dy = ty - o.y;
         const dist = Math.max(1, Math.hypot(dx, dy));
-        const NEW_WEAPON_SPEED = { rockets: 430, bomb: 240, hellfire: 620, flame: 360 };
+        const NEW_WEAPON_SPEED = { rockets: 430, bomb: 240, hellfire: 620, flame: 360, grenade: 420 };   // V13: HAVOC incendiary grenade
         const speed = NEW_WEAPON_SPEED[weaponType] || (weaponType === 'artillery' ? 460 : (weaponType === 'cannon' ? 580 : (weaponType === 'acid' ? 320 : 760)));
-        const soundType = { rockets: 'cannon', bomb: 'artillery', hellfire: 'cannon', flame: 'shotgun' }[weaponType] || weaponType;
+        const soundType = { rockets: 'cannon', bomb: 'artillery', hellfire: 'cannon', flame: 'shotgun', grenade: 'shotgun' }[weaponType] || weaponType;
 
         // Update 5 HIVE-MIND: the infestation hears the player's gunfire (louder weapons carry further)
         if (shooter.faction === 'player') this.raiseAlert(shooter.x, shooter.y, HEAVY_EXPLOSIVE_WEAPONS.has(weaponType) ? 0.5 : 0.12);
@@ -42,6 +42,7 @@ defineGameMethods({
             // V11.3: where the shot came from & what it was aimed at (horde response, wall-vs-mounted-turret damage)
             sx: o.x, sy: o.y, shooterId: shooter.id !== undefined ? shooter.id : null, targetId: aimId
         });
+        if (opts && opts.extra) Object.assign(this.projectiles[this.projectiles.length - 1], opts.extra);   // V13: HAVOC burn / incendiary rounds
         // V13: the flame round stays the damage carrier (unchanged); what the player sees is the continuous stream
         if (weaponType === 'flame') this.noteFlameShot(shooter, tx, ty, o);
     },
@@ -72,6 +73,7 @@ defineGameMethods({
 
     applyProjectileImpact(p) {
         if (p.missionId) this.onMissionImpact(p.missionId, p.x, p.y);   // V11: fire mission feedback (real impact point)
+        if (p.incendiary || p.burn) this.havocImpactExtras(p);         // V13: HAVOC flamethrower / incendiary grenade set targets alight
         if (p.splash > 0) {
             const heavy = HEAVY_EXPLOSIVE_WEAPONS.has(p.weapon);
             if (heavy) {
@@ -112,8 +114,9 @@ defineGameMethods({
                 }
                 if (blast) this._blast = { x: blast.x, y: blast.y, R: blast.R, kind: blast.kind, power: blast.power, dmg, dist: d };
                 if (ent.category === 'zombie' && p.faction === 'player') this.onZombieHit(ent, p);   // V11.3: the horde learns where the fire came from
+                this._hitFrom = { x: p.x, y: p.y };   // V13: direction of the hit (HAVOC Bulwark frontal shield)
                 this.damageEntity(ent, dmg, p.faction);
-                this._blast = null;
+                this._blast = null; this._hitFrom = null;
             }
             if (blast) this.applyBlastKnockback(p.x, p.y, p.splash, p.weapon, hits);
         } else {
@@ -123,7 +126,9 @@ defineGameMethods({
             if (hit) {
                 if (hit.category === 'zombie' && p.faction === 'player') this.onZombieHit(hit, p);   // V11.3
                 // V11.7: Minigun Turret rounds lose half their effect against heavy targets
+                this._hitFrom = { x: p.sx !== undefined ? p.sx : p.x, y: p.sy !== undefined ? p.sy : p.y };   // V13: where the round came from
                 this.damageEntity(hit, p.heavyMult && this.isHeavyTarget(hit) ? Math.max(1, Math.round(p.damage * p.heavyMult)) : p.damage, p.faction);
+                this._hitFrom = null;
             }
         }
     },
@@ -174,6 +179,7 @@ defineGameMethods({
 
     damageEntity(ent, amount, srcFaction = null) {
         if (!ent || typeof ent.hp !== 'number' || ent.hp <= 0) return;
+        if (ent.havoc) amount = this.havocAbsorb(ent, amount);   // V13: stimulant / Bulwark shield / 200 HP belt shield first, the excess carries over
         ent.hp -= amount;
         // Any hit on a bandit puts its whole camp on alert (extended aggro & pursuit)
         if (ent.faction === 'merc' && ent.campId) {

@@ -420,7 +420,7 @@ defineGameMethods({
 
         // 0b. Update 3: Medic selected + right-click an infected friendly -> cure them
         if (targetEnt && targetEnt.infected && this.isFriendlyHuman(targetEnt)) {
-            const medics = mobile.filter(u => u.type === 'medic');
+            const medics = mobile.filter(u => this.isMedicUnit(u));   // V13: + HAVOC Combat Medic
             if (medics.length > 0) {
                 const m = queue ? this.queueTreatment(medics, targetEnt) : this.assignTreatment(medics, targetEnt);
                 if (m) {
@@ -772,6 +772,11 @@ defineGameMethods({
             if (this.orderInstallItem(mech, this._installItemId, veh, queue)) { this.targetingMode = null; this._installItemId = null; this.updateSelectionUI(); }
             return;
         }
+        // V13: HAVOC Demolitionist — OBLITERATION on the (rotated) sheaf centre
+        if (this.targetingMode === 'obliterate') {
+            this.executeObliteration(wx, wy);
+            return;
+        }
         // V11: A-10 strike point
         if (this.targetingMode === 'airstrike') {
             if (this.executeAirstrikeAt(wx, wy)) { this.targetingMode = null; this._useItemId = null; this._useUnitId = null; this._airstrikeAngle = null; if (this.rot) this.rot.held = false; this.updateSelectionUI(); }
@@ -884,7 +889,7 @@ defineGameMethods({
             this.targetingMode = null;
             this.updateSelectionUI();
         } else if (this.targetingMode === 'treat') {
-            const medics = this.entities.filter(e => this.selectedIds.has(e.id) && e.faction === 'player' && e.type === 'medic');
+            const medics = this.entities.filter(e => this.selectedIds.has(e.id) && e.faction === 'player' && this.isMedicUnit(e));
             let patient = null;
             for (const e of this.entities) {
                 if (this.isFriendlyHuman(e) && e.infected && Math.hypot(e.x - wx, e.y - wy) <= e.radius + 16) { patient = e; break; }
@@ -937,7 +942,7 @@ defineGameMethods({
 
     callMedicsForSelected() {
         const patients = this.entities.filter(e => this.selectedIds.has(e.id) && this.isFriendlyHuman(e) && e.infected);
-        const medics = this.entities.filter(e => e.faction === 'player' && e.type === 'medic');
+        const medics = this.entities.filter(e => e.faction === 'player' && this.isMedicUnit(e));
         let sent = 0;
         patients.forEach(pt => {
             if (medics.some(m => m.state === 'treat' && m.targetId === pt.id)) { sent++; return; }

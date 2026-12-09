@@ -115,7 +115,7 @@ defineGameMethods({
             }
             case 'treat': {
                 const pt = live(o.targetId, e => e.infected && this.isFriendlyHuman(e));
-                if (!pt || u.type !== 'medic' || !(u.treatCharges > 0)) return false;
+                if (!pt || !this.isMedicUnit(u) || !(u.treatCharges > 0)) return false;   // V13: + HAVOC Combat Medic
                 u.state = 'treat'; u.targetId = pt.id; u.targetPos = null;
                 return true;
             }

@@ -41,7 +41,7 @@ async function run(name, settings, body) {
             if (g.entities.filter(e => e.category === 'item').length !== recs.filter(r => r.state === 'ground').length) return 'ground entity count mismatch';
             return homes === recs.length ? true : 'homes ' + homes + ' != ' + recs.length; };
         explore();
-        const noFlares = () => { g.specialItems.filter(r => r.type === 'airstrike').forEach(r => g.consumeItem(r)); g._flaresPlaced = true; };
+        const noFlares = () => { g.specialItems.filter(r => r.type === 'airstrike' || r.type === 'havoc_core').forEach(r => g.consumeItem(r)); g._flaresPlaced = true; g.havocCoresSpawned = 3; };   // V13: + the HAVOC Cores
         const o = {};
         try { ${body} } catch (e) { o['script error: ' + e.message + ' @ ' + String(e.stack).split('\\n')[1]] = false; }
         return o; })()`);

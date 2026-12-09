@@ -356,6 +356,14 @@ defineGameMethods({
                 ctx.restore();
                 continue;
             }
+            if (p.weapon === 'grenade') {
+                // V13: HAVOC incendiary grenade — a dark round with a burning fuse trail
+                ctx.strokeStyle = 'rgba(255, 123, 57, 0.6)'; ctx.lineWidth = 1.5;
+                ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.03, p.y - p.vy * 0.03); ctx.stroke();
+                ctx.fillStyle = '#2d333b'; ctx.fillRect(Math.round(p.x) - 2, Math.round(p.y) - 2, 4, 4);
+                ctx.fillStyle = '#ff7b39'; ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, 2, 2);
+                continue;
+            }
             if (p.pierce !== undefined) {
                 // V11.7: Sniper Turret round — a long, thin, pale streak with a white head (clearly a bullet, not a beam)
                 ctx.strokeStyle = 'rgba(201, 209, 217, 0.55)'; ctx.lineWidth = 1;
@@ -430,6 +438,7 @@ defineGameMethods({
         this.renderFireSupportOverlay(ctx);
         // 9c. V11: A-10 gun runs (jet, tracers, strafed strip) and the strike-point preview
         this.renderAirstrikes(ctx);
+        this.renderHavocOverlays(ctx);   // V13: Bulwark discharges, Obliteration targeting sheaf
 
         // 10. Tactical Order Waypoint Lines (Update 10: + queued orders, strict targets, delivery zones)
         for (const ent of this.entities) {
@@ -597,7 +606,7 @@ defineGameMethods({
         }
 
         // 14. Targeting Reticle (Cruise Missile / Artillery / Update 10: strict target & delivery zone)
-        if (this.targetingMode && this.targetingMode !== 'zone' && this.targetingMode !== 'airstrike') {
+        if (this.targetingMode && this.targetingMode !== 'zone' && this.targetingMode !== 'airstrike' && this.targetingMode !== 'obliterate') {   // V13: Obliteration draws its own sheaf
             const rad = this.targetingMode === 'missile' ? 155 : ((this.targetingMode === 'treat' || this.targetingMode === 'repair' || this.targetingMode === 'strict' || this.targetingMode === 'installitem' || this.targetingMode === 'supplyrun') ? 18 : (this.targetingMode === 'deployitem' ? 12 : 64));
             ctx.strokeStyle = this.targetingMode === 'missile' ? '#f85149' : (this.targetingMode === 'treat' ? '#7ee787' : (this.targetingMode === 'repair' || this.targetingMode === 'installitem' ? '#58a6ff' : (this.targetingMode === 'strict' ? '#ff7b72' : (this.targetingMode === 'deployitem' ? '#d2a8ff' : (this.targetingMode === 'supplyrun' ? '#f2cc60' : '#ffa657')))));
             ctx.lineWidth = 2;

@@ -3,6 +3,7 @@
 defineGameMethods({
     updateZombie(z, dt) {
         if (z.attackT > 0) z.attackT -= dt;   // Update 10.1: attack lunge animation timer
+        if (!z.esc && this.havocState && this.havocState.escalated) this.escalateZombie(z);   // V13: Project HAVOC escalation (once per zombie)
         // Update 3: temporary speed modifiers (Screamer frenzy, Stalker lunge, wave marching pace)
         const baseSpeed = z.speed;
         if (z.frenzyTimer > 0) {
@@ -32,13 +33,13 @@ defineGameMethods({
         if (target && (target.hp <= 0 || (target.isAir && !canHitAir) || (target.onWall && !canHitAir) ||
             (target.category === 'building' && target.type === 'turret' && target.mountedOn && !canHitAir) ||   // V11.3: melee cannot reach a wall-mounted turret either — it claws the wall (the turret is only hit by aimed fire / blasts)
             (target.category === 'building' && target.type === 'gate' && target.isOpen) ||
-            Math.hypot(target.x - z.x, target.y - z.y) > 300)) {
+            Math.hypot(target.x - z.x, target.y - z.y) > (z.esc ? 300 * HAVOC_ESCALATION.drop : 300))) {   // V13: escalated infected pursue further
             target = null;
         }
         z.scanTimer = (z.scanTimer === undefined ? Math.random() * 0.5 : z.scanTimer) - dt;
         if (z.scanTimer <= 0 || (z.targetId && !target)) {
-            z.scanTimer = target ? 0.25 : 0.4 + Math.random() * 0.3;
-            target = this.findNearestHostile(z, 250, canHitAir);
+            z.scanTimer = target ? 0.25 : (0.4 + Math.random() * 0.3) * (z.esc ? HAVOC_ESCALATION.rescan : 1);
+            target = this.findNearestHostile(z, z.esc ? 250 * HAVOC_ESCALATION.scan : 250, canHitAir);   // V13: modestly wider awareness (never unlimited)
         }
         // Update 4: marching wave hordes stay focused on their objective — they only peel off for
         // bandits/survivors that come close, so they don't trample every camp along the route
@@ -137,7 +138,9 @@ defineGameMethods({
                     if (z.type === 'spitter') {
                         this.fireAcidGlob(z, target);
                     } else {
+                        this._hitFrom = z;   // V13: direction of the blow (HAVOC Bulwark frontal shield)
                         this.meleeDamage(target, z.damage, 'zombie');   // V11.4: never an elevated turret (see fortifications.js)
+                        this._hitFrom = null;
                         this.spawnImpactParticles(target.x, target.y, '#f85149', 4);
                         const zdef = ZOMBIE_DEFS[z.type];
                         // Abominations smash everything around their target
@@ -148,7 +151,9 @@ defineGameMethods({
                                 if (this.isElevatedTurret(o)) return;   // V11.4: a ground smash does not reach a gun on top of a wall
                                 if (Math.hypot(o.x - target.x, o.y - target.y) <= zdef.splash + (o.radius || 0)) smashed.push(o);
                             });
+                            this._hitFrom = target;
                             smashed.forEach(o => this.meleeDamage(o, Math.round(z.damage * 0.5), 'zombie'));
+                            this._hitFrom = null;
                             this.particles.push({ x: target.x, y: target.y, radius: 8, expandRate: zdef.splash * 3, color: '#8a3b5e', life: 0.3, maxLife: 0.3 });
                         }
                         // Update 3: scratches may infect humans
@@ -197,7 +202,7 @@ defineGameMethods({
         }
         if (z.targetId || z.attackHq) return;   // already fighting / marching on the HQ
         const d = Math.hypot(src.sx - z.x, src.sy - z.y);
-        if (d > HORDE_AI.goalReach) return;      // too far to be worth the walk (artillery from across the city)
+        if (d > HORDE_AI.goalReach * (z.esc ? HAVOC_ESCALATION.reach : 1)) return;      // too far to be worth the walk (artillery from across the city)
         // throttled hive alert at the attacker's position: the surrounding pack hears it and converges as a group
         z.alertCd = (z.alertCd || 0);
         if (z.alertCd <= 0 || now - (z._alertAt || -99) > 1.5) { z._alertAt = now; this.raiseAlert(src.sx, src.sy, HORDE_AI.alertAmount); }
@@ -208,7 +213,7 @@ defineGameMethods({
         // the dormant pack around it moves with it (one group decision; nobody is left standing in the way of the others,
         // nobody waits for the next hive-alert scan). Runs at most once per 3 s per hit zombie (the throttle above).
         const gx = z.hiveGoal.x, gy = z.hiveGoal.y, gt = z.hiveGoalTime;
-        this.forEachInRadius(z.x, z.y, HORDE_AI.packRadius, (o) => {
+        this.forEachInRadius(z.x, z.y, HORDE_AI.packRadius * (z.esc ? HAVOC_ESCALATION.pack : 1), (o) => {   // V13: escalated packs answer as a bigger group
             if (o === z || o.category !== 'zombie' || o._removed || o.targetId || o.waveGroupId || o.attackHq) return;
             if (o.hiveGoal && o.hiveGoal.threat && now - (o.hiveGoal.at || 0) < 3) return;
             o.hiveGoal = { x: gx + (Math.random() - 0.5) * 50, y: gy + (Math.random() - 0.5) * 50, threat: true, at: now };

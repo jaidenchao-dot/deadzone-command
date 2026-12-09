@@ -74,6 +74,14 @@ const MOVE_PROFILES = {
     surv_mechanic:{ accel: 180, brake: 320 },
     surv_militia: { accel: 210, brake: 350 },
     fooddelivery: { accel: 220, brake: 360 },   // Update 10
+    // V13: HAVOC Marines — a heavy mechanized suit: slow to build up speed, slow to stop (stimulant: see havoc.js)
+    havoc_commander:   { accel: 150, brake: 290 },
+    havoc_medic:       { accel: 155, brake: 295 },
+    havoc_bulwark:     { accel: 130, brake: 270 },
+    havoc_incinerator: { accel: 140, brake: 280 },
+    havoc_gunner:      { accel: 125, brake: 265 },
+    havoc_demo:        { accel: 130, brake: 270 },
+    havoc_assault:     { accel: 155, brake: 295 },
     // light vehicles
     humvee:       { heading: true, accel: 120, brake: 230, turn: 2.6 },
     sedan:        { heading: true, accel: 130, brake: 210, turn: 2.8 },

@@ -294,7 +294,7 @@ defineGameMethods({
         if (!patient || !patient.infected) return null;
         let best = null, bestD = Infinity;
         for (const m of medics) {
-            if (m.type !== 'medic' || !(m.treatCharges > 0)) continue;
+            if (!this.isMedicUnit(m) || !(m.treatCharges > 0)) continue;   // V13: + the HAVOC Combat Medic
             // Don't double-book a medic that is already treating someone else
             if (m.state === 'treat' && m.targetId && m.targetId !== patient.id) continue;
             const d = Math.hypot(m.x - patient.x, m.y - patient.y);

@@ -33,7 +33,7 @@ const CANCEL_STEPS = [
     // --- level 1: pending targeting / placement / preview on the main map
     { name: 'formation-preview', level: 1, active: g => !!g.formPreview, cancel: g => { g.formPreview = null; g._formCache = null; sfx.playRadioAck('select'); } },
     { name: 'targeting', level: 1, active: g => !!g.targetingMode || !!g.zoneDrag, cancel: g => {
-        g.targetingMode = null; g.zoneDrag = null; g._airstrikeAngle = null;
+        g.targetingMode = null; g.zoneDrag = null; g._airstrikeAngle = null; g._oblitUnitId = null;   // V13: Obliteration targeting
         g._useItemId = null; g._useUnitId = null; g._deployItemId = null; g._installItemId = null; g._installMechId = null;
         g.showRadio('TARGETING CANCELLED.');
         g.updateSelectionUI();
@@ -55,6 +55,7 @@ defineGameMethods({
         if (!this.running) return null;
         if (this.tacOpen) return (this._tacPending && TAC_ROTATABLE.has(this._tacPattern || 'converge')) ? 'tac' : null;
         if (this.targetingMode === 'airstrike') return 'airstrike';
+        if (this.targetingMode === 'obliterate') return 'obliterate';   // V13: the Demolitionist's SATURATE sheaf
         if (this.targetingMode || this.buildPlacementType || this.isDragBuilding) return null;
         if (this.formPreview) return 'formation';
         if (this.getSelectedMobileForces().filter(u => !u.landed).length >= 2) return 'formation';
@@ -67,7 +68,7 @@ defineGameMethods({
         if (!kind || (this.rot && this.rot.held)) return false;
         let anchor;
         if (kind === 'tac') anchor = { x: this._tacPending.x, y: this._tacPending.y };
-        else if (kind === 'airstrike') anchor = { x: this.mouseWorld.x, y: this.mouseWorld.y };
+        else if (kind === 'airstrike' || kind === 'obliterate') anchor = { x: this.mouseWorld.x, y: this.mouseWorld.y };
         else {
             if (!this.formPreview) this.formPreview = { x: this.mouseWorld.x, y: this.mouseWorld.y, facing: null, fresh: true };
             anchor = { x: this.formPreview.x, y: this.formPreview.y };
@@ -95,6 +96,8 @@ defineGameMethods({
             if (this._tacPending) { this._tacPending = this.tacBuildPending(this._tacPending.x, this._tacPending.y); this._tacPanelSig = null; }
         } else if (kind === 'airstrike') {
             this._airstrikeAngle = a;
+        } else if (kind === 'obliterate') {
+            this._oblitAngle = a;   // V13: the sheaf's orientation (first ring point toward the mouse)
         } else if (this.formPreview) {
             this.formPreview.facing = a; this.formPreview.fresh = false; this._formCache = null;
         }

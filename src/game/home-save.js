@@ -328,6 +328,7 @@ defineGameMethods({
             '_baseBlds', 'settings', 'running', 'paused', 'gameOver', 'lastFrameTime', 'knownStructures', 'alertStr', 'alertX', 'alertY',
             'alertRecruits', 'alertCols', 'alertRows', 'mapDef', 'homeOpen', '_pendingConfirm', 'frameStamp', 'radioTimer',
             'wallTiles', 'wallVis', 'wallVersion', 'zoneDrag', 'shiftDown', 'endModalPending', 'transferPair', '_hqCache', '_hqCacheFrame', '_endMenuConfirm',
+            'havocZaps', '_havocProf', '_oblitUnitId', '_oblitAngle', '_hitFrom',   // V13: HAVOC transients
             // V11: tactical map / item UI transients (the records themselves — specialItems, hqItems, fireMissions, tacOrigin — ARE saved)
             'tacOpen', 'tac', '_tacDrag', '_tacHover', '_tacPending', '_tacSelWeapon', '_tacSel', '_tacCollapsed', '_tacMode', '_tacProbe', '_tacNote', '_tacLayer', '_tacCv', '_tacPanelSig', '_tacPanelT', '_tacZoomed',
             '_radioOps', '_radioOpsFrame', '_selItemId', '_deployItemId', '_itemSweepT', '_installItemId', '_installMechId', '_useItemId', '_useUnitId',
@@ -508,8 +509,12 @@ defineGameMethods({
         this.structDamage = {};
         // V13: a save without a Data Logs archive (every older save) starts with an empty one
         this.dataLogs = { unlocked: {}, read: {} };
+        // V13: a save without Project HAVOC (every older save) has no research, no clock and no escalation
+        this.havocState = { unlockedAt: null, escalated: false, bnSeq: 0 }; this.havocZaps = []; this._oblitUnitId = null; this.havocCoresSpawned = undefined;
         // scalar & array state
         for (const [key, v] of Object.entries(data.state)) this[key] = v;
+        if (!this.havocState || typeof this.havocState !== 'object') this.havocState = { unlockedAt: null, escalated: false, bnSeq: 0 };
+        if (!(this.upgrades && this.upgrades.havoc)) { this.havocState.unlockedAt = null; this.havocState.escalated = false; }   // never escalated without the research
         // V13: re-apply saved building damage to the regenerated map (opened tiles) before the nav grid is rebuilt
         this.restoreStructDamage();
         // Update 10: older saves get defaults for the new systems; V10 saves are validated
@@ -523,6 +528,8 @@ defineGameMethods({
         this.migrateSpecialItems(data.state.specialItems === undefined);
         this.airstrikes = Array.isArray(this.airstrikes) ? this.airstrikes.filter(s => s && typeof s.t === 'number') : [];
         if (this._flaresPlaced === undefined) this._flaresPlaced = this.specialItems.some(r => r.type === 'airstrike');
+        // V13: a save from before the HAVOC Cores gets its three cores scattered now (infinite worlds: in chunks generated from now on)
+        if (typeof this.havocCoresSpawned !== 'number') { this.havocCoresSpawned = this.specialItems.filter(r => r.type === 'havoc_core').length; this.placeHavocCores(); }
         this.ensureTacticalOrigin();
         this.closeTechTree(true);   // V11.4
         this.closeDataLogs(true);   // V13

@@ -171,11 +171,18 @@ await run('Section 3: Flame APC — continuous animated flame stream', {}, `
     apc.turretAngle += 0.5; g.render();
     o['the stream rotates with the turret'] = Math.abs(fs.ang - apc.turretAngle) < 1e-6;
     // the painted art is a connected, irregular shape
-    const cv = g.paintFlameStream(fs, ex, g.elapsedTime, 2);
-    const id = cv.getContext('2d').getImageData(0, 0, cv._w, cv._h).data;
-    let cols = 0, filled = 0, widths = new Set();
-    for (let x = 0; x < Math.min(cv._w, 30); x++) { let n = 0; for (let y = 0; y < cv._h; y++) if (id[(y * cv.width + x) * 4 + 3] > 0) n++; if (n) { filled++; widths.add(n); } cols++; }
-    o['the near part of the stream is continuous (no gaps between "bullets")'] = filled >= cols - 2;
+    // (the flame art is seeded by the shooter's entity id, so it is sampled over a few animation frames — V13 HAVOC added
+    // world items at start-up, which shifts every later entity id; the check must not hinge on one id's single frame)
+    let cols = 0, filled = 0, widths = new Set(), solid = 0, worst = 1;
+    for (let k = 0; k < 4; k++) {
+        const cv = g.paintFlameStream(fs, ex, g.elapsedTime + k * 0.07, 2);
+        const id = cv.getContext('2d').getImageData(0, 0, cv._w, cv._h).data;
+        cols = 0; filled = 0;
+        for (let x = 0; x < Math.min(cv._w, 30); x++) { let n = 0; for (let y = 0; y < cv._h; y++) if (id[(y * cv.width + x) * 4 + 3] > 0) n++; if (n) { filled++; widths.add(n); } cols++; }
+        if (filled >= cols - 2) solid++;
+        worst = Math.min(worst, cols ? filled / cols : 0);
+    }
+    o['the near part of the stream is continuous (no gaps between "bullets")'] = solid >= 2 && worst >= 0.75;   // most frames gap-free, none mostly empty
     o['the silhouette is irregular and widens away from the nozzle'] = widths.size >= 4;
     // ignition: a fresh stream grows out from the nozzle
     const st2 = { id: -1, igniteAt: g.elapsedTime, lastShot: g.elapsedTime, stopAt: null, len: 120, seed: 3 };

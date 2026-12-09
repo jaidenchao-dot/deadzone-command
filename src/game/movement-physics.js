@@ -4,6 +4,7 @@ defineGameMethods({
     // Update 7: movement profile for an entity (zombies keep their original shambling mover)
     getMoveProfile(ent) {
         if (ent.category === 'zombie' || !ent.speed) return null;
+        if (ent.havoc) return this.havocMoveProfile(ent);   // V13: heavy suit (+ stimulant / exhaustion handling)
         const p = MOVE_PROFILES[ent.type];
         if (p) return p;
         if (ent.category === 'vehicle') return DEFAULT_VEHICLE_PROFILE;

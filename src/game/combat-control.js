@@ -15,6 +15,7 @@ defineGameMethods({
             return ts ? { mag: ts.mag, reload: ts.reload } : MAGAZINE_OVERRIDES.turret;
         }
         if (ent.faction !== 'player') return null;              // bandits / militia keep the V9 unlimited belts
+        if (ent.havoc) return null;                             // V13: HAVOC Marines keep one magazine per weapon slot (ent.hw, havoc.js)
         if (MAGAZINE_OVERRIDES[ent.type]) return MAGAZINE_OVERRIDES[ent.type];
         if (ent.ammoType && MAGAZINE_DEFS[ent.ammoType]) return MAGAZINE_DEFS[ent.ammoType];
         return null;
@@ -110,6 +111,7 @@ defineGameMethods({
 
     // Standard "aim is set, pull the trigger" step used by every firing site (respects cooldown, magazine & reload)
     tryFire(ent, tx, ty) {
+        if (ent.havoc) return this.havocTryFire(ent, tx, ty);   // V13: every HAVOC weapon slot has its own cooldown / magazine / muzzle
         if (!this.weaponReady(ent)) return false;
         ent.cooldown = ent.fireRate;
         ent.muzzleFlash = 0.06;
@@ -273,6 +275,7 @@ defineGameMethods({
 
     // World position the primary weapon fires from (turret muzzle / elevated position / unit centre)
     muzzlePoint(shooter) {
+        if (shooter.havoc) return this.havocMuzzle(shooter);   // V13: the HAVOC weapon's own muzzle (flame stream follows it)
         let x = shooter.x, y = shooter.y;
         // V11.3: a wall-mounted turret fires from the end of its barrel at the wall's mount point (centred on the section,
         // whatever its orientation or tier) — the same geometry the renderer draws it with

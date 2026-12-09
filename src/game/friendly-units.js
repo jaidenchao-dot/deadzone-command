@@ -34,6 +34,9 @@ defineGameMethods({
         if (ent.isAir) {
             ent.rotorAngle += dt * 24;
         }
+        // V13: HAVOC Marines — weapon slots, melee, shield discharge, Medical Pack, stimulant effects (and the
+        // exhaustion of a soldier who took the suit off while the stimulant was running)
+        if (ent.havoc || ent.exhaustUntil) this.updateHavocUnit(ent, dt);
 
         // Update 10: climbing onto / down from a wall carries the soldier between the two points
         if (ent.climbT > 0) { this.updateClimb(ent, dt); return; }
@@ -304,7 +307,7 @@ defineGameMethods({
             if (ent.treatCooldown <= 0) {
                 ent.treatCharges = ent.treatMax;
                 if (this.selectedIds.has(ent.id)) this.updateSelectionUI();
-                this.showRadio('✚ COMBAT MEDIC RESUPPLIED — 6 ANTI-VIRAL TREATMENTS READY.');
+                this.showRadio(`✚ ${ent.havoc ? 'HAVOC ' : ''}COMBAT MEDIC RESUPPLIED — ${ent.treatMax} ANTI-VIRAL TREATMENTS READY.`);
             }
         }
 

@@ -86,6 +86,8 @@ class DeadzoneRTSGame {
         this.popUsed = 0;
         this.popMax = 16;
         this.upgrades = { ballistics: false, armor: false };
+        this.havocState = { unlockedAt: null, escalated: false, bnSeq: 0 };   // V13: Project HAVOC (research clock, escalation flag, battalion numbers)
+        this.havocZaps = [];                                                    // V13: Bulwark discharge visuals (transient)
         this.infiniteResources = false; // Update 4 (persists across redeployments)
         // Update 5: game settings / modes (persisted)
         this.settings = this.loadSettings();
@@ -106,6 +108,7 @@ class DeadzoneRTSGame {
         initSpritesHD();          // Update 10.1: high-detail pass over every sprite (same keys / sizes / pivots)
         initSpritesV117();        // V11.7: player-building detail pass + turret specialization mounts (same keys / sizes)
         initSpritesV13();         // V13: terrain variants & transitions, street-prop weathering (explosion sheets are lazy)
+        initSpritesHavoc();       // V13: HAVOC Marines (7 roles + corpses), the HAVOC Equipment Box, HAVOC command icons
         this.bindEvents();
         this.applyVersionLabels();
         this.initPanelToggles();
@@ -215,6 +218,7 @@ class DeadzoneRTSGame {
         this.shake = { mag: 0, t: 0, dur: 0.35 };
         // V11
         this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this.burning = []; this.beams = []; this.flameStreams = {}; this._flaresPlaced = false; this.nextItemId = 1; this.nextMissionId = 1;
+        this.havocCoresSpawned = 0;   // V13: HAVOC Cores scattered so far (max HAVOC_CORE.count per world)
         this.dataLogs = { unlocked: {}, read: {} };   // V13: Data Logs archive (saved; empty — no records exist yet)
         this.closeDataLogs(true);
         this.tacOrigin = null; this._tacLayer = null; this._tacPending = null; this._tacSelWeapon = null; this._tacSel = []; this._tacZoomed = false; this.tac = null;
@@ -236,6 +240,7 @@ class DeadzoneRTSGame {
         if (!this.cheats) this.cheats = { instantBuild: false, instantProduction: false, infinitePop: false, noFog: false };
         this.syncCheatUI();
         this.upgrades = { ballistics: false, armor: false };
+        this.havocState = { unlockedAt: null, escalated: false, bnSeq: 0 }; this.havocZaps = [];   // V13: a new operation starts without Project HAVOC
         this.surgeTimer = 90;
         this.surgeWave = 1;
         this.kills = 0;
@@ -332,6 +337,8 @@ class DeadzoneRTSGame {
         this.placeAbandonedVehicles();
         // V11: three A-10 Airstrike Flares lie next to the hive nearest the LZ
         this.grantAirstrikeFlares();
+        // V13: three HAVOC Cores hidden at random on reachable, unexplored ground far from the LZ
+        this.placeHavocCores();
 
         // Update 4: 10x infestation fill (after camps/outposts exist so they aren't overrun at deployment)
         this.populateDenseInfestation();
@@ -638,6 +645,7 @@ class DeadzoneRTSGame {
         this.updateSpecialItems(dt);
         this.updateFireMissions(dt);
         this.updateAirstrikes(dt);
+        this.updateHavocEscalation();   // V13: Project HAVOC escalation clock (one-way flag; zombies escalate lazily)
         // V11.7: Laser Turret burning (DoT + limited contact spread) and fading beams
         this.updateBurning(dt);
         this.updateBeams(dt);

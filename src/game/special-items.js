@@ -103,7 +103,8 @@ defineGameMethods({
 
     itemLoad(ent) {
         let n = 0;
-        if (ent && ent.itemIds) for (const id of ent.itemIds) { const r = this.getItem(id); n += r ? (this.itemDef(r).size || 1) : 0; }
+        // V13: a worn HAVOC suit and the kit items bound to it (Commander's Radio / flare) take no carrying space
+        if (ent && ent.itemIds) for (const id of ent.itemIds) { const r = this.getItem(id); if (r && !this.havocItemLocked(r)) n += (this.itemDef(r).size || 1); }
         return n;
     },
 
@@ -120,6 +121,7 @@ defineGameMethods({
     canEquipItem(ent, rec) {
         const def = this.itemDef(rec);
         if (!def || !def.equippable || !rec || rec.state !== 'carried' || rec.holderId !== ent.id) return false;
+        if (rec.type === 'havoc_box' && (ent.havoc || rec.equipped)) return false;   // V13: one suit at a time
         if (ent.category === 'vehicle') return !!rec.installed;   // vehicles only run gear a mechanic installed
         return def.compatible(this, ent);
     },
@@ -283,6 +285,7 @@ defineGameMethods({
     // ------------------------------------------------------------------ equip / unequip -------------------------
     equipItem(ent, itemId) {
         const rec = this.getItem(itemId);
+        if (rec && rec.type === 'havoc_box') return this.havocEquipBox(ent, rec);   // V13: Command Pop / seat checks, becomes the stored role
         if (!rec || !ent || !this.canEquipItem(ent, rec)) { sfx.playRadioAck('alert'); this.showRadio('❌ THIS UNIT CANNOT EQUIP THAT ITEM.'); return false; }
         if (rec.equipped) return true;
         rec.equipped = true;
@@ -295,6 +298,7 @@ defineGameMethods({
     unequipItem(ent, itemId) {
         const rec = this.getItem(itemId);
         if (!rec || !rec.equipped) return false;
+        if (rec.type === 'havoc_box') return this.havocRemove(ent);   // V13: taking the suit off = REMOVE HAVOC EQUIPMENT
         if (rec.installed) { sfx.playRadioAck('alert'); this.showRadio('🔧 INSTALLED EQUIPMENT IS ALWAYS ON — DROP IT OR STORE IT AT HQ TO REMOVE IT.'); return false; }
         rec.equipped = false;
         sfx.playRadioAck('select');
@@ -307,6 +311,7 @@ defineGameMethods({
     dropItem(ent, itemId) {
         const rec = this.getItem(itemId);
         if (!rec || !ent || rec.state !== 'carried' || rec.holderId !== ent.id) return false;
+        if (this.havocItemLocked(rec)) return false;   // V13: a worn suit / the kit bound to it stays with the Marine
         const wasEquipped = rec.equipped;
         const ground = this.spawnItemOnGround(rec, ent.x + Math.cos(ent.angle || 0) * (ent.radius + 10), ent.y + Math.sin(ent.angle || 0) * (ent.radius + 10));
         if (!ground) { sfx.playRadioAck('alert'); this.showRadio('❌ NO CLEAR GROUND HERE TO DROP THE ITEM — MOVE INTO THE OPEN.'); return false; }
@@ -320,6 +325,7 @@ defineGameMethods({
     // Everything a destroyed unit / vehicle carried falls to the ground next to it (one ground entity per record)
     dropItemsOnDeath(ent) {
         if (!ent || !ent.itemIds || !ent.itemIds.length) return;
+        if (ent.havoc) this.havocPackForDeath(ent);   // V13: the whole HAVOC kit goes into its ONE box (nothing scattered)
         const ids = ent.itemIds.slice();
         ent.itemIds = [];
         let n = 0;
@@ -341,6 +347,7 @@ defineGameMethods({
     storeItemInHq(ent, itemId) {
         const rec = this.getItem(itemId);
         if (!rec || rec.state !== 'carried') return false;
+        if (this.havocItemLocked(rec)) return false;   // V13
         if (ent && ent.itemIds) ent.itemIds = ent.itemIds.filter(i => i !== itemId);
         if (!this.hqItems) this.hqItems = [];
         rec.state = 'hq'; rec.holderId = null; rec.entId = null; rec.equipped = false; rec.installed = false;
@@ -357,6 +364,7 @@ defineGameMethods({
         if (!hq) { sfx.playRadioAck('alert'); this.showRadio('❌ NO COMMAND CENTER TO STORE ITEMS AT.'); return false; }
         const rec = this.getItem(itemId);
         if (!rec || rec.holderId !== ent.id) return false;
+        if (this.havocItemLocked(rec)) return false;   // V13
         this.issueOrders([ent], { kind: 'storeitem', targetId: hq.id, itemId }, queue);
         this.pings.push({ x: hq.x, y: hq.y, color: '#d2a8ff', life: 0.7 });
         sfx.playRadioAck('confirm');
@@ -486,9 +494,18 @@ defineGameMethods({
         if (this._itemSweepT > 0) return;
         this._itemSweepT = ITEM_RULES.sweepInterval;
         for (const rec of this.specialItems.slice()) {
+            // V13: kit items packed inside a HAVOC box live in that box (if the box is gone they fall to the ground)
+            if (rec.state === 'packed') { if (!this.getItem(rec.boxId)) this.spawnItemOnGround(rec, rec.x, rec.y, true); continue; }
             if (rec.state === 'carried') {
                 const h = this.findItemHolder(rec.id);
-                if (h) { rec.holderId = h.holder.id; rec.x = h.x; rec.y = h.y; rec.embarked = !!h.embarked; continue; }
+                if (h) {
+                    rec.holderId = h.holder.id; rec.x = h.x; rec.y = h.y; rec.embarked = !!h.embarked;
+                    // V13: keep a worn box's stored state current (a wearer who vanishes without dying leaves a sane box)
+                    if (rec.type === 'havoc_box' && rec.equipped && h.holder.havoc && h.holder.havocBoxId === rec.id) this.havocPackKit(h.holder, rec, false);
+                    continue;
+                }
+                // V13: a kit item whose wearer vanished goes back into its box instead of lying around on its own
+                if (rec.pkgId && this.havocRepack(rec)) continue;
                 this.spawnItemOnGround(rec, rec.x, rec.y, true);
             } else if (rec.state === 'ground') {
                 const e = rec.entId ? this.getEntityById(rec.entId) : null;
@@ -522,6 +539,8 @@ defineGameMethods({
         };
         const hq = new Set();
         for (const rec of this.specialItems) {
+            // V13: kit items packed in a HAVOC box stay there while the box exists
+            if (rec.state === 'packed') { const box = this.getItem(rec.boxId); if (box && box.type === 'havoc_box') { rec.equipped = false; continue; } rec.state = 'ground'; rec.entId = null; }
             if (rec.state === 'carried') {
                 const h = byHolder(rec.holderId);
                 if (h) {
@@ -639,6 +658,7 @@ defineGameMethods({
         const spr = this.itemSprite(ent.type);
         const bob = ent.isGhost ? 0 : Math.sin(performance.now() * 0.004 + (ent.id || 0)) * 1.5;
         if (ent.isGhost) ctx.globalAlpha = 0.6;
+        if (ent.type === 'havoc_core' && !ent.isGhost) this.renderHavocCoreGlow(ctx, ent);   // V13: pulsing plasma aura
         ctx.drawImage(spr, Math.round(ent.x - 8), Math.round(ent.y - 9 + bob * 0.3));
         if (!ent.isGhost) {
             // soft pickup glint so dropped gear is noticed on the street
@@ -731,7 +751,7 @@ defineGameMethods({
             const sel = this._selItemId === rec.id || (isHq && this._selItemId && recs.some(r => r.id === this._selItemId));
             chip.className = 'item-chip' + (rec.equipped ? ' equipped' : '') + (sel ? ' selected' : '');
             const owner = ownerOf(rec.id);
-            chip.textContent = `${def.icon} ${def.name.toUpperCase()}${owner !== ent ? ` (${(UNIT_DEFS[owner.type] && UNIT_DEFS[owner.type].shortLabel) || owner.type.toUpperCase()})` : ''}${isHq && recs.length > 1 ? ` ×${recs.length}` : ''}${rec.equipped ? (rec.installed ? ' · INSTALLED' : ' · EQUIPPED') : (def.status ? '' : (isHq ? '' : ' · STOWED'))}`;
+            chip.textContent = `${def.icon} ${def.name.toUpperCase()}${rec.pkgId ? ' (HAVOC KIT)' : ''}${owner !== ent ? ` (${(UNIT_DEFS[owner.type] && UNIT_DEFS[owner.type].shortLabel) || owner.type.toUpperCase()})` : ''}${isHq && recs.length > 1 ? ` ×${recs.length}` : ''}${rec.equipped ? (rec.installed ? ' · INSTALLED' : ' · EQUIPPED') : (def.status ? '' : (isHq ? '' : ' · STOWED'))}`;
             // V11.4: a usable item shows its own state (A10 READY / COOLDOWN: 0:35) — kept current by refreshItemStatus()
             if (def.status) { const st = document.createElement('span'); st.className = 'item-status'; st.dataset.item = String(rec.id); chip.appendChild(st); }
             chip.title = def.desc;
@@ -763,13 +783,21 @@ defineGameMethods({
                 if (def.equippable && ent.category === 'vehicle') {
                     // installed gear is always on; a mechanic put it there and the crew can only remove it (drop / store)
                     const s = document.createElement('span'); s.className = 'item-empty'; s.textContent = selRec.installed ? '(INSTALLED BY A MECHANIC — ALWAYS ON)' : '(NEEDS A MECHANIC TO INSTALL)'; row.appendChild(s);
+                } else if (def.equippable && selRec.type === 'havoc_box') {
+                    // V13: the HAVOC suit — EQUIP turns the soldier into the stored role, REMOVE leaves the box on the ground
+                    if (selRec.equipped) mk('havoc_remove', 'REMOVE HAVOC', 'Take the HAVOC suit off: ordinary soldier again, the box is left on the ground', () => this.havocRemove(ent));
+                    else mk('havoc_equip', 'EQUIP', 'Put the HAVOC suit on (needs 1 free Command Pop, and a free seat when aboard a transport)', () => this.equipItem(ent, selRec.id), this.canEquipItem(ent, selRec) ? '' : 'disabled');
                 } else if (def.equippable) {
                     if (selRec.equipped) mk('unequip', 'UNEQUIP', 'Deactivate the item; it stays in the inventory', () => this.unequipItem(ent, selRec.id));
                     else mk('equip', 'EQUIP', 'Activate the item\'s function for this unit', () => this.equipItem(ent, selRec.id), this.canEquipItem(ent, selRec) ? '' : 'disabled');
                 }
-                if (def.installable && ent.type === (def.installer || 'mechanic')) mk('install_radio', 'INSTALL ON VEHICLE [B]', 'Click a friendly vehicle or aircraft: the mechanic walks over and mounts the item (always on)', () => this.startInstallTargeting(ent, selRec.id), this.targetingMode === 'installitem' ? 'active' : '');
-                mk('drop', 'DROP', 'Put the item on the ground next to the unit (deactivates it)', () => this.dropItem(ent, selRec.id));
-                mk('store_hq', 'STORE IN HQ', 'The unit walks to the Command Center and hands the item in (Shift queues the trip)', () => this.orderStoreItem(ent, selRec.id, this.isQueueModifier(null)));
+                if (def.installable && ent.type === (def.installer || 'mechanic') && !selRec.pkgId) mk('install_radio', 'INSTALL ON VEHICLE [B]', 'Click a friendly vehicle or aircraft: the mechanic walks over and mounts the item (always on)', () => this.startInstallTargeting(ent, selRec.id), this.targetingMode === 'installitem' ? 'active' : '');
+                if (this.havocItemLocked(selRec)) {
+                    const s = document.createElement('span'); s.className = 'item-empty'; s.textContent = selRec.pkgId ? '(PART OF THE HAVOC KIT — TRAVELS IN THE EQUIPMENT BOX)' : '(WORN — REMOVE HAVOC EQUIPMENT TO DROP OR STORE IT)'; row.appendChild(s);
+                } else {
+                    mk('drop', 'DROP', 'Put the item on the ground next to the unit (deactivates it)', () => this.dropItem(ent, selRec.id));
+                    mk('store_hq', 'STORE IN HQ', 'The unit walks to the Command Center and hands the item in (Shift queues the trip)', () => this.orderStoreItem(ent, selRec.id, this.isQueueModifier(null)));
+                }
             }
             box.appendChild(row);
         }

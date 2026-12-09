@@ -33,7 +33,7 @@ async function run(name, settings, body) {
         const see = (x, y) => { const row = g.fog[Math.floor(y / T)]; if (row) row[Math.floor(x / T)] = 2; };
         const clearAll = () => g.entities.filter(e => e.faction === 'zombie' || e.faction === 'merc').forEach(z => g.removeEntityQuiet(z));
         const clearZone = (x, y, rad) => g.entities.filter(e => (e.faction === 'zombie' || e.faction === 'merc') && Math.hypot(e.x - x, e.y - y) < rad).forEach(z => g.removeEntityQuiet(z));
-        const noFlares = () => { g.specialItems.filter(r => r.type === 'airstrike').forEach(r => g.consumeItem(r)); g._flaresPlaced = true; };
+        const noFlares = () => { g.specialItems.filter(r => r.type === 'airstrike' || r.type === 'havoc_core').forEach(r => g.consumeItem(r)); g._flaresPlaced = true; g.havocCoresSpawned = 3; };   // V13: + the HAVOC Cores
         const pixels = (cv) => Array.from(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data).join(',');
         const tile = (x, y) => ({ x: Math.floor(x / T) * T + 16, y: Math.floor(y / T) * T + 16 });
         const key = (code, k) => window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k || code.replace('Key', '').toLowerCase(), bubbles: true }));

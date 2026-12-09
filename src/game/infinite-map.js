@@ -288,6 +288,7 @@ defineGameMethods({
         const rnd = this.infRng(cx, cy, 2);
         const dist = this.infChunkDist(cx, cy);
         const district = this.ensureDistrictForChunk(cx, cy);
+        this.maybePlaceHavocCoreInChunk(cx, cy, dist);   // V13: up to three HAVOC Cores in the whole world (own random stream)
         // --- zombies: same density as the standard city (scaled by the density setting), none at the LZ
         if (dist >= 2) {
             const biomeMult = { downtown: 1.15, residential: 1, industrial: 0.9, park: 0.75 }[d.biome] || 1;

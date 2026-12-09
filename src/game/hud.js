@@ -70,7 +70,10 @@ defineGameMethods({
             parts.push(`<span style="color:#a6e22e">☣ INFECTED — TURNS IN ${Math.ceil(ent.infectionTimer)}s (MEDIC CAN CURE)</span>`);
         }
         // Update 5: ammunition per type, fuel, food — Update 10: loaded magazine vs reserve, reload state
-        if (ent.ammoMax && Object.keys(ent.ammoMax).length > 0) {
+        // V13: a HAVOC Marine lists role, belt shield, each weapon slot (magazine · reserve), stimulant, Obliteration
+        if (ent.havoc) {
+            parts.push(...this.havocStatusParts(ent));
+        } else if (ent.ammoMax && Object.keys(ent.ammoMax).length > 0) {
             const ammoTxt = Object.keys(ent.ammoMax).map(t => {
                 const cur = Math.floor(ent.ammo[t]), mx = ent.ammoMax[t];
                 const col = cur <= 0 ? '#f85149' : (cur / mx < 0.25 ? '#ffa657' : '#c9d1d9');
@@ -208,9 +211,11 @@ defineGameMethods({
             if (e.itemIds && e.itemIds.length) for (const iid of e.itemIds) { const r = this.getItem(iid); if (r && r.type === 'airstrike') sig += 'a' + Math.ceil(this.airstrikeCooldown(r)); }
             if (e.category === 'vehicle' && e.passengers && e.passengers.length) for (const pe of this.passengerItemEntries(e)) if (pe.rec.type === 'airstrike') sig += 'a' + Math.ceil(this.airstrikeCooldown(pe.rec));
             if (e.rappelAll) sig += 'A';   // V11.3
+            sig += this.havocGridSig(e);   // V13: HAVOC stimulant / Obliteration / equip state
         }
+        sig += '|' + !!(this.upgrades && this.upgrades.havoc) + ':' + this.havocCoresInHq().length;   // V13: HAVOC battalion unlock & cores in HQ
         sig += '|' + this.entities.some(e => e.faction === 'player' && e.type === 'mechanic');
-        sig += '|' + this.entities.some(e => e.faction === 'player' && e.type === 'medic' && e.treatCharges > 0);
+        sig += '|' + this.entities.some(e => e.faction === 'player' && this.isMedicUnit(e) && e.treatCharges > 0);
         return sig;
     },
 
@@ -351,7 +356,7 @@ defineGameMethods({
             if (ent.category === 'unit') {
                 document.getElementById('sel-stats').innerHTML =
                     `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
-                    (ent.unarmed ? '<span>UNARMED</span>' : `<span class="xd">DMG: ${ent.damage}</span><span class="xd">RNG: ${ent.range}</span>`) +
+                    (ent.unarmed ? '<span>UNARMED</span>' : (ent.havoc ? '' : `<span class="xd">DMG: ${ent.damage}</span><span class="xd">RNG: ${ent.range}</span>`)) +
                     `<span id="sel-live"></span>`;
                 document.getElementById('sel-desc').textContent = UNIT_DEFS[ent.type].desc;
                 this.refreshLiveStatus();

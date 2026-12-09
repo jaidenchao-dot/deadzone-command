@@ -90,6 +90,61 @@ const UNIT_DEFS = {
         vision: 230, weapon: null, frontRank: false, unarmed: true, foodCargo: 12,
         desc: 'Unarmed ration runner. SET DELIVERY ZONE [Z]: drag a rectangle — inside it the runner collects rations from supply vehicles (or buys them at the Command Center) and feeds up to 5 hungry troops at a time, automatically.'
     },
+    // V13: HAVOC MARINES — experimental mechanized super soldiers. Never trained individually (scrap 0, no hotkey):
+    // they come only as a complete HAVOC Marine Battalion from the Battalion HQ, or when an ordinary soldier equips a
+    // recovered HAVOC Mechanized Equipment Box (havoc.js). Main HP is exactly 500 (the armor research never
+    // multiplies it); 2 Command Pop and 2 transport seats each; a separate 200 HP energy shield belt absorbs damage
+    // first. `havoc` = the role key in HAVOC_ROLES (weapons, abilities, art).
+    havoc_commander: {
+        name: 'HAVOC Commander', shortLabel: 'H-CMD', havoc: 'commander', seats: 2,
+        scrap: 0, fuel: 0, pop: 2, buildTime: 0,
+        hp: 500, speed: 84, range: 210, damage: 62, fireRate: 0.9,
+        vision: 300, weapon: 'pistol', frontRank: true,
+        desc: 'Leader of a HAVOC Marine Battalion. Plasma Razor Saw (wide heated melee arc, sets the infected alight) in one hand, Heavy Combat Magnum in the other — both fire at the same time. Carries the battalion Radio and an A-10 Airstrike Flare.'
+    },
+    havoc_medic: {
+        name: 'HAVOC Combat Medic', shortLabel: 'H-MED', havoc: 'medic', seats: 2,
+        scrap: 0, fuel: 0, pop: 2, buildTime: 0,
+        hp: 500, speed: 86, range: 195, damage: 40, fireRate: 0.7,
+        vision: 280, weapon: 'pistol', frontRank: false,
+        treatCharges: 12, treatCooldown: 40,
+        desc: 'Mechanized field medic. Heavy Combat Pistol plus a Medical Pack that heals up to 5 patients at once (itself included). 12 anti-viral treatments [T]; recharges for 40 s once all are spent.'
+    },
+    havoc_bulwark: {
+        name: 'HAVOC Bulwark', shortLabel: 'H-BLW', havoc: 'bulwark', seats: 2,
+        scrap: 0, fuel: 0, pop: 2, buildTime: 0,
+        hp: 500, speed: 78, range: 44, damage: 30, fireRate: 0.5,
+        vision: 260, weapon: null, frontRank: true,
+        desc: 'Shield-bearer. Energy Shield (cuts damage from the front, discharges a short-range electrical zap every few seconds) and a Heavy Razor Saw that hits every enemy in its arc. Not invulnerable — the shield only reduces frontal damage.'
+    },
+    havoc_incinerator: {
+        name: 'HAVOC Incinerator', shortLabel: 'H-INC', havoc: 'incinerator', seats: 2,
+        scrap: 0, fuel: 0, pop: 2, buildTime: 0,
+        hp: 500, speed: 80, range: 230, damage: 9, fireRate: 0.12,
+        vision: 270, weapon: 'flame', frontRank: true,
+        desc: 'HAVOC flamethrower (continuous burning stream, uses napalm gel) and an incendiary grenade launcher (area blast that sets targets alight), firing at the same time.'
+    },
+    havoc_gunner: {
+        name: 'HAVOC Heavy Gunner', shortLabel: 'H-GUN', havoc: 'gunner', seats: 2,
+        scrap: 0, fuel: 0, pop: 2, buildTime: 0,
+        hp: 500, speed: 76, range: 280, damage: 10, fireRate: 0.07,
+        vision: 290, weapon: 'lmg', frontRank: true,
+        desc: 'Arm-mounted minigun (very fast, moderate damage, spinning barrels) and a .50 cal heavy machine gun (slower, heavy hits). Independent ammunition and reloads.'
+    },
+    havoc_demo: {
+        name: 'HAVOC Demolitionist', shortLabel: 'H-DEM', havoc: 'demo', seats: 2,
+        scrap: 0, fuel: 0, pop: 2, buildTime: 0,
+        hp: 500, speed: 76, range: 320, damage: 150, fireRate: 4.5,
+        vision: 300, weapon: 'cannon', frontRank: false,
+        desc: 'Portable Abrams Cannon (two-handed, 120mm shells, long reload, blast damage). OBLITERATION [O]: every eligible friendly howitzer fires one salvo in a SATURATE sheaf on a radio-covered point (Hold R rotates it). 180 s cooldown.'
+    },
+    havoc_assault: {
+        name: 'HAVOC Assault Marine', shortLabel: 'H-AST', havoc: 'assault', seats: 2,
+        scrap: 0, fuel: 0, pop: 2, buildTime: 0,
+        hp: 500, speed: 86, range: 195, damage: 13, fireRate: 0.09,
+        vision: 280, weapon: 'rifle', frontRank: true,
+        desc: 'Heavy Assault SMG (two-handed, 40-round magazine plus reserve). The backbone of the HAVOC battalion.'
+    },
     // Update 3: Rescued survivors — special player-owned units (not trainable, use no Command Pop)
     surv_civilian: {
         name: 'Rescued Civilian', shortLabel: 'CIV', isSurvivorUnit: true, unarmed: true,
@@ -208,7 +263,16 @@ const LOADOUTS = {
     flameapc:     { primary: 'flame',      ammo: { flame: 260 } },
     apache:       { primary: 'missiles',   ammo: { missiles: 16, autocannon: 600 },
                     secondary: { weapon: 'autocannon', ammoType: 'autocannon', name: 'M230 30mm Chain Gun', range: 250, damage: 14, fireRate: 0.2, splash: 10 } },
-    bomber:       { primary: 'bombs',      ammo: { bombs: 12 } }
+    bomber:       { primary: 'bombs',      ammo: { bombs: 12 } },
+    // V13: HAVOC Marines — every weapon slot has its own ammunition pool (HAVOC_ROLES in havoc.js); the supply system
+    // refills them like any other unit's ammo types
+    havoc_commander:   { primary: 'pistol',    ammo: { pistol: 72 } },
+    havoc_medic:       { primary: 'pistol',    ammo: { pistol: 84 } },
+    havoc_bulwark:     { primary: null,        ammo: {} },
+    havoc_incinerator: { primary: 'flame',     ammo: { flame: 300, autocannon: 36 } },
+    havoc_gunner:      { primary: 'mg',        ammo: { mg: 1200, hmg: 300 } },
+    havoc_demo:        { primary: 'tankshell', ammo: { tankshell: 16 } },
+    havoc_assault:     { primary: 'rifle',     ammo: { rifle: 400 } }
 };
 // Update 10: REALISTIC RELOADING — every weapon fires from a magazine / belt / breech that is refilled from the unit's
 // ammunition reserve (`ammo[type]` stays the TOTAL rounds carried; `mag` is the loaded part of it, so nothing is ever
