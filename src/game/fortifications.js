@@ -81,26 +81,32 @@ defineGameMethods({
     // V11.3: gates are upgraded by the same command with their own price list (GATE_UPGRADES); walls and gates may be
     // selected together.
     upgradeWalls(walls) {
-        const list = (walls || []).filter(w => w && (w.type === 'wall' || w.type === 'gate') && w.category === 'building' && w.faction === 'player' && !w.underConstruction && !w._removed && (w.tier || 0) < this.fortUpgradeTable(w.type).length)
-            .sort((a, b) => (a.tier || 0) - (b.tier || 0));
-        if (!list.length) { sfx.playRadioAck('alert'); this.showRadio('🧱 NO SELECTED WALL OR GATE SECTION CAN BE UPGRADED FURTHER.'); return 0; }
-        let n = 0, spentS = 0, spentF = 0, top = 0, topType = 'wall', gates = 0;
+        const all = (walls || []).filter(w => w && (w.type === 'wall' || w.type === 'gate') && w.category === 'building' && w.faction === 'player' && !w.underConstruction && !w._removed && (w.tier || 0) < this.fortUpgradeTable(w.type).length);
+        const list = all.filter(w => !w.matJob).sort((a, b) => (a.tier || 0) - (b.tier || 0));   // V13: a section whose upgrade is being delivered is skipped
+        if (!list.length) { sfx.playRadioAck('alert'); this.showRadio(all.length ? '🧱 UPGRADE ALREADY ORDERED — AN ENGINEER IS DELIVERING THE MATERIALS.' : '🧱 NO SELECTED WALL OR GATE SECTION CAN BE UPGRADED FURTHER.'); return 0; }
+        let n = 0, spentS = 0, spentF = 0, top = 0, topType = 'wall', gates = 0, d = 0;
+        const batch = {};
         for (const w of list) {
             const cost = this.fortUpgradeTable(w.type)[w.tier || 0];
-            if (this.scrap < cost.scrap || this.fuel < cost.fuel) break;
-            this.scrap -= cost.scrap; this.fuel -= cost.fuel; spentS += cost.scrap; spentF += cost.fuel;
+            // V13 (resource storage): connected network first, otherwise one engineer delivery for every such section
+            const r = this.payOrDeliver(w, cost.scrap, cost.fuel, 'fort', { tier: (w.tier || 0) + 1 }, batch);
+            if (!r) break;
+            if (r === 'job') { d++; continue; }
+            spentS += cost.scrap; spentF += cost.fuel;
+            this.statAdd('upgrades', 1);
             this.setWallTier(w, (w.tier || 0) + 1);
             if (w.tier >= top) { top = w.tier; topType = w.type; }
             if (w.type === 'gate') gates++;
             this.spawnImpactParticles(w.x, w.y, w.tier >= 3 ? '#c9d1d9' : '#8b949e', 6);
             n++;
         }
-        if (!n) { sfx.playRadioAck('alert'); this.showRadio('INSUFFICIENT SCRAP OR FUEL FOR THE UPGRADE.'); return 0; }
+        if (!n && !d) { sfx.playRadioAck('alert'); this.showRadio(this.payFailText(batch, 'UPGRADE')); return 0; }
+        if (!n) { sfx.playRadioAck('confirm'); this.showRadio(`🚚 ${d} SECTION(S) OUTSIDE THE STORAGE NETWORK — ENGINEER DELIVERY REQUIRED, UPGRADED ON ARRIVAL.`); this.updateSelectionUI(); return d; }
         sfx.playRadioAck('build');
         const what = gates === n ? 'GATE' : (gates ? 'WALL / GATE' : 'WALL');
-        this.showRadio(`🧱 ${n} ${what} SECTION(S) UPGRADED (TIER ${top}: ${this.fortUpgradeTable(topType)[top - 1].name.toUpperCase()}, MAX HP ${this.fortMaxHp(topType, top)}) — ${spentS} SCRAP${spentF ? `, ${spentF} FUEL` : ''}${n < list.length ? ` · ${list.length - n} LEFT (RESOURCES)` : ''}.`);
+        this.showRadio(`🧱 ${n} ${what} SECTION(S) UPGRADED (TIER ${top}: ${this.fortUpgradeTable(topType)[top - 1].name.toUpperCase()}, MAX HP ${this.fortMaxHp(topType, top)}) — ${spentS} SCRAP${spentF ? `, ${spentF} FUEL` : ''}${d ? ` · ${d} BY ENGINEER DELIVERY` : ''}${n + d < list.length ? ` · ${list.length - n - d} LEFT (RESOURCES)` : ''}.`);
         this.updateSelectionUI();
-        return n;
+        return n + d;
     },
 
     // ---- V11.3: paid repair of walls & gates ---------------------------------------------------------------
@@ -157,7 +163,9 @@ defineGameMethods({
         const remain = this.fortRepairCooldown(w);
         if (remain > 0) return { ok: false, why: 'cooldown', remain, cost };
         if (cached ? this.fortEnemyNearCached(w) : this.fortEnemyNear(w)) return { ok: false, why: 'enemies', remain: 0, cost };
-        if (this.scrap < cost.scrap || this.fuel < cost.fuel) return { ok: false, why: 'funds', remain: 0, cost };
+        // V13 (resource storage): repairs are paid from the storage network the section is connected to (no delivery)
+        const pb = this.payBlockAt(w, cost.scrap, cost.fuel);
+        if (pb) return { ok: false, why: pb, remain: 0, cost };
         return { ok: true, why: '', remain: 0, cost };
     },
 
@@ -172,15 +180,17 @@ defineGameMethods({
         const list = (walls || []).filter(w => w && (w.type === 'wall' || w.type === 'gate') && w.category === 'building' && w.faction === 'player' && !w.underConstruction && !w._removed && w.hp < w.maxHp)
             .sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp));
         if (!list.length) { sfx.playRadioAck('alert'); this.showRadio('🧱 THE SELECTED SECTIONS ARE ALREADY AT FULL HEALTH.'); return 0; }
-        let n = 0, spentS = 0, spentF = 0, hpTotal = 0, cooling = 0, danger = 0, broke = 0, soonest = Infinity;
+        let n = 0, spentS = 0, spentF = 0, hpTotal = 0, cooling = 0, danger = 0, broke = 0, nostore = 0, soonest = Infinity;
         for (const w of list) {
             const st = this.fortRepairStatus(w);
             if (st.why === 'cooldown') { cooling++; soonest = Math.min(soonest, st.remain); continue; }
             if (st.why === 'enemies') { danger++; continue; }
-            if (st.why === 'funds') { broke = list.length - n - cooling - danger; break; }
+            if (st.why === 'funds') { broke++; continue; }        // V13: sections in other networks may still be paid
+            if (st.why === 'nostorage') { nostore++; continue; }
             if (!st.ok) continue;
             const c = st.cost;
-            this.scrap -= c.scrap; this.fuel -= c.fuel; spentS += c.scrap; spentF += c.fuel; hpTotal += c.missing;
+            if (!this.spendAt(w, c.scrap, c.fuel)) { broke++; continue; }
+            spentS += c.scrap; spentF += c.fuel; hpTotal += c.missing;
             w.hp = w.maxHp;                       // exactly the maximum, never above
             w.repairAt = this.elapsedTime;        // this section's own cooldown starts now
             if (this._fortDanger) this._fortDanger.delete(w.id);
@@ -188,12 +198,13 @@ defineGameMethods({
             this.particles.push({ x: w.x, y: w.y - 18, vy: -16, text: `+${Math.round(c.missing)}`, color: '#58a6ff', life: 0.9, maxLife: 0.9 });
             n++;
         }
-        const skipped = `${danger ? ` · ${danger} SKIPPED (ENEMIES NEARBY)` : ''}${cooling ? ` · ${cooling} ON COOLDOWN` : ''}${broke ? ` · ${broke} LEFT (RESOURCES)` : ''}`;
+        const skipped = `${danger ? ` · ${danger} SKIPPED (ENEMIES NEARBY)` : ''}${cooling ? ` · ${cooling} ON COOLDOWN` : ''}${broke ? ` · ${broke} LEFT (RESOURCES)` : ''}${nostore ? ` · ${nostore} OUTSIDE THE STORAGE NETWORK` : ''}`;
         if (!n) {
             sfx.playRadioAck('alert');
             if (danger) this.showRadio(`🧱 CANNOT REPAIR WHILE ENEMIES ARE NEARBY${cooling ? ` (${cooling} MORE SECTION(S) ON COOLDOWN)` : ''}.`);
             else if (cooling) this.showRadio(`🧱 REPAIR AVAILABLE IN ${this.formatClock(soonest)} — EACH SECTION WAITS ${Math.round(FORT_REPAIR.cooldown / 60)} MINUTES BETWEEN PAID REPAIRS.`);
-            else this.showRadio('INSUFFICIENT SCRAP OR FUEL TO REPAIR THE SELECTED SECTION(S).');
+            else if (nostore && !broke) this.showRadio('🧱 NO STORAGE CONNECTION — THE SELECTED SECTION(S) ARE OUTSIDE EVERY STORAGE NETWORK. BUILD A RESOURCE STORAGE DEPOT NEARBY.');
+            else this.showRadio('INSUFFICIENT SCRAP OR OIL IN THE CONNECTED STORAGE NETWORK TO REPAIR THE SELECTED SECTION(S).');
             return 0;
         }
         sfx.playRadioAck('build');
@@ -206,7 +217,7 @@ defineGameMethods({
     fortRepairSummary(sections) {
         const damaged = sections.filter(w => !w.underConstruction && w.hp < w.maxHp);
         const sts = damaged.map(w => this.fortRepairStatus(w, true));
-        const ready = sts.filter(s => s.ok || s.why === 'funds');
+        const ready = sts.filter(s => s.ok || s.why === 'funds' || s.why === 'nostorage');
         const cooling = sts.filter(s => s.why === 'cooldown'), danger = sts.filter(s => s.why === 'enemies');
         const soonest = cooling.reduce((m, s) => Math.min(m, s.remain), Infinity);
         const tot = ready.reduce((a, s) => { a.s += s.cost.scrap; a.f += s.cost.fuel; a.hp += s.cost.missing; return a; }, { s: 0, f: 0, hp: 0 });

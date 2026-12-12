@@ -350,7 +350,11 @@ defineGameMethods({
             // V13 (bomber payloads): screens, targeting & render caches (fire / blast / radiation zones, bombs in flight,
             // Airbase stores and Bomber payload state ARE saved)
             'payloadOpen', '_plSig', '_plBound', 'confirmOpen', '_confirmBound', '_nukeQ', '_bombUnitIds', '_carpetAngle', '_bomberManual',
-            '_flameSprites', '_poolCache', '_mushCache', '_fzTick', '_radT']);
+            '_flameSprites', '_poolCache', '_mushCache', '_fzTick', '_radT',
+            // V13 (resource storage): network / reservation caches, stash fields & screens (inventories live on the entities,
+            // deliveries in resJobs, statistics in stats — all saved)
+            '_resNet', '_resNetDirty', '_resResv', '_resVer', '_resJobVer', '_resNetVer', '_resLoose', '_resLegacy', '_resRestoring', '_resDispT',
+            '_placeStat', '_resTot', 'statsOpen', '_statsSig', '_statsBound', '_playTs', '_exploreCache']);
         const state = {};
         for (const key of Object.keys(this)) {
             if (skip.has(key)) continue;
@@ -359,6 +363,7 @@ defineGameMethods({
             if (v && typeof v === 'object' && (v instanceof Map || v instanceof Set || ArrayBuffer.isView(v) || v instanceof Node)) continue;
             state[key] = DeadzoneRTSGame.roundForSave(v);
         }
+        state.resV = 1;   // V13 (resource storage): Scrap / Fuel are stored in the storage nodes' inventories (no global totals)
         const fogStr = this.infinite ? '' : this.fog.map(row => row.join('')).join('|');
         // Update 7: Infinite Map — explored chunks are saved as compact records (terrain itself is regenerated from the seed)
         let chunkRecs = null;
@@ -521,6 +526,11 @@ defineGameMethods({
         // V13 (bomber payloads): a save without them has no fires, blasts or radiation
         this.fireZones = []; this.atomicBlasts = []; this.radZones = []; this._nukeQ = null; this._bombUnitIds = null; this._carpetAngle = null;
         this.closePayloadManager(); this.closeConfirmDialog();
+        // V13 (resource storage): deliveries & statistics default to none; an older save's global Scrap / Fuel are caught
+        // by the setters while restoring and moved into the Command Center once the entities exist (migrateResourceState)
+        this.resJobs = []; this.nextResJobId = 1; this.stats = null; this.closeStatistics(true);
+        this._resNet = null; this._resResv = null; this._placeStat = null; this._resLoose = null; this._resLegacy = null;
+        this._resRestoring = true;
         // scalar & array state
         for (const [key, v] of Object.entries(data.state)) this[key] = v;
         if (!this.havocState || typeof this.havocState !== 'object') this.havocState = { unlockedAt: null, escalated: false, bnSeq: 0 };
@@ -534,6 +544,8 @@ defineGameMethods({
         document.querySelectorAll('.form-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.formation === this.activeFormation));
         this.migrateLoadedEntities(entities);
         this.entities = entities;
+        this.migrateResourceState(!!data.state.resV);   // V13 (resource storage)
+        this.migrateStats();                             // V13: older saves start their statistics now
         // V11: items & missions follow their records; saves older than V11 get the starting Radios in HQ storage
         this.migrateSpecialItems(data.state.specialItems === undefined);
         this.airstrikes = Array.isArray(this.airstrikes) ? this.airstrikes.filter(s => s && typeof s.t === 'number') : [];

@@ -163,9 +163,9 @@ await run('Section 2: Control Panel dropdown', {}, `
     cb.click();
     const items = [...menu.querySelectorAll('.cp-item')];
     o['clicking it opens the dropdown'] = shown(menu) && g.cpOpen === true && cb.getAttribute('aria-expanded') === 'true';
-    // V13: the dropdown now lists exactly three screens (Data Logs added by the V13 data-logs update)
-    o['it lists exactly Tactical Map, Tech Tree (and, since V13, Data Logs)'] = items.length === 3 && /TACTICAL MAP/.test(items[0].textContent) && /TECH TREE/.test(items[1].textContent) && /DATA LOGS/.test(items[2].textContent);
-    o['entries are on screen, clickable, compact and enabled'] = items.every(i => shown(i) && hits(i) && onScreen(R(i)) && !i.disabled && !i.classList.contains('disabled')) && R(menu).height < 140 && R(menu).width < 320;
+    // V13: the dropdown now lists exactly four screens (Data Logs, then Statistics added by later V13 updates)
+    o['it lists exactly Tactical Map, Tech Tree (and, since V13, Data Logs and Statistics)'] = items.length === 4 && /TACTICAL MAP/.test(items[0].textContent) && /TECH TREE/.test(items[1].textContent) && /DATA LOGS/.test(items[2].textContent) && /STATISTICS/.test(items[3].textContent);
+    o['entries are on screen, clickable, compact and enabled'] = items.every(i => shown(i) && hits(i) && onScreen(R(i)) && !i.disabled && !i.classList.contains('disabled')) && R(menu).height < 180 && R(menu).width < 320;
     items[0].click();
     o['Tactical Map opens the Tactical Operations Map'] = g.tacOpen === true && $('tacmap-modal').style.display === 'flex';
     o['the dropdown closed and the button shows a screen is open'] = !shown(menu) && g.cpOpen === false && cb.classList.contains('active-tac');
@@ -205,11 +205,11 @@ await run('Section 2: Control Panel dropdown', {}, `
     CONTROL_PANEL_ENTRIES.push({ key: '__test', label: 'TEST SCREEN', icon: 'ops_intel', desc: 'test', open: () => { opened++; }, isOpen: () => false });
     g.buildControlPanelMenu(); cb.click();
     const ti = menu.querySelector('.cp-item[data-entry="__test"]'); ti.click();
-    o['a new entry added to CONTROL_PANEL_ENTRIES appears and works (no handler duplication)'] = !!ti && opened === 1 && menu.querySelectorAll('.cp-item').length === 4;   // V13: 3 entries + the test one
+    o['a new entry added to CONTROL_PANEL_ENTRIES appears and works (no handler duplication)'] = !!ti && opened === 1 && menu.querySelectorAll('.cp-item').length === 5;   // V13: 4 entries + the test one
     CONTROL_PANEL_ENTRIES.pop(); g.buildControlPanelMenu();
     o['save / load'] = saveLoad() === true;
     cb.click();
-    o['after a load the menu is the same (3 entries since V13) and opens once per click'] = g.cpOpen === true && menu.querySelectorAll('.cp-item').length === 3;
+    o['after a load the menu is the same (4 entries since V13) and opens once per click'] = g.cpOpen === true && menu.querySelectorAll('.cp-item').length === 4;
     menu.querySelectorAll('.cp-item')[0].click();
     o['and still opens the Tactical Map'] = g.tacOpen === true; g.closeTacticalMap();
     o['the dropdown state is not saved'] = !('cpOpen' in JSON.parse(JSON.stringify(g.serializeGame().state || {})));

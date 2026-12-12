@@ -260,6 +260,9 @@ defineGameMethods({
     },
 
     updateSupplyVehicle(sv, dt) {
+        // V13 (resource storage): Resource Mode — Scrap / Oil haulage only; every supply behaviour (jobs, aura, HQ restock,
+        // resupply runs, transfers) is off and the supplies aboard stay sealed
+        if (sv.cargoMode === 'resource') return this.updateResTruck(sv, dt);
         if (!sv.jobs) sv.jobs = [];
         this.updateSupplyJobs(sv, dt);
         this.processSupplyPending(sv);
@@ -319,6 +322,7 @@ defineGameMethods({
     // over gradually at HQ_AUTO_REFILL.rate per second; the manual REFILL buttons pass no budget (instant, as before).
     // The HQ radius is hqResupplyRange() = 4 Rifleman weapon ranges for every refill path.
     refillSupplyVehicle(sv, quiet = false, budget = Infinity) {
+        if (sv.cargoMode === 'resource') { if (!quiet) this.showRadio(`${sv.name.toUpperCase()} IS IN RESOURCE MODE — SWITCH TO SUPPLY MODE [G] TO REFILL SUPPLIES.`); return null; }   // V13
         const hq = this.getHqEntity();
         if (!hq || hq.underConstruction || Math.hypot(hq.x - sv.x, hq.y - sv.y) > this.hqResupplyRange()) {
             if (!quiet) this.showRadio(`${sv.name.toUpperCase()} MUST BE WITHIN ${Math.round(this.hqResupplyRange() / TILE_SIZE)} TILES OF THE COMMAND CENTER TO REFILL.`);
@@ -329,6 +333,7 @@ defineGameMethods({
         // fractions of a point owed from earlier automatic transfers: whole points are charged as they add up, so many small
         // transfers cost the same as one big one (rounding every transfer up overcharged)
         let costS = sv._hqOweS || 0, costF = sv._hqOweF || 0, short = false, left = budget;
+        const av = this.resAvailAt(hq);   // V13 (resource storage): paid from the Command Center's storage network
         for (const t of order) {
             const def = AMMO_DEFS[t];
             const want = this.planTarget(sv, t) - Math.floor(sv.inventory[t]);
@@ -336,8 +341,8 @@ defineGameMethods({
             const room = Math.floor((sv.cargoCapacity - this.cargoWeight(sv)) / def.weight);
             let q = Math.min(want, room);
             if (isFinite(left)) q = Math.min(q, Math.floor(left / def.weight));
-            if (def.scrap > 0) q = Math.min(q, Math.floor((this.scrap - costS) / def.scrap));
-            if (def.fuel > 0) q = Math.min(q, Math.floor((this.fuel - costF) / def.fuel));
+            if (def.scrap > 0) q = Math.min(q, Math.floor((av.scrap - costS) / def.scrap));
+            if (def.fuel > 0) q = Math.min(q, Math.floor((av.fuel - costF) / def.fuel));
             if (q < want && !(isFinite(left) && q === Math.floor(left / def.weight))) short = true;   // a budget cut is not a shortage
             if (q <= 0) { if (isFinite(left) && left < def.weight) break; continue; }
             sv.inventory[t] += q;
@@ -355,8 +360,7 @@ defineGameMethods({
             costS = Math.ceil(costS - 1e-6); costF = Math.ceil(costF - 1e-6);
             sv._hqOweS = 0; sv._hqOweF = 0;
         }
-        this.scrap = Math.max(0, this.scrap - costS);
-        this.fuel = Math.max(0, this.fuel - costF);
+        if (costS > 0 || costF > 0) this.spendAt(hq, Math.min(costS, av.scrap), Math.min(costF, av.fuel));
         if (!quiet) {
             if (Object.keys(added).length === 0) {
                 this.showRadio(short ? `INSUFFICIENT SCRAP/FUEL TO REFILL ${sv.name.toUpperCase()}.` : `${sv.name.toUpperCase()} IS ALREADY FULLY STOCKED.`);
@@ -436,6 +440,7 @@ defineGameMethods({
     // Update 10: stock reserved for running hand-overs stays with the sender)
     transferSupplies(from, to, request) {
         const moved = {};
+        if (from.cargoMode === 'resource' || to.cargoMode === 'resource') return moved;   // V13: sealed in Resource Mode
         for (const t of AMMO_ORDER) {
             let q = Math.floor(request[t] || 0);
             if (q <= 0) continue;
@@ -451,6 +456,7 @@ defineGameMethods({
     },
 
     startTransferTo(from, to) {
+        if (from.cargoMode === 'resource' || to.cargoMode === 'resource') { sfx.playRadioAck('alert'); this.showRadio('📦 TRANSFERS NEED BOTH TRUCKS IN SUPPLY MODE — SUPPLIES STAY SEALED IN RESOURCE MODE.'); return; }   // V13
         if (Math.hypot(from.x - to.x, from.y - to.y) <= 200) {
             this.openTransferModal(from, to);
         } else {

@@ -190,7 +190,9 @@ await run('Engineering: blueprints, physical construction, cooperation, queued s
     const ar = g.entities.find(e => e.type === 'armory');
     g.infiniteResources = false; g.scrap = 100; g.fuel = 100;
     g.selectedIds.clear(); g.selectedIds.add(ar.id); g.dismantleSelectedBuildings();
-    o['cancelling an untouched blueprint refunds its full cost and leaves no record'] = g.scrap === 100 + BUILDING_DEFS.armory.scrap && !g.entities.includes(ar) && eng.state !== 'build';
+    // V13 (resource storage): this site is outside every storage range, so the refund is left there as salvage (never lost)
+    const salv = g.entities.filter(e => e.category === 'resdrop' && Math.hypot(e.x - ar.x, e.y - ar.y) < 200).reduce((a, e) => a + e.res.scrap, 0);
+    o['cancelling an untouched blueprint refunds its full cost and leaves no record'] = Math.abs(g.scrap + salv - (100 + BUILDING_DEFS.armory.scrap)) < 1e-6 && !g.entities.includes(ar) && eng.state !== 'build';
     return o;`);
 
 await run('Supply: slots, progressive hand-over, fullness, cargo', {}, `

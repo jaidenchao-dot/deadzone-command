@@ -204,7 +204,7 @@ defineGameMethods({
         }
         // anything that drifted onto ground that is now solid (e.g. a horde crossing while this chunk was unloaded)
         this.forEachInRadius((cx + 0.5) * N * TILE_SIZE, (cy + 0.5) * N * TILE_SIZE, N * TILE_SIZE * 0.72, (e) => {
-            if (e.isAir || e.faction === 'player' || NAV_STRUCTURE_CATS.has(e.category) || e.category === 'crate' || e.category === 'item') return;
+            if (e.isAir || e.faction === 'player' || NAV_STRUCTURE_CATS.has(e.category) || e.category === 'crate' || e.category === 'item' || e.category === 'resdrop') return;
             if (this.chunkKeyAt(e.x, e.y) !== k) return;
             const tc = Math.floor(e.x / TILE_SIZE), tr = Math.floor(e.y / TILE_SIZE);
             if (this.isTileOpen(tc, tr)) return;
@@ -610,7 +610,7 @@ defineGameMethods({
             if (allGen && t.h === 0 && t.z === 0) {
                 d.status = 'reclaimed'; changed = true;
                 if (!silent) {
-                    this.scrap += d.rewardScrap; this.fuel += d.rewardFuel;
+                    { const hq = this.resHq(); this.depositIncome(hq ? hq.x : 0, hq ? hq.y : 0, d.rewardScrap, d.rewardFuel); }   // V13: reward into storage
                     sfx.playRadioAck('liberate');
                     this.showRadio(`🗽 SECTOR RECLAIMED: ${d.name.toUpperCase()} SECURED! (+${d.rewardScrap} SCRAP, +${d.rewardFuel} FUEL)`);
                 }

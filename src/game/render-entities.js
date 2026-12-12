@@ -66,6 +66,7 @@ defineGameMethods({
             ctx.drawImage(SpriteBank.crate, ent.x - 12, ent.y - 12);
             return;
         }
+        if (ent.category === 'resdrop') { this.renderResDrop(ctx, ent); return; }   // V13 (resource storage): salvaged Scrap & Oil
 
         // V11: a special item lying on the ground (live or remembered under fog)
         if (ent.category === 'item') {
@@ -202,7 +203,7 @@ defineGameMethods({
                     ctx.drawImage(spr, ent.x - 16, ent.y - 32);
                 } else {
                     // V11.7: a specialized turret stands on its own mount art (same 32x32 footprint)
-                    const spr = (ent.type === 'turret' && ent.spec && SpriteBank['bld_turret_' + ent.spec]) || SpriteBank['bld_' + ent.type];
+                    const spr = (ent.type === 'turret' && ent.spec && SpriteBank['bld_turret_' + ent.spec]) || (ent.type === 'storage' && SpriteBank[this.storageSpriteKey(ent)]) || SpriteBank['bld_' + ent.type];   // V13 (resource storage): depot tier art
                     if (spr) {
                         ctx.save();
                         ctx.translate(mounted ? mp.x : ent.x, (mounted ? mp.y : ent.y) - lift);

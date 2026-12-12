@@ -241,6 +241,7 @@ defineGameMethods({
 
             if (g.members === 0) {
                 this.waveGroups.splice(i, 1);
+                this.statAdd('hordes', 1);   // V13: a marching horde with no member left = defeated (counted once: the group is removed)
                 continue;
             }
 

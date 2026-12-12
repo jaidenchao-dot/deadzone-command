@@ -33,6 +33,7 @@ const CANCEL_STEPS = [
     { name: 'tac-idle', level: 4, noop: true, active: g => g.tacOpen, cancel: () => {} },   // the map stays open (Tab / Esc close it); the units under it stay selected
     { name: 'tech-tree', level: 1, active: g => !!g.techOpen, cancel: g => g.closeTechTree() },
     { name: 'data-logs', level: 1, active: g => !!g.logsOpen, cancel: g => g.closeDataLogs() },   // V13
+    { name: 'statistics', level: 1, active: g => !!g.statsOpen, cancel: g => g.closeStatistics() },   // V13 (resource storage)
     // --- level 1: pending targeting / placement / preview on the main map
     { name: 'formation-preview', level: 1, active: g => !!g.formPreview, cancel: g => { g.formPreview = null; g._formCache = null; sfx.playRadioAck('select'); } },
     { name: 'targeting', level: 1, active: g => !!g.targetingMode || !!g.zoneDrag, cancel: g => {

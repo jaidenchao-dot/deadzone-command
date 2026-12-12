@@ -12,8 +12,10 @@ defineGameMethods({
     },
 
     updateHUDReadouts() {
-        document.getElementById('ui-scrap').textContent = this.infiniteResources ? '∞' : Math.floor(this.scrap);
-        document.getElementById('ui-fuel').textContent = this.infiniteResources ? '∞' : Math.floor(this.fuel);
+        // V13 (resource storage): the total OWNED — every storage node plus Resource Mode trucks and materials engineers carry
+        const tot = this.resTotals();
+        document.getElementById('ui-scrap').textContent = this.infiniteResources ? '∞' : Math.floor(tot.scrap);
+        document.getElementById('ui-fuel').textContent = this.infiniteResources ? '∞' : Math.floor(tot.fuel);
         document.getElementById('ui-pop').textContent = `${this.popUsed}/${this.cheatOn('infinitePop') ? '∞' : this.popMax}`;
         document.getElementById('ui-survivors').textContent = this.survivorsRescued;
 
@@ -63,9 +65,10 @@ defineGameMethods({
                 const left = Math.ceil((ent.buildTime - ent.buildProgress) / this.constructionRate(n));
                 parts.push(`<span style="color:#f2cc60">🏗 CONSTRUCTION ${pct}% — ${left}s LEFT · ${n} ENGINEER${n > 1 ? 'S' : ''} WORKING (x${this.constructionRate(n).toFixed(2)})</span>`);
             } else {
-                parts.push(`<span style="color:#56d4dd">🏗 BLUEPRINT ${pct}% — AWAITING ENGINEER (SELECT ONE & RIGHT-CLICK THE SITE)</span>`);
+                parts.push(`<span style="color:#56d4dd">🏗 BLUEPRINT ${pct}% — ${ent.matJob ? 'WAITING FOR ITS MATERIALS' : 'AWAITING ENGINEER (SELECT ONE & RIGHT-CLICK THE SITE)'}</span>`);
             }
         }
+        parts.push(...this.resStatusParts(ent));   // V13 (resource storage): storage / network / delivery / carry / truck cargo
         if (ent.infected) {
             parts.push(`<span style="color:#a6e22e">☣ INFECTED — TURNS IN ${Math.ceil(ent.infectionTimer)}s (MEDIC CAN CURE)</span>`);
         }
@@ -113,7 +116,7 @@ defineGameMethods({
             const st = this.fortRepairStatus(ent, true);
             if (st.why === 'cooldown') parts.push(`<span style="color:#ffa657">⏳ REPAIR AVAILABLE IN ${this.formatClock(st.remain)}</span>`);
             else if (st.why === 'enemies') parts.push('<span style="color:#ff7b72">⚠ CANNOT REPAIR WHILE ENEMIES ARE NEARBY</span>');
-            else if (st.cost.missing > 0) parts.push(`<span style="color:#79c0ff">🔩 REPAIR [Y]: ${st.cost.scrap} SCRAP${st.cost.fuel ? `, ${st.cost.fuel} FUEL` : ''} FOR +${Math.round(st.cost.missing)} HP${st.why === 'funds' ? ' (NOT ENOUGH RESOURCES)' : ''}</span>`);
+            else if (st.cost.missing > 0) parts.push(`<span style="color:#79c0ff">🔩 REPAIR [Y]: ${st.cost.scrap} SCRAP${st.cost.fuel ? `, ${st.cost.fuel} FUEL` : ''} FOR +${Math.round(st.cost.missing)} HP${st.why === 'funds' ? ' (NOT ENOUGH RESOURCES)' : (st.why === 'nostorage' ? ' (NO STORAGE CONNECTION)' : '')}</span>`);
         }
         if (ent.type === 'wall' && !ent.underConstruction) {
             const occ = this.validateWallOccupants(ent);
@@ -213,6 +216,8 @@ defineGameMethods({
             if (e.itemIds && e.itemIds.length) for (const iid of e.itemIds) { const r = this.getItem(iid); if (r && r.type === 'airstrike') sig += 'a' + Math.ceil(this.airstrikeCooldown(r)); }
             if (e.category === 'vehicle' && e.passengers && e.passengers.length) for (const pe of this.passengerItemEntries(e)) if (pe.rec.type === 'airstrike') sig += 'a' + Math.ceil(this.airstrikeCooldown(pe.rec));
             if (e.rappelAll) sig += 'A';   // V11.3
+            if (e.matJob) sig += 'J';      // V13 (resource storage): delivery pending
+            if (e.supply) sig += 'c' + (e.cargoMode === 'resource' ? 'r' + (this.truckResLoad(e) >= 0.5 ? 1 : 0) + (this.truckResRoom(e) >= 0.5 ? 1 : 0) + (e.resMix || 'b')[0] : 's');
             sig += this.havocGridSig(e);   // V13: HAVOC stimulant / Obliteration / equip state
         }
         sig += '|' + !!(this.upgrades && this.upgrades.havoc) + ':' + this.havocCoresInHq().length;   // V13: HAVOC battalion unlock & cores in HQ
@@ -339,7 +344,8 @@ defineGameMethods({
             pctx.clearRect(0, 0, 56, 56);
             const spKey = ent.category === 'unit' ? this.getUnitSpriteKey(ent) :
                           (ent.category === 'vehicle' ? 'veh_' + ent.type :
-                          (ent.category === 'building' ? (ent.type === 'gate' ? 'bld_gate_closed' : 'bld_' + ent.type) :
+                          (ent.category === 'building' ? (ent.type === 'gate' ? 'bld_gate_closed' : (ent.type === 'storage' ? this.storageSpriteKey(ent) : 'bld_' + ent.type)) :
+                          (ent.category === 'resdrop' ? 'res_drop' :
                           (ent.category === 'zombie' ? 'zombie_' + ent.type :
                           (ent.category === 'depot' ? 'depot_node' :
                           (ent.category === 'crate' ? 'crate' :
@@ -347,7 +353,7 @@ defineGameMethods({
                           (ent.category === 'mercstruct' ? 'mstruct_' + ent.type :
                           (ent.category === 'survivor' ? this.getSurvivorSpriteKey(ent) :
                           (ent.category === 'shelter' ? (ent.opened ? 'shelter_open' : 'shelter_locked') :
-                          (ent.category === 'fort' ? 'fort_barricade' : ent.type))))))))));
+                          (ent.category === 'fort' ? 'fort_barricade' : ent.type)))))))))));
             const spr = ent.category === 'item' ? this.itemSprite(ent.type) : SpriteBank[spKey];   // V11
             if (spr) pctx.drawImage(spr, 6, 6, 44, 44);
 
@@ -401,8 +407,10 @@ defineGameMethods({
                     document.getElementById('sel-stats').innerHTML =
                         `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
                         `<span style="color:#f2cc60">TIER: LVL ${ent.level}/3</span>` +
-                        `<span style="color:#7ee787">OUTPUT: +${Math.round(ent.scrapRate * ym)} SCRAP, +${Math.round(ent.fuelRate * ym)} FUEL / 5s${bonusTxt}</span>`;
-                    document.getElementById('sel-desc').textContent = BUILDING_DEFS.collector.desc;
+                        `<span style="color:#7ee787">OUTPUT: +${Math.round(ent.scrapRate * ym)} SCRAP, +${Math.round(ent.fuelRate * ym)} FUEL / 5s${bonusTxt}</span>` +
+                        `<span id="sel-live"></span>`;
+                    document.getElementById('sel-desc').textContent = BUILDING_DEFS.collector.desc + ' V13: it only produces while connected to a storage network with room (Resource Storage Depot or the Command Center in range).';
+                    this.refreshLiveStatus();
                 } else if (ent.type === 'gate') {
                     const st = ent.manualGateState ? `MANUAL (${ent.manualGateState.toUpperCase()})` : (ent.isOpen ? 'AUTO-OPEN' : 'SEALED');
                     // V11.4: the repair line (cost / cooldown / enemies nearby) is part of the live status below
@@ -496,6 +504,10 @@ defineGameMethods({
                 const rec = this.getItem(ent.itemId), def = this.itemDef(rec);
                 document.getElementById('sel-stats').innerHTML = `<span style="color:#d2a8ff">${def ? def.icon + ' ' + def.category.toUpperCase() : 'SPECIAL ITEM'}</span><span>ON THE GROUND AT ${this.formatGrid(ent.x, ent.y)}</span>`;
                 document.getElementById('sel-desc').textContent = (def ? def.desc + ' ' : '') + 'Right-click it with a compatible unit to pick it up — it arrives in the inventory unequipped.';
+            } else if (ent.category === 'resdrop') {
+                // V13 (resource storage): salvage on the ground
+                document.getElementById('sel-stats').innerHTML = `<span style="color:#f2cc60">SALVAGE: ${Math.round(ent.res.scrap)} SCRAP, ${Math.round(ent.res.fuel)} OIL</span><span>AT ${this.formatGrid(ent.x, ent.y)}</span>`;
+                document.getElementById('sel-desc').textContent = 'Scrap and Oil spilled by a destroyed depot, truck or engineer (or a refund that found no room). Not part of your stock until a supply truck in RESOURCE MODE recovers it: select the truck and right-click the salvage.';
             } else if (ent.category === 'crate') {
                 document.getElementById('sel-stats').innerHTML = `<span style="color:#f2cc60">+${ent.scrapValue} SCRAP, +${ent.fuelValue} FUEL</span>`;
                 document.getElementById('sel-desc').textContent = 'Right-click with any unit to scavenge these emergency CEDA military supplies.';

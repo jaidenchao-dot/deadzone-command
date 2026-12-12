@@ -476,7 +476,7 @@ defineGameMethods({
 
     deliverSurvivor(s, x, y) {
         this.survivorsRescued++;
-        this.scrap += 25;
+        this.depositIncome(x, y, 25, 0);   // V13: into storage
         let msg;
         const kind = String(s.type).replace('surv_', '');
         if (kind === 'militia') {

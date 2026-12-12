@@ -29,6 +29,7 @@ const BOMBER_ALT = {
     min: 2000, max: 16000, start: 5000, step: 1000,
     rate: 400,                // m/s climb / descent (2.5 s per 1,000 m)
     visionRef: 5000,          // the Bomber's unchanged V13 vision at this altitude
+    minVision: 32,            // V13 (resource storage): ground vision kept at the maximum altitude (about one tile)
     zombieCeiling: 6000,      // above this, zombies cannot detect the Bomber
     atomicSafe: 10000,        // minimum altitude to survive its own atomic blast
     exposure: { from: 3500, span: 1500, max: 0.3 }   // own-blast exposure: 0 at >= 3,500 m, 30% of the blast at 2,000 m
@@ -143,6 +144,16 @@ defineGameMethods({
         const A = typeof b.altM === 'number' ? b.altM : BOMBER_ALT.start;
         return Math.max(0, (BOMBER_ALT.max - A) / (BOMBER_ALT.max - BOMBER_ALT.visionRef));
     },
+    // V13 (resource storage): the ground vision actually granted. Up to 5,000 m exactly V × bomberVisionFactor (unchanged);
+    // above it the vision runs linearly from V at 5,000 m down to BOMBER_ALT.minVision (32 px ≈ one tile) at 16,000 m —
+    // continuous at 5,000 m, never zero
+    bomberVision(b) {
+        const A = typeof b.altM === 'number' ? b.altM : BOMBER_ALT.start;
+        const V = b.vision || 0;
+        if (A <= BOMBER_ALT.visionRef) return V * this.bomberVisionFactor(b);
+        const t = Math.max(0, Math.min(1, (BOMBER_ALT.max - A) / (BOMBER_ALT.max - BOMBER_ALT.visionRef)));
+        return BOMBER_ALT.minVision + (Math.max(BOMBER_ALT.minVision, V) - BOMBER_ALT.minVision) * t;
+    },
     bomberHiddenFromZombies(b) { return this.isBomber(b) && b.isAir && !b.landed && (b.altM || 0) > BOMBER_ALT.zombieCeiling; },
 
     // share of its own blast that reaches a Bomber flying through it (0 above 3,500 m)
@@ -208,6 +219,7 @@ defineGameMethods({
         const ang = typeof opts.ang === 'number' ? opts.ang : (b.angle || 0);
         const pts = opts.pts || this.bomberAttackPoints(b, P, tx, ty, ang, n);
         b.volley = { pts, i: 0, t: 0, payload: P.key, spacing: P.spacing, manual: !!opts.manual };
+        if (b.faction === 'player') this.statAdd('volleys', 1);   // V13: statistics
         b.cooldown = Math.max(b.cooldown || 0, P.interval + (pts.length - 1) * P.spacing);
         b.muzzleFlash = 0.06;
         this.updateBomberVolley(b, 0);
@@ -558,7 +570,7 @@ defineGameMethods({
         const room = Math.max(0, P.cap - Math.floor(b.ammo.bombs || 0));
         const fromStore = Math.min(room, store[P.key] || 0);
         const buy = storedOnly ? 0 : room - fromStore;
-        return { P, room, fromStore, buy, scrap: buy * P.scrap, fuel: buy * P.fuel, afford: this.scrap >= buy * P.scrap && this.fuel >= buy * P.fuel };
+        return { P, room, fromStore, buy, scrap: buy * P.scrap, fuel: buy * P.fuel, afford: this.canAffordAt(ab, buy * P.scrap, buy * P.fuel) };   // V13: the Airbase's storage network
     },
 
     bomberStartLoad(ab, b, storedOnly = false) {
@@ -569,12 +581,12 @@ defineGameMethods({
         if (plan.P.key === 'carpet') {
             const want = Math.floor(plan.room / plan.P.perAttack) * plan.P.perAttack || plan.room;
             const fromStore = Math.min(want, plan.fromStore), buy = storedOnly ? 0 : want - fromStore;
-            plan = Object.assign(plan, { fromStore, buy, scrap: buy * plan.P.scrap, fuel: buy * plan.P.fuel, afford: this.scrap >= buy * plan.P.scrap && this.fuel >= buy * plan.P.fuel });
+            plan = Object.assign(plan, { fromStore, buy, scrap: buy * plan.P.scrap, fuel: buy * plan.P.fuel, afford: this.canAffordAt(ab, buy * plan.P.scrap, buy * plan.P.fuel) });
         }
         if (plan.fromStore + plan.buy <= 0) { sfx.playRadioAck('alert'); this.showRadio(`🛠 NO ${plan.P.short} IN THIS AIRBASE'S STORAGE.`); return false; }
-        if (!plan.afford) { sfx.playRadioAck('alert'); this.showRadio(`🛠 NOT ENOUGH RESOURCES — ${plan.buy} ${plan.P.short} COST ${plan.scrap} SCRAP & ${plan.fuel} FUEL.`); return false; }
+        if (!plan.afford) { sfx.playRadioAck('alert'); this.showRadio(this.payBlockAt(ab, plan.scrap, plan.fuel) === 'nostorage' ? this.payBlockText('nostorage', 'THE AIRBASE') : `🛠 NOT ENOUGH RESOURCES IN THE AIRBASE'S STORAGE NETWORK — ${plan.buy} ${plan.P.short} COST ${plan.scrap} SCRAP & ${plan.fuel} FUEL.`); return false; }
         // pay for the purchased bombs and take the stored ones out of storage NOW: from here on they are in the job
-        this.scrap -= plan.scrap; this.fuel -= plan.fuel;
+        if (!this.spendAt(ab, plan.scrap, plan.fuel)) return false;
         this.airbaseBombStore(ab)[plan.P.key] -= plan.fromStore;
         const n = plan.fromStore + plan.buy;
         b.plJob = { kind: 'load', type: plan.P.key, left: n, per: plan.P.loadPer, t: 0, total: n, bought: plan.buy, stored: plan.fromStore };
@@ -682,7 +694,7 @@ defineGameMethods({
         if (!ab || !b) { this.closePayloadManager(); return; }
         const store = this.airbaseBombStore(ab);
         const j = b.plJob;
-        const sig = [b.payload, Math.floor(b.ammo.bombs), j ? `${j.kind}${j.left}:${Math.ceil(j.left * j.per - j.t)}` : '', BOMB_PAYLOAD_ORDER.map(k => store[k]).join(','), Math.floor(this.scrap), Math.floor(this.fuel)].join('|');
+        const sig = [b.payload, Math.floor(b.ammo.bombs), j ? `${j.kind}${j.left}:${Math.ceil(j.left * j.per - j.t)}` : '', BOMB_PAYLOAD_ORDER.map(k => store[k]).join(','), this.resStr(this.resAvailAt(ab))].join('|');
         if (!force && sig === this._plSig) return;
         this._plSig = sig;
         const body = document.getElementById('pl-body');
@@ -697,7 +709,7 @@ defineGameMethods({
         cur.appendChild(el('span', 'pl-chip', `CURRENT PAYLOAD: ${P.name.toUpperCase()}`));
         cur.appendChild(el('span', 'pl-chip', `LOADED ${Math.floor(b.ammo.bombs)}/${P.cap}`));
         cur.appendChild(el('span', 'pl-chip', `AUTO DROP ${b.autoDrop ? 'ON' : 'OFF'}`));
-        cur.appendChild(el('span', 'pl-chip', `RESOURCES ${Math.floor(this.scrap)} SCRAP · ${Math.floor(this.fuel)} FUEL`));
+        cur.appendChild(el('span', 'pl-chip', `AIRBASE NETWORK ${this.resStr(this.resAvailAt(ab))}`));
         head.appendChild(cur);
         if (j) {
             const tot = Math.max(1, j.total), done = tot - j.left + Math.min(1, j.t / j.per);
@@ -811,7 +823,7 @@ defineGameMethods({
         if (P.confirm && b.altM < BOMBER_ALT.atomicSafe) parts.push(`<span style="color:#ff7b72">☢ BELOW SAFE ATOMIC ALTITUDE (${this.fmtAlt(BOMBER_ALT.atomicSafe)})</span>`);
         if (b.state === 'bombrun' && b.bombRun) parts.push(`<span style="color:#ff7b72">🎯 ${b.bombRun.payload === 'carpet' ? (b.bombRun.phase === 'run' ? 'CARPET RUN — RELEASING' : (b.bombRun.phase === 'climb' ? 'CARPET RUN — HOLDING FOR ALTITUDE' : 'CARPET RUN — LINING UP')) : 'BOMBING RUN'} ${this.formatGrid(b.bombRun.x, b.bombRun.y)}</span>`);
         const vis = Math.round(this.entityVision(b));
-        parts.push(`<span class="xd" style="color:#a5d6ff">👁 GROUND VISION ${vis} PX (${Math.round(this.bomberVisionFactor(b) * 100)}% OF ${b.vision} AT ${this.fmtAlt(BOMBER_ALT.visionRef)})${vis <= 0 ? ' — NONE AT MAXIMUM ALTITUDE' : ''}</span>`);
+        parts.push(`<span class="xd" style="color:#a5d6ff">👁 GROUND VISION ${vis} PX (${Math.round(vis / Math.max(1, b.vision) * 100)}% OF ${b.vision} AT ${this.fmtAlt(BOMBER_ALT.visionRef)})${vis <= BOMBER_ALT.minVision ? ' — ABOUT ONE TILE AT MAXIMUM ALTITUDE' : ''}</span>`);
         parts.push(`<span class="xd" style="color:${this.bomberHiddenFromZombies(b) ? '#7ee787' : '#ffa657'}">${this.bomberHiddenFromZombies(b) ? '🛡 ABOVE 6,000m — THE INFECTED CANNOT DETECT IT' : '⚠ AT OR BELOW 6,000m — ACID SPITTERS CAN DETECT IT'}</span>`);
         const ex = this.bomberExposure(b.altM);
         parts.push(`<span class="xd" style="color:${ex > 0 ? '#ff7b72' : '#8b949e'}">${ex > 0 ? `⚠ LOW ALTITUDE — ITS OWN BLASTS HIT IT (${Math.round(ex * 100)}%)` : 'OWN-BLAST EXPOSURE: NONE (ABOVE 3,500m)'}</span>`);

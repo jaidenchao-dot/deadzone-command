@@ -11,6 +11,7 @@ defineGameMethods({
         if (type === 'medictent') return MEDIC_TENT_UPGRADES;
         if (type === 'artillery') return ARTILLERY_UPGRADES;
         if (type === 'housing') return HOUSING_UPGRADES;
+        if (type === 'storage') return STORAGE_UPGRADES;   // V13 (resource storage): Resource Storage Depot capacity tiers
         if (type === 'wall' || type === 'gate') return this.fortUpgradeTable(type);
         return null;
     },
@@ -25,25 +26,44 @@ defineGameMethods({
 
     // Buy ONE tier for every selected finished structure of `type` (lowest tiers first) while resources last.
     // `apply(b)` puts the new tier into effect. Returns the number upgraded.
+    // V13 (resource storage): each structure pays from the storage network it is connected to; one outside every network
+    // (or whose network is short) gets its materials delivered by an engineer and is upgraded on arrival (the tier is
+    // applied by RES_UPGRADE_ACTIONS.tier -> structureTierApply, the same effect as `apply`). A structure whose upgrade
+    // is already on its way is skipped. Returns the number of structures upgraded now + ordered for delivery.
     buyStructureTier(blds, type, apply, label) {
-        const list = (blds || []).filter(b => b && b.type === type && this.nextUpgradeFor(b)).sort((a, b) => (a.tier || 0) - (b.tier || 0));
-        if (!list.length) { sfx.playRadioAck('alert'); this.showRadio(`${label}: NO SELECTED STRUCTURE CAN BE UPGRADED FURTHER.`); return 0; }
-        let n = 0, spentS = 0, spentF = 0, top = null;
+        const all = (blds || []).filter(b => b && b.type === type && this.nextUpgradeFor(b));
+        const list = all.filter(b => !b.matJob).sort((a, b) => (a.tier || 0) - (b.tier || 0));
+        if (!list.length) { sfx.playRadioAck('alert'); this.showRadio(all.length ? `${label}: UPGRADE ALREADY ORDERED — AN ENGINEER IS DELIVERING THE MATERIALS.` : `${label}: NO SELECTED STRUCTURE CAN BE UPGRADED FURTHER.`); return 0; }
+        let n = 0, d = 0, spentS = 0, spentF = 0, top = null;
+        const batch = {};
         for (const b of list) {
             const up = this.nextUpgradeFor(b);
-            if (this.scrap < up.scrap || this.fuel < up.fuel) break;
-            this.scrap -= up.scrap; this.fuel -= up.fuel; spentS += up.scrap; spentF += up.fuel;
+            const r = this.payOrDeliver(b, up.scrap, up.fuel, 'tier', { tier: up.tier }, batch);
+            if (!r) break;
+            if (r === 'job') { d++; continue; }
+            spentS += up.scrap; spentF += up.fuel;
             b.tier = up.tier;
             apply(b);
             top = up;
+            this.statAdd('upgrades', 1);
             this.spawnImpactParticles(b.x, b.y, '#f2cc60', 10);
             n++;
         }
-        if (!n) { sfx.playRadioAck('alert'); this.showRadio(`INSUFFICIENT SCRAP OR FUEL FOR THE ${label} UPGRADE.`); return 0; }
-        sfx.playRadioAck('build');
-        this.showRadio(`⬆ ${n} ${label}${n > 1 ? 'S' : ''} UPGRADED — TIER ${top.tier}: ${top.name.toUpperCase()} (${spentS} SCRAP${spentF ? `, ${spentF} FUEL` : ''}).`);
+        if (!n && !d) { sfx.playRadioAck('alert'); this.showRadio(this.payFailText(batch, `${label} UPGRADE`)); return 0; }
+        sfx.playRadioAck(n ? 'build' : 'confirm');
+        const del = d ? `🚚 ${d} ${label}${d > 1 ? 'S' : ''} OUTSIDE THE STORAGE NETWORK — ENGINEER DELIVERY REQUIRED, UPGRADED ON ARRIVAL.` : '';
+        if (n) this.showRadio(`⬆ ${n} ${label}${n > 1 ? 'S' : ''} UPGRADED — TIER ${top.tier}: ${top.name.toUpperCase()} (${spentS} SCRAP${spentF ? `, ${spentF} FUEL` : ''}).${del ? ' ' + del : ''}`);
+        else this.showRadio(del);
         this.updateSelectionUI();
-        return n;
+        return n + d;
+    },
+
+    // the effect of a newly bought tier, per structure type (shared by direct purchases and delivered upgrades)
+    structureTierApply(b) {
+        if (b.type === 'medictent') { const s = this.medicTentSpec(b); b.healRate = s.rate; }
+        else if (b.type === 'artillery') this.applyArtilleryTier(b);
+        else if (b.type === 'housing') { this.recalcPopulation(); this.updateHUDReadouts(); }
+        else if (b.type === 'storage') { this.resMarkDirty(); this.resBump(); }
     },
 
     // ------------------------------------------------------------------ Medic Tent ------------------------------
@@ -56,7 +76,7 @@ defineGameMethods({
     },
 
     upgradeMedicTents(blds) {
-        return this.buyStructureTier(blds, 'medictent', (b) => { const s = this.medicTentSpec(b); b.healRate = s.rate; }, 'MEDIC TENT');
+        return this.buyStructureTier(blds, 'medictent', (b) => this.structureTierApply(b), 'MEDIC TENT');
     },
 
     // ------------------------------------------------------------------ Howitzer --------------------------------
@@ -80,7 +100,7 @@ defineGameMethods({
     },
 
     upgradeArtillery(blds) {
-        return this.buyStructureTier(blds, 'artillery', (b) => this.applyArtilleryTier(b), 'HOWITZER');
+        return this.buyStructureTier(blds, 'artillery', (b) => this.structureTierApply(b), 'HOWITZER');
     },
 
     // the point a shell leaves the gun: the end of the (left / right) barrel of a twin mount, or the single barrel

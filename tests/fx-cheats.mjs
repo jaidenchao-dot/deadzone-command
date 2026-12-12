@@ -170,7 +170,7 @@ await run('Developer cheats: Infinite Resources, Instant Build, Instant Troop Pr
     let ws = null;   // a 5-tile open strip for the wall drag
     for (let r0 = -14; r0 <= 14 && !ws; r0++) for (let c0 = 6; c0 <= 24 && !ws; c0++) {
         const tc = Math.floor(hq.x / TILE_SIZE) + c0, tr = Math.floor(hq.y / TILE_SIZE) + r0;
-        let ok = true; for (let k = 0; k < 5; k++) if (!g.canPlaceBuildingAt('wall', (tc + k) * TILE_SIZE + 16, tr * TILE_SIZE + 16)) ok = false;
+        let ok = true; for (let k = 0; k < 5; k++) if (!g.canPlaceBuildingAt('wall', (tc + k) * TILE_SIZE + 16, tr * TILE_SIZE + 16) || Math.hypot((tc + k) * TILE_SIZE + 16 - hq.x, tr * TILE_SIZE + 16 - hq.y) > RES_STORAGE.hqRange - 32) ok = false;   // V13 (resource storage): inside the HQ's storage range (outside it an engineer delivers the materials first)
         if (ok) ws = { x: tc * TILE_SIZE + 16, y: tr * TILE_SIZE + 16 };
     }
     g.dragBuildStart = { x: ws.x, y: ws.y };
@@ -183,7 +183,9 @@ await run('Developer cheats: Infinite Resources, Instant Build, Instant Troop Pr
     o['Instant Build: placement still fails without resources'] = !g.entities.some(e => e.type === 'armory');
     g.scrap = 2000;
     const blds0 = g.entities.filter(e => e.category === 'building').length;
-    g.buildPlacementType = 'turret'; g.tryPlaceBuilding(hq.x + 520, hq.y - 260, false);
+    // V13 (resource storage): a spot inside the HQ's storage range (outside it the site would wait for an engineer delivery)
+    let tp = null; for (let dy = 100; dy <= 300 && !tp; dy += 32) for (let dx = 150; dx <= 420 && !tp; dx += 32) if (Math.hypot(dx, dy) < RES_STORAGE.hqRange - 48 && g.canPlaceBuildingAt('turret', hq.x + dx, hq.y + dy)) tp = { x: hq.x + dx, y: hq.y + dy };
+    g.buildPlacementType = 'turret'; g.tryPlaceBuilding(tp.x, tp.y, false);
     o['Instant Build: exactly one building per placement (no duplicates)'] = g.entities.filter(e => e.category === 'building').length === blds0 + 1;
     // switch off: normal V10 engineering again
     g.setCheat('instantBuild', false);

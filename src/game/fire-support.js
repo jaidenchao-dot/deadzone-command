@@ -78,6 +78,7 @@ defineGameMethods({
     // per-barrel cycle, then A… — so the battery's rate of fire doubles while each barrel keeps its own recoil and
     // the shell leaves the muzzle that fired. This is the only place a howitzer shell is created.
     fireArtilleryRound(bld, tx, ty, mission = null) {
+        if (bld.faction === 'player') this.statAdd('shells', 1);   // V13: statistics
         const ip = this.artilleryImpactPoint(bld, tx, ty);
         const spec = this.artillerySpec(bld);
         const barrel = spec.dual ? ((bld.barrel === 1) ? 1 : 0) : 0;
@@ -213,7 +214,7 @@ defineGameMethods({
         if (!w || w._removed || w.underConstruction || !(w.hp > 0)) return { ready: false, why: 'DESTROYED / UNFINISHED' };
         if (w.type === 'silo') {
             if (w.missileCooldown > 0) return { ready: false, why: `ARMING ${Math.ceil(w.missileCooldown)}s` };
-            if (this.fuel < MISSILE_LAUNCH_FUEL) return { ready: false, why: `NEEDS ${MISSILE_LAUNCH_FUEL} FUEL` };
+            if (!this.canAffordAt(w, 0, MISSILE_LAUNCH_FUEL)) return { ready: false, why: this.resConnected(w) || this.infiniteResources ? `NEEDS ${MISSILE_LAUNCH_FUEL} FUEL` : 'NO STORAGE CONNECTION' };   // V13: the silo's storage network
             return { ready: true, why: 'WARHEAD ARMED' };
         }
         if (this.activeMissionFor(w)) return { ready: false, why: 'MISSION IN PROGRESS' };
@@ -260,6 +261,7 @@ defineGameMethods({
                     spread: Math.max(0, opts.spread || 0), pattern: opts.pattern || 'converge' };   // V11: AREA pattern scatter
         if (opts.tactical) m.tactical = true;   // V13: designated on the Tactical Map (silo: no range limit)
         this.fireMissions.push(m);
+        this.statAdd('missions', 1);   // V13: statistics
         if (w.type === 'silo') {
             const mp = this.missionAimPoint(m);
             if (!this.launchCruiseMissile(w, mp.x, mp.y, m)) { this.fireMissions.pop(); return null; }
@@ -331,13 +333,14 @@ defineGameMethods({
     // The one place a cruise missile leaves its silo (Tactical Map missions and the classic map click both use it)
     launchCruiseMissile(silo, wx, wy, mission = null) {
         if (!silo || silo.underConstruction || silo.missileCooldown > 0) { this.showRadio('NO MISSILE SILO READY.'); return false; }
-        if (this.fuel < MISSILE_LAUNCH_FUEL) { sfx.playRadioAck('alert'); this.showRadio(`INSUFFICIENT FUEL — EACH CRUISE MISSILE LAUNCH NEEDS ${MISSILE_LAUNCH_FUEL} FUEL.`); return false; }
+        if (!this.canAffordAt(silo, 0, MISSILE_LAUNCH_FUEL)) { sfx.playRadioAck('alert'); this.showRadio(this.payBlockAt(silo, 0, MISSILE_LAUNCH_FUEL) === 'nostorage' ? this.payBlockText('nostorage', 'THE MISSILE SILO') : `INSUFFICIENT FUEL IN THE SILO'S STORAGE NETWORK — EACH CRUISE MISSILE LAUNCH NEEDS ${MISSILE_LAUNCH_FUEL} FUEL.`); return false; }
         // V13: a Tactical Map mission has no range limit (same rule as missionChecks — no second hidden check)
         const tactical = !!(mission && mission.tactical);
         const dist = Math.hypot(wx - silo.x, wy - silo.y);
         if (!this.worldPointValid(wx, wy)) { sfx.playRadioAck('alert'); this.showRadio('🚀 TARGET OUTSIDE THE OPERATIONAL AREA.'); return false; }
         if (dist > this.weaponMaxRange(silo, tactical)) { sfx.playRadioAck('alert'); this.showRadio(`🚀 TARGET BEYOND MISSILE RANGE (${Math.round(this.siloMaxRange(silo) / TILE_SIZE)} TILES) — THE TACTICAL MAP [TAB] HAS NO RANGE LIMIT.`); return false; }
-        this.fuel -= MISSILE_LAUNCH_FUEL;
+        this.spendAt(silo, 0, MISSILE_LAUNCH_FUEL);
+        this.statAdd('missiles', 1);
         silo.missileCooldown = silo.missileMaxCooldown;
         const flight = this.missileFlightTime(dist);   // 2.3 s up to the old range, same speed beyond it
         if (mission) mission.flightTime = flight;

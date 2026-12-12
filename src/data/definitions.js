@@ -245,6 +245,12 @@ const BUILDING_DEFS = {
         name: 'Watchtower', hotkey: 'O',
         scrap: 140, fuel: 20, size: 1, hp: 480, vision: 434, buildTime: 14, elevated: true,   // Update 10.1 fix: 70% of the original 620
         desc: 'Elevated observation post. Reveals a wide area around it (434 px sight line vs. 270 for a rifleman) once an engineer has finished building it. Unarmed — pair it with turrets and walls to see hordes coming.'
+    },
+    // V13 (resource storage): physical Scrap & Oil store with a circular connection range (RES_STORAGE / STORAGE_UPGRADES)
+    storage: {
+        name: 'Resource Storage Depot', hotkey: 'F',
+        scrap: 180, fuel: 40, size: 2, hp: 900, vision: 240, buildTime: 18,
+        desc: 'Industrial store for Scrap and Oil: 1,000 Scrap / 500 Oil (UPGRADE STORAGE [U]: 2,000 / 1,000, then 4,000 / 2,000). Collectors, production buildings and blueprints within its 13-tile connection range use its stock directly; depots within range of each other (or of the Command Center) link into one network. Engineers and Resource Mode supply trucks can collect from it.'
     }
 };
 const MEDIC_TENT_HEAL_SCAN = 0.5;

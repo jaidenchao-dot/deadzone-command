@@ -450,11 +450,13 @@ defineGameMethods({
         ab._svcT = Math.max(0, ab._svcT + step);   // keep the remainder: exactly one tick per `step` seconds
         const SV = AIRBASE_SERVICE;
         let owS = ab._svcS || 0, owF = ab._svcF || 0;
+        // V13 (resource storage): paid from the storage network connected to this Airbase
+        const av = this.resAvailAt(ab);
         // affordable amount of something priced (ps, pf) per unit, given what is already owed this tick
         const afford = (want, ps, pf) => {
             let q = want;
-            if (ps > 0) q = Math.min(q, Math.max(0, (this.scrap - owS) / ps));
-            if (pf > 0) q = Math.min(q, Math.max(0, (this.fuel - owF) / pf));
+            if (ps > 0) q = Math.min(q, Math.max(0, (av.scrap - owS) / ps));
+            if (pf > 0) q = Math.min(q, Math.max(0, (av.fuel - owF) / pf));
             return q;
         };
         for (const a of this.airbaseServiceList(ab)) {
@@ -499,7 +501,7 @@ defineGameMethods({
         }
         // charge whole points only; the fractions stay owed on this Airbase
         const cS = Math.floor(owS + 1e-6), cF = Math.floor(owF + 1e-6);
-        this.scrap = Math.max(0, this.scrap - cS); this.fuel = Math.max(0, this.fuel - cF);
+        if (cS > 0 || cF > 0) this.spendAt(ab, Math.min(cS, av.scrap), Math.min(cF, av.fuel));
         ab._svcS = Math.max(0, owS - cS); ab._svcF = Math.max(0, owF - cF);
     },
 

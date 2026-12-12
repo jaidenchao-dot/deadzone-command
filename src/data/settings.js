@@ -133,4 +133,4 @@ const PLANE_TYPES = new Set(['bomber']);
 const AIRCRAFT_TYPES = new Set(['blackhawk', 'apache', 'chinook', 'chinook_transport', 'bomber']);
 
 // Update 3: categories whose last-sighted state is remembered under grey fog of war (buildings / static objects)
-const FOG_MEMORY_CATEGORIES = new Set(['hive', 'mercstruct', 'fort', 'shelter', 'crate', 'item']);   // V11: dropped special items are remembered too
+const FOG_MEMORY_CATEGORIES = new Set(['hive', 'mercstruct', 'fort', 'shelter', 'crate', 'item', 'resdrop']);   // V13: + dropped Scrap / Oil salvage   // V11: dropped special items are remembered too

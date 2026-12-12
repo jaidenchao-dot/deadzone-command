@@ -340,6 +340,36 @@ const HOUSING_UPGRADES = [
     { scrap: 200, fuel: 40, name: 'Second Floor',   pop: 8 },
     { scrap: 320, fuel: 90, name: 'Annex Block',    pop: 10 }
 ];
+// V13 (resource storage): Scrap & Oil (= the existing "Fuel" resource) are stored PHYSICALLY. The Command Center has a
+// modest built-in store; Resource Storage Depots hold more and link into networks (resource-network.js). Capacities per
+// tier, the connection radii (px, measured from the building's centre) and the delivery / truck tuning live here.
+const RES_STORAGE = {
+    hq:    { scrap: 1500, fuel: 600 },        // built-in Command Center store (start resources always fit: 550 x 1.6 = 880 Scrap)
+    depot: { scrap: 1000, fuel: 500 },        // a base Resource Storage Depot
+    hqRange: 512,                             // 16 tiles — covers the whole LZ compound
+    depotRange: 416,                          // 13 tiles
+    rescan: 1.0                               // s between full re-checks of the storage graph (events re-check at once)
+};
+const STORAGE_UPGRADES = [
+    { scrap: 300, fuel: 80,  name: 'Expanded Bays',          capScrap: 2000, capFuel: 1000 },
+    { scrap: 600, fuel: 180, name: 'Bulk Silos & Tank Farm', capScrap: 4000, capFuel: 2000 }
+];
+// Resource Mode cargo (Scrap + Oil together) per supply truck type — the trucks' original (pre-V10) cargo ratings, so the
+// three keep their relative sizes. It is a separate hold: supplies left aboard stay sealed (untouched, never converted) and
+// do not reduce it — trucks leave the factory fully stocked, so a shared hold would leave a new truck almost no room
+const TRUCK_RES_CAP = { supplytruck: 1000, heavysupply: 2400, trackedsupply: 1600 };
+// engineer material deliveries, resource trucks & salvage drops
+const RES_LOGI = {
+    farTiles: 70,          // a delivery route longer than this (tiles) gets the long-distance warning
+    planRetry: 5,          // s before a delivery that found no materials looks again
+    maxExpand: 60000,      // tiles a source search may expand (one Dijkstra over the nav grid per plan)
+    stopBlock: 15,         // s an engineer that was stopped keeps its free materials before walking them back
+    returnRetry: 8,        // s between attempts to return free materials when every store is full / unreachable
+    dispatch: 2,           // s between checks for upgrade deliveries that have no engineer
+    truckRate: 120,        // Scrap / Oil per second a truck loads or unloads
+    truckReach: 70,        // px beyond both radii a truck must be from a depot / drop to load or unload
+    dropMerge: 48          // px — salvage dropped this close to an existing drop is added to it (no piles of tiny drops)
+};
 // V11.3: horde response — how zombies and wave groups react to being shot
 const HORDE_AI = {
     threatMemory: 6,        // s a group remembers where its members were hit from

@@ -134,6 +134,7 @@ defineGameMethods({
         if (!modal) return;
         this.ensureTacticalOrigin();
         if (this.logsOpen) this.closeDataLogs(true);   // V13: one full screen at a time
+        if (this.statsOpen) this.closeStatistics(true);
         if (!this.tac) {
             const z = this.cam.zoom || 1;
             const cx = this.cam.x + this.canvas.width / (2 * z), cy = this.cam.y + this.canvas.height / (2 * z);

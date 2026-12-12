@@ -61,6 +61,7 @@ defineGameMethods({
         const live = (id, pred) => { const e = this.getEntityById(id); return e && !e._removed && (!pred || pred(e)) ? e : null; };
         if (this.zoneRejectsOrder(u, o)) return false;   // V11.2: a zoned mechanic never takes an order outside its zone
         u._autoBlock = null;   // V11.3: a new order lifts the "do not resume what STOP cancelled" memory
+        u._resStop = false;    // V13 (resource storage): ... and lets the logistics dispatcher use the engineer again
         // leaving an elevated wall position first climbs down (handled by the climb timer)
         if (u.onWall && o.kind !== 'mount' && o.kind !== 'hold' && o.kind !== 'setzone' && o.kind !== 'stop') {
             this.dismountFromWall(u, o.x !== undefined ? o : null);
@@ -125,6 +126,20 @@ defineGameMethods({
                 u.state = 'build'; u.targetId = b.id; u.targetPos = null; u.building = false;
                 return true;
             }
+            // V13 (resource storage): Resource Mode trucks — load from / unload into a storage node, recover salvage
+            case 'resload':
+            case 'resunload': {
+                const n = live(o.targetId, e => this.isStorageNode(e));
+                if (!n || !this.isResTruck(u)) return false;
+                u.state = o.kind; u.targetId = n.id; u.targetPos = null;
+                return true;
+            }
+            case 'respickup': {
+                const d = live(o.targetId, e => e.category === 'resdrop');
+                if (!d || !this.isResTruck(u)) return false;
+                u.state = 'respickup'; u.targetId = d.id; u.targetPos = null;
+                return true;
+            }
             case 'mount': {
                 const w = live(o.wallId, e => this.isMountableWall(e));
                 if (!w || u.category !== 'unit' || u.isAir) return false;
@@ -135,13 +150,13 @@ defineGameMethods({
             }
             case 'resupply': {
                 const t = live(o.targetId, e => e.faction === 'player' && (e.category === 'unit' || e.category === 'vehicle'));
-                if (!t || !u.supply) return false;
+                if (!t || !u.supply || u.cargoMode === 'resource') return false;   // V13: Resource Mode keeps the supplies sealed
                 u.state = 'resupply'; u.targetId = t.id; u.targetPos = null;
                 return true;
             }
             case 'gotransfer': {
                 const t = live(o.targetId, e => e.supply && e.faction === 'player');
-                if (!t || !u.supply) return false;
+                if (!t || !u.supply || u.cargoMode === 'resource' || t.cargoMode === 'resource') return false;
                 u.state = 'gotransfer'; u.targetId = t.id; u.targetPos = null;
                 return true;
             }

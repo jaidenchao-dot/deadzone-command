@@ -24,6 +24,11 @@ const CONTROL_PANEL_ENTRIES = [
         key: 'datalogs', label: 'DATA LOGS', icon: 'data_logs', hotkey: null,
         desc: 'Data Logs — the intelligence archive: recovered records, messages and special information.',
         open: g => g.openDataLogs(), isOpen: g => !!g.logsOpen
+    },
+    {   // V13 (resource storage): game statistics (statistics.js)
+        key: 'stats', label: 'STATISTICS', icon: 'statistics', hotkey: null,
+        desc: 'Statistics — time played and the survival, military, economy and exploration record of this operation.',
+        open: g => g.openStatistics(), isOpen: g => !!g.statsOpen
     }
 ];
 

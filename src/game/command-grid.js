@@ -235,7 +235,48 @@ defineGameMethods({
 
             // Update 5: supply vehicle commands
             const selSupply = selected.filter(e => e.faction === 'player' && e.supply);
+            // V13 (resource storage): Supply Mode / Resource Mode. In Resource Mode the supply commands are replaced by
+            // LOAD / UNLOAD (nearest storage node, or right-click one), the load mix and the mode switch; salvage is
+            // recovered by right-clicking it
+            const selResTrucks = selSupply.filter(e => e.cargoMode === 'resource');
             if (selSupply.length > 0) {
+                const toRes = selSupply.some(t => t.cargoMode !== 'resource');
+                place(13, {
+                    icon: toRes ? 'res_mode' : 'sup_mode', label: toRes ? 'RESOURCE MODE' : 'SUPPLY MODE', hotkey: 'G',
+                    title: toRes ? 'Switch to Resource Mode (haul Scrap & Oil)' : 'Switch back to Supply Mode',
+                    cost: toRes ? `Hold: ${selSupply.map(t => this.truckResCap(t)).join(' / ')} Scrap + Oil (supplies aboard stay sealed, untouched)` : 'Unload every Scrap / Oil first',
+                    desc: 'RESOURCE MODE turns the truck into a Scrap & Oil hauler: load at one storage node, unload at another (or let engineers take materials from it), and recover salvage left by destroyed depots, trucks or engineers. Its ammunition, rations and fuel are NOT converted — they stay sealed aboard and shrink the resource space; supply actions are off. SUPPLY MODE needs the resource hold empty; nothing is ever deleted when switching.',
+                    action: () => this.toggleCargoMode(selSupply)
+                });
+            }
+            if (selResTrucks.length > 0) {
+                const load = selResTrucks.reduce((a, t) => a + this.truckResLoad(t), 0);
+                const mix = selResTrucks[0].resMix || 'both';
+                place(9, {
+                    icon: 'res_load', label: 'LOAD', hotkey: 'L',
+                    title: 'Load Scrap / Oil at a storage node',
+                    cost: `Nearest node with stock (or right-click one) · ${RES_LOGI.truckRate}/s · loads ${mix === 'both' ? 'Scrap & Oil' : (mix === 'scrap' ? 'Scrap only' : 'Oil only')}`,
+                    desc: 'Drives to the nearest storage node with Scrap / Oil and loads gradually until the truck is full or the node is empty (partial loads are fine; Stop ends it). Stock reserved for engineer deliveries is left alone.',
+                    disabled: selResTrucks.every(t => this.truckResRoom(t) < 0.5),
+                    action: () => this.commandResTruck(selResTrucks, 'resload', null, this.isQueueModifier(null))
+                });
+                place(12, {
+                    icon: 'res_unload', label: 'UNLOAD', hotkey: 'Y',
+                    title: 'Unload Scrap / Oil into a storage node',
+                    cost: `${Math.round(load)} aboard · nearest node with room (or right-click one) · ${RES_LOGI.truckRate}/s`,
+                    desc: 'Drives to the nearest storage node with room and unloads gradually; what does not fit stays aboard. The unloaded Scrap / Oil joins that node\'s network.',
+                    disabled: load < 0.5,
+                    action: () => this.commandResTruck(selResTrucks, 'resunload', null, this.isQueueModifier(null))
+                });
+                place(10, {
+                    icon: 'res_mix', label: mix === 'both' ? 'LOAD: BOTH' : (mix === 'scrap' ? 'LOAD: SCRAP' : 'LOAD: OIL'), hotkey: 'O',
+                    title: 'What LOAD takes on board',
+                    cost: 'Both (half each, the rest of whichever is left) → Scrap only → Oil only',
+                    desc: 'Chooses which resource the truck loads at a storage node.',
+                    action: () => this.cycleResMix(selResTrucks)
+                });
+            }
+            if (selSupply.length > 0 && selResTrucks.length < selSupply.length) {
                 const hq = this.getHqEntity();
                 const atHq = hq ? selSupply.filter(v => Math.hypot(v.x - hq.x, v.y - hq.y) <= this.hqResupplyRange()) : [];
                 slots[9] = {
@@ -320,14 +361,14 @@ defineGameMethods({
         if (hasEngineer) {
             // Update 10: + Watchtower; every building is placed as a blueprint the engineer walks to and builds (Shift = queue sites)
             // V11.3: + Barracks Housing (the 16th command — the grid grows a sixth column for it)
-            const bldTypes = ['collector', 'barracks', 'battalionhq', 'motorpool', 'armory', 'artillery', 'silo', 'turret', 'wall', 'gate', 'watchtower', 'housing'];
-            const slotOrder = [4, 5, 6, 7, 8, 9, 10, 11, 2, 3, 12, 15];
+            const bldTypes = ['collector', 'barracks', 'battalionhq', 'motorpool', 'armory', 'artillery', 'silo', 'turret', 'wall', 'gate', 'watchtower', 'housing', 'storage'];
+            const slotOrder = [4, 5, 6, 7, 8, 9, 10, 11, 2, 3, 12, 15, 16];   // V13 (resource storage): + Resource Storage Depot
             bldTypes.forEach((bType, idx) => {
                 const def = BUILDING_DEFS[bType];
                 const locked = (def.requiresArmory && !hasArmory) || (def.requiresBarracks && !hasBarracks);
                 const labels = {
                     collector: 'COLLECTOR', barracks: 'BARRACKS', battalionhq: 'BATTALION HQ', motorpool: 'MOTORPOOL', armory: 'ARMORY',
-                    artillery: 'ARTILLERY', silo: 'MISSILE SILO', turret: 'TURRET', wall: 'WALL (DRAG)', gate: 'GATE (DRAG)', watchtower: 'WATCHTOWER', housing: 'HOUSING (+14 POP)'
+                    artillery: 'ARTILLERY', silo: 'MISSILE SILO', turret: 'TURRET', wall: 'WALL (DRAG)', gate: 'GATE (DRAG)', watchtower: 'WATCHTOWER', housing: 'HOUSING (+14 POP)', storage: 'STORAGE DEPOT'
                 };
                 place(slotOrder[idx], {
                     icon: 'b_' + bType,   // V11.6: pixel-art icon key (ui-icons.js)
@@ -336,9 +377,10 @@ defineGameMethods({
                     title: `Build ${def.name}` + (locked ? ' [LOCKED]' : ''),
                     cost: `${def.scrap} Scrap` + (def.fuel ? `, ${def.fuel} Fuel` : '') + ` · ${def.buildTime}s of engineer work`,
                     desc: (locked ? (def.requiresBarracks ? 'Build Infantry Barracks [B] first. ' : 'Build Armory & Tech Lab [Y] first. ') : def.desc + ' ') +
-                          'Places a blueprint; the selected engineer(s) walk over and build it. Click-and-drag places a whole row of them; hold Shift to keep placing.',
+                          'Places a blueprint; the selected engineer(s) walk over and build it. Click-and-drag places a whole row of them; hold Shift to keep placing.' +
+                          ' Paid from the storage network covering the site — outside it an engineer fetches the materials first (shown while placing).',
                     active: this.buildPlacementType === bType,
-                    disabled: locked || this.scrap < def.scrap || this.fuel < def.fuel,
+                    disabled: locked || !this.canPayAnywhere(def.scrap, def.fuel),
                     action: () => {
                         this.targetingMode = null;
                         this.buildPlacementType = (this.buildPlacementType === bType) ? null : bType;
@@ -359,7 +401,7 @@ defineGameMethods({
                     cost: `${abDef.scrap} Scrap, ${abDef.fuel} Fuel · ${abDef.buildTime}s`,
                     desc: abDef.desc + ' Click a clear 4x4 area to place a blueprint — the nearest free Combat Engineer is sent to build it (or select an engineer and right-click the site).',
                     active: this.buildPlacementType === 'airbase',
-                    disabled: this.scrap < abDef.scrap || this.fuel < abDef.fuel,
+                    disabled: !this.canPayAnywhere(abDef.scrap, abDef.fuel),
                     action: () => {
                         this.targetingMode = null;
                         this.buildPlacementType = (this.buildPlacementType === 'airbase') ? null : 'airbase';
@@ -384,7 +426,7 @@ defineGameMethods({
                     cost: `${mtDef.scrap} Scrap, ${mtDef.fuel} Fuel · ${mtDef.buildTime}s`,
                     desc: mtDef.desc + ' Click a clear 2x2 area to place a blueprint — the nearest free Combat Engineer is sent to build it.',
                     active: this.buildPlacementType === 'medictent',
-                    disabled: this.scrap < mtDef.scrap || this.fuel < mtDef.fuel,
+                    disabled: !this.canPayAnywhere(mtDef.scrap, mtDef.fuel),
                     action: () => {
                         this.targetingMode = null;
                         this.buildPlacementType = (this.buildPlacementType === 'medictent') ? null : 'medictent';
@@ -397,7 +439,7 @@ defineGameMethods({
                     icon: 'u_engineer', label: 'ENGINEER', hotkey: def.hotkey,
                     title: `Train ${def.name}${countBadge}`, cost: `${def.scrap} Scrap | ${def.pop} Pop`,
                     desc: def.desc,
-                    disabled: this.scrap < def.scrap || this.popUsed + def.pop > this.popMax,
+                    disabled: !this.canAffordAny(selectedPlayerBlds, def.scrap, 0) || this.popUsed + def.pop > this.popMax,
                     action: () => this.queueAcrossSelectedBuildings(selectedPlayerBlds, 'engineer', 'unit')
                 };
 
@@ -421,7 +463,7 @@ defineGameMethods({
                         cost: readySilo ? `Warhead Armed — ${MISSILE_LAUNCH_FUEL} Fuel per launch` : `Reloading (${Math.ceil(silos[0].missileCooldown)}s)`,
                         desc: `Click target coordinates in ${(this.mapDef || MAP_DEFS.manhattan).cityLong} that a unit with an EQUIPPED Radio can see (V11) for a supersonic Tactical Cruise Missile strike — or plan it on the Tactical Map [TAB].`,
                         active: this.targetingMode === 'missile',
-                        disabled: !readySilo || this.fuel < MISSILE_LAUNCH_FUEL,
+                        disabled: !readySilo || !this.canAffordAt(readySilo, 0, MISSILE_LAUNCH_FUEL),
                         action: () => {
                             this.targetingMode = (this.targetingMode === 'missile') ? null : 'missile';
                             this.showRadio('CLICK RADIO-COVERED COORDINATES ON THE MAP OR MINIMAP FOR A CRUISE MISSILE STRIKE (OR USE THE TACTICAL MAP [TAB]).');
@@ -444,7 +486,7 @@ defineGameMethods({
                         title: `Deploy ${def.name}${countBadge}` + (locked ? ' [LOCKED]' : ''),
                         cost: `${def.scrap} Scrap, ${def.fuel} Fuel | ${def.pop} Pop` + (def.requiresCore ? ` | 1 HAVOC Core (${cores} in HQ)` : ''),
                         desc: havocLocked ? 'LOCKED — research Project HAVOC: Mechanized Warfare Program (Armory → Technology Tree). ' + def.desc : (locked ? 'Requires Armory & Tech Lab [Y]. ' + def.desc : (noCore ? 'NO HAVOC CORE IN HQ STORAGE — find one in the city and store it at the Command Center. ' + def.desc : def.desc)),
-                        disabled: locked || noCore || this.scrap < def.scrap || this.fuel < def.fuel || this.popUsed + def.pop > this.popMax,
+                        disabled: locked || noCore || !this.canAffordAny(selectedPlayerBlds, def.scrap, def.fuel) || this.popUsed + def.pop > this.popMax,
                         action: () => this.queueAcrossSelectedBuildings(selectedPlayerBlds, bKey, 'battalion')
                     };
                 });
@@ -461,7 +503,7 @@ defineGameMethods({
                         title: `Train ${def.name}${countBadge}` + (locked ? ' [LOCKED]' : ''),
                         cost: `${def.scrap} Scrap` + (def.fuel ? `, ${def.fuel} Fuel` : '') + ` | ${def.pop} Pop`,
                         desc: locked ? 'Requires Armory & Tech Lab [Y].' : def.desc,
-                        disabled: locked || this.scrap < def.scrap || this.fuel < def.fuel || this.popUsed + def.pop > this.popMax,
+                        disabled: locked || !this.canAffordAny(selectedPlayerBlds, def.scrap, def.fuel) || this.popUsed + def.pop > this.popMax,
                         action: () => this.queueAcrossSelectedBuildings(selectedPlayerBlds, uType, 'unit')
                     };
                 });
@@ -478,7 +520,7 @@ defineGameMethods({
                         title: `Build ${def.name} (Cap: ${def.capacity})${countBadge}` + (locked ? ' [LOCKED]' : ''),
                         cost: `${def.scrap} Scrap, ${def.fuel} Fuel | ${def.pop} Pop`,
                         desc: locked ? 'Requires Armory & Tech Lab [Y].' : def.desc,
-                        disabled: locked || this.scrap < def.scrap || this.fuel < def.fuel || this.popUsed + def.pop > this.popMax,
+                        disabled: locked || !this.canAffordAny(selectedPlayerBlds, def.scrap, def.fuel) || this.popUsed + def.pop > this.popMax,
                         action: () => this.queueAcrossSelectedBuildings(selectedPlayerBlds, vKey, 'vehicle')
                     };
                 });
@@ -494,7 +536,7 @@ defineGameMethods({
                         title: `Build ${def.name}${countBadge}` + (locked ? ' [LOCKED]' : ''),
                         cost: `${def.scrap} Scrap, ${def.fuel} Fuel | ${def.pop} Pop · ${def.buildTime}s`,
                         desc: locked ? 'Requires Armory & Tech Lab [Y].' : def.desc,
-                        disabled: locked || this.scrap < def.scrap || this.fuel < def.fuel || this.popUsed + def.pop > this.popMax,
+                        disabled: locked || !this.canAffordAny(selectedPlayerBlds, def.scrap, def.fuel) || this.popUsed + def.pop > this.popMax,
                         action: () => this.queueAcrossSelectedBuildings(selectedPlayerBlds, vKey, 'vehicle')
                     };
                 });
@@ -586,7 +628,7 @@ defineGameMethods({
                     cost: readySilo ? `Warhead Armed — ${MISSILE_LAUNCH_FUEL} Fuel per launch` : `Cooldown: ${Math.ceil(selectedPlayerBlds[0].missileCooldown)}s`,
                     desc: 'Click target coordinates that a unit with an EQUIPPED Radio can see (V11) to launch a high-explosive Tactical Cruise Missile — or plan the strike on the Tactical Map [TAB]. The 155 px blast hits friend and foe.',
                     active: this.targetingMode === 'missile',
-                    disabled: !readySilo || this.fuel < MISSILE_LAUNCH_FUEL,
+                    disabled: !readySilo || !this.canAffordAt(readySilo, 0, MISSILE_LAUNCH_FUEL),
                     action: () => {
                         this.targetingMode = (this.targetingMode === 'missile') ? null : 'missile';
                         this.showRadio('CLICK RADIO-COVERED COORDINATES ON THE MAP OR MINIMAP FOR A CRUISE MISSILE STRIKE (OR USE THE TACTICAL MAP [TAB]).');
@@ -635,7 +677,7 @@ defineGameMethods({
                             title: `Specialize: ${s.name} — ${s.role}`,
                             cost: `${s.scrap} Scrap, ${s.fuel} Fuel per turret${eligible.length > 1 ? ` (all selected: ${s.scrap * eligible.length} Scrap, ${s.fuel * eligible.length} Fuel)` : ''} · ${this.turretSpecStats(key)}`,
                             desc: s.desc + ' One specialization per turret, permanent (dismantle & rebuild to choose again); position, wall mount and health proportion are kept.',
-                            disabled: this.scrap < s.scrap || this.fuel < s.fuel,
+                            disabled: !this.canPayAnywhere(s.scrap, s.fuel),
                             action: () => this.specializeTurrets(eligible, key)
                         };
                     });
@@ -651,6 +693,10 @@ defineGameMethods({
                 // V11.3: two upgrades — more beds, faster treatment
                 slots[0] = this.upgradeSlot(selectedPlayerBlds, 'medictent', 'MEDIC TENT', (up) => `${up.slots} patients treated at once at ${up.rate} HP/s (a Combat Medic: one at ${MEDIC_HEAL_RATE} HP/s). Same radius, same rules — the 10 infection treatments are not changed by upgrades.`,
                     (b) => { const s = this.medicTentSpec(b); return `${s.slots} BEDS · ${s.rate} HP/s`; });
+            } else if (sharedBldType === 'storage') {
+                // V13 (resource storage): two capacity tiers for the Resource Storage Depot
+                slots[0] = this.upgradeSlot(selectedPlayerBlds, 'storage', 'STORAGE DEPOT', (up) => `Capacity ${up.capScrap} Scrap / ${up.capFuel} Oil (now ${this.storageCap(selectedPlayerBlds[0]).scrap} / ${this.storageCap(selectedPlayerBlds[0]).fuel}). Range and network links unchanged; the stock already stored stays.`,
+                    (b) => { const c = this.storageCap(b); return `${c.scrap} SCRAP · ${c.fuel} OIL`; });
             } else if (sharedBldType === 'housing') {
                 // V11.3: two capacity upgrades
                 slots[0] = this.upgradeSlot(selectedPlayerBlds, 'housing', 'BARRACKS HOUSING', (up) => `+${up.pop} Command Population on top of this block's current capacity (counted once, removed if the block is destroyed).`,
@@ -666,7 +712,7 @@ defineGameMethods({
                     title: maxed ? 'Collector Maxed (Level 3)' : `Upgrade Collector to Level ${singleBld.level + 1}`,
                     cost: maxed ? 'Max Output Reached' : `${upgScrap} Scrap, ${upgFuel} Fuel`,
                     desc: maxed ? 'Operating at maximum automated extraction efficiency.' : 'Increases Scrap & Fuel output by +45% and reinforces structure armor.',
-                    disabled: maxed || this.scrap < upgScrap || this.fuel < upgFuel,
+                    disabled: maxed || !!singleBld.matJob || !this.canPayAnywhere(upgScrap, upgFuel),
                     action: () => this.upgradeCollector(singleBld)
                 };
             } else if (sharedBldType === 'armory') {
@@ -814,7 +860,7 @@ defineGameMethods({
             title: next ? `${what.charAt(0) + what.slice(1).toLowerCase()} Upgrade — tier ${lowest + 1}: ${next.name}` : 'Sections at maximum tier',
             cost: next ? `${next.scrap} Scrap${next.fuel ? `, ${next.fuel} Fuel` : ''} per section (all selected: ${tot.s} Scrap${tot.f ? `, ${tot.f} Fuel` : ''})` : 'Armoured plating — 8x base health',
             desc: 'Each tier doubles a section\'s maximum health (tier 1 x2, tier 2 x4, tier 3 x8 with armoured plating sprites). Walls and gates have their own price lists. Tiers are bought in order, one per section per click; the damage proportion is kept (no free repair). Applies to every selected finished section as far as resources allow.',
-            disabled: !next || this.scrap < next.scrap || this.fuel < next.fuel,
+            disabled: !next || !this.canPayAnywhere(next.scrap, next.fuel),
             action: () => this.upgradeWalls(sections)
         };
     },
@@ -856,8 +902,8 @@ defineGameMethods({
             title: next ? `${label} upgrade — tier ${next.tier}: ${next.name}` : `${label} at maximum tier`,
             cost: next ? `${next.scrap} Scrap${next.fuel ? `, ${next.fuel} Fuel` : ''}${nexts.length > 1 ? ` each (${nexts.length} structures)` : ''} · now: ${now(list[0])}` : `Now: ${now(list[0])}`,
             desc: (next ? benefit(next, list[0]) + ' ' : '') + 'Tiers are bought in order, one per structure per click; the upgrade is kept in saves.',
-            disabled: !next || this.scrap < next.scrap || this.fuel < next.fuel,
-            action: () => type === 'medictent' ? this.upgradeMedicTents(list) : (type === 'artillery' ? this.upgradeArtillery(list) : this.upgradeHousing(list))
+            disabled: !next || !this.canPayAnywhere(next.scrap, next.fuel),
+            action: () => type === 'medictent' ? this.upgradeMedicTents(list) : (type === 'artillery' ? this.upgradeArtillery(list) : (type === 'storage' ? this.upgradeStorage(list) : this.upgradeHousing(list)))
         };
     }
 });

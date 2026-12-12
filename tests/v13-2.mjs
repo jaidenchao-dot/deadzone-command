@@ -68,7 +68,7 @@ async function run(name, settings, body, opts = {}) {
 await run('Section 1: Data Logs screen in the Control Panel', {}, `
     o['version constant is still V13'] = GAME_VERSION === 'V13';
     const items = [...document.querySelectorAll('#cp-menu .cp-item')].map(b => b.dataset.entry);
-    o['the Control Panel lists exactly Tactical Map, Tech Tree, Data Logs'] = JSON.stringify(items) === JSON.stringify(['tacmap', 'techtree', 'datalogs']);
+    o['the Control Panel lists exactly Tactical Map, Tech Tree, Data Logs (and, since the resource-storage update, Statistics)'] = JSON.stringify(items) === JSON.stringify(['tacmap', 'techtree', 'datalogs', 'stats']);
     const dl = document.querySelector('#cp-menu .cp-item[data-entry="datalogs"]');
     o['Data Logs entry uses a pixel-art icon (no emoji) and the button style'] = !!dl && !!dl.querySelector('img') && dl.classList.contains('px-btn') && dl.textContent.includes('DATA LOGS') && !!UI_ICON_DEFS.data_logs && UI_ICON_DEFS.data_logs.cat === 'system';
     o['no permanent Data Logs button elsewhere on the gameplay screen'] = [...document.querySelectorAll('button')].filter(b => /DATA LOGS/.test(b.textContent) && !b.closest('#cp-menu')).length === 0;

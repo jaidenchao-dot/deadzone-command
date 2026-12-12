@@ -327,8 +327,9 @@ defineGameMethods({
                 else if (e.code === 'KeyQ') this.cancelActiveAction();
                 return;
             }
-            // V13: the Data Logs archive is a screen of its own too — Esc / Q close it, Space pauses, nothing else reaches the game
-            if (this.logsOpen) {
+            // V13: the Data Logs archive (and the Statistics screen) are screens of their own too — Esc / Q close them,
+            // Space pauses, nothing else reaches the game
+            if (this.logsOpen || this.statsOpen) {
                 if (e.code === 'Escape' || e.code === 'KeyQ') { e.preventDefault(); this.cancelActiveAction(); }
                 else if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
                 return;

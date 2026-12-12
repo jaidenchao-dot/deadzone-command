@@ -37,6 +37,8 @@ defineGameMethods({
             ent.state = 'idle'; ent.targetId = null; ent.building = false;
             return false;
         }
+        // V13 (resource storage): the site's materials have not arrived yet — fetch them (or wait for the carrier)
+        if (bld.matJob) return this.engineerMatStep(ent, bld, dt);
         const d = Math.hypot(bld.x - ent.x, bld.y - ent.y);
         if (d <= this.buildReach(ent, bld)) {
             if (!bld.workers) bld.workers = [];
@@ -210,6 +212,7 @@ defineGameMethods({
     // Cancel / dismantle refund: a fresh blueprint refunds everything, a finished structure 60% (V4 rule)
     dismantleRefund(bld) {
         const def = BUILDING_DEFS[bld.type];
+        if (bld.matJob) return { scrap: 0, fuel: 0 };   // V13 (resource storage): materials never delivered = nothing was paid
         let frac = 0.6;
         if (bld.underConstruction) {
             const prog = bld.buildTime ? Math.max(0, Math.min(1, (bld.buildProgress || 0) / bld.buildTime)) : 1;

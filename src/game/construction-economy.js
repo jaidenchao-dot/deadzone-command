@@ -2,16 +2,11 @@
 // Building placement, construction timers, production queues, upgrades, building updates, population & resources
 defineGameMethods({
     // Update 4: Infinite resources — the real stockpile is saved and restored when switched off
+    // V13 (resource storage): the real stockpile lives in the storage nodes and is simply left untouched while the cheat
+    // is on (every payment check / withdrawal short-circuits), so switching it off restores exactly what was stored
     toggleInfiniteResources() {
         this.infiniteResources = !this.infiniteResources;
-        if (this.infiniteResources) {
-            this.savedScrap = this.scrap;
-            this.savedFuel = this.fuel;
-            this.applyInfiniteResources();
-        } else {
-            this.scrap = this.savedScrap !== undefined ? this.savedScrap : this.scrap;
-            this.fuel = this.savedFuel !== undefined ? this.savedFuel : this.fuel;
-        }
+        this.resBump();
         this.syncInfiniteUI();   // Update 10.1: lives in the cheat menu now
         sfx.playRadioAck('select');
         this.showRadio(this.infiniteResources ? '∞ INFINITE RESOURCES ENABLED — SCRAP & FUEL UNLIMITED.' : '∞ INFINITE RESOURCES DISABLED — NORMAL ECONOMY RESTORED.');
@@ -20,9 +15,7 @@ defineGameMethods({
     },
 
     applyInfiniteResources() {
-        if (!this.infiniteResources) return;
-        this.scrap = 999999;
-        this.fuel = 999999;
+        // V13 (resource storage): nothing to do — Infinite Resources no longer overwrites the stockpile (see toggleInfiniteResources)
     },
 
     // ========================================================================
@@ -89,12 +82,6 @@ defineGameMethods({
         if (!type) return;
         const def = BUILDING_DEFS[type];
 
-        if (this.scrap < def.scrap || this.fuel < def.fuel) {
-            this.showRadio('INSUFFICIENT SCRAP OR FUEL FOR CONSTRUCTION.');
-            sfx.playRadioAck('alert');
-            return;
-        }
-
         let sx = (type === 'wall' || type === 'gate')
             ? Math.floor(wx / TILE_SIZE) * TILE_SIZE + TILE_SIZE / 2
             : Math.round(wx / 16) * 16;
@@ -127,10 +114,18 @@ defineGameMethods({
             return;
         }
 
-        this.scrap -= def.scrap;
-        this.fuel -= def.fuel;
+        // V13 (resource storage): paid from the storage network covering the site, otherwise an engineer delivers the
+        // materials from wherever they are stored (the blueprint waits for them); nothing affordable -> refused
+        const pay = this.planSitePayment(sx, sy, def.scrap, def.fuel, def.size * TILE_SIZE / 2);
+        if (!pay.mode) {
+            this.showRadio(pay.why === 'noeng' ? 'NO ENGINEER AVAILABLE TO DELIVER THE MATERIALS — THE SITE IS OUTSIDE THE STORAGE NETWORK.' : 'INSUFFICIENT SCRAP OR OIL FOR CONSTRUCTION (CONNECTED NETWORK AND DELIVERABLE STOCK).');
+            sfx.playRadioAck('alert');
+            return;
+        }
+        if (pay.mode === 'direct') this.spendAt({ x: sx, y: sy }, def.scrap, def.fuel);
         const bld = this.createBuilding(type, sx, sy, true, this.placementRotation);
         this.startConstruction(bld);
+        if (pay.mode === 'deliver') this.payOrDeliver(bld, def.scrap, def.fuel, 'build', null, {});
         if (mountWall) { bld.mountedOn = mountWall.id; bld.elevated = true; mountWall.mountedTurret = bld.id; }
 
         if (targetDepot) {
@@ -145,7 +140,8 @@ defineGameMethods({
         sfx.playConstruction();
 
         // Update 10.1: INSTANT BUILD cheat — the blueprint is finished on the spot, no engineer is dispatched
-        if (this.cheatOn('instantBuild')) {
+        // V13 (resource storage): ... unless its materials still have to be delivered: it completes when they arrive
+        if (this.cheatOn('instantBuild') && !bld.matJob) {
             this.completeConstruction(bld, true);
             this.showRadio(`🛠 INSTANT BUILD: ${def.name.toUpperCase()} COMPLETED IMMEDIATELY.`);
             if (type !== 'wall' && type !== 'gate' && !queue) {
@@ -161,7 +157,7 @@ defineGameMethods({
         const engs = this.getSelectedMobileForces().filter(u => u.type === 'engineer');
         if (engs.length > 0) {
             this.issueOrders(engs, { kind: 'build', bldId: bld.id }, queue);
-            this.showRadio(`🏗 BLUEPRINT PLACED: ${def.name.toUpperCase()} — ${engs.length} ENGINEER(S) ${queue ? 'QUEUED' : 'MOVING TO BUILD IT'} (${def.buildTime || 0}s OF WORK).`);
+            this.showRadio(`🏗 BLUEPRINT PLACED: ${def.name.toUpperCase()} — ${engs.length} ENGINEER(S) ${queue ? 'QUEUED' : 'MOVING TO BUILD IT'} (${def.buildTime || 0}s OF WORK)${bld.matJob ? ' · ENGINEER DELIVERY REQUIRED' : ''}.`);
         } else {
             const e = this.autoAssignEngineer(bld);
             this.showRadio(e ? `🏗 BLUEPRINT PLACED: ${def.name.toUpperCase()} — ${e.name.toUpperCase()} DISPATCHED TO BUILD IT.`
@@ -222,15 +218,16 @@ defineGameMethods({
         let builtCount = 0;
         const placed = [];
         const dragged = this.dragBuildTiles.length > 1;
+        const batch = {};   // V13 (resource storage): the sections needing a delivery share one engineer delivery
 
         for (const tile of this.dragBuildTiles) {
-            if (this.scrap < def.scrap || this.fuel < def.fuel) break;
             // V11: a turret in the row lands on a finished wall section when one is under it
             const mountWall = (generic && type === 'turret') ? this.findMountableWallAt(tile.x, tile.y) : null;
             const px = mountWall ? mountWall.x : tile.x, py = mountWall ? mountWall.y : tile.y;
             if (this.canPlaceBuildingAt(type, px, py, mountWall)) {
-                this.scrap -= def.scrap;
-                this.fuel -= def.fuel;
+                const pay = this.planSitePayment(px, py, def.scrap, def.fuel, def.size * TILE_SIZE / 2);
+                if (!pay.mode) break;   // nothing left to pay with (network or delivery)
+                if (pay.mode === 'direct') this.spendAt({ x: px, y: py }, def.scrap, def.fuel);
                 // a dragged gate / wall takes the drag direction; a single click keeps the manual [R] rotation
                 let rot = this.placementRotation;
                 if (!generic && dragged && tile.orient === 'v') rot = 1;
@@ -239,13 +236,14 @@ defineGameMethods({
                 if (type === 'wall') b.orient = tile.orient === 'v' ? 'v' : 'h';
                 if (mountWall) { b.mountedOn = mountWall.id; b.elevated = true; mountWall.mountedTurret = b.id; }
                 this.startConstruction(b);
-                if (this.cheatOn('instantBuild')) this.completeConstruction(b, true);   // Update 10.1
+                if (pay.mode === 'deliver') this.payOrDeliver(b, def.scrap, def.fuel, 'build', null, batch);
+                if (this.cheatOn('instantBuild') && !b.matJob) this.completeConstruction(b, true);   // Update 10.1 (V13: delivered sites complete on arrival)
                 placed.push(b);
                 builtCount++;
             }
         }
 
-        if (builtCount > 0 && this.cheatOn('instantBuild')) {
+        if (builtCount > 0 && this.cheatOn('instantBuild') && !placed.some(b => b.matJob)) {
             sfx.playRadioAck('build');
             this.showRadio(`🛠 INSTANT BUILD: ${builtCount}x ${def.name.toUpperCase()} COMPLETED IMMEDIATELY.`);
             this._navCheckT = 0;
@@ -289,6 +287,7 @@ defineGameMethods({
 
         let refundScrap = 0;
         let refundFuel = 0;
+        const refunds = [];
         selectedBlds.forEach(bld => {
             // Update 10: blueprints refund what was never built; engineers on the site are released
             const r = this.dismantleRefund(bld);
@@ -300,6 +299,12 @@ defineGameMethods({
             }
             this.releaseSiteWorkers(bld);
             this.purgeOrdersFor(bld.id);
+            // V13 (resource storage): an undelivered site gives its reservation back (nothing was paid); a storage node
+            // moves its stock into the rest of its network (the remainder is left as salvage); the refund goes into the
+            // network covering the structure (no room -> salvage on the spot)
+            if (bld.matJob) { const j = this.resJob(bld.matJob); if (j) this.dropJobTarget(j, bld.id); bld.matJob = null; }
+            if (bld.type === 'storage' || bld.type === 'hq') this.onStorageNodeLost(bld, 'dismantle');
+            if (r.scrap > 0 || r.fuel > 0) refunds.push([bld.x, bld.y, r.scrap, r.fuel]);
             if (bld.type === 'wall') this.onWallDestroyed(bld);
             if (bld.type === 'turret' && bld.mountedOn) { const w = this.getEntityById(bld.mountedOn); if (w && w.mountedTurret === bld.id) w.mountedTurret = null; }
             this.spawnImpactParticles(bld.x, bld.y, '#d29922', 12);
@@ -309,9 +314,8 @@ defineGameMethods({
             this.selectedIds.delete(bld.id);
         });
         this._navCheckT = 0;
-
-        this.scrap += refundScrap;
-        this.fuel += refundFuel;
+        this.resMarkDirty();
+        for (const [x, y, s, f] of refunds) this.refundAt({ x, y }, s, f);
         sfx.playDismantle();
         this.showRadio(`DISMANTLED ${selectedBlds.length} STRUCTURE(S) — SALVAGED +${refundScrap} SCRAP, +${refundFuel} FUEL.`);
         this.recalcPopulation();
@@ -320,15 +324,29 @@ defineGameMethods({
 
     upgradeCollector(col) {
         if (col.level >= 3) return;
+        if (col.matJob) { sfx.playRadioAck('alert'); this.showRadio('COLLECTOR UPGRADE ALREADY ORDERED — AN ENGINEER IS DELIVERING THE MATERIALS.'); return; }
         const upgScrap = col.level === 1 ? 240 : 380;
         const upgFuel = col.level === 1 ? 70 : 140;
-        if (this.scrap < upgScrap || this.fuel < upgFuel) {
-            this.showRadio('INSUFFICIENT RESOURCES FOR COLLECTOR UPGRADE.');
+        // V13 (resource storage): paid from the connected network, otherwise an engineer delivers the materials
+        const batch = {};
+        const r = this.payOrDeliver(col, upgScrap, upgFuel, 'collector', { level: col.level }, batch);
+        if (!r) {
+            this.showRadio(this.payFailText(batch, 'COLLECTOR UPGRADE'));
             sfx.playRadioAck('alert');
             return;
         }
-        this.scrap -= upgScrap;
-        this.fuel -= upgFuel;
+        if (r === 'job') {
+            sfx.playRadioAck('confirm');
+            this.showRadio(`🚚 COLLECTOR UPGRADE ORDERED — ENGINEER DELIVERY REQUIRED (${upgScrap} SCRAP, ${upgFuel} OIL).`);
+            this.updateSelectionUI();
+            return;
+        }
+        this.statAdd('upgrades', 1);
+        this.applyCollectorLevel(col);
+    },
+
+    // one collector level (shared by the direct purchase and a delivered upgrade)
+    applyCollectorLevel(col) {
         col.level++;
         col.scrapRate = Math.round(col.scrapRate * 1.45);
         col.fuelRate = Math.round(col.fuelRate * 1.45);
@@ -343,14 +361,15 @@ defineGameMethods({
     purchaseUpgrade(uKey) {
         if (this.upgrades[uKey]) return;
         const def = UPGRADE_DEFS[uKey];
-        if (this.scrap < def.scrap || this.fuel < def.fuel) {
-            this.showRadio('INSUFFICIENT SCRAP OR FUEL FOR RESEARCH.');
+        // V13 (resource storage): research is paid from the storage network of the Armory (no delivery)
+        const site = this.researchSite();
+        if (!this.spendAt(site, def.scrap, def.fuel)) {
+            this.showRadio(this.payBlockAt(site, def.scrap, def.fuel) === 'nostorage' ? this.payBlockText('nostorage', 'THE ARMORY') : 'INSUFFICIENT SCRAP OR OIL IN THE ARMORY\'S STORAGE NETWORK FOR RESEARCH.');
             sfx.playRadioAck('alert');
             return;
         }
-        this.scrap -= def.scrap;
-        this.fuel -= def.fuel;
         this.upgrades[uKey] = true;
+        this.statAdd('upgrades', 1);
 
         this.entities.forEach(e => {
             if (e.faction !== 'player') return;
@@ -380,8 +399,9 @@ defineGameMethods({
         const def = isBattalion ? BATTALION_DEFS[unitType] : (isVehicle ? VEHICLE_DEFS[unitType] : UNIT_DEFS[unitType]);
 
         if (bld.queue.length >= 5) return false;
-        if (this.scrap < def.scrap || this.fuel < def.fuel) {
-            this.showRadio('INSUFFICIENT SCRAP OR FUEL.');
+        // V13 (resource storage): production is paid from the storage network connected to the production building
+        if (!this.canAffordAt(bld, def.scrap, def.fuel)) {
+            this.showRadio(this.payBlockAt(bld, def.scrap, def.fuel) === 'nostorage' ? this.payBlockText('nostorage', bld.name.toUpperCase()) : 'INSUFFICIENT SCRAP OR OIL IN THE CONNECTED STORAGE NETWORK.');
             sfx.playRadioAck('alert');
             return false;
         }
@@ -408,8 +428,7 @@ defineGameMethods({
             return false;
         }
 
-        this.scrap -= def.scrap;
-        this.fuel -= def.fuel;
+        if (!this.spendAt(bld, def.scrap, def.fuel)) return false;
         const qItem = { unitType, isVehicle, isBattalion, progress: 0, totalTime: def.buildTime };
         if (def.requiresCore && this.takeHavocCore()) qItem.coreUsed = true;   // V13: consumed now, returned on cancel
         bld.queue.push(qItem);
@@ -425,7 +444,7 @@ defineGameMethods({
         if (!bld || !Array.isArray(bld.queue) || index < 0 || index >= bld.queue.length) return false;
         const [item] = bld.queue.splice(index, 1);
         const def = item.isBattalion ? BATTALION_DEFS[item.unitType] : (item.isVehicle ? VEHICLE_DEFS[item.unitType] : UNIT_DEFS[item.unitType]);
-        if (def && !item.refunded) { item.refunded = true; this.scrap += def.scrap || 0; this.fuel += def.fuel || 0; if (item.coreUsed) this.returnHavocCore(); }   // V13: the HAVOC Core goes back to HQ storage
+        if (def && !item.refunded) { item.refunded = true; this.refundAt(bld, def.scrap || 0, def.fuel || 0); if (item.coreUsed) this.returnHavocCore(); }   // V13: the HAVOC Core goes back to HQ storage
         sfx.playRadioAck('select');
         this.showRadio(`❎ PRODUCTION CANCELLED: ${def ? def.name.toUpperCase() : 'ORDER'}${def ? ` — +${def.scrap} SCRAP${def.fuel ? `, +${def.fuel} FUEL` : ''} REFUNDED` : ''}.`);
         this.recalcPopulation();
@@ -450,6 +469,7 @@ defineGameMethods({
 
     // Deploys one finished production item next to its building (`k` spreads simultaneous spawns apart)
     spawnQueuedItem(bld, item, k = 0) {
+        this.statProduced(item.unitType);   // V13: statistics (one count per item that comes off the line)
         // V11.3 fix: simultaneous (instant) spawns take fixed 24 px lanes (k = 1 left, 2 right, 3 further left …) with only a
         // little jitter, so two troops produced in the same tick can no longer land on top of each other; k = 0 stays centred
         const lane = k ? (k % 2 ? -1 : 1) * Math.ceil(k / 2) : 0;
@@ -537,6 +557,8 @@ defineGameMethods({
 
     // Update 10: work only comes from engineers standing within reach; several cooperate with diminishing returns
     updateConstruction(bld, dt) {
+        // V13 (resource storage): a site whose materials are still being delivered makes no progress
+        if (bld.matJob) { bld.workerCount = 0; bld.buildAssisted = false; return; }
         const n = this.countActiveWorkers(bld);
         bld.workerCount = n;
         bld.buildAssisted = n > 1;
@@ -562,6 +584,9 @@ defineGameMethods({
         this.evictFromFootprint(bld);
         this.evictItemsFromFootprint(bld);   // V11: special items never end up inside a structure
         this._navCheckT = 0;               // collision / nav / wall index pick the finished structure up at once
+        if (bld.matJob) { const j = this.resJob(bld.matJob); if (j) this.dropJobTarget(j, bld.id); bld.matJob = null; }
+        this.resMarkDirty();               // V13 (resource storage): a finished depot joins the storage network
+        if (bld.faction === 'player') this.statAdd('buildingsBuilt', 1);
         this.spawnImpactParticles(bld.x, bld.y, '#3fb950', 12);
         if (bld.type !== 'wall' && bld.type !== 'gate' && !instant) {
             sfx.playRadioAck('build');
@@ -582,26 +607,10 @@ defineGameMethods({
         // Update 5: stored aircraft refuel gradually at the Airbase
         // V13: ... and are rearmed and fully repaired; helicopters LANDED on the Airbase are serviced too (paid, gradual)
         if (bld.type === 'airbase') { this.updateAirbaseService(bld, dt); this.updateBomberPayloadJobs(bld, dt); }   // V13: payload loading / unloading
-        if (bld.type === 'collector') {
-            bld.harvestTimer += dt;
-            if (bld.harvestTimer >= 5.0) {
-                bld.harvestTimer = 0;
-                // Rescued mechanics boost collector output
-                const yieldMult = this.getCollectorYieldMult();
-                const gainS = Math.round(bld.scrapRate * yieldMult);
-                const gainF = Math.round(bld.fuelRate * yieldMult);
-                this.scrap += gainS;
-                this.fuel += gainF;
-                this.particles.push({
-                    x: bld.x,
-                    y: bld.y - 24,
-                    vy: -18,
-                    text: `+${gainS}S +${gainF}F`,
-                    color: '#f2cc60',
-                    life: 1.3,
-                    maxLife: 1.3
-                });
-            }
+        // V13 (resource storage): collectors (and future producers, RESOURCE_PRODUCERS) only produce into a connected
+        // storage network with room — same 5 s cycle and yield (rescued mechanics still boost it)
+        if (this.isResourceProducer(bld)) {
+            this.updateResourceProducer(bld, dt);
             return;
         }
 

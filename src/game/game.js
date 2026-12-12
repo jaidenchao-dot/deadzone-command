@@ -82,8 +82,9 @@ class DeadzoneRTSGame {
         this.districtCheckTimer = 0;
 
         // Economy & Progression
-        this.scrap = 550;
-        this.fuel = 200;
+        // V13 (resource storage): Scrap / Fuel live in storage inventories; the start value waits for the Command Center
+        this._resLoose = { scrap: 550, fuel: 200 };
+        this.resJobs = []; this.nextResJobId = 1;
         this.popUsed = 0;
         this.popMax = 16;
         this.upgrades = { ballistics: false, armor: false };
@@ -111,6 +112,7 @@ class DeadzoneRTSGame {
         initSpritesV13();         // V13: terrain variants & transitions, street-prop weathering (explosion sheets are lazy)
         initSpritesHavoc();       // V13: HAVOC Marines (7 roles + corpses), the HAVOC Equipment Box, HAVOC command icons
         initSpritesBomber();      // V13: bomber payload bombs (napalm / carpet / atomic) and the bomber command icons
+        initSpritesStorage();     // V13 (resource storage): Resource Storage Depot tiers, salvage drops, logistics & statistics icons
         this.bindEvents();
         this.applyVersionLabels();
         this.initPanelToggles();
@@ -231,10 +233,13 @@ class DeadzoneRTSGame {
         this.selectedIds.clear();
         this.controlGroups = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
 
-        this.scrap = Math.round(550 * this.diffMult('startRes'));
-        this.fuel = Math.round(200 * this.diffMult('startRes'));
-        this.savedScrap = this.scrap;
-        this.savedFuel = this.fuel;
+        // V13 (resource storage): the starting stock goes into the new Command Center's built-in store when it is created
+        this._resLoose = { scrap: Math.round(550 * this.diffMult('startRes')), fuel: Math.round(200 * this.diffMult('startRes')) };
+        delete this.savedScrap; delete this.savedFuel;
+        this.resJobs = []; this.nextResJobId = 1;
+        this._resNet = null; this._resNetDirty = true; this._resResv = null; this._placeStat = null;
+        this.resetStats(0);
+        this.closeStatistics(true);
         if (this.settings.infiniteStart && !this.infiniteResources) {
             this.infiniteResources = true;
         }
@@ -412,6 +417,7 @@ class DeadzoneRTSGame {
         const dt = Math.min(0.05, (timestamp - this.lastFrameTime) / 1000 || 0.016);
         this.lastFrameTime = timestamp;
         this.tickFps(timestamp);   // V13: FPS readout (real frames, not simulation ticks)
+        this.tickPlayTime(timestamp);   // V13 (resource storage): real active play time (statistics)
 
         try {
             this.applyInfiniteResources();
@@ -430,6 +436,7 @@ class DeadzoneRTSGame {
             if (this.tacOpen) this.renderTacticalMap();   // V11: planning map (only while open)
             if (this.techOpen) this.refreshTechTree();    // V11.4: research screen (only while open, redrawn only on change)
             if (this.payloadOpen) this.refreshPayloadModal();   // V13: Airbase payload screen (job progress, resources; signature-gated)
+            if (this.statsOpen) this.refreshStatistics();       // V13 (resource storage): statistics screen (only while open, signature-gated)
         } catch (err) {
             // Safety net only — errors are still reported to the console instead of silently freezing the game.
             console.error('[DEADZONE] Frame error:', err);
@@ -443,7 +450,7 @@ class DeadzoneRTSGame {
         // V11.2: edge scrolling removed — the cursor touching a screen edge (or a UI panel beside it) never moves the
         // camera; keyboard, minimap, middle-drag panning and zoom are the camera controls. While the Tactical Map is
         // open its own WASD camera takes the keys.
-        if (!this.tacOpen && !this.techOpen && !this.logsOpen) {
+        if (!this.tacOpen && !this.techOpen && !this.logsOpen && !this.statsOpen) {
             if (this.keys['ArrowUp'] || this.keys['KeyW']) this.cam.y -= camSpeed;
             if (this.keys['ArrowDown'] || this.keys['KeyS']) this.cam.y += camSpeed;
             if (this.keys['ArrowLeft'] || this.keys['KeyA']) this.cam.x -= camSpeed;
@@ -654,6 +661,9 @@ class DeadzoneRTSGame {
         this.updateFireZones(dt);
         this.updateAtomicBlasts(dt);
         this.updateRadZones(dt);
+        // V13 (resource storage): engineer material deliveries (dispatcher) & statistics
+        this.updateResLogistics(dt);
+        this.tickPopPeak();
         // V11.7: Laser Turret burning (DoT + limited contact spread) and fading beams
         this.updateBurning(dt);
         this.updateBeams(dt);

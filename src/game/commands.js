@@ -408,10 +408,11 @@ defineGameMethods({
                 if (queue) this.issueOrders([sv], { kind: 'gotransfer', targetId: targetEnt.id }, true);
                 else this.startTransferTo(sv, targetEnt);
             } else {
-                this.issueOrders(mobile, { kind: 'resupply', targetId: targetEnt.id }, queue);
+                const nRun = this.issueOrders(mobile, { kind: 'resupply', targetId: targetEnt.id }, queue);
                 this.pings.push({ x: targetEnt.x, y: targetEnt.y, color: '#f2cc60', life: 0.6 });
-                sfx.playRadioAck('confirm');
-                this.showRadio(`📦 SUPPLY RUN TO ${targetEnt.name.toUpperCase()}${queue ? ' QUEUED' : ''}.`);
+                sfx.playRadioAck(nRun || queue ? 'confirm' : 'alert');
+                if (!nRun && !queue && mobile.every(u => u.cargoMode === 'resource')) this.showRadio('🚚 RESOURCE MODE — SWITCH THE TRUCK TO SUPPLY MODE [G] TO RESUPPLY TROOPS.');   // V13
+                else this.showRadio(`📦 SUPPLY RUN TO ${targetEnt.name.toUpperCase()}${queue ? ' QUEUED' : ''}.`);
             }
             return;
         }
@@ -525,6 +526,13 @@ defineGameMethods({
             return;
         }
 
+        // V13 (resource storage): salvage -> Resource Mode trucks recover it; a storage node -> Resource Mode trucks load /
+        // unload there, engineers carrying spare materials return them
+        if (targetEnt && (targetEnt.category === 'resdrop' || this.isStorageNode(targetEnt)) && this.resRightClick(mobile, targetEnt, queue)) {
+            this.pings.push({ x: targetEnt.x, y: targetEnt.y, color: '#f2cc60', life: 0.6 });
+            return;
+        }
+
         // 3. Right-click Supply Crate -> Scavenge
         if (targetEnt && targetEnt.category === 'crate') {
             this.issueOrders(mobile, { kind: 'scavenge', targetId: targetEnt.id }, queue);
@@ -539,10 +547,12 @@ defineGameMethods({
             const engs = mobile.filter(u => u.type === 'engineer');
             if (engs.length) {
                 const def = BUILDING_DEFS.collector;
-                if (this.scrap >= def.scrap) {
-                    this.scrap -= def.scrap;
+                const pay = this.planSitePayment(targetEnt.x, targetEnt.y, def.scrap, def.fuel || 0, def.size * TILE_SIZE / 2);   // V13: network or engineer delivery
+                if (pay.mode) {
+                    if (pay.mode === 'direct') this.spendAt(targetEnt, def.scrap, def.fuel || 0);
                     const col = this.createBuilding('collector', targetEnt.x, targetEnt.y, true);
                     this.startConstruction(col);
+                    if (pay.mode === 'deliver') this.payOrDeliver(col, def.scrap, def.fuel || 0, 'build', null, {});
                     col.depotId = targetEnt.id;
                     col.scrapRate = targetEnt.scrapRate;
                     col.fuelRate = targetEnt.fuelRate;
@@ -695,6 +705,7 @@ defineGameMethods({
         if (u.fd) { if (this.fdReleaseClaims) this.fdReleaseClaims(u); u.fd.job = null; u.fd.status = u.zone ? 'WAITING' : 'NO ZONE'; }
         u.installItemId = null; u.storeItemId = null;
         if (u.type === 'bomber' && u.category === 'vehicle') { u.bombRun = null; u.volley = null; }   // V13: aborts a bombing mission / the rest of a volley (unreleased bombs stay aboard)
+        this.onResStop(u);   // V13 (resource storage): leaves a material delivery (keeps what it carries); truck loading ends with the state
         this.clearOrders(u);
         u.strictTargetId = null;
         u.state = 'idle';

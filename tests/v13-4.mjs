@@ -202,8 +202,9 @@ await run('Section 4: altitude — climb, limits, vision, zombie detection, own-
     g.setBomberAltitude([b], -99000);
     o['min 2,000 m'] = b.altTgt === 2000;
     const vis = (a) => { b.altM = a; return g.entityVision(b); };
-    o['vision = V x (16000 - A) / 11000 (full at 5,000 m)'] = Math.abs(vis(5000) - b.vision) < 0.01 && Math.abs(vis(10500) - b.vision * 0.5) < 0.01 && Math.abs(vis(2000) - b.vision * 14000 / 11000) < 0.01;
-    o['no ground vision at 16,000 m'] = vis(16000) === 0;
+    // V13 (resource storage): above 5,000 m the vision now shrinks smoothly to about one tile (32 px) at 16,000 m
+    o['vision: full at 5,000 m, V x (16000 - A) / 11000 below it, smooth from 5,000 m to 16,000 m'] = Math.abs(vis(5000) - b.vision) < 0.01 && Math.abs(vis(10500) - (32 + (b.vision - 32) * 0.5)) < 0.01 && Math.abs(vis(2000) - b.vision * 14000 / 11000) < 0.01 && vis(8000) < vis(7000) && vis(7000) < vis(6000);
+    o['about 32 px of ground vision at 16,000 m'] = vis(16000) === BOMBER_ALT.minVision && BOMBER_ALT.minVision === 32;
     // detection
     const sp = g.createZombie('spitter', b.x + 60, b.y + 40, false); sync();
     b.altM = 5000; const seen5 = g.findNearestHostile(sp, 400, true) === b;

@@ -228,8 +228,18 @@ defineGameMethods({
                 return;
             }
             if (Math.hypot(crate.x - ent.x, crate.y - ent.y) <= ent.radius + crate.radius + 10) {
-                this.scrap += crate.scrapValue;
-                this.fuel += crate.fuelValue;
+                // V13 (resource storage): the contents go into storage (the network covering the crate first, otherwise the
+                // nearest one with room); what does not fit stays in the crate
+                const got = this.depositIncome(crate.x, crate.y, crate.scrapValue, crate.fuelValue);
+                crate.scrapValue = Math.max(0, Math.round((crate.scrapValue - got.scrap) * 100) / 100);
+                crate.fuelValue = Math.max(0, Math.round((crate.fuelValue - got.fuel) * 100) / 100);
+                if (crate.scrapValue >= 0.5 || crate.fuelValue >= 0.5) {
+                    ent.state = 'idle'; ent.targetId = null;
+                    sfx.playRadioAck('alert');
+                    this.showRadio(`STORAGE FULL — ${Math.round(got.scrap)} SCRAP, ${Math.round(got.fuel)} FUEL STORED; ${Math.round(crate.scrapValue)} SCRAP, ${Math.round(crate.fuelValue)} FUEL LEFT IN THE CRATE. BUILD OR UPGRADE A STORAGE DEPOT.`);
+                    return;
+                }
+                crate.scrapValue = Math.round(got.scrap); crate.fuelValue = Math.round(got.fuel);   // what was recovered (message below)
                 this.particles.push({
                     x: crate.x, y: crate.y - 12, vy: -22,
                     text: `+${crate.scrapValue} SCRAP +${crate.fuelValue} FUEL`,
@@ -252,6 +262,10 @@ defineGameMethods({
         if (ent.state === 'pickup' && ent.targetId) { if (this.updatePickupOrder(ent, dt)) return; }
         if (ent.state === 'storeitem' && ent.targetId) { if (this.updateStoreItemOrder(ent, dt)) return; }
         if (ent.state === 'install' && ent.targetId) { if (this.updateInstallOrder(ent, dt)) return; }
+
+        // V13 (resource storage): material deliveries for upgrades, and spare materials walked back into storage
+        if (ent.state === 'matrun') { if (this.updateMatRunState(ent, dt)) return; }
+        if (ent.state === 'matreturn') { if (this.updateMatReturn(ent, dt)) return; }
 
         // Update 10: engineers physically build blueprints (one site at a time; queued sites follow in order)
         if (ent.state === 'build' && ent.targetId) {

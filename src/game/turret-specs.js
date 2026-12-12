@@ -85,22 +85,27 @@ defineGameMethods({
     specializeTurrets(blds, key) {
         const s = TURRET_SPECS[key];
         if (!s) return 0;
-        const list = (blds || []).filter(b => this.canSpecializeTurret(b));
+        const list = (blds || []).filter(b => this.canSpecializeTurret(b) && !b.matJob);   // V13: a conversion being delivered is skipped
         if (!list.length) { sfx.playRadioAck('alert'); this.showRadio('NO SELECTED TURRET CAN BE SPECIALIZED (FINISHED, UNSPECIALIZED TURRETS ONLY).'); return 0; }
-        let n = 0;
+        let n = 0, d = 0;
+        const batch = {};
         for (const b of list) {
-            if (this.scrap < s.scrap || this.fuel < s.fuel) break;
-            this.scrap -= s.scrap; this.fuel -= s.fuel;
+            // V13 (resource storage): connected network first, otherwise an engineer delivers the parts
+            const r = this.payOrDeliver(b, s.scrap, s.fuel, 'turret', { key }, batch);
+            if (!r) break;
+            if (r === 'job') { d++; continue; }
+            this.statAdd('upgrades', 1);
             b.spec = key;
             this.applyTurretSpec(b, true);
             this.spawnImpactParticles(b.x, b.y, '#f2cc60', 10);
             n++;
         }
-        if (!n) { sfx.playRadioAck('alert'); this.showRadio(`INSUFFICIENT SCRAP OR FUEL FOR THE ${s.short} TURRET (${s.scrap} SCRAP, ${s.fuel} FUEL).`); return 0; }
-        sfx.playRadioAck('build');
-        this.showRadio(`⬆ ${n} TURRET${n > 1 ? 'S' : ''} CONVERTED — ${s.name.toUpperCase()} (${n * s.scrap} SCRAP, ${n * s.fuel} FUEL).`);
+        if (!n && !d) { sfx.playRadioAck('alert'); this.showRadio(batch.why === 'noeng' ? this.payFailText(batch, `${s.short} TURRET`) : `INSUFFICIENT SCRAP OR FUEL FOR THE ${s.short} TURRET (${s.scrap} SCRAP, ${s.fuel} FUEL).`); return 0; }
+        sfx.playRadioAck(n ? 'build' : 'confirm');
+        const del = d ? `🚚 ${d} TURRET(S) OUTSIDE THE STORAGE NETWORK — ENGINEER DELIVERY REQUIRED, CONVERTED ON ARRIVAL.` : '';
+        this.showRadio(n ? `⬆ ${n} TURRET${n > 1 ? 'S' : ''} CONVERTED — ${s.name.toUpperCase()} (${n * s.scrap} SCRAP, ${n * s.fuel} FUEL).${del ? ' ' + del : ''}` : del);
         this.updateSelectionUI();
-        return n;
+        return n + d;
     },
 
     // one-line weapon summary for tooltips / the selection card

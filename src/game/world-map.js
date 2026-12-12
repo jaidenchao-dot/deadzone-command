@@ -389,8 +389,7 @@ defineGameMethods({
                     d.status = 'reclaimed';
                     changed = true;
                     if (!silent) {
-                        this.scrap += d.rewardScrap;
-                        this.fuel += d.rewardFuel;
+                        { const hq = this.resHq(); this.depositIncome(hq ? hq.x : (x1 + x2) / 2, hq ? hq.y : (y1 + y2) / 2, d.rewardScrap, d.rewardFuel); }   // V13: reward into storage
                         const cx = (x1 + x2) / 2;
                         const cy = (y1 + y2) / 2;
                         this.particles.push({

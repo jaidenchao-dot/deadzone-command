@@ -227,7 +227,7 @@ defineGameMethods({
             // Player gets kill credit & scrap bounty; zombies killed by bandits/militia don't pay out
             if (byPlayer) {
                 this.kills++;
-                if (ent.scrapReward) this.scrap += ent.scrapReward;
+                if (ent.scrapReward) this.depositIncome(ent.x, ent.y, ent.scrapReward, 0);   // V13: into storage (covering network first)
             }
             // Update 10.1: a smaller blood splash under the body (the corpse itself replaces the V9 puddle)
             this.decals.push({ x: ent.x, y: ent.y, radius: ent.radius * (ent.category === 'hive' ? 0.9 : 0.55), color: 'rgba(92, 24, 34, 0.5)' });
@@ -262,6 +262,12 @@ defineGameMethods({
                 this.updateDistrictStates(false);
             }
         } else if (ent.faction === 'player') {
+            // V13 (resource storage): a destroyed storage node spills its stock as salvage, a destroyed truck / engineer
+            // drops what it carried; deliveries re-plan; statistics
+            this.statLoss(ent);
+            if (ent.category === 'building' && (ent.type === 'storage' || ent.type === 'hq')) this.onStorageNodeLost(ent, 'destroyed');
+            if (ent.res && ent.category !== 'building') this.onResCarrierLost(ent);
+            if (ent.category === 'building') this.resMarkDirty();
             // Update 10: fortification consequences & queue hygiene
             if (ent.category === 'building' && ent.type === 'wall') this.onWallDestroyed(ent);
             if (ent.category === 'building' && ent.type === 'turret' && ent.mountedOn) { const w = this.getEntityById(ent.mountedOn); if (w && w.mountedTurret === ent.id) w.mountedTurret = null; }
@@ -286,7 +292,7 @@ defineGameMethods({
             if (ent.category === 'merc') {
                 if (byPlayer) {
                     this.mercKills++;
-                    this.scrap += 10;
+                    this.depositIncome(ent.x, ent.y, 10, 0);
                 }
                 this.decals.push({ x: ent.x, y: ent.y, radius: ent.radius * 0.55, color: 'rgba(110, 30, 26, 0.5)' });
                 if (this.decals.length > 140) this.decals.shift();

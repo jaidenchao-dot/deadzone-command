@@ -157,10 +157,14 @@ defineGameMethods({
         if (type === 'wall') { bld.occupants = []; bld.mountedTurret = null; bld.orient = (rotation % 2) ? 'v' : 'h'; bld.tier = 0; }   // V11.2: upgrade tier
         if (type === 'gate') bld.tier = 0;                 // V11.3: gate upgrade tier (GATE_UPGRADES)
         if (type === 'housing') bld.tier = 0;              // V11.3: Barracks Housing capacity upgrades
+        if (type === 'storage') { bld.tier = 0; bld.res = { scrap: 0, fuel: 0 }; }   // V13 (resource storage): depot inventory & capacity tier
+        if (type === 'hq') bld.res = { scrap: 0, fuel: 0 };                          // V13 (resource storage): the Command Center's built-in store
         if (type === 'turret') { bld.mountedOn = null; this.initMagazine(bld); }
         if (type === 'artillery') { bld.holdFire = false; bld.tier = 0; bld.barrel = 0; }   // V11: Hold Fire toggle; V11.3: upgrade tier & next barrel of the twin mount
         if (def.elevated) bld.elevated = true;
         this.entities.push(bld);
+        if (type === 'hq') this.initHqStorage(bld);   // takes the starting stock assigned before the HQ existed
+        if (type === 'storage' || type === 'hq') this.resMarkDirty();
         return bld;
     },
 

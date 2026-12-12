@@ -302,6 +302,19 @@
     </div>
 </div>
 
+<!-- V13 (resource storage): STATISTICS — campaign record (Control Panel). Built by statistics.js. -->
+<div id="stats-modal" style="display:none;">
+    <div id="stats-frame">
+        <div id="stats-head">
+            <span class="stats-title" data-px-icon="statistics">STATISTICS</span>
+            <span class="stats-spacer"></span>
+            <button id="btn-stats-close" class="tactical-btn" data-px-icon="close" title="Close Statistics [Q / Esc]"><span class="px-txt">CLOSE [Q]</span></button>
+        </div>
+        <div id="stats-body"></div>
+        <div id="stats-note"></div>
+    </div>
+</div>
+
 <!-- V13: DATA LOGS — intelligence archive (Control Panel). Entries come from DATA_LOGS in data-logs.js (none yet). -->
 <div id="logs-modal" style="display:none;">
     <div id="logs-frame">
@@ -367,6 +380,7 @@
     <script src="src/engine/ui-icons.js"></script>
     <script src="src/engine/sprites-havoc.js"></script>
     <script src="src/engine/sprites-bomber.js"></script>
+    <script src="src/engine/sprites-storage.js"></script>
     <script src="src/game/game.js"></script>
     <!-- Update 10 systems -->
     <!-- Update 10.1 systems -->
@@ -425,6 +439,9 @@
     <script src="src/game/bomber-payloads.js"></script>
     <script src="src/game/bomber-effects.js"></script>
     <script src="src/game/dismantle-confirm.js"></script>
+    <script src="src/game/resource-network.js"></script>
+    <script src="src/game/resource-logistics.js"></script>
+    <script src="src/game/statistics.js"></script>
     <script src="src/main.js"></script>
 </body>
 </html>

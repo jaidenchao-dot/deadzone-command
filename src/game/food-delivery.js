@@ -102,9 +102,9 @@ defineGameMethods({
         const out = [];
         for (const e of this.entities) {
             if (e.faction !== 'player' || e._removed) continue;
-            if (e.supply && e.inventory && e.inventory.food >= 1 && this.inZone(u.zone, e.x, e.y)) out.push(e);
+            if (e.supply && e.cargoMode !== 'resource' && e.inventory && e.inventory.food >= 1 && this.inZone(u.zone, e.x, e.y)) out.push(e);   // V13: Resource Mode keeps its supplies sealed
             else if (e.category === 'building' && e.type === 'hq' && !e.underConstruction && this.inZone(u.zone, e.x, e.y) &&
-                (this.infiniteResources || this.scrap >= AMMO_DEFS.food.scrap)) out.push(e);
+                this.canAffordAt(e, AMMO_DEFS.food.scrap, 0)) out.push(e);   // V13: paid from the HQ's storage network
         }
         return out;
     },
@@ -151,8 +151,8 @@ defineGameMethods({
                     src.inventory.food -= n;
                 } else if (src.type === 'hq') {
                     const price = AMMO_DEFS.food.scrap;
-                    n = this.infiniteResources ? room : Math.min(room, Math.floor(this.scrap / price));
-                    if (!this.infiniteResources) this.scrap = Math.max(0, this.scrap - n * price);
+                    n = this.infiniteResources ? room : Math.min(room, Math.floor(this.resAvailAt(src).scrap / price));
+                    if (n > 0 && !this.spendAt(src, n * price, 0)) n = 0;
                 }
                 u.foodCargo += n;
                 if (n > 0) {

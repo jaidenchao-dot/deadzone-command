@@ -252,6 +252,8 @@ defineGameMethods({
 
     transformInfected(ent, alreadyRemoved = false) {
         if (!alreadyRemoved) this.removeEntityQuiet(ent);
+        // V13 (resource storage): carried materials fall to the ground; the soldier counts as lost
+        if (ent.faction === 'player') { this.onResCarrierLost(ent); this.statLoss(ent); }
         if (ent.itemIds && ent.itemIds.length) this.dropItemsOnDeath(ent);   // V11: the turned soldier drops its gear
         const heavy = ent.type === 'heavy' || ent.type === 'gunner';
         const zType = heavy && Math.random() < 0.4 ? 'brute' : (Math.random() < 0.25 ? 'runner' : 'walker');

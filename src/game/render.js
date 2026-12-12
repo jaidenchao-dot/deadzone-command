@@ -439,6 +439,7 @@ defineGameMethods({
         }
         // 9b. V11: artillery ranges, fire mission markers, radio coverage of selected operators, HQ deploy ring
         this.renderFireSupportOverlay(ctx);
+        this.renderStorageOverlay(ctx);   // V13 (resource storage): storage ranges / links / collector connections (selection or placement only)
         // 9c. V11: A-10 gun runs (jet, tracers, strafed strip) and the strike-point preview
         this.renderAirstrikes(ctx);
         this.renderHavocOverlays(ctx);   // V13: Bulwark discharges, Obliteration targeting sheaf
@@ -607,6 +608,14 @@ defineGameMethods({
                 ctx.lineWidth = 2;
                 ctx.fillRect(gx - half, gy - half, def.size * TILE_SIZE, def.size * TILE_SIZE);
                 ctx.strokeRect(gx - half, gy - half, def.size * TILE_SIZE, def.size * TILE_SIZE);
+                // V13 (resource storage): how this structure would be paid for at this spot
+                const rs = this.placementResStatus(this.buildPlacementType, gx, gy);
+                if (rs) this.drawPlacementResLabel(ctx, rs, gx, gy + half + 14);
+            }
+            if (this.isDragBuilding && this.dragBuildTiles.length > 0) {
+                const t0 = this.dragBuildTiles[this.dragBuildTiles.length - 1];
+                const rs = this.placementResStatus(this.buildPlacementType, t0.x, t0.y);
+                if (rs) this.drawPlacementResLabel(ctx, rs, t0.x, t0.y + half + 14);
             }
         }
 

@@ -140,7 +140,7 @@ defineGameMethods({
     entityVision(ent) {
         if (ent.category === 'building' && ent.underConstruction) return Math.min(ent.vision, 120);
         if (ent.onWall) return ent.vision * WALL_VISION_BONUS;
-        if (ent.type === 'bomber' && ent.category === 'vehicle' && ent.isAir) return ent.vision * this.bomberVisionFactor(ent);   // V13: altitude (16,000 m sees nothing)
+        if (ent.type === 'bomber' && ent.category === 'vehicle' && ent.isAir) return this.bomberVision(ent);   // V13: altitude (16,000 m keeps ~1 tile)
         return ent.vision;
     },
 

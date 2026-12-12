@@ -236,7 +236,7 @@ await run('Section 6: command grid never overlaps — helicopter with a flare ke
     const live = all.filter(b => !b.classList.contains('empty'));
     // V11.5: the action panel lists commands in exactly two columns (no filler buttons) and scrolls when needed
     const nCols = (el) => getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length;
-    o['engineer: 16 commands (12 structures incl. HOUSING + stop / hold / pursue / strict) in the two-column action panel'] = live.length === 16 && all.length === 16 && nCols(grid) === 2;
+    o['engineer: 17 commands (13 structures incl. HOUSING and, since V13, STORAGE DEPOT + stop / hold / pursue / strict) in the two-column action panel'] = live.length === 17 && all.length === 17 && nCols(grid) === 2;
     o['HOUSING [C] is among them with its population bonus in the label'] = !!document.querySelector('.cmd-btn[data-hotkey="C"]') && document.querySelector('.cmd-btn[data-hotkey="C"]').textContent.includes('HOUSING');
     o['every engineer command of V11.2 is still there (collector, barracks, battalion HQ, motor pool, armory, artillery, silo, turret, wall, gate, watchtower)'] = ['R', 'B', 'N', 'M', 'Y', 'Z', 'I', 'T', 'L', 'G', 'O'].every(k => !!document.querySelector('.cmd-btn[data-hotkey="' + k + '"]'));
     const r2 = live.map(b => b.getBoundingClientRect());
@@ -596,7 +596,7 @@ await run('Sections 13-14: heavy ammunition capacity & automatic HQ resupply', {
     for (let i = 0; i < 1200 && (g.supplyVehicleNeedsRefill(sv) || g.supplyVehicleNeedsRefill(sv2)); i++) { g.updateSupplyVehicle(sv, 0.05); g.updateSupplyVehicle(sv2, 0.05); }
     const expect = Math.ceil(g.planTarget(sv, 'rifle') * AMMO_DEFS.rifle.scrap) + AMMO_ORDER.reduce((a, t) => a + g.planTarget(sv2, t) * AMMO_DEFS[t].scrap, 0);
     o['two vehicles restock side by side; the total charged equals the sum of what each one loaded'] = !g.supplyVehicleNeedsRefill(sv) && !g.supplyVehicleNeedsRefill(sv2) && Math.abs((s3 - g.scrap) - expect) <= 6;
-    o['with Infinite Resources the restock is free'] = (() => { g.infiniteResources = true; g.applyInfiniteResources(); sv2.inventory.rockets = 0; for (let i = 0; i < 100; i++) { g.applyInfiniteResources(); g.updateSupplyVehicle(sv2, 0.05); } g.applyInfiniteResources(); const ok = sv2.inventory.rockets === 24 && g.scrap === 999999; g.infiniteResources = false; g.scrap = 100000; return ok; })();
+    o['with Infinite Resources the restock is free'] = (() => { const sInf = g.scrap; g.infiniteResources = true; g.applyInfiniteResources(); sv2.inventory.rockets = 0; for (let i = 0; i < 100; i++) { g.applyInfiniteResources(); g.updateSupplyVehicle(sv2, 0.05); } g.applyInfiniteResources(); const ok = sv2.inventory.rockets === 24 && Math.abs(g.scrap - sInf) < 1e-6; g.infiniteResources = false; g.scrap = 100000; return ok; })();
     o['when the HQ cannot pay, the restock pauses and retries instead of creating supplies'] = (() => { g.scrap = 0; g.fuel = 0; sv2.inventory.rockets = 0; sv2._hqT = 0; for (let i = 0; i < 100; i++) g.updateSupplyVehicle(sv2, 0.05); const ok = sv2.inventory.rockets === 0 && g.scrap === 0; g.scrap = 100000; g.fuel = 100000; return ok; })();
     // manual refill buttons use the same radius
     g.selectedIds.clear(); g.selectedIds.add(sv.id); g.updateCommandGrid();

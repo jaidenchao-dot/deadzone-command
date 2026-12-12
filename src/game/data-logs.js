@@ -78,6 +78,7 @@ defineGameMethods({
         this.bindDataLogs();
         if (this.tacOpen) this.closeTacticalMap();
         if (this.techOpen) this.closeTechTree(true);
+        if (this.statsOpen) this.closeStatistics(true);   // V13 (resource storage): one full screen at a time
         // battlefield commands in progress do not carry into the archive, and the camera stops scrolling under it
         this.cancelPendingAction();
         WASD_CODES.forEach(k => { this.keys[k] = false; });

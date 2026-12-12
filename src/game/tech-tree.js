@@ -70,8 +70,9 @@ defineGameMethods({
         if (node.kind === 'building') return { state: 'locked', missing, affordable: false, why: `BUILD AN ${this.techName(node).toUpperCase()} WITH A COMBAT ENGINEER` };
         if (missing.length) return { state: 'locked', missing, affordable: false, why: 'REQUIRES ' + missing.map(n => this.techName(n).toUpperCase()).join(', ') };
         const c = this.techCost(node);
-        const affordable = !!c && this.scrap >= c.scrap && this.fuel >= c.fuel;
-        return { state: 'available', missing, affordable, why: affordable ? 'AVAILABLE' : 'NOT ENOUGH SCRAP OR FUEL' };
+        const site = this.researchSite();   // V13 (resource storage): research pays from the Armory's storage network
+        const affordable = !!c && this.canAffordAt(site, c.scrap, c.fuel);
+        return { state: 'available', missing, affordable, why: affordable ? 'AVAILABLE' : (this.payBlockAt(site, c ? c.scrap : 0, c ? c.fuel : 0) === 'nostorage' ? 'ARMORY HAS NO STORAGE CONNECTION' : 'NOT ENOUGH SCRAP OR FUEL') };
     },
 
     techProgress() {
@@ -144,6 +145,7 @@ defineGameMethods({
         if (!modal) return false;
         if (this.tacOpen) this.closeTacticalMap();
         if (this.logsOpen) this.closeDataLogs(true);   // V13: one full screen at a time
+        if (this.statsOpen) this.closeStatistics(true);
         // battlefield commands in progress do not carry into the research screen, and the camera stops scrolling under it
         this.cancelPendingAction();
         WASD_CODES.forEach(k => { this.keys[k] = false; });
@@ -227,7 +229,7 @@ defineGameMethods({
     refreshTechTree() {
         if (!this.techOpen) return;
         const states = TECH_TREE.map(n => this.techState(n));
-        const sig = states.map(s => s.state[0] + (s.affordable ? 1 : 0)).join('') + '|' + this._techSel + '|' + Math.floor(this.scrap) + '|' + Math.floor(this.fuel);
+        const sig = states.map(s => s.state[0] + (s.affordable ? 1 : 0)).join('') + '|' + this._techSel + '|' + this.resStr(this.resAvailAt(this.researchSite()));
         if (sig === this._techSig) return;
         this._techSig = sig;
         const stage = document.getElementById('tech-stage');
@@ -248,7 +250,7 @@ defineGameMethods({
         const prog = document.getElementById('tech-progress');
         if (prog) prog.textContent = `${tp.done}/${tp.total} RESEARCHED`;
         const res = document.getElementById('tech-res');
-        if (res) res.textContent = this.cheatOn('infiniteResources') ? 'SCRAP ∞ · FUEL ∞' : `SCRAP ${Math.floor(this.scrap)} · FUEL ${Math.floor(this.fuel)}`;
+        if (res) { const a = this.resAvailAt(this.researchSite()); res.textContent = this.infiniteResources ? 'SCRAP ∞ · FUEL ∞' : `ARMORY NETWORK: SCRAP ${Math.floor(a.scrap)} · FUEL ${Math.floor(a.fuel)}`; }
         this.renderTechInspector();
     },
 
@@ -274,7 +276,8 @@ defineGameMethods({
             add('ti-head', 'COST');
             const row = add('ti-cost', '');
             const paid = st.state === 'done';
-            row.innerHTML = `<span class="${paid || this.scrap >= c.scrap ? 'ok' : 'short'}">${c.scrap} SCRAP</span> · <span class="${paid || this.fuel >= c.fuel ? 'ok' : 'short'}">${c.fuel} FUEL</span>${paid ? ' <span class="ok">(PAID)</span>' : ''}`;
+            const av = this.resAvailAt(this.researchSite());
+            row.innerHTML = `<span class="${paid || av.scrap >= c.scrap ? 'ok' : 'short'}">${c.scrap} SCRAP</span> · <span class="${paid || av.fuel >= c.fuel ? 'ok' : 'short'}">${c.fuel} FUEL</span>${paid ? ' <span class="ok">(PAID)</span>' : ''}`;
         }
         add('ti-head', 'REQUIRES');
         const reqs = (node.requires || []).map(k => this.techNode(k)).filter(Boolean);
