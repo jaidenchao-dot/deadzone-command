@@ -84,6 +84,7 @@ defineGameMethods({
             if (n > 0) parts.push(`<span style="color:#ffa657">⛏ DISMANTLING ${pct}% — ${Math.ceil((D.t - (D.p || 0)) / this.constructionRate(n))}s LEFT · ${n} ENGINEER${n > 1 ? 'S' : ''} WORKING</span>`);
             else parts.push(`<span style="color:#d29922">⛏ MARKED FOR DISMANTLING ${pct}% — ${this.dismantleAssigned(ent) ? 'ENGINEER ON THE WAY' : 'AWAITING AN ENGINEER'} · CANCEL [X]</span>`);
         }
+        parts.push(...this.worldStatusParts(ent));   // V14 (world update): ruins of the old base, rooftop position, survivor groups
         parts.push(...this.resStatusParts(ent));
         parts.push(...this.railStatusParts(ent));   // V14: train mode / destination / transfers / waiting reasons   // V13 (resource storage): storage / network / delivery / carry / truck cargo
         if (ent.infected) {

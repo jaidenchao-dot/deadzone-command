@@ -357,7 +357,9 @@ defineGameMethods({
             // V13 (resource storage): network / reservation caches, stash fields & screens (inventories live on the entities,
             // deliveries in resJobs, statistics in stats — all saved)
             '_resNet', '_resNetDirty', '_resResv', '_resVer', '_resJobVer', '_resNetVer', '_resLoose', '_resLegacy', '_resRestoring', '_resDispT',
-            '_placeStat', '_resTot', 'statsOpen', '_statsSig', '_statsBound', '_playTs', '_exploreCache']);
+            '_placeStat', '_resTot', 'statsOpen', '_statsSig', '_statsBound', '_playTs', '_exploreCache',
+            // V14 (world update): caches / timers rebuilt at runtime (roofCamps, roamGroups, worldEnc, startBase ARE saved)
+            'wallVisF', '_hives', '_hivesAt', '_opIdx', '_encT', '_raidT', 'railBoardFx']);
         const state = {};
         for (const key of Object.keys(this)) {
             if (skip.has(key)) continue;
@@ -611,6 +613,7 @@ defineGameMethods({
         this._navKey = null;
         this.buildNavGrid(true);
         this.rebuildWallIndex();
+        this.validateRoofUnits();   // V14 (world update): rooftop units of a roof that no longer stands come down safely
         this.resizeCanvas();
         this.recalcPopulation();
         this.updateFogOfWar();

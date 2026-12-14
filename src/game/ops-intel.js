@@ -97,6 +97,25 @@ defineGameMethods({
                 title: op.contacted ? `${op.name} — the armed survivors joined your command.` : `${op.name} — armed survivors holding out. Move any unit close to make contact.`
             });
         }
+        // V14 (world update): stranded rooftop survivors and roaming groups the player has found
+        for (const rc of (this.roofCamps || [])) {
+            if (!rc.discovered || rc.lost) continue;
+            rows.push({
+                key: 'r' + rc.id + (rc.contacted ? 'c' : ''), cls: 'surv' + (rc.contacted ? ' ok' : ''), group: 'ROOFTOPS',
+                x: rc.x, y: rc.y, main: `🏢 ${rc.name.toUpperCase()}`, tag: rc.contacted ? 'REACHED' : 'STRANDED',
+                title: rc.contacted ? `${rc.name} — reached; the survivors joined your command.` : `${rc.name} — survivors stranded on the roof. Right-click the roof with infantry: they climb the stairwell and make contact.`
+            });
+        }
+        for (const g of (this.roamGroups || [])) {
+            if (!g.discovered) continue;
+            const lead = this.getEntityById(g.leaderId);
+            if (!lead) continue;
+            rows.push({
+                key: 'g' + g.id + g.mode, cls: 'surv', group: 'ROAMING',
+                x: lead.x, y: lead.y, main: `${g.kind === 'civ' ? '👥' : '🛡'} ${g.name.toUpperCase()} (${g.memberIds.length})`, tag: g.kind === 'civ' ? (g.mode === 'flee' ? 'FLEEING' : 'CIVILIANS') : (g.mode === 'fight' ? 'FIGHTING' : (g.mode === 'retreat' ? 'FALLING BACK' : 'MILITIA')),
+                title: g.kind === 'civ' ? `${g.name} — civilians on the move. Reach them with any unit and they join you.` : `${g.name} — friendly militia patrol. They fight small groups of infected on their own and avoid hordes.`
+            });
+        }
         for (const snap of this.knownStructures ? this.knownStructures.values() : []) {
             if (snap.category !== 'shelter') continue;
             const live = this.getEntityById(snap.id);
@@ -111,14 +130,24 @@ defineGameMethods({
     },
 
     tacIntelMercs() {
+        // V14 (world update): grouped by kind of territory — OUTPOST / FORTRESS / COMMUNITY (discovered ones only)
+        const order = { OUTPOST: 0, FORTRESS: 1, COMMUNITY: 2 };
+        const blurb = {
+            OUTPOST: 'Scrap barricades, a watchtower and a stronghold that sends reinforcements.',
+            FORTRESS: 'Level-2 walls, gun emplacements and a barracks. Raids your positions once the war drags on.',
+            COMMUNITY: 'Level-3 walls, guarded entrances, patrols and armoured cars. The strongest mercenary territory; raids too.'
+        };
         return (this.mercCamps || []).filter(c => c.discovered).map(camp => {
             const alive = camp.knownAlive !== false;
+            const kind = this.mercVariantLabel(camp);
+            const raiding = alive && camp.raid && camp.raid.warned;
             return {
-                key: 'm' + camp.id + (alive ? '' : 'x'), cls: 'merc' + (alive ? '' : ' broken'),
-                x: camp.x, y: camp.y, main: `☠ ${camp.name.toUpperCase()}`, tag: alive ? 'ACTIVE GANG' : 'BROKEN',
-                title: `${camp.name} — Mercenary territory. ${alive ? 'Destroy the stronghold to stop reinforcements and seize the stockpile.' : 'Stronghold destroyed.'}`
+                key: 'm' + camp.id + (alive ? '' : 'x') + (raiding ? 'r' : ''), cls: 'merc' + (alive ? '' : ' broken'), group: kind === 'OUTPOST' ? 'OUTPOSTS' : (kind === 'FORTRESS' ? 'FORTRESSES' : 'COMMUNITIES'),
+                x: camp.x, y: camp.y, main: `☠ ${camp.name.toUpperCase()}`, tag: alive ? (raiding ? 'RAIDING' : kind) : 'BROKEN',
+                title: `${camp.name} — Mercenary ${kind.toLowerCase()}. ${blurb[kind]} ${alive ? 'Destroy the ' + (kind === 'OUTPOST' ? 'stronghold' : 'barracks') + ' to stop reinforcements and seize the stockpile.' : 'Stronghold destroyed.'}`,
+                _o: order[kind]
             };
-        });
+        }).sort((a, b) => a._o - b._o);
     },
 
     // ---- panel ---------------------------------------------------------------------------------------------------

@@ -77,8 +77,12 @@ function makeNycLayout(base, opts = {}) {
     // V11.2: `opts` builds the revised world (layout nyc2): a wider map with the island shifted east so the Hudson
     // bridges are real spans, a wider Harlem River, the far shores pushed to the map edge and the 1 N / 4 W / 5 E
     // bridge register. Without opts this is the unchanged V11.1 island (layout nyc) that older saves keep loading.
+    // V14 (world update): `opts.scale` builds the expanded island (layout nyc3, 1.5x in both directions): every
+    // hand-placed row / column below goes through sc(); scale 1 (nyc / nyc2) reproduces the older worlds exactly
+    const S = opts.scale || 1;
+    const sc = (v) => S === 1 ? v : Math.round(v * S);
     const X0 = opts.shiftX || 0;                       // island shift in columns — every hand-placed column moves with it
-    const cols = opts.cols || 128, rows = 176;
+    const cols = opts.cols || 128, rows = opts.rows || 176;
     const HARLEM = opts.harlemWidth || 6, QSHORE = opts.queensShore || 125, BKSHORE = opts.brooklynShore || 102;
     const BRIDGES = opts.bridges || NYC_BRIDGE_DEFS;
     const TIP = opts.islandTop || 5;                   // first island row (nyc2: 11 — the Harlem River bend above Inwood is wider)
@@ -90,8 +94,12 @@ function makeNycLayout(base, opts = {}) {
     const WEST_BASE = [[5, 43], [8, 37], [13, 29], [20, 23], [30, 19], [42, 16], [56, 14], [72, 13], [90, 12], [104, 12], [116, 13], [128, 14], [138, 16], [146, 19], [154, 24], [160, 29], [165, 35], [169, 43], [171, 50]];
     const EAST_BASE = [[5, 58], [8, 65], [13, 73], [20, 82], [28, 89], [36, 95], [44, 100], [52, 104], [60, 107], [72, 109], [84, 110], [96, 110], [104, 111], [112, 113], [118, 114], [124, 112], [130, 106], [136, 100], [142, 94], [148, 87], [154, 80], [160, 73], [165, 66], [169, 59], [171, 54]];
     // a later tip keeps the same pointed outline, merging with the original shore by row 20
-    const WEST = TIP > 5 ? [[TIP, 43], [TIP + 2, 37], [TIP + 5, 29], [20, 23], ...WEST_BASE.slice(4)] : WEST_BASE;
-    const EAST = TIP > 5 ? [[TIP, 58], [TIP + 2, 65], [TIP + 5, 73], [20, 82], ...EAST_BASE.slice(4)] : EAST_BASE;
+    const WEST0 = TIP > 5 && S === 1 ? [[TIP, 43], [TIP + 2, 37], [TIP + 5, 29], [20, 23], ...WEST_BASE.slice(4)] : WEST_BASE;
+    const EAST0 = TIP > 5 && S === 1 ? [[TIP, 58], [TIP + 2, 65], [TIP + 5, 73], [20, 82], ...EAST_BASE.slice(4)] : EAST_BASE;
+    // scaled: the nyc2 outline (tip at row 11) stretched by S in both directions
+    const tipScaled = (pts, a) => [[11, a[0]], [13, a[1]], [16, a[2]], [20, a[3]], ...pts.slice(4)].map(([r, c]) => [sc(r), sc(c)]);
+    const WEST = S === 1 ? WEST0 : tipScaled(WEST_BASE, [43, 37, 29, 23]);
+    const EAST = S === 1 ? EAST0 : tipScaled(EAST_BASE, [58, 65, 73, 82]);
     const lerpPts = (pts, r) => {
         if (r <= pts[0][0]) return pts[0][1];
         for (let i = 1; i < pts.length; i++) if (r <= pts[i][0]) { const [r0, v0] = pts[i - 1], [r1, v1] = pts[i]; return v0 + (v1 - v0) * (r - r0) / (r1 - r0); }
@@ -101,22 +109,23 @@ function makeNycLayout(base, opts = {}) {
     const wob = (r, k) => Math.round(1.1 * Math.sin(r * 0.21 + k) + 0.8 * Math.sin(r * 0.083 + k * 2.3));
     const west = new Int16Array(rows), east = new Int16Array(rows);
     for (let r = 0; r < rows; r++) { west[r] = Math.round(lerpPts(WEST, r)) + wob(r, 0.7) + X0; east[r] = Math.round(lerpPts(EAST, r)) - wob(r, 2.1) + X0; }
-    const ISLAND_R0 = TIP, ISLAND_R1 = 171;
+    const ISLAND_R0 = TIP, ISLAND_R1 = sc(171);
     const land = new Uint8Array(N);
     for (let r = ISLAND_R0; r <= ISLAND_R1; r++) for (let c = west[r]; c <= east[r]; c++) land[idx(c, r)] = 1;
     // ---- 2. far shores: New Jersey (west edge), the Bronx (north-east), Queens / Brooklyn (east edge), Governors Island
     const eastSmooth = (r) => Math.round(lerpPts(EAST, Math.max(ISLAND_R0, Math.min(ISLAND_R1, r)))) + X0;
-    const bronxShore = (r) => r < 50 ? eastSmooth(r) + HARLEM : Math.min(QSHORE, Math.round(eastSmooth(50) + HARLEM + (r - 50) * (QSHORE - eastSmooth(50) - HARLEM) / 12));
-    const brooklynShore = (r) => r <= 118 ? QSHORE : (r <= 150 ? Math.round(QSHORE - (r - 118) * (QSHORE - BKSHORE) / 32) : BKSHORE);
+    const R50 = sc(50), R12 = sc(12), R118 = sc(118), R150 = sc(150), R32 = R150 - R118;
+    const bronxShore = (r) => r < R50 ? eastSmooth(r) + HARLEM : Math.min(QSHORE, Math.round(eastSmooth(R50) + HARLEM + (r - R50) * (QSHORE - eastSmooth(R50) - HARLEM) / R12));
+    const brooklynShore = (r) => r <= R118 ? QSHORE : (r <= R150 ? Math.round(QSHORE - (r - R118) * (QSHORE - BKSHORE) / R32) : BKSHORE);
     const mainland = new Uint8Array(N);
     for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
             let m = false;
-            if (c <= 1 && r <= 156) m = true;                                   // New Jersey
-            else if (r <= 1 && c >= 34 + X0) m = true;                          // Marble Hill / the Bronx across the top bend
-            else if (r >= 2 && r < 62 && c >= bronxShore(r)) m = true;          // the Bronx beyond the Harlem River
-            else if (r >= 62 && c >= brooklynShore(r)) m = true;                // Queens, then Brooklyn curving in toward the Battery
-            else if (((c - 90 - X0) / 5.5) ** 2 + ((r - 166) / 3.6) ** 2 <= 1) m = true;   // Governors Island
+            if (c <= 1 && r <= sc(156)) m = true;                               // New Jersey
+            else if (r <= 1 && c >= sc(34) + X0) m = true;                      // Marble Hill / the Bronx across the top bend
+            else if (r >= 2 && r < sc(62) && c >= bronxShore(r)) m = true;      // the Bronx beyond the Harlem River
+            else if (r >= sc(62) && c >= brooklynShore(r)) m = true;            // Queens, then Brooklyn curving in toward the Battery
+            else if (((c - sc(90) - X0) / (5.5 * S)) ** 2 + ((r - sc(166)) / (3.6 * S)) ** 2 <= 1) m = true;   // Governors Island
             if (m && !land[idx(c, r)]) mainland[idx(c, r)] = 1;
         }
     }
@@ -153,20 +162,24 @@ function makeNycLayout(base, opts = {}) {
         if (land[i] && wd[i] >= 2 && wd[i] <= 3) meta[i] = NYC_META.ring;
     }
     // ---- 5. the HQ compound at the Battery, Central Park, the street grid --------------------------------------
-    const hq = { c: 53 + X0, r: 157 };
-    const lz = {
-        plaza: { c1: hq.c - 9, r1: hq.r - 9, c2: hq.c + 10, r2: hq.r + 7 },
-        park: { c1: hq.c - 12, r1: hq.r - 11, c2: hq.c + 13, r2: hq.r + 10 },
-        keepClear: { c1: hq.c - 12, r1: hq.r - 11, c2: hq.c + 13, r2: hq.r + 10 }
+    const hq = { c: sc(53) + X0, r: sc(157) };
+    const lz = {   // V14 (world update): scaled with the island (S = 1 keeps the V11.1 / V11.2 compound exactly)
+        plaza: { c1: hq.c - sc(9), r1: hq.r - sc(9), c2: hq.c + sc(10), r2: hq.r + sc(7) },
+        park: { c1: hq.c - sc(12), r1: hq.r - sc(11), c2: hq.c + sc(13), r2: hq.r + sc(10) },
+        keepClear: { c1: hq.c - sc(12), r1: hq.r - sc(11), c2: hq.c + sc(13), r2: hq.r + sc(10) }
     };
-    const park = { c1: 51 + X0, r1: 28, c2: 77 + X0, r2: 40 };               // Central Park (between Broadway and 5th, 165th-155th)
+    const park = { c1: sc(51) + X0, r1: sc(28), c2: sc(77) + X0, r2: sc(40) };               // Central Park (between Broadway and 5th, 165th-155th)
     const inRect = (q, c, r) => c >= q.c1 && c <= q.c2 && r >= q.r1 && r <= q.r2;
-    const CANAL = 123;                                                       // the downtown grid starts at Canal St
+    const CANAL = sc(123);                                                       // the downtown grid starts at Canal St
     // crosstown streets [first row, lanes]; the 3-lane ones carry the bridges
     // ~10-row pitch: every block is deep enough for two rows of buildings back to back (or one row of tall ones)
-    const streets = [[13, 2], [25, 3], [41, 3], [55, 3], [70, 3], [80, 2], [90, 3], [101, 2], [113, 3], [CANAL, 3], [132, 3], [142, 3]];
-    const avenuesUp = [[33, 3], [48, 3], [63, 3], [78, 2], [93, 3]].map(([c, w]) => [c + X0, w]);        // rows 5 .. Canal
-    const avenuesDown = [[28, 2], [38, 2], [48, 3], [59, 2], [70, 2], [81, 2], [92, 2]].map(([c, w]) => [c + X0, w]);   // Canal .. the Battery
+    let streets = [[13, 2], [25, 3], [41, 3], [55, 3], [70, 3], [80, 2], [90, 3], [101, 2], [113, 3], [123, 3], [132, 3], [142, 3]].map(([r, w]) => [sc(r), w]);
+    let avenuesUp = [[33, 3], [48, 3], [63, 3], [78, 2], [93, 3]].map(([c, w]) => [sc(c) + X0, w]);        // rows 5 .. Canal
+    let avenuesDown = [[28, 2], [38, 2], [48, 3], [59, 2], [70, 2], [81, 2], [92, 2]].map(([c, w]) => [sc(c) + X0, w]);   // Canal .. the Battery
+    // V14 (world update): the expanded island keeps the city's block size — a 2-lane street / avenue is added midway
+    // wherever scaling opened a gap wider than an ordinary block
+    const infill = (list, gapMax) => { const out = []; for (let i = 0; i < list.length; i++) { out.push(list[i]); const nx = list[i + 1]; if (!nx) continue; const a = list[i][0] + list[i][1], gap = nx[0] - a; if (gap > gapMax) out.push([a + Math.floor((gap - 2) / 2), 2]); } return out; };
+    if (S > 1) { streets = infill(streets, 16); avenuesUp = infill(avenuesUp, 18); avenuesDown = infill(avenuesDown, 18); }
     const stampRoad = (c, r, m) => {
         if (!islandLand(c, r) || wd[idx(c, r)] < 2) return;                 // never on the quay, never on water
         if (inRect(park, c, r) || inRect(lz.park, c, r)) return;            // super-blocks keep their interior
@@ -190,10 +203,10 @@ function makeNycLayout(base, opts = {}) {
     const bridges = [];
     for (const def of BRIDGES) {
         const b = Object.assign({}, def, { deck: null, ramp: null, plaza: null, checkpoint: null, entry: null, exit: null, towers: [], piers: [] });
-        if (def.dir === 'N') b.at = def.at + X0;   // a northern bridge is placed by column: it moves with the island
+        if (def.dir === 'N') b.at = sc(def.at) + X0;   // a northern bridge is placed by column: it moves with the island
         const lanes = def.lanes;
         if (def.dir === 'E' || def.dir === 'W') {
-            const r0 = def.at, r1 = def.at + lanes - 1;
+            const r0 = sc(def.at), r1 = r0 + lanes - 1;
             let shore, far;
             if (def.dir === 'E') {
                 shore = Infinity; far = Infinity;
@@ -213,7 +226,7 @@ function makeNycLayout(base, opts = {}) {
                 b.exit = { c: 1, r: r0 + Math.floor(lanes / 2) };
             }
         } else {   // 'N': Inwood -> the top edge
-            const c0 = def.at + X0, c1 = def.at + X0 + lanes - 1;
+            const c0 = sc(def.at) + X0, c1 = c0 + lanes - 1;
             let shore = Infinity, far = -Infinity;
             for (let c = c0; c <= c1; c++) { let t = rows; for (let r = 0; r < rows; r++) if (land[idx(c, r)]) { t = r; break; } shore = Math.min(shore, t); let m = -1; for (let r = t - 1; r >= 0; r--) if (mainland[idx(c, r)]) { m = r; break; } far = Math.max(far, m); }
             b.deck = { c0, r0: far + 1, c1, r1: shore - 1 };
@@ -303,7 +316,7 @@ function makeNycLayout(base, opts = {}) {
     // ---- 9. objectives: the classic design projected into the island's land band (rows 6..146), HQ moved south -
     const bandAt = (rr) => { let w = cols, e = -1; for (let c = 0; c < cols; c++) if (land[idx(c, rr)]) { if (c < w) w = c; e = c; } return { w, e }; };
     const T = (c, r) => {
-        const rr = Math.max(ISLAND_R0 + 1, Math.min(146, Math.round(6 + (r - 2) / 89 * 140)));
+        const rr = Math.max(ISLAND_R0 + 1, Math.min(sc(146), Math.round(6 * S + (r - 2) / 89 * 140 * S)));
         const b = bandAt(rr);
         const inner0 = b.w + 5, inner1 = b.e - 6;
         return { c: Math.max(inner0, Math.min(inner1, Math.round(inner0 + ((c - 4) / 87) * (inner1 - inner0)))), r: rr };
@@ -311,7 +324,7 @@ function makeNycLayout(base, opts = {}) {
     const L = {
         id: opts.id || 'nyc', cols, rows,
         tiles, meta, tileNames: NYC_TILE_NAMES, bridges, bridgeCars, cityBlocks,
-        canalRow: CANAL, islandRows: [ISLAND_R0, ISLAND_R1], west, east,
+        canalRow: CANAL, zoneRows: { village: sc(93), midtown: sc(37), battery: sc(148) }, scale: S, islandRows: [ISLAND_R0, ISLAND_R1], west, east,
         avenues: avenuesUp.concat(avenuesDown).map(([c0, w]) => [c0, c0 + w - 1]),
         streets: streets.map(([r0, w]) => [r0, r0 + w - 1]),
         avenueCenters: [], streetCenters: [],
@@ -323,7 +336,7 @@ function makeNycLayout(base, opts = {}) {
         startDepot: Object.assign({}, base.startDepot, { c: hq.c + 7, r: hq.r + 3 }),
         depots: base.depots.map(([c, r, s, f]) => { const p = T(c, r); return [p.c, p.r, s, f]; }),
         crates: base.crates.map(([c, r]) => { const p = T(c, r); return [p.c, p.r]; }),
-        hives: base.hives.map(h => Object.assign({}, h, h.type === 'hive_apex' ? { c: 64 + X0, r: 34 } : T(h.c, h.r))),
+        hives: base.hives.map(h => Object.assign({}, h, h.type === 'hive_apex' ? { c: sc(64) + X0, r: sc(34) } : T(h.c, h.r))),
         districts: [],
         blocks: null,
         rubble: base.rubble.map(([c, r]) => { const p = T(c, r); return [p.c, p.r]; }),
@@ -338,8 +351,8 @@ function makeNycLayout(base, opts = {}) {
     // districts: the six classic bands on the new island — the Battery LZ is the whole southern tip
     const D = (id, r1, r2, c1 = 0, c2 = cols - 1) => { const d = Object.assign({}, base.districts.find(x => x.id === id), { c1, r1, c2, r2 }); L.districts.push(d); };
     const split = T(46, 66).c;
-    D('battery', 148, rows - 1); D('financial', CANAL, 147); D('soho', 93, CANAL - 1, 0, split); D('les', 93, CANAL - 1, split + 1, cols - 1);
-    D('midtown', 37, 92); D('centralpark', 0, 36);
+    D('battery', sc(148), rows - 1); D('financial', CANAL, sc(148) - 1); D('soho', sc(93), CANAL - 1, 0, split); D('les', sc(93), CANAL - 1, split + 1, cols - 1);
+    D('midtown', sc(37), sc(93) - 1); D('centralpark', 0, sc(37) - 1);
     return L;
 }
 STD_LAYOUTS.nyc = makeNycLayout(STD_LAYOUTS.classic);
@@ -349,4 +362,8 @@ STD_LAYOUTS.nyc = makeNycLayout(STD_LAYOUTS.classic);
 STD_LAYOUTS.nyc2 = makeNycLayout(STD_LAYOUTS.classic, { id: 'nyc2', cols: 160, shiftX: 10, islandTop: 11, harlemWidth: 12, queensShore: 148, brooklynShore: 124, bridges: NYC_BRIDGE_DEFS_V2, bridgeCars: true });
 // V11.1: which layout a NEW standard game uses — the revamped island is New York's (V11.2: its corrected version); the
 // other city maps keep the V11 island so their worlds are untouched by the New York revamp
-function defaultLayoutFor(mapId) { return mapId === 'manhattan' ? 'nyc2' : DEFAULT_STD_LAYOUT; }
+// V14 (world update): New York 1.5x — the same island, rivers, bridge register and objectives stretched by 1.5 in both
+// directions (240 x 264 tiles, ~2.25x the area), the street grid infilled so blocks keep their size. Hives are the
+// same seven, only further apart. nyc2 stays registered so saves made on it keep their world.
+STD_LAYOUTS.nyc3 = makeNycLayout(STD_LAYOUTS.classic, { id: 'nyc3', scale: 1.5, cols: 240, rows: 264, shiftX: 15, islandTop: 16, harlemWidth: 18, queensShore: 222, brooklynShore: 186, bridges: NYC_BRIDGE_DEFS_V2, bridgeCars: true });
+function defaultLayoutFor(mapId) { return mapId === 'manhattan' ? 'nyc3' : DEFAULT_STD_LAYOUT; }

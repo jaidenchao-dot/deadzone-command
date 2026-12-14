@@ -55,7 +55,10 @@ defineGameMethods({
         const n = cars.length;
         const loco = (c) => c && c.type === 'locomotive';
         t.valid = n >= 3 && loco(cars[0]) && loco(cars[n - 1]) && cars.some(c => c.type !== 'locomotive');
-        t.why = t.valid ? '' : (n < 3 ? 'INCOMPLETE TRAIN — NEEDS LOCOMOTIVE + MODULE + LOCOMOTIVE' : (!loco(cars[0]) || !loco(cars[n - 1]) ? 'INCOMPLETE TRAIN — A LOCOMOTIVE IS NEEDED AT BOTH ENDS' : 'INCOMPLETE TRAIN — ADD AT LEAST ONE MODULE'));
+        // V14 (world update): a car of the old base that has not been restored keeps the whole train out of service
+        const broken = cars.filter(c => c.ruined).length;
+        if (t.valid && broken) { t.valid = false; t.why = `DAMAGED — ENGINEERS MUST REPAIR ${broken} CAR${broken > 1 ? 'S' : ''}`; }
+        else t.why = t.valid ? '' : (n < 3 ? 'INCOMPLETE TRAIN — NEEDS LOCOMOTIVE + MODULE + LOCOMOTIVE' : (!loco(cars[0]) || !loco(cars[n - 1]) ? 'INCOMPLETE TRAIN — A LOCOMOTIVE IS NEEDED AT BOTH ENDS' : 'INCOMPLETE TRAIN — ADD AT LEAST ONE MODULE'));
         const ends = [cars[0], cars[n - 1]].filter(loco);
         t.primary = (t.valid && ends.length) ? Math.min(...ends.map(c => c.id)) : (cars[0] ? cars[0].id : null);
         cars.forEach((c, i) => { c.trainId = t.id; c.flip = (c.type === 'locomotive' && i === n - 1 && n > 1); });

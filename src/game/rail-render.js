@@ -28,6 +28,7 @@ defineGameMethods({
                 ctx.translate(x + 16, y + 16);
                 if (st.axis === 'v') ctx.rotate(Math.PI / 2);
                 ctx.drawImage(spr, -16, -16);
+                if (st.ruined) ctx.drawImage(ruinOverlay(32, 32, t.c * 7 + t.r), -16, -16);   // V14 (world update): ruined platform
                 ctx.restore();
             } else if (t.gate) this.drawTrainGate(ctx, t.gate, 'base');   // V14 fix: gate floor under the trains
             else if (t.rail) this.railDrawTrackTile(ctx, t, ghost);
@@ -68,6 +69,14 @@ defineGameMethods({
     },
     railDrawTrackTile(ctx, t, ghost) {
         const e = t.rail;
+        if (e.ruined) {   // V14 (world update): broken track of the old base — its own bits, rusted, sleepers missing
+            ctx.drawImage(railTrackSprite(e.conn || 0, e.axis0 || 'h'), t.c * TILE_SIZE, t.r * TILE_SIZE);
+            ctx.drawImage(ruinOverlay(32, 32, t.c * 13 + t.r * 7), t.c * TILE_SIZE, t.r * TILE_SIZE);
+            ctx.fillStyle = 'rgba(58,55,51,0.85)';
+            const k = (t.c * 5 + t.r * 3) % 4;
+            ctx.fillRect(t.c * TILE_SIZE + 6 + k * 4, t.r * TILE_SIZE + 8, 6, 16);   // a missing stretch of rail
+            return;
+        }
         const mask = ghost ? (e.conn || 0) : t.m;
         const axis0 = mask === 0 ? ((e.conn & 5) && !(e.conn & 10) ? 'v' : (e.axis0 || 'h')) : 'h';
         const spr = railTrackSprite(mask, axis0);
@@ -92,17 +101,20 @@ defineGameMethods({
                 ctx.fillStyle = 'rgba(0,0,0,0.3)';
                 ctx.fillRect(-14, -9, 30, 20);
                 if (spr) ctx.drawImage(spr, -16, -11);
+                if (c.ruined) ctx.drawImage(ruinOverlay(32, 22, c.id), -16, -11);   // V14 (world update): damaged car of the old base
+                if (c.type === 'car_unit') this.drawRailPassengers(ctx, c);           // V14 (world update): the troops / vehicle aboard
                 if (sel) { ctx.strokeStyle = t.valid ? '#3fb950' : '#ffa657'; ctx.lineWidth = 1.5; ctx.strokeRect(-16, -11, 32, 22); }
                 ctx.restore();
-                if (c.hp < c.maxHp) this.renderHealthBar(ctx, c);
+                if (c.hp < c.maxHp) this.renderHealthBar(ctx, c.x, c.y - 16, 26, c.hp, c.maxHp, c.ruined ? '#ffa657' : '#3fb950');   // V14 fix: the bar's real signature
             }
             if (sel && cars.length && (this.cam.zoom || 1) >= 0.6) {
                 const h = cars[0];
                 ctx.font = 'bold 11px VT323, monospace';
                 ctx.fillStyle = t.valid ? '#f2cc60' : '#ffa657';
-                ctx.fillText(t.name + (t.valid ? '' : ' (INCOMPLETE)'), h.x - 20, h.y - 18);
+                ctx.fillText(t.name + (t.valid ? '' : (cars.some(c => c.ruined) ? ' (DAMAGED)' : ' (INCOMPLETE)')), h.x - 20, h.y - 18);
             }
         }
+        this.renderRailBoardFx(ctx);   // V14 (world update): soldiers stepping onto a car
     },
     renderRailSignals(ctx) {
         if (!this._railIdx) return;

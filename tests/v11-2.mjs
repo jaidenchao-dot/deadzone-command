@@ -25,7 +25,7 @@ async function run(name, settings, body) {
     console.log(`\n${name}`);
     const r = await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
         g.settings = Object.assign({}, DEFAULT_SETTINGS, ${JSON.stringify(settings)});
-        document.getElementById('btn-deploy').click(); g.paused = true;
+        document.getElementById('btn-deploy').click(); g.paused = true; g.clearWorldUpdate();   // V14 world update: the clean world this suite was written for (new content: v14-2.mjs)
         const T = TILE_SIZE;
         const step = (s) => { for (let i = 0; i < s * 20; i++) g.updateSimulation(0.05); };
         const explore = () => { for (const row of g.fog) { if (!row) continue; for (let c = 0; c < row.length; c++) if (row[c] === 0) row[c] = 1; } };
@@ -48,7 +48,8 @@ async function run(name, settings, body) {
 
 await run('New York bridges: register, length, construction boundary, abandoned cars, navigation, saves', {}, `
     const L = g.layout, hq = g.getHqEntity(), B = L.bridges;
-    o['new New York games use the corrected layout nyc2 (160 x 176) and the map validates'] = g.layoutId === 'nyc2' && L.id === 'nyc2' && MAP_COLS === 160 && MAP_ROWS === 176 && g.mapReport && g.mapReport.ok === true;
+    // V14 world update: new games use nyc3 (the same design at 1.5x: 240 x 264, still 1 N / 4 W / 5 E bridges)
+    o['new New York games use the 1.5x layout nyc3 (240 x 264) and the map validates'] = g.layoutId === 'nyc3' && L.id === 'nyc3' && MAP_COLS === 240 && MAP_ROWS === 264 && g.mapReport && g.mapReport.ok === true;
     const n = (d) => B.filter(b => b.dir === d).length;
     o['exactly 10 bridges: 1 at the northern tip, 4 on the western shore, 5 on the eastern shore'] = B.length === 10 && n('N') === 1 && n('W') === 4 && n('E') === 5 && g.bridgeRoutes().length === 10;
     const gaps = (d) => { const rs = B.filter(b => b.dir === d).map(b => b.at).sort((a, b) => a - b); return rs.slice(1).map((r, i) => r - rs[i]); };
@@ -95,7 +96,7 @@ await run('New York bridges: register, length, construction boundary, abandoned 
     // --- saves: no duplicated cars, the old nyc layout still loads for its saves
     const nCars = g.entities.filter(e => e.abandoned).length, nEnt = g.entities.length;
     g.openHome('saves'); o['the game saves'] = g.saveToSlot('slot1', false) === true;
-    o['loading keeps the layout, the bridges and every abandoned car exactly once'] = g.loadFromSlot('slot1') === true && g.layoutId === 'nyc2' && MAP_COLS === 160 && g.layout.bridges.length === 10 && g.entities.filter(e => e.abandoned).length === nCars && Math.abs(g.entities.length - nEnt) < 3 && g.mapReport.ok;
+    o['loading keeps the layout, the bridges and every abandoned car exactly once'] = g.loadFromSlot('slot1') === true && g.layoutId === 'nyc3' && MAP_COLS === 240 && g.layout.bridges.length === 10 && g.entities.filter(e => e.abandoned).length === nCars && Math.abs(g.entities.length - nEnt) < 3 && g.mapReport.ok;
     g.saveToSlot('slot2', false);
     const raw = JSON.parse(localStorage.getItem(g.saveKey('slot2'))); const data = JSON.parse(raw.data);
     data.state.layoutId = 'nyc'; raw.data = JSON.stringify(data); raw.len = raw.data.length; localStorage.setItem(g.saveKey('slot2'), JSON.stringify(raw));

@@ -20,7 +20,7 @@ defineGameMethods({
                 x: t.c * T + T / 2,
                 y: t.r * T + T / 2,
                 radius: 16,
-                occupants: sp.occupants.slice(),
+                occupants: this.rollShelterOccupants(sp.occupants),   // V14 (world update): 5-10 people per new shelter
                 opened: false,
                 unlockProgress: 0,
                 unlockTime: 2.5,
@@ -33,59 +33,8 @@ defineGameMethods({
 
         // ---- B. ARMED SURVIVORS holding fortified outposts
         const outpostSpots = (this.layout || STD_LAYOUTS.classic).outposts;
-        outpostSpots.forEach(sp => {
-            const op = {
-                id: this.nextEntityId++,
-                name: sp.name,
-                x: sp.c * T + T / 2,
-                y: sp.r * T + T / 2,
-                radius: 84,
-                contacted: false,
-                discovered: false,
-                groupId: null
-            };
-            op.groupId = 'outpost_' + op.id;
-            this.outposts.push(op);
-
-            // Barricade ring (Chebyshev radius 2) with four open entrances
-            for (let dr = -2; dr <= 2; dr++) {
-                for (let dc = -2; dc <= 2; dc++) {
-                    if (Math.max(Math.abs(dc), Math.abs(dr)) !== 2) continue;
-                    if (dc === 0 || dr === 0) continue;
-                    const c = sp.c + dc, r = sp.r + dr;
-                    if (!this.isTileOpen(c, r)) continue;
-                    const bx = c * T + T / 2, by = r * T + T / 2;
-                    if (!this.isSpotClearOfEntities(bx, by, 18)) continue;
-                    this.entities.push({
-                        id: this.nextEntityId++,
-                        category: 'fort',
-                        faction: 'survivor',
-                        type: 'barricade',
-                        name: 'Survivor Barricade',
-                        x: bx, y: by,
-                        radius: 14,
-                        hp: 500, maxHp: 500,
-                        outpostId: op.id
-                    });
-                }
-            }
-            // Armed defenders on the firing line, non-combatants in the middle
-            for (let i = 0; i < sp.militia; i++) {
-                const ang = (i / sp.militia) * Math.PI * 2 + 0.4;
-                const m = this.createSurvivor('militia', op.x + Math.cos(ang) * 36, op.y + Math.sin(ang) * 36, op.groupId);
-                m.state = 'guard';
-                m.outpostId = op.id;
-                m.postX = m.x;
-                m.postY = m.y;
-            }
-            sp.extras.forEach((type, i) => {
-                const s = this.createSurvivor(type, op.x + (i - 0.5) * 12, op.y, op.groupId);
-                s.state = 'guard';
-                s.outpostId = op.id;
-                s.postX = s.x;
-                s.postY = s.y;
-            });
-        });
+        // V14 (world update): every outpost is now a fortified compound (createOutpostAt, shared with the infinite map)
+        outpostSpots.forEach(sp => this.createOutpostAt(sp));
 
         // ---- C. HOSTILE MERCENARY TERRITORIES (fortified bandit camps)
         const campSpots = (this.layout || STD_LAYOUTS.classic).camps;
@@ -93,6 +42,8 @@ defineGameMethods({
 
         // ---- D. ESTIMATED SURVIVOR INTEL (offset zones + false leads)
         this.generateSurvivorIntel(shelters);
+        // ---- E. V14 (world update): rooftop survivors, roaming groups, mercenary fortresses & communities
+        this.populateWorldEncounters();
     },
 
     createSurvivor(type, x, y, groupId = null) {
@@ -295,6 +246,8 @@ defineGameMethods({
     // UPDATE 2: HOSTILE MERCENARY AI
     // ========================================================================
     updateMerc(m, dt) {
+        if (m.vtype) this.mercVehicleTick(m, dt);   // V14 (world update): armoured cars burn fuel, rearm / refuel at home
+        if (m.raid && this.updateRaider(m, dt)) return;   // V14 (world update): a departed raider
         const camp = this.mercCamps.find(c => c.id === m.campId);
         const homeX = camp ? camp.x : m.postX;
         const homeY = camp ? camp.y : m.postY;
@@ -313,7 +266,7 @@ defineGameMethods({
             m.targetId = t ? t.id : null;
 
             // Raiders patrol inside the walls when nothing is around
-            if (!t && m.type === 'raider' && camp && Math.random() < 0.06) {
+            if (!t && m.type === 'raider' && !m.patrol && camp && Math.random() < 0.06) {
                 const ang = Math.random() * Math.PI * 2;
                 const rad = 30 + Math.random() * camp.radius * 0.4;
                 const tile = this.findOpenTileNear(
@@ -331,13 +284,7 @@ defineGameMethods({
             const dist = Math.hypot(target.x - m.x, target.y - m.y);
             // Update 10: a wall between bandit and target blocks the shot — the bandit moves instead
             if (dist <= m.range + (target.radius || 0) * 0.5 && this.hasFireLine(m, target)) {
-                m.angle = Math.atan2(target.y - m.y, target.x - m.x);
-                if (m.cooldown <= 0) {
-                    m.cooldown = m.fireRate;
-                    m.muzzleFlash = 0.06;
-                    m.recoilAt = this.elapsedTime;   // Update 10.1
-                    this.fireProjectile(m, target.x, target.y, m.weapon, { targetId: target.id });   // V11.3: a bandit shooting a wall never hits the turret on it by accident
-                }
+                this.mercFireAt(m, target);   // V11.3: aimed at the target (never the turret on a wall by accident); V14: car ammunition
             } else if (Math.hypot(m.x - homeX, m.y - homeY) < leash) {
                 this.moveEntityToward(m, target.x, target.y, dt);
             } else {
@@ -347,14 +294,19 @@ defineGameMethods({
         }
 
         // Regroup at post / slow patrol
-        if (m.hp < m.maxHp) m.hp = Math.min(m.maxHp, m.hp + 1.0 * dt);
+        if (m.patrol) {   // V14 (world update): community patrols walk the outside of the walls
+            const p = m.patrol.pts[m.patrol.i];
+            if (Math.hypot(p.x - m.x, p.y - m.y) < 28) m.patrol.i = (m.patrol.i + 1) % m.patrol.pts.length;
+            m.postX = m.patrol.pts[m.patrol.i].x; m.postY = m.patrol.pts[m.patrol.i].y;
+        }
+        if (m.hp < m.maxHp && !m.vtype) m.hp = Math.min(m.maxHp, m.hp + 1.0 * dt);
         if (Math.hypot(m.postX - m.x, m.postY - m.y) > 10) {
             this.moveEntityToward(m, m.postX, m.postY, m.type === 'raider' ? dt * 0.6 : dt);
         }
     },
 
     updateMercStructure(s, dt) {
-        if (s.type !== 'tower') return;
+        if (s.type !== 'tower' && s.type !== 'mturret') return;   // V14 (world update): + settlement gun emplacements
         s.elevated = true;   // Update 10: the bandit watchtower fires from height
         const target = this.findNearestHostile(s, s.range);
         if (target) {
@@ -435,15 +387,12 @@ defineGameMethods({
         sh.unlockProgress = sh.unlockTime;
         const n = sh.occupants.length;
         const baseAng = Math.atan2(rescuer.y - sh.y, rescuer.x - sh.x);
+        const spots = this.shelterSpawnSpots(sh, n, baseAng);   // V14 (world update): separate, valid, non-overlapping exits
         sh.occupants.forEach((type, i) => {
             // Update 3: rescued survivors become independent player-owned units (they do NOT follow the rescuer)
-            const ang = baseAng + (i - (n - 1) / 2) * 0.7;
-            let sx = sh.x + Math.cos(ang) * 22;
-            let sy = sh.y + Math.sin(ang) * 22;
-            if (!this.isTileOpen(Math.floor(sx / TILE_SIZE), Math.floor(sy / TILE_SIZE))) { sx = sh.x; sy = sh.y; }
-            const u = this.createUnit('surv_' + type, sx, sy);
+            const u = this.createUnit('surv_' + type, spots[i].x, spots[i].y);
             u.groupId = sh.groupId;
-            u.angle = ang;
+            u.angle = spots[i].a;
         });
         sh.occupants = [];
         sfx.playGateToggle(true);
@@ -575,6 +524,9 @@ defineGameMethods({
     },
 
     updateSurvivor(s, dt) {
+        // V14 (world update): compound defenders and roaming groups think as a group
+        if (s.outpostId && this.updateCompoundDefender(s, dt)) return;
+        if (s.rgroup && this.updateRoamMember(s, dt)) return;
         // Update 3: only un-contacted outpost defenders remain in the 'survivor' faction.
         // They hold their fortified post and defend themselves until your forces make contact.
         this.runSurvivorAbilities(s, dt);
@@ -641,6 +593,9 @@ defineGameMethods({
                 } else if (sig.refType === 'outpost') {
                     const op = this.outposts.find(o => o.id === sig.refId);
                     if (!op || op.contacted || this.countGroupMembers(op.groupId) === 0) this.survivorIntel.splice(i, 1);
+                } else if (sig.refType === 'roofcamp') {   // V14 (world update)
+                    const rc = this.roofCampById(sig.refId);
+                    if (!rc || rc.contacted) this.survivorIntel.splice(i, 1);
                 }
             }
         }

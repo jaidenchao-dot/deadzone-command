@@ -114,6 +114,7 @@ class DeadzoneRTSGame {
         initSpritesBomber();      // V13: bomber payload bombs (napalm / carpet / atomic) and the bomber command icons
         initSpritesStorage();
         initSpritesRail();        // V14: track pieces, platforms, trains, signals, train gates & railway icons     // V13 (resource storage): Resource Storage Depot tiers, salvage drops, logistics & statistics icons
+        initSpritesWorld();       // V14 (world update): broken walls, ruin overlays, base decor, survivor / merc fortifications, rooftop props
         this.bindEvents();
         this.applyVersionLabels();
         this.initPanelToggles();
@@ -312,6 +313,8 @@ class DeadzoneRTSGame {
         ];
         startUnits.forEach(u => this.selectedIds.add(u.id));
         this.assignControlGroup(1, false);
+        // V14 (world update): the HQ stands in the ruins of an earlier base (broken walls, a damaged rail yard + train, a working depot)
+        this.buildStartingBase(this.getHqEntity());
 
         // Abandoned Military Supply Crates in NYC Checkpoints & Triage Zones
         LY.crates.forEach(([c, r]) => {
@@ -371,6 +374,10 @@ class DeadzoneRTSGame {
     }
 
     resetFactionState() {
+        this.startBase = null;   // V14 (world update): the ruined starting base record (saved; a new game builds one)
+        this.roofCamps = [];     // V14 (world update): stranded rooftop survivors
+        this.roamGroups = [];    // V14 (world update): roaming civilian groups & militia patrols
+        this.worldEnc = null;    // V14 (world update): encounter director timers (created lazily for older saves)
         this.acidPuddles = [];
         this.mercCamps = [];
         this.outposts = [];
@@ -573,6 +580,7 @@ class DeadzoneRTSGame {
 
         // Mercenary camps (reinforcements, alert state, discovery) & survivor intel
         this.updateMercCamps(dt);
+        this.updateWorldEncounters(dt);   // V14 (world update): rooftop camps, roaming groups, settlements, raids, new outposts
         this.intelTimer -= dt;
         if (this.intelTimer <= 0) {
             this.intelTimer = 0.5;
@@ -611,7 +619,7 @@ class DeadzoneRTSGame {
             // Update 10: straight ground fire stops at the first solid wall section in its path
             if (p.ground && this.wallTiles.size > 0 && p.traveled > 24) {
                 const w = this.wallAtPoint(p.x, p.y);
-                if (w && !(w.type === 'gate' && w.isOpen)) {
+                if (w && !(w.type === 'gate' && w.isOpen) && this.wallStopsShot(w, p.faction)) {   // V14 (world update): allies shoot over survivor / merc walls
                     if (this.areHostile(p.faction, w.faction)) this.damageEntity(w, p.damage, p.faction);
                     this.spawnImpactParticles(p.x, p.y, '#8b949e', 3);
                     this.projectiles.splice(i, 1);

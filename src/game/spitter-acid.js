@@ -63,6 +63,7 @@ defineGameMethods({
             const cands = [];
             this.forEachInRadius(p.x, p.y, 8 + MAX_ENTITY_RADIUS, (ent) => {
                 if (ent.isAir || !this.areHostile(p.faction, ent.faction)) return;
+                if (ent.roof || ent.roofClimb) return;   // V14 (world update): acid never hits rooftop troops
                 const dd = Math.hypot(ent.x - p.x, ent.y - p.y);
                 if (dd <= (ent.radius || 10) + 5) cands.push([ent, dd]);
             });
@@ -119,7 +120,7 @@ defineGameMethods({
             pd.tick += P.tick;
             const victims = [];
             this.forEachInRadius(pd.x, pd.y, pd.r + MAX_ENTITY_RADIUS, (e) => {
-                if (e.isAir || e.hoistTimer > 0 || !this.areHostile('zombie', e.faction)) return;
+                if (e.isAir || e.hoistTimer > 0 || e.roof || e.roofClimb || !this.areHostile('zombie', e.faction)) return;   // V14 (world update): + rooftops
                 if (e.category !== 'unit' && e.category !== 'vehicle' && e.category !== 'merc' && e.category !== 'survivor') return;
                 if (Math.hypot(e.x - pd.x, e.y - pd.y) > pd.r + (e.radius || 8) * 0.5) return;
                 victims.push(e);

@@ -357,7 +357,7 @@ defineGameMethods({
             if (t) {
                 const occs = [['civilian', 'medic'], ['civilian', 'mechanic'], ['civilian', 'civilian', 'medic'], ['civilian', 'civilian', 'mechanic']];
                 const sh = { id: this.nextEntityId++, category: 'shelter', faction: 'neutral', type: 'shelter', name: 'Locked Survivor Shelter',
-                    label: `${district.name} Basement`, x: t.c * T + 16, y: t.r * T + 16, radius: 16, occupants: occs[Math.floor(rnd() * occs.length)].slice(),
+                    label: `${district.name} Basement`, x: t.c * T + 16, y: t.r * T + 16, radius: 16, occupants: this.rollShelterOccupants(occs[Math.floor(rnd() * occs.length)], rnd),   // V14 (world update): 5-10
                     opened: false, unlockProgress: 0, unlockTime: 2.5, groupId: null };
                 sh.groupId = 'shelter_' + sh.id;
                 this.entities.push(sh);
@@ -383,6 +383,8 @@ defineGameMethods({
         }
         // occasional false lead
         if (dist >= 2 && rnd() < 0.04) this.addIntelSignal((cx + 0.5) * N * T, (cy + 0.5) * N * T, null, null);
+        // V14 (world update): rooftop survivors, mercenary fortresses / communities (own random stream: older chunk layouts unchanged)
+        this.genChunkEncounters(cx, cy, this.infRng(cx, cy, 31), dist, district);
     },
 
     addIntelSignal(tx, ty, refType, refId) {
@@ -489,7 +491,7 @@ defineGameMethods({
         for (const e of this.entities) {
             if (!NAV_STRUCTURE_CATS.has(e.category)) continue;
             cnt++;
-            sig = (sig * 31 + e.id * 7 + Math.round(e.x) + (e.type === 'gate' ? 3 : 0) + (e.underConstruction ? 11 : 0)) % 1000000007;
+            sig = (sig * 31 + e.id * 7 + Math.round(e.x) + (e.type === 'gate' ? 3 : 0) + (e.underConstruction ? 11 : 0) + (e.ruined ? 17 : 0)) % 1000000007;
             structs.push(e);
         }
         const key = cnt + ':' + sig;
@@ -644,6 +646,7 @@ defineGameMethods({
         ];
         startUnits.forEach(u => this.selectedIds.add(u.id));
         this.assignControlGroup(1, false);
+        this.buildStartingBase(this.getHqEntity());   // V14 (world update): the ruined base around the HQ (pieces only on open ground)
         this.gridBuilt = false;
         this.buildSpatialGrid();
         this.infiniteTick(0, true);
@@ -666,20 +669,12 @@ defineGameMethods({
         const op = { id: this.nextEntityId++, name: sp.name, x: sp.c * T + T / 2, y: sp.r * T + T / 2, radius: 84, contacted: false, discovered: false, groupId: null };
         op.groupId = 'outpost_' + op.id;
         this.outposts.push(op);
-        for (let dr = -2; dr <= 2; dr++) {
-            for (let dc = -2; dc <= 2; dc++) {
-                if (Math.max(Math.abs(dc), Math.abs(dr)) !== 2 || dc === 0 || dr === 0) continue;
-                const c = sp.c + dc, r = sp.r + dr;
-                if (!this.isTileOpen(c, r)) continue;
-                const bx = c * T + T / 2, by = r * T + T / 2;
-                if (!this.isSpotClearOfEntities(bx, by, 18)) continue;
-                this.entities.push({ id: this.nextEntityId++, category: 'fort', faction: 'survivor', type: 'barricade', name: 'Survivor Barricade',
-                    x: bx, y: by, radius: 14, hp: 500, maxHp: 500, outpostId: op.id });
-            }
-        }
+        this.buildSurvivorCompound(op, sp);   // V14 (world update): a fortified compound instead of the barricade ring
         for (let i = 0; i < sp.militia; i++) {
+            // defenders start on the firing positions (platforms first)
+            const spot = op.spots && op.spots.length ? (op.spots.filter(s => s.plat).concat(op.spots.filter(s => !s.plat)))[i % op.spots.length] : null;
             const ang = (i / sp.militia) * Math.PI * 2 + 0.4;
-            const m = this.createSurvivor('militia', op.x + Math.cos(ang) * 36, op.y + Math.sin(ang) * 36, op.groupId);
+            const m = this.createSurvivor('militia', spot ? spot.x : op.x + Math.cos(ang) * 36, spot ? spot.y : op.y + Math.sin(ang) * 36, op.groupId);
             m.state = 'guard'; m.outpostId = op.id; m.postX = m.x; m.postY = m.y;
         }
         sp.extras.forEach((type, i) => {

@@ -17,7 +17,7 @@ defineGameMethods({
             if (!NAV_STRUCTURE_CATS.has(e.category)) continue;
             cnt++;
             // Update 10: finishing a blueprint changes the grid too (wall / gate blueprints don't block until built)
-            sig = (sig * 31 + e.id * 7 + Math.round(e.x) + (e.type === 'gate' ? 3 : 0) + (e.underConstruction ? 11 : 0)) % 1000000007;
+            sig = (sig * 31 + e.id * 7 + Math.round(e.x) + (e.type === 'gate' ? 3 : 0) + (e.underConstruction ? 11 : 0) + (e.ruined ? 17 : 0)) % 1000000007;   // V14 (world update): + restored ruins
         }
         const key = cnt + ':' + sig + ':' + (this.terrain ? this.terrain.length : 0);
         if (!force && this.navBlocked && this._navKey === key) return;
@@ -62,6 +62,7 @@ defineGameMethods({
         if (e.railFlat) return;   // V14: track, platforms & signals never block ground movement
         // Update 10: an unfinished wall / gate is only a marked foundation — it neither blocks nor routes around
         if (e.category === 'building' && e.underConstruction && (e.type === 'wall' || e.type === 'gate')) return;
+        if (e.ruined && (e.type === 'wall' || e.type === 'gate')) return;   // V14 (world update): a broken section is a gap of rubble
         const R = Math.max(10, (e.radius || 16) - 6);
         const c0 = Math.floor((e.x - R) / TILE_SIZE), c1 = Math.floor((e.x + R) / TILE_SIZE);
         const r0 = Math.floor((e.y - R) / TILE_SIZE), r1 = Math.floor((e.y + R) / TILE_SIZE);
@@ -98,7 +99,7 @@ defineGameMethods({
         return (rt && rt.cl) ? rt.cl[(r % INF_CHUNK) * INF_CHUNK + (c % INF_CHUNK)] : 1;
     },
 
-    navIsBig(ent) { return ent.category === 'vehicle' && (ent.radius || 0) >= 16; },
+    navIsBig(ent) { return (ent.category === 'vehicle' || !!ent.vtype) && (ent.radius || 0) >= 16; },
 
     navPassable(i, ent, big) {
         // V11.2: a mover locked into an operating zone (mechanic repair zone) treats every tile outside it as solid
@@ -293,6 +294,7 @@ defineGameMethods({
     // Movement entry point used by every system. Air units fly straight; ground units walk straight when the way is
     // clear and otherwise follow a cached A* route, with stuck detection & re-routing.
     moveEntityToward(ent, tx, ty, dt) {
+        if (ent.roof) { ent._movedAt = this.elapsedTime; return this.roofMove(ent, tx, ty, dt); }   // V14 (world update): roof walking / the way down
         ent._movedAt = this.elapsedTime;
         // Update 10: with another waypoint queued the braking distance includes the next leg (no full stop between legs)
         ent._goalDist = Math.hypot(tx - ent.x, ty - ent.y) + (ent._goalExtra || 0);

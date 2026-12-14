@@ -45,7 +45,7 @@ const railKey = (c, r) => (r + 40000) * 80000 + (c + 40000);
 const RAIL_PIECES = ['rail', 'station', 'station_ext', 'stationmgr', 'traingate', 'rail_signal', 'chain_signal', 'locomotive', 'car_res', 'car_unit', 'car_ammo'];
 const RAIL_MODULES = ['locomotive', 'car_res', 'car_unit', 'car_ammo'];
 const RAIL_FLAT = new Set(['rail', 'station', 'station_ext', 'rail_signal', 'chain_signal', 'locomotive', 'car_res', 'car_unit', 'car_ammo']);
-const isRailInert = (e) => !!(e && (e.railFlat || e.category === 'traincar'));
+const isRailInert = (e) => !!(e && (e.railFlat || e.category === 'traincar' || e.ruined));   // V14 (world update): + ruins of the old base
 // module capacities and upgrade tiers (base + 3)
 const RAIL_CAR_CAP = {
     car_res: [{ scrap: 1500, fuel: 500 }, { scrap: 2250, fuel: 750 }, { scrap: 3000, fuel: 1000 }, { scrap: 4500, fuel: 1500 }],
@@ -135,9 +135,10 @@ defineGameMethods({
         }
         // what each tile is for trains: finished station / gate pieces are straight track; otherwise the rail under it
         for (const t of tiles.values()) {
-            if (t.st && !t.st.underConstruction) { t.kind = 'station'; t.bits = railAxisBits(t.st.axis); t.done = true; }
-            else if (t.gate && !t.gate.underConstruction) { t.kind = 'gate'; t.bits = railAxisBits(t.gate.axis); t.done = true; }
-            else if (t.rail) { t.kind = 'rail'; t.bits = t.rail.conn || 0; t.done = !t.rail.underConstruction; }
+            // V14 (world update): a ruined piece of the old base counts as unfinished until engineers restore it
+            if (t.st && !t.st.underConstruction && !t.st.ruined) { t.kind = 'station'; t.bits = railAxisBits(t.st.axis); t.done = true; }
+            else if (t.gate && !t.gate.underConstruction && !t.gate.ruined) { t.kind = 'gate'; t.bits = railAxisBits(t.gate.axis); t.done = true; }
+            else if (t.rail) { t.kind = 'rail'; t.bits = t.rail.conn || 0; t.done = !t.rail.underConstruction && !t.rail.ruined; }
             else if (t.st) { t.kind = 'station'; t.bits = railAxisBits(t.st.axis); t.done = false; }
             else t.kind = '';
         }
@@ -202,7 +203,7 @@ defineGameMethods({
         // station platforms: the starter's 3 tiles + finished extenders in line
         for (const S of stations.values()) {
             const st = S.st;
-            if (st.underConstruction) continue;
+            if (st.underConstruction || st.ruined) continue;
             const ax = st.axis, dc = ax === 'h' ? 1 : 0, dr = ax === 'h' ? 0 : 1;
             const list = [];
             let c = st.tc - dc, r = st.tr - dr;

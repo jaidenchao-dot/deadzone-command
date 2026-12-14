@@ -90,7 +90,11 @@ defineGameMethods({
         }
 
         if (ent.category === 'fort') {
-            ctx.drawImage(SpriteBank.fort_barricade, ent.x - 16, ent.y - 16);
+            if (ent.type === 'fwall') {   // V14 (world update): survivor compound wall run (sandbag / scrap panels)
+                const m = this.foreignWallMask(ent);
+                const set = ent.kind === 'scrap' ? SpriteBank.fwall_scrap : SpriteBank.fwall_sandbag;
+                ctx.drawImage(set[m] || set[10], ent.x - 16, ent.y - 16);
+            } else ctx.drawImage(SpriteBank.fort_barricade, ent.x - 16, ent.y - 16);
             if (ent.hp < ent.maxHp || isSelected) {
                 this.renderHealthBar(ctx, ent.x, ent.y - 20, 24, ent.hp, ent.maxHp, '#56d4dd');
             }
@@ -98,9 +102,16 @@ defineGameMethods({
         }
 
         if (ent.category === 'mercstruct') {
+            if (ent.type === 'mwall') {   // V14 (world update): the wall art in mercenary paint (tier 3 = armoured plating)
+                const m = this.foreignWallMask(ent), t3 = (ent.tier || 0) >= 3;
+                const spr = m === 0 ? (t3 ? SpriteBank.mwall_lone_v_t3 : SpriteBank.mwall_lone_v) : (t3 ? SpriteBank.mwall_mask_t3[m] : SpriteBank.mwall_mask[m]);
+                if (spr) ctx.drawImage(spr, ent.x - spr.width / 2, ent.y - spr.height / 2);
+                if (ent.hp < ent.maxHp || isSelected) this.renderHealthBar(ctx, ent.x, ent.y - 20, 24, ent.hp, ent.maxHp, '#ffa657');
+                return;
+            }
             const spr = SpriteBank['mstruct_' + ent.type];
             if (spr) ctx.drawImage(spr, ent.x - spr.width / 2, ent.y - spr.height / 2);
-            if (ent.type === 'tower') {
+            if (ent.type === 'tower' || ent.type === 'mturret') {
                 ctx.save();
                 ctx.translate(ent.x, ent.y);
                 ctx.rotate(ent.angle);
@@ -120,10 +131,41 @@ defineGameMethods({
                 ctx.fillStyle = '#ffa657';
                 ctx.fillText('BANDIT STRONGHOLD', ent.x - 38, ent.y - ent.radius - 12);
             }
-            if (ent.hp < ent.maxHp || isSelected || ent.type === 'bunker') {
-                const w = ent.type === 'bunker' ? 60 : (ent.type === 'tower' ? 36 : 24);
+            if (ent.type === 'mbarracks') {   // V14 (world update)
+                const camp = this.mercCamps.find(c => c.id === ent.campId);
+                const lbl = camp && camp.variant === 'community' ? 'MERC COMMUNITY' : 'MERC FORTRESS';
+                ctx.font = 'bold 13px VT323, monospace';
+                ctx.fillStyle = '#ffa657';
+                ctx.fillText(lbl, ent.x - lbl.length * 3, ent.y - ent.radius - 12);
+            }
+            if (ent.hp < ent.maxHp || isSelected || ent.type === 'bunker' || ent.type === 'mbarracks') {
+                const w = ent.type === 'bunker' || ent.type === 'mbarracks' ? 60 : (ent.type === 'tower' ? 36 : 24);
                 this.renderHealthBar(ctx, ent.x, ent.y - ent.radius - 6, w, ent.hp, ent.maxHp, '#ffa657');
             }
+            return;
+        }
+
+        if (ent.vtype) {   // V14 (world update): a mercenary armoured car — the vehicle art + its turret, rust faction marks
+            const spr = SpriteBank['veh_' + ent.vtype], tSpr = SpriteBank['veh_' + ent.vtype + '_turret'];
+            ctx.save();
+            ctx.translate(ent.x, ent.y);
+            ctx.rotate(ent.angle);
+            if (spr) { ctx.drawImage(spr, -spr.width / 2, -spr.height / 2); this.drawVehicleMotion(ctx, ent, spr); }
+            ctx.fillStyle = 'rgba(160, 40, 28, 0.55)';
+            ctx.fillRect(-6, -3, 12, 6);
+            if (tSpr) {
+                const piv = TURRET_PIVOTS[ent.vtype] || { dx: 0, dy: 0 };
+                ctx.translate(piv.dx, piv.dy);
+                ctx.rotate((ent.turretAngle !== undefined ? ent.turretAngle : ent.angle) - ent.angle);
+                ctx.drawImage(tSpr, -tSpr.width / 2, -tSpr.height / 2);
+                if (ent.muzzleFlash > 0) {
+                    const ml = (VEHICLE_DEFS[ent.vtype] && VEHICLE_DEFS[ent.vtype].muzzle) || 14;
+                    ctx.fillStyle = '#ffd166';
+                    ctx.beginPath(); ctx.arc(ml + 2, 0, 4, 0, Math.PI * 2); ctx.fill();
+                }
+            }
+            ctx.restore();
+            if (ent.hp < ent.maxHp || isSelected) this.renderHealthBar(ctx, ent.x, ent.y - ent.radius - 6, 32, ent.hp, ent.maxHp, '#ffa657');
             return;
         }
 
@@ -199,7 +241,7 @@ defineGameMethods({
                     const m = this.wallMask(ent);
                     // V11.2: tier 3 draws the armoured plating set (same keys / masks / footprint); tiers 0-2 the original art
                     const t3 = (ent.tier || 0) >= 3 && SpriteBank.wall_mask_t3;
-                    const spr = m === 0 ? (this.wallOrientation(ent) === 'v' ? (t3 ? SpriteBank.wall_lone_v_t3 : SpriteBank.wall_lone_v) : (t3 ? SpriteBank.wall_lone_h_t3 : SpriteBank.wall_lone_h)) : (t3 ? SpriteBank.wall_mask_t3[m] : SpriteBank.wall_mask[m]);
+                    const spr = ent.ruined ? this.ruinWallSprite(ent, m) : (m === 0 ? (this.wallOrientation(ent) === 'v' ? (t3 ? SpriteBank.wall_lone_v_t3 : SpriteBank.wall_lone_v) : (t3 ? SpriteBank.wall_lone_h_t3 : SpriteBank.wall_lone_h)) : (t3 ? SpriteBank.wall_mask_t3[m] : SpriteBank.wall_mask[m]));   // V14 (world update): broken sections
                     ctx.drawImage(spr, ent.x - 16, ent.y - 16);
                 } else if (ent.type === 'watchtower') {
                     const spr = SpriteBank.bld_watchtower;
@@ -226,6 +268,7 @@ defineGameMethods({
                 }
             };
             if (ent.underConstruction) this.drawBlueprint(ctx, ent, pxSize, drawBody);
+            else if (ent.ruined) { drawBody(); if (ent.type !== 'wall') this.drawRuinOverlay(ctx, ent, pxSize, pxSize); }   // V14 (world update): ruins of the old base (no idle animation)
             else { drawBody(); this.renderBuildingIdle(ctx, ent, pxSize, mounted, mp, lift); }   // V11.7: ambient idle animation
             // Update 10.1: the launcher shows an empty tube while the next cruise missile is being armed
             if (ent.type === 'silo' && !ent.underConstruction && ent.missileCooldown > 0) {

@@ -5,14 +5,15 @@ defineGameMethods({
     // UPDATE 4: MECHANIC REPAIRS & MEDIC PASSIVE HEALING
     // ========================================================================
     isRepairable(e) {
-        return !!e && e.faction === 'player' && (e.category === 'building' || e.category === 'vehicle') &&
-            !e.underConstruction && e.hp < e.maxHp;
+        return !!e && e.faction === 'player' && (e.category === 'building' || e.category === 'vehicle' || (e.category === 'traincar' && e.ruined)) &&
+            !e.underConstruction && e.hp < e.maxHp;   // V14 (world update): + ruined train cars of the old base
     },
 
     findRepairJob(x, y, range, zone = null, skip = null) {
         let best = null, bestScore = Infinity;
         for (const e of this.entities) {
             if (!this.isRepairable(e)) continue;
+            if (e.ruined && !e.restorePaid) continue;   // V14 (world update): restoring a ruin is a paid order, never automatic
             if (zone && !this.inZone(zone, e.x, e.y)) continue;   // Update 10.1 fix: mechanic repair zone
             if (skip && skip(e)) continue;                          // V11.2: unreachable inside the zone (remembered)
             const d = Math.hypot(e.x - x, e.y - y);

@@ -295,13 +295,17 @@ defineGameMethods({
         for (const p of L.shelters) {
             if (Math.hypot(x - (p.c * T + 16), y - (p.r * T + 16)) < 110) return true;
         }
+        // V14 (world update): mercenary fortresses / communities get the same breathing room as the old camps
+        for (const m of this.mercCamps || []) if (this.isSettlement && this.isSettlement(m) && Math.hypot(x - m.x, y - m.y) < 650) return true;
         return false;
     },
 
     // Update 4: fill city blocks, plazas and parks with roaming infected clusters up to ~10x the original population
     populateDenseInfestation() {
         const T = TILE_SIZE;
-        const target = 162 * ZOMBIE_POP_MULT;
+        // V14 (world update): the 1.5x New York (2.25x the area) carries 25% more ambient infected — thinner per tile,
+        // so the larger city is not a crowd, and the per-frame zombie budget stays close to the old map
+        const target = Math.round(162 * ZOMBIE_POP_MULT * (this.layout && this.layout.scale > 1 ? 1.25 : 1));
         let count = this.entities.filter(e => e.category === 'zombie').length;
         let attempts = 0;
         while (count < target && attempts++ < 6000) {

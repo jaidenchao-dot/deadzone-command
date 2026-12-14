@@ -4,7 +4,8 @@ defineGameMethods({
     // Update 7: movement profile for an entity (zombies keep their original shambling mover)
     getMoveProfile(ent) {
         if (ent.category === 'zombie' || !ent.speed) return null;
-        if (ent.havoc) return this.havocMoveProfile(ent);   // V13: heavy suit (+ stimulant / exhaustion handling)
+        if (ent.havoc) return this.havocMoveProfile(ent);
+        if (ent.vtype) return MOVE_PROFILES[ent.vtype] || DEFAULT_VEHICLE_PROFILE;   // V14 (world update): mercenary armoured cars   // V13: heavy suit (+ stimulant / exhaustion handling)
         const p = MOVE_PROFILES[ent.type];
         if (p) return p;
         if (ent.category === 'vehicle') return DEFAULT_VEHICLE_PROFILE;
@@ -109,6 +110,7 @@ defineGameMethods({
             this.forEachInRadius(ent.x, ent.y, ent.radius + MAX_ENTITY_RADIUS, (other) => {
                 if (other.id === ent.id || other.category === 'item' || other.railFlat) return;   // V11: items on the ground are walked over (V14: so is track)
                 if (ent.isAir && !other.isAir) return;
+                if ((ent.roof || null) !== (other.roof || null) || other.roofClimb) return;   // V14 (world update): roof and street never push each other
                 if (ent.faction === 'player' && other.category === 'building' && other.type === 'gate' && other.isOpen) return;
                 const odx = ent.x - other.x, ody = ent.y - other.y;
                 const odist = Math.hypot(odx, ody);
@@ -144,6 +146,10 @@ defineGameMethods({
     isWorldTileBlockedFor(ent, wx, wy) {
         const tc = Math.floor(wx / TILE_SIZE);
         const tr = Math.floor(wy / TILE_SIZE);
+        if (ent.roof) {   // V14 (world update): on a roof only the intact cells of that roof are walkable
+            const b = this.structByKey(ent.roof);
+            return !b || this.roofCellAt(b, wx, wy) < 0;
+        }
         const row = this.blockedGrid[tr];
         if (!row) return !this.infinite; // infinite mode: unloaded ground is simulated without collision
         const v = row[tc];
@@ -192,6 +198,7 @@ defineGameMethods({
         this.forEachInRadius(ent.x, ent.y, ent.radius + MAX_ENTITY_RADIUS, (other) => {
             if (other.id === ent.id || other.category === 'item' || other.railFlat) return;   // V11 (V14: track)
             if (ent.isAir && !other.isAir) return;
+            if ((ent.roof || null) !== (other.roof || null) || other.roofClimb) return;   // V14 (world update): rooftop units
             if (ent.faction === 'player' && other.category === 'building' && other.type === 'gate' && other.isOpen) return;
 
             const odx = ent.x - other.x;

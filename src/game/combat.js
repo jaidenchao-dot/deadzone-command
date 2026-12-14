@@ -26,7 +26,7 @@ defineGameMethods({
         }
 
         // straight ground fire can be stopped by a solid wall section on its way (lobbed / air / elevated fire can't)
-        const ground = !shooter.isAir && !shooter.elevated && !shooter.onWall && !HEAVY_EXPLOSIVE_WEAPONS.has(weaponType) && weaponType !== 'acid';
+        const ground = !shooter.isAir && !shooter.elevated && !shooter.onWall && !shooter.roof && !HEAVY_EXPLOSIVE_WEAPONS.has(weaponType) && weaponType !== 'acid';
         this.projectiles.push({
             x: o.x,
             y: o.y,
@@ -202,6 +202,7 @@ defineGameMethods({
         this.entities.splice(idx, 1);
         ent._removed = true;
         this.selectedIds.delete(ent.id);
+        if (ent.solidWall) { this.rebuildWallIndex(); this._navCheckT = 0; }   // V14 (world update): a compound / merc wall section is gone
         const byPlayer = !srcFaction || srcFaction === 'player';
         // V14 fix: a soldier killed BY THE INFECTED (claws, acid, a bloater burst …) rises as one of them — infected or not
         const rises = srcFaction === 'zombie' && ent.faction === 'player' && ent.category === 'unit' && !ent.isAir;
@@ -214,13 +215,16 @@ defineGameMethods({
         // Update 10.1: everything destroyed leaves something behind — a body (thrown / mutilated by blasts), a
         // type-specific wreck (aircraft fall first) or rubble. Pure visuals: no AI, no collision, no gameplay state.
         const blast = this._blast || null;
-        if (ent.category === 'vehicle') {
+        if (ent.vtype) {   // V14 (world update): a mercenary armoured car leaves the wreck of its type
+            this.spawnWreck(Object.assign({}, ent, { type: ent.vtype, category: 'vehicle' }), blast);
+            this.spawnExplosion(ent.x, ent.y, (ent.radius || 20) * 1.7, 'vehicle');
+        } else if (ent.category === 'vehicle') {
             this.spawnWreck(ent, blast);
             if (!(ent.isAir && !ent.landed)) this.spawnExplosion(ent.x, ent.y, (ent.radius || 20) * 1.7, 'vehicle');
         } else if (ent.category === 'unit' || ent.category === 'merc' || ent.category === 'survivor' || ent.category === 'zombie') {
             if (!rises) this.spawnCorpse(ent, blast, this.isSevereDeath(ent, blast));   // a soldier who rises leaves no body
         } else if (ent.category === 'building' || ent.category === 'mercstruct' || ent.category === 'fort') {
-            const light = ent.type === 'wall' || ent.type === 'gate' || ent.category === 'fort';
+            const light = ent.type === 'wall' || ent.type === 'gate' || ent.category === 'fort' || ent.solidWall;
             const R = ent.category === 'building' ? (ent.size || 1) * TILE_SIZE * 0.55 : (ent.radius || 16) * 1.4;
             if (light) this.spawnExplosion(ent.x, ent.y, Math.max(14, R * 0.6), 'small', { quiet: ent.category !== 'building' });
             else this.spawnExplosion(ent.x, ent.y, R, 'building', { quiet: ent.category === 'mercstruct' && !byPlayer && !this.isEntityVisible(ent) });
@@ -298,13 +302,13 @@ defineGameMethods({
             if (ent.category === 'merc') {
                 if (byPlayer) {
                     this.mercKills++;
-                    this.depositIncome(ent.x, ent.y, 10, 0);
+                    this.depositIncome(ent.x, ent.y, ent.vtype ? 60 : 10, 0);
                 }
                 this.decals.push({ x: ent.x, y: ent.y, radius: ent.radius * 0.55, color: 'rgba(110, 30, 26, 0.5)' });
                 if (this.decals.length > 140) this.decals.shift();
                 this.spawnImpactParticles(ent.x, ent.y, '#ff7b72', 6);
             } else {
-                if (ent.type === 'bunker') this.onMercStrongholdDestroyed(ent, byPlayer);
+                if (ent.type === 'bunker' || ent.type === 'mbarracks') this.onMercStrongholdDestroyed(ent, byPlayer);   // V14 (world update): + settlement barracks
             }
         } else if (ent.faction === 'survivor') {
             if (ent.category === 'survivor') this.spawnImpactParticles(ent.x, ent.y, '#a5d6ff', 6);
@@ -348,6 +352,8 @@ defineGameMethods({
             if (ent.onWall && src.category === 'zombie' && !canHitAir) return;
             if (ent.category === 'building' && ent.type === 'turret' && ent.mountedOn && src.category === 'zombie' && !canHitAir) return;   // V11.3: nor a turret mounted on a wall — the wall is the melee target
             if (ent.category === 'building' && ent.type === 'gate' && ent.isOpen) return;
+            if (ent.ruined) return;   // V14 (world update): abandoned ruins of the old base are nobody's target
+            if ((ent.roof || ent.roofClimb) && !this.roofTargetable(src, ent)) return;   // V14 (world update): rooftop concealment
             if (src.faction === 'merc' && src.category === 'merc' && !this.hasFireLine(src, ent)) return;
             const d = Math.hypot(ent.x - src.x, ent.y - src.y);
             if (d <= bestDist) {

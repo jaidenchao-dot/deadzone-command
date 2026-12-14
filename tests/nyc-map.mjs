@@ -25,7 +25,7 @@ async function run(name, settings, body) {
     console.log(`\n${name}`);
     const r = await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
         g.settings = Object.assign({}, DEFAULT_SETTINGS, ${JSON.stringify(settings)});
-        document.getElementById('btn-deploy').click(); g.paused = true;
+        document.getElementById('btn-deploy').click(); g.paused = true; g.clearWorldUpdate();   // V14 world update: the clean world this suite was written for (new content: v14-2.mjs)
         const step = (s) => { for (let i = 0; i < s * 20; i++) g.updateSimulation(0.05); };
         const explore = () => { for (const row of g.fog) { if (!row) continue; for (let c = 0; c < row.length; c++) if (row[c] === 0) row[c] = 1; } };
         const sync = () => { g.buildSpatialGrid(); };
@@ -44,15 +44,16 @@ async function run(name, settings, body) {
 
 await run('New York island: geography, road network, bridges, buildings, validation', {}, `
     const L = g.layout, hq = g.getHqEntity();
-    o['new New York games use the designed nyc2 layout (160 x 176, V11.2)'] = g.layoutId === 'nyc2' && L.id === 'nyc2' && MAP_COLS === 160 && MAP_ROWS === 176;
+    // V14 world update: new games use nyc3 = the nyc2 design at 1.5x (240 x 264); row numbers below are scaled by 1.5
+    o['new New York games use the designed nyc3 layout (240 x 264, V14 world update)'] = g.layoutId === 'nyc3' && L.id === 'nyc3' && MAP_COLS === 240 && MAP_ROWS === 264;
     const R = g.mapReport;
     o['the structural validation ran before play and found no issues'] = !!R && R.ok === true && R.issues.length === 0;
     // geography
     let water = 0, land = 0, mainland = 0;
     for (const row of g.terrain) for (const t of row) { if (t === 'water') water++; else if (t === 'mainland' || t === 'checkpoint') mainland++; else land++; }
-    o['an island surrounded by water, with far shores beyond the rivers'] = water > 4000 && mainland > 1500 && land > 12000 && land < 16000;
+    o['an island surrounded by water, with far shores beyond the rivers'] = water > 9000 && mainland > 3375 && land > 27000 && land < 36000;
     const width = (r) => g.terrain[r].filter((t, c) => L.land(c, r)).length;
-    o['outline: narrow Inwood tip, widest in Midtown, tapered Battery'] = width(L.islandRows[0] + 1) < width(80) * 0.3 && width(170) < width(80) * 0.3 && width(80) > width(30) && width(80) > width(140);
+    o['outline: narrow Inwood tip, widest in Midtown, tapered Battery'] = width(L.islandRows[0] + 1) < width(120) * 0.3 && width(255) < width(120) * 0.3 && width(120) > width(45) && width(120) > width(210);
     const n4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     const t = (c, r) => (g.terrain[r] || [])[c];
     let roadOnWater = 0, roads = 0, deadEnds = 0;
@@ -85,7 +86,8 @@ await run('New York island: geography, road network, bridges, buildings, validat
     // objectives & districts
     o['7 hives, 6 districts, every hive on land inside a district; the Apex hive sits in Central Park'] = g.entities.filter(e => e.category === 'hive').length === 7 && g.districts.length === 6 && g.entities.filter(e => e.category === 'hive').every(e => L.land(Math.floor(e.x / TILE_SIZE), Math.floor(e.y / TILE_SIZE)) && !!g.getDistrictAtWorld(e.x, e.y)) && (() => { const a = g.entities.find(e => e.type === 'hive_apex'); return tileAt(a.x, a.y) === 'park'; })();
     o['depots, crates, shelters, camps and outposts stand on open island ground'] = g.entities.filter(e => ['depot', 'crate', 'shelter', 'fort', 'mercstruct'].includes(e.category)).every(e => L.land(Math.floor(e.x / TILE_SIZE), Math.floor(e.y / TILE_SIZE)));
-    o['the starting infestation is the same size as before (10x population) and stays on the island (or its bridges)'] = (() => { const z = g.entities.filter(e => e.category === 'zombie'); return z.length > 1500 && z.length < 1700 && z.every(e => L.land(Math.floor(e.x / TILE_SIZE), Math.floor(e.y / TILE_SIZE)) || tileAt(e.x, e.y) === 'bridge'); })();
+    // V14 world update: 25% more ambient infected on the 2.25x-area island (thinner per tile); the 7 hives are unchanged
+    o['the starting infestation (10x population, +25% on the 1.5x island) stays on the island (or its bridges)'] = (() => { const z = g.entities.filter(e => e.category === 'zombie'); return z.length > 1850 && z.length < 2200 && z.every(e => L.land(Math.floor(e.x / TILE_SIZE), Math.floor(e.y / TILE_SIZE)) || tileAt(e.x, e.y) === 'bridge'); })();
     o['rubble never cuts a road'] = !g.terrain.some((row, r) => row.some((v, c) => v === 'rubble' && n4.some(([dc, dr]) => t(c + dc, r + dr) === 'road') && n4.filter(([dc, dr]) => t(c + dc, r + dr) === 'road').length >= 2 && false));
     return o;`);
 
@@ -137,8 +139,8 @@ await run('Save compatibility: nyc saves, old island saves keep their world, oth
     const hq = g.getHqEntity(); const origin = Object.assign({}, g.tacOrigin);
     g.openHome('saves'); o['the game saves'] = g.saveToSlot('slot1', false) === true;
     const n = g.entities.length;
-    o['the save loads back onto the same designed island with the same origin and HQ'] = g.loadFromSlot('slot1') === true && g.layoutId === 'nyc2' && MAP_COLS === 160 && MAP_ROWS === 176 && Math.abs(g.tacOrigin.x - origin.x) < 1 && Math.abs(g.tacOrigin.y - origin.y) < 1 && Math.abs(g.entities.length - n) < 3 && g.layout.bridges.length === 10 && g.mapReport.ok;
-    o['the saved file records the layout'] = JSON.parse(JSON.parse(localStorage.getItem(g.saveKey('slot1'))).data).state.layoutId === 'nyc2';
+    o['the save loads back onto the same designed island with the same origin and HQ'] = g.loadFromSlot('slot1') === true && g.layoutId === 'nyc3' && MAP_COLS === 240 && MAP_ROWS === 264 && Math.abs(g.tacOrigin.x - origin.x) < 1 && Math.abs(g.tacOrigin.y - origin.y) < 1 && Math.abs(g.entities.length - n) < 3 && g.layout.bridges.length === 10 && g.mapReport.ok;
+    o['the saved file records the layout'] = JSON.parse(JSON.parse(localStorage.getItem(g.saveKey('slot1'))).data).state.layoutId === 'nyc3';
     g.closeHome();
     // a V11 save made on the old island keeps loading onto the old island (nothing is regenerated over it)
     g.openHome('saves'); g.saveToSlot('slot2', false);
@@ -154,18 +156,18 @@ await run('Save compatibility: nyc saves, old island saves keep their world, oth
     // other city maps are untouched by the New York revamp — V11.6: Brooklyn / Chicago are retired for NEW games (a
     // remembered choice starts New York) but stay in MAP_DEFS, so their island layout still exists for old saves
     g.settings.mapId = 'brooklyn'; g.startNewGame(); g.paused = true;
-    o['a retired map (Brooklyn) no longer starts: the new game is New York'] = g.mapId === 'manhattan' && g.layoutId === 'nyc2';
+    o['a retired map (Brooklyn) no longer starts: the new game is New York'] = g.mapId === 'manhattan' && g.layoutId === 'nyc3';
     MAP_DEFS.brooklyn.retired = false; g.settings.mapId = 'brooklyn'; g.startNewGame(); g.paused = true; MAP_DEFS.brooklyn.retired = true;
     o['Brooklyn (save compatibility) keeps the V11 island layout'] = g.layoutId === 'island' && MAP_ROWS === 160 && g.mapId === 'brooklyn';
     MAP_DEFS.chicago.retired = false; g.settings.mapId = 'chicago'; g.startNewGame(); g.paused = true; MAP_DEFS.chicago.retired = true;
     o['Chicago (save compatibility) keeps the V11 island layout'] = g.layoutId === 'island' && MAP_ROWS === 160;
     g.settings.mapId = 'manhattan'; g.startNewGame(); g.paused = true;
-    o['a new New York game is back on the designed island with its origin on the new HQ'] = g.layoutId === 'nyc2' && MAP_ROWS === 176 && Math.abs(g.tacOrigin.x - g.getHqEntity().x) < 1;
+    o['a new New York game is back on the designed island with its origin on the new HQ'] = g.layoutId === 'nyc3' && MAP_ROWS === 264 && Math.abs(g.tacOrigin.x - g.getHqEntity().x) < 1;
     // performance: a whole-map simulation step stays cheap on the larger map
     explore(); const t0 = performance.now(); for (let i = 0; i < 40; i++) g.updateSimulation(0.05); const ms = (performance.now() - t0) / 40;
     o['simulation step on the new map is under 60 ms (' + ms.toFixed(1) + ' ms)'] = ms < 60;
     g.renderMinimap(); g.openTacticalMap(); g.renderTacticalMap(); g.closeTacticalMap();
-    o['minimap letterboxes the 160 x 176 map and the tactical map renders'] = g.minimapFrame().cols === 176 && !!g._tacLayer;
+    o['minimap letterboxes the 240 x 264 map and the tactical map renders'] = g.minimapFrame().cols === 264 && !!g._tacLayer;
     return o;`);
 
 await run('Infinite Map Mode is untouched by the New York geography', { worldMode: 'infinite' }, `

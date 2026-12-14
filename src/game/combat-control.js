@@ -114,7 +114,9 @@ defineGameMethods({
     tryFire(ent, tx, ty) {
         if (ent.havoc) return this.havocTryFire(ent, tx, ty);   // V13: every HAVOC weapon slot has its own cooldown / magazine / muzzle
         if (ent.type === 'bomber' && ent.category === 'vehicle' && ent.isAir) return this.bomberTryFire(ent, tx, ty);   // V13: payload volleys, Auto Drop, altitude rules
+        if (ent.roof && !ent.atEdge) return false;   // V14 (world update): away from the roof's edge nobody fires
         if (!this.weaponReady(ent)) return false;
+        if (ent.roof) ent._roofShotAt = this.elapsedTime;   // firing from a roof reveals the position for a while
         ent.cooldown = ent.fireRate;
         ent.muzzleFlash = 0.06;
         ent.recoilAt = this.elapsedTime;   // Update 10.1: drives the render-only gun recoil animation
@@ -123,12 +125,13 @@ defineGameMethods({
 
     // ------------------------------------------------------------------ targeting ------------------------------
     effectiveRange(ent) {
-        return (ent.range || 0) * (ent.onWall ? WALL_RANGE_BONUS : 1);
+        return (ent.range || 0) * (ent.onWall ? WALL_RANGE_BONUS : (ent.roof ? ROOF.rangeBonus : 1));
     },
 
     // Priority 1-3: which enemy this unit's primary weapon should shoot at this frame (or null)
     selectCombatTarget(ent, range = this.effectiveRange(ent)) {
         if (ent.unarmed || !(range > 0)) return null;
+        if (ent.roofClimb || (ent.roof && !ent.atEdge)) return null;   // V14 (world update): on a ladder / away from the roof edge
         // 1. strict target — nothing else is ever fired on while it lives
         if (ent.strictTargetId) {
             const t = this.getEntityById(ent.strictTargetId);
@@ -180,15 +183,15 @@ defineGameMethods({
     // guided weapons ignore them. Zombies & bandits use the same rule.
     hasFireLine(ent, t) {
         if (!this.wallTiles || this.wallTiles.size === 0 || !t) return true;
-        if (ent.isAir || ent.elevated || ent.onWall || t.isAir) return true;
+        if (ent.isAir || ent.elevated || ent.onWall || ent.roof || t.isAir || t.roof) return true;   // V14 (world update): + rooftops
         if (ent.landed) return false;
         const w = ent.weapon;
         if (w && (HEAVY_EXPLOSIVE_WEAPONS.has(w) || w === 'acid')) return true;
         if (ent.category === 'zombie' && ent.type === 'spitter') return true;
-        return this.segmentClearOfWalls(ent.x, ent.y, t.x, t.y, t);
+        return this.segmentClearOfWalls(ent.x, ent.y, t.x, t.y, t, ent.faction);
     },
 
-    segmentClearOfWalls(x0, y0, x1, y1, target) {
+    segmentClearOfWalls(x0, y0, x1, y1, target, faction = null) {
         const dx = x1 - x0, dy = y1 - y0;
         const len = Math.hypot(dx, dy);
         if (len < 20) return true;
@@ -198,7 +201,7 @@ defineGameMethods({
             const k = i / steps;
             const c = Math.floor((x0 + dx * k) / TILE_SIZE), r = Math.floor((y0 + dy * k) / TILE_SIZE);
             const w = this.wallTiles.get(r * MAP_COLS + c);
-            if (w && w !== target && !(w.type === 'gate' && w.isOpen)) return false;
+            if (w && w !== target && !(w.type === 'gate' && w.isOpen) && this.wallStopsShot(w, faction)) return false;   // V14 (world update): + allied foreign walls
         }
         return true;
     },
@@ -287,6 +290,7 @@ defineGameMethods({
             return { x: mp.x + Math.cos(a) * 16, y: mp.y - mp.lift + Math.sin(a) * 16 };
         }
         if (shooter.onWall || shooter.elevated) y -= 7;
+        if (shooter.roof) { const l = this.roofLift(shooter); if (l) { x += l.dx; y += l.dy - 4; } }   // V14 (world update): from the drawn roof
         if (this.hasTurret(shooter)) {
             const piv = TURRET_PIVOTS[shooter.type] || { dx: 0, dy: 0 };
             const ca = Math.cos(shooter.angle || 0), sa = Math.sin(shooter.angle || 0);
@@ -328,7 +332,7 @@ defineGameMethods({
 
     // Priority 4: may this idle unit walk toward enemies it has detected?
     canAutoPursue(ent) {
-        return !!ent.autoPursue && !ent.holdPosition && !ent.onWall && !ent.landed && !ent.unarmed && this.hasAmmo(ent);
+        return !!ent.autoPursue && !ent.holdPosition && !ent.onWall && !ent.roof && !ent.roofClimb && !ent.landed && !ent.unarmed && this.hasAmmo(ent);
     }
 });
 

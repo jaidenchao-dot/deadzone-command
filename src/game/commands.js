@@ -215,7 +215,8 @@ defineGameMethods({
                 // Update 3 fog fix: only things the player can currently see are clickable
                 if (ent.faction !== 'player' && ent.category !== 'depot' && !this.isEntityVisible(ent)) continue;
                 if (ent.category === 'building' && ent.type === 'turret' && ent.mountedOn) continue;   // Update 10.1 fix: the wall is clicked; its menu offers SELECT TURRET
-                if (Math.hypot(ent.x - x1, ent.y - y1) <= ent.radius + 8) {
+                const sp = (ent.roof || ent.roofClimb) ? this.roofDrawPos(ent) : ent;   // V14 (world update): click the drawn rooftop soldier
+                if (Math.hypot(sp.x - x1, sp.y - y1) <= ent.radius + 8) {
                     if (ent.faction === 'player' && (ent.category === 'unit' || ent.category === 'vehicle')) {
                         clicked = ent;
                         break;
@@ -258,7 +259,8 @@ defineGameMethods({
             let foundUnit = false;
             for (const ent of this.entities) {
                 if (ent.faction === 'player' && (ent.category === 'unit' || ent.category === 'vehicle')) {
-                    if (ent.x >= x1 && ent.x <= x2 && ent.y >= y1 && ent.y <= y2) {
+                    const sp = (ent.roof || ent.roofClimb) ? this.roofDrawPos(ent) : ent;
+                    if (sp.x >= x1 && sp.x <= x2 && sp.y >= y1 && sp.y <= y2) {
                         this.selectedIds.add(ent.id);
                         foundUnit = true;
                     }
@@ -318,13 +320,14 @@ defineGameMethods({
 
         const mobile = this.getSelectedMobileForces();
         if (mobile.length === 0) return;
+        const mobileRepairs = mobile.some(u => u.type === 'engineer' || u.type === 'mechanic');
 
         let targetEnt = null;
         for (const ent of this.entities) {
             // Update 3 fog fix: unseen units can't be targeted; remembered (last-known) structures still can
             if (ent.faction !== 'player' && ent.category !== 'depot' && !this.isEntityVisible(ent) &&
                 !(this.isMemoryEntity(ent) && this.knownStructures.has(ent.id))) continue;
-            if ((ent.railFlat && !ent.underConstruction) || ent.category === 'traincar') continue;   // V14: finished track is ground
+            if (((ent.railFlat && !ent.underConstruction) || ent.category === 'traincar') && !(ent.ruined && mobileRepairs)) continue;   // V14: finished track is ground (V14 world update: a ruin is a repair target for engineers)
             if (Math.hypot(ent.x - wx, ent.y - wy) <= ent.radius + 10) {
                 targetEnt = ent;
                 break;
@@ -335,6 +338,22 @@ defineGameMethods({
             const it = this.entities.find(e => e.category === 'item' && Math.hypot(e.x - wx, e.y - wy) <= e.radius + 10 &&
                 (this.isEntityVisible(e) || this.knownStructures.has(e.id)));
             if (it) targetEnt = it;
+        }
+
+        // 0. V14 (world update): infantry + right-click a city building's roof -> up the stairwell (Shift queues it)
+        if (!targetEnt || (targetEnt.faction === 'player' && targetEnt.category !== 'building' && targetEnt.category !== 'item')) {
+            const hit = this.roofAtPoint(wx, wy);
+            const inf = hit ? mobile.filter(u => this.canUseRoof(u)) : [];
+            if (hit && inf.length) {
+                this.issueRoofOrder(inf, hit, queue);
+                const rest = mobile.filter(u => !inf.includes(u));
+                if (rest.length) {
+                    const b = hit.b, fx = b.x + b.pxW / 2, fy = b.y + b.pxH + 28;
+                    const slots = this.computeFormationPositions(rest, fx, fy);
+                    this.issueOrders(rest, (u, idx) => ({ kind: 'move', x: slots[idx].x, y: slots[idx].y }), queue);
+                }
+                return;
+            }
         }
 
         // 0. Update 5: aircraft selected + right-click a finished Airbase -> fly there, land and store
@@ -585,14 +604,14 @@ defineGameMethods({
         }
 
         // 5. Right-click Damaged Friendly Building or Vehicle with Engineer -> Repair
-        if (targetEnt && targetEnt.faction === 'player' && (targetEnt.category === 'building' || targetEnt.category === 'vehicle') &&
+        if (targetEnt && targetEnt.faction === 'player' && (targetEnt.category === 'building' || targetEnt.category === 'vehicle' || (targetEnt.category === 'traincar' && targetEnt.ruined)) &&
             targetEnt.hp < targetEnt.maxHp && !targetEnt.underConstruction) {
             const engineers = mobile.filter(u => u.type === 'engineer' || u.type === 'mechanic');
             if (engineers.length > 0) {
                 this.issueOrders(engineers, { kind: 'repair', targetId: targetEnt.id }, queue);
                 this.pings.push({ x: targetEnt.x, y: targetEnt.y, color: '#3fb950', life: 0.6 });
                 sfx.playRadioAck('confirm');
-                this.showRadio(`${engineers.some(e => e.type === 'mechanic') ? 'MECHANIC' : 'ENGINEER'} REPAIRING ${targetEnt.name.toUpperCase()}.`);
+                this.showRadio(targetEnt.ruined ? `🛠 ${engineers.some(e => e.type === 'mechanic') ? 'MECHANIC' : 'ENGINEER'} RESTORING ${this.ruinName(targetEnt)} — ${this.ruinStatusText(targetEnt)}.` : `${engineers.some(e => e.type === 'mechanic') ? 'MECHANIC' : 'ENGINEER'} REPAIRING ${targetEnt.name.toUpperCase()}.`);
                 return;
             }
         }
@@ -720,6 +739,7 @@ defineGameMethods({
         if (u.supply) { u.pending = []; u._runStarted = null; }
         if (u.fd) { if (this.fdReleaseClaims) this.fdReleaseClaims(u); u.fd.job = null; u.fd.status = u.zone ? 'WAITING' : 'NO ZONE'; }
         u.installItemId = null; u.storeItemId = null;
+        u.roofGo = null; u._rpath = null;   // V14 (world update): a roof order ends (a climb in progress finishes, then the unit holds)
         if (u.type === 'bomber' && u.category === 'vehicle') { u.bombRun = null; u.volley = null; }   // V13: aborts a bombing mission / the rest of a volley (unreleased bombs stay aboard)
         this.onResStop(u);   // V13 (resource storage): leaves a material delivery (keeps what it carries); truck loading ends with the state
         this.clearOrders(u);

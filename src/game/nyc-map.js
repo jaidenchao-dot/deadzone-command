@@ -32,7 +32,8 @@ defineGameMethods({
         const SIZES = { skyscraper: [4, 6, 3, 5], office: [4, 6, 3, 5], brownstone: [3, 5, 3, 4], warehouse: [5, 7, 3, 5] };
         const TYPE_WORDS = { skyscraper: ['TOWER', 'PLAZA', 'CENTER', 'SPIRE'], office: ['OFFICES', 'ANNEX', 'HALL', 'BLDG'], brownstone: ['HOUSES', 'FLATS', 'ROW', 'COURT'], warehouse: ['DEPOT', 'WORKS', 'SHEDS', 'YARD'] };
         const pools = {}; for (const z of Object.keys(NYC_NAME_POOLS)) pools[z] = NYC_NAME_POOLS[z].slice();
-        const zoneOf = (r) => r >= L.canalRow ? 'fin' : (r >= 93 ? 'village' : (r >= 37 ? 'midtown' : 'uptown'));
+        const ZR = L.zoneRows || { village: 93, midtown: 37 };   // V14 (world update): the expanded island has its own zone rows
+        const zoneOf = (r) => r >= L.canalRow ? 'fin' : (r >= ZR.village ? 'village' : (r >= ZR.midtown ? 'midtown' : 'uptown'));
         const ord = (n) => { const m = n % 100; if (m >= 11 && m <= 13) return 'TH'; switch (n % 10) { case 1: return 'ST'; case 2: return 'ND'; case 3: return 'RD'; default: return 'TH'; } };
         const DOWNTOWN_STREETS = ['PEARL', 'WATER', 'NASSAU', 'BROAD', 'GREENWICH', 'CHURCH', 'CHAMBERS', 'MAIDEN'];
         const label = (kind, c, r) => {
@@ -51,7 +52,7 @@ defineGameMethods({
             if (c1 - c0 + 1 < 3 || r1 - r0 + 1 < 3) continue;
             const rMid = Math.floor((r0 + r1) / 2);
             const shore = (c0 - L.west[rMid] < 9) || (L.east[rMid] - c1 < 9);
-            const zone = r0 >= L.canalRow ? 'fin' : (r0 >= 93 ? 'village' : (r0 >= 37 ? 'midtown' : 'uptown'));
+            const zone = zoneOf(r0);
             const table = KINDS[zone][shore ? 'shore' : 'city'];
             const gapP = zone === 'fin' || zone === 'midtown' ? 0.05 : (zone === 'village' ? 0.12 : 0.15);
             const placed = [];
@@ -131,7 +132,7 @@ defineGameMethods({
         if (roadReach !== roadCount) issues.push(`road network is split: ${roadCount - roadReach} of ${roadCount} road tiles are disconnected`);
         // 2. bridges (V11.2: exactly 10 — 1 north, 4 west, 5 east — every island end on a deck tile beside dry land)
         if (L.bridges.length !== 10) issues.push(`expected 10 bridges, found ${L.bridges.length}`);
-        if (L.id === 'nyc2') {
+        if (L.id === 'nyc2' || L.id === 'nyc3') {
             const n = (d) => L.bridges.filter(b => b.dir === d).length;
             if (n('N') !== 1 || n('W') !== 4 || n('E') !== 5) issues.push(`bridge distribution is ${n('N')} N / ${n('W')} W / ${n('E')} E (expected 1 / 4 / 5)`);
         }

@@ -131,6 +131,11 @@ defineGameMethods({
         if (target && !canHitAir && this.isElevatedTurret(target)) {
             target = this.meleeStrikeTarget(target);
         }
+        // V14 (world update): nothing on a roof is ever an infected target (claws cannot reach it, Spitters cannot target it)
+        if (target && (target.roof || target.roofClimb) && !this.roofTargetable(z, target)) {
+            target = null;
+            z.targetId = null;
+        }
 
         if (target) {
             const dist = Math.hypot(target.x - z.x, target.y - z.y);

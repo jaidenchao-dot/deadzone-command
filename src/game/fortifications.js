@@ -8,13 +8,20 @@ defineGameMethods({
     rebuildWallIndex() {
         const solid = this.wallTiles || (this.wallTiles = new Map());
         const vis = this.wallVis || (this.wallVis = new Map());
-        solid.clear(); vis.clear();
+        const visF = this.wallVisF || (this.wallVisF = new Map());
+        solid.clear(); vis.clear(); visF.clear();
         for (const e of this.entities) {
+            // V14 (world update): survivor compound walls & mercenary walls are solid fortifications too (own draw mask)
+            if (e.solidWall && (e.category === 'fort' || e.category === 'mercstruct')) {
+                const k = Math.floor(e.y / TILE_SIZE) * MAP_COLS + Math.floor(e.x / TILE_SIZE);
+                solid.set(k, e); visF.set(k, e);
+                continue;
+            }
             if (e.category !== 'building' || e.faction !== 'player') continue;
             if (e.type !== 'wall' && e.type !== 'gate') continue;
             const i = Math.floor(e.y / TILE_SIZE) * MAP_COLS + Math.floor(e.x / TILE_SIZE);
             vis.set(i, e);
-            if (!e.underConstruction) solid.set(i, e);
+            if (!e.underConstruction && !e.ruined) solid.set(i, e);   // V14 (world update): broken sections are not solid
         }
         this.wallVersion = (this.wallVersion || 0) + 1;
     },
@@ -81,7 +88,7 @@ defineGameMethods({
     // V11.3: gates are upgraded by the same command with their own price list (GATE_UPGRADES); walls and gates may be
     // selected together.
     upgradeWalls(walls) {
-        const all = (walls || []).filter(w => w && (w.type === 'wall' || w.type === 'gate') && w.category === 'building' && w.faction === 'player' && !w.underConstruction && !w._removed && (w.tier || 0) < this.fortUpgradeTable(w.type).length);
+        const all = (walls || []).filter(w => w && (w.type === 'wall' || w.type === 'gate') && w.category === 'building' && w.faction === 'player' && !w.underConstruction && !w._removed && !w.ruined && (w.tier || 0) < this.fortUpgradeTable(w.type).length);   // V14: a broken section is restored first
         const list = all.filter(w => !w.matJob).sort((a, b) => (a.tier || 0) - (b.tier || 0));   // V13: a section whose upgrade is being delivered is skipped
         if (!list.length) { sfx.playRadioAck('alert'); this.showRadio(all.length ? '🧱 UPGRADE ALREADY ORDERED — AN ENGINEER IS DELIVERING THE MATERIALS.' : '🧱 NO SELECTED WALL OR GATE SECTION CAN BE UPGRADED FURTHER.'); return 0; }
         let n = 0, spentS = 0, spentF = 0, top = 0, topType = 'wall', gates = 0, d = 0;
@@ -177,8 +184,9 @@ defineGameMethods({
     // repair. Sections on cooldown or with enemies near are skipped without cost and without starting a cooldown.
     // Tiers, mounted turrets and soldiers on top are untouched; destroyed sections cannot be repaired.
     repairFortifications(walls) {
-        const list = (walls || []).filter(w => w && (w.type === 'wall' || w.type === 'gate') && w.category === 'building' && w.faction === 'player' && !w.underConstruction && !w._removed && w.hp < w.maxHp)
+        const list = (walls || []).filter(w => w && (w.type === 'wall' || w.type === 'gate') && w.category === 'building' && w.faction === 'player' && !w.underConstruction && !w._removed && !w.ruined && w.hp < w.maxHp)
             .sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp));
+        if (!list.length && (walls || []).some(w => w && w.ruined)) { sfx.playRadioAck('alert'); this.showRadio('🧱 BROKEN SECTIONS MUST BE RESTORED BY ENGINEERS — SELECT AN ENGINEER AND RIGHT-CLICK THE SECTION.'); return 0; }
         if (!list.length) { sfx.playRadioAck('alert'); this.showRadio('🧱 THE SELECTED SECTIONS ARE ALREADY AT FULL HEALTH.'); return 0; }
         let n = 0, spentS = 0, spentF = 0, hpTotal = 0, cooling = 0, danger = 0, broke = 0, nostore = 0, soonest = Infinity;
         for (const w of list) {
@@ -264,12 +272,13 @@ defineGameMethods({
     // never takes it — nothing is forwarded to it from its wall, and nothing is forwarded from it to the wall either.
     meleeDamage(target, amount, srcFaction) {
         if (!target || this.isElevatedTurret(target)) return false;
+        if (target.roof && srcFaction === 'zombie') return false;   // V14 (world update): claws never reach a rooftop
         this.damageEntity(target, amount, srcFaction);
         return true;
     },
 
     isMountableWall(e) {
-        return !!e && e.category === 'building' && e.type === 'wall' && e.faction === 'player' && !e.underConstruction && !e.mountedTurret && !e._removed;
+        return !!e && e.category === 'building' && e.type === 'wall' && e.faction === 'player' && !e.underConstruction && !e.mountedTurret && !e._removed && !e.ruined;
     },
 
     validateWallOccupants(w) {

@@ -23,7 +23,7 @@ async function run(name, settings, body) {
     console.log(`\n${name}`);
     const r = await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
         g.settings = Object.assign({}, DEFAULT_SETTINGS, ${JSON.stringify(settings)});
-        document.getElementById('btn-deploy').click(); g.paused = true;
+        document.getElementById('btn-deploy').click(); g.paused = true; g.clearWorldUpdate();   // V14 world update: the clean world this suite was written for (new content: v14-2.mjs)
         const step = (s) => { for (let i = 0; i < s * 20; i++) g.updateSimulation(0.05); };
         const explore = () => { for (const row of g.fog) { if (!row) continue; for (let c = 0; c < row.length; c++) if (row[c] === 0) row[c] = 1; } };
         const sync = () => { g.buildSpatialGrid(); };
@@ -473,19 +473,20 @@ await run('Island map, fire patterns, items & radios inside transports', {}, `
     const L = g.layout;
     // V11.1: New York now uses the designed nyc island (tests/nyc-map.mjs covers it in depth); the V11 island
     // layout stays for the other city maps and for V11 saves
-    o['new games use the designed 160 x 176 New York island (V11.2: nyc2)'] = g.layoutId === 'nyc2' && MAP_COLS === 160 && MAP_ROWS === 176 && L.id === 'nyc2';
+    // V14 world update: New York is 1.5x larger (nyc3, 240 x 264); nyc / nyc2 stay registered for their saves
+    o['new games use the designed 240 x 264 New York island (V14: nyc3)'] = g.layoutId === 'nyc3' && MAP_COLS === 240 && MAP_ROWS === 264 && L.id === 'nyc3';
     const tileAt = (x, y) => (g.terrain[Math.floor(y / TILE_SIZE)] || [])[Math.floor(x / TILE_SIZE)];
     const land = (e) => tileAt(e.x, e.y) !== undefined && tileAt(e.x, e.y) !== 'water' && tileAt(e.x, e.y) !== 'mainland';
     const water = g.terrain.reduce((a, row) => a + row.filter(t => t === 'water').length, 0), total = MAP_COLS * MAP_ROWS;
     const island = g.terrain.reduce((a, row, r) => a + row.filter((t, c) => L.land(c, r)).length, 0);
     o['the island is surrounded by water (20-60% of the map) and bigger than the old city (>12k land tiles)'] = water / total > 0.2 && water / total < 0.6 && island > 12000;
-    o['the outline is not a rectangle: the tip and the top are narrower than the middle'] = (() => { const w = (r) => g.terrain[r].filter((t, c) => L.land(c, r)).length; return w(165) < w(80) * 0.6 && w(8) < w(80) * 0.6 && w(60) > w(20); })();
+    o['the outline is not a rectangle: the tip and the top are narrower than the middle'] = (() => { const w = (r) => g.terrain[r].filter((t, c) => L.land(c, r)).length; return w(248) < w(120) * 0.6 && w(12) < w(120) * 0.6 && w(90) > w(30); })();
     o['HQ, hives, depots, crates and shelters all stand on land'] = land(hq) && g.entities.filter(e => e.category === 'hive' || e.category === 'depot' || e.category === 'crate' || e.category === 'shelter').every(land);
     o['every hive lies inside a district; 7 hives, 6 districts'] = g.entities.filter(e => e.category === 'hive').length === 7 && g.districts.length === 6 && g.entities.filter(e => e.category === 'hive').every(e => !!g.getDistrictAtWorld(e.x, e.y));
     o['procedural city blocks fill the island'] = g.cityStructures.length > 60 && g.cityStructures.every(b => b.label);
     o['the LZ compound around the HQ is open ground'] = [[300, -300], [420, -60], [200, -400], [400, -200]].every(([dx, dy]) => g.isTileOpen(Math.floor((hq.x + dx) / TILE_SIZE), Math.floor((hq.y + dy) / TILE_SIZE)));
     const M = g.minimapFrame();
-    o['the radar letterboxes the non-square map'] = M.cols === M.rows && M.cols === 176;
+    o['the radar letterboxes the non-square map'] = M.cols === M.rows && M.cols === 264;
     g.renderMinimap(); g.renderMinimap();
     o['minimap base layer is cached'] = !!g._miniCache && g._miniCache.cv.width === 156;
     // ---- a save without a layout (pre-V11) loads onto the classic square city
@@ -501,7 +502,7 @@ await run('Island map, fire patterns, items & radios inside transports', {}, `
     // back to a fresh island game for the rest
     g.startNewGame(); g.paused = true; explore();
     const hq2 = g.getHqEntity();
-    o['a new game is back on the island'] = g.layoutId === 'nyc2' && MAP_COLS === 160;
+    o['a new game is back on the island'] = g.layoutId === 'nyc3' && MAP_COLS === 240;
     clearZone(hq2.x, hq2.y, 2000); noFlares();
     g.infiniteResources = true; g.applyInfiniteResources();
     // ---- fire patterns: CONVERGE vs AREA

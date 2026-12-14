@@ -186,6 +186,12 @@ defineGameMethods({
                 this.setDeliveryZone(u, o.zone, true);
                 return false; // completes instantly — carry on with the next queued order
             // V11: special items — walk to a ground item and take it / carry an item to the Command Center
+            case 'roof': {   // V14 (world update): climb onto a city building's roof through its stairwell access
+                if (!this.canUseRoof(u)) return false;
+                if (!this.structByKey(o.key)) return false;
+                u.state = 'roofgo'; u.roofGo = { key: o.key, x: o.x, y: o.y }; u.targetId = null; u.targetPos = null;
+                return true;
+            }
             case 'boardtrain': {   // V14: walk to a train and board it while it stands at a station
                 const car = live(o.carId, e => e.category === 'traincar');
                 if (!car) return false;

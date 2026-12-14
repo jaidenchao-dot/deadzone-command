@@ -26,7 +26,7 @@ async function run(name, settings, body, viewport = { width: 1400, height: 860 }
     console.log(`\n${name}  [${viewport.width}x${viewport.height}]`);
     const r = await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
         g.settings = Object.assign({}, DEFAULT_SETTINGS, ${JSON.stringify(settings)});
-        document.getElementById('btn-deploy').click(); g.paused = true;
+        document.getElementById('btn-deploy').click(); g.paused = true; g.clearWorldUpdate();   // V14 world update: the clean world this suite was written for (new content: v14-2.mjs)
         const T = TILE_SIZE;
         const step = (s) => { for (let i = 0; i < s * 20; i++) g.updateSimulation(0.05); };
         const explore = () => { for (const row of g.fog) { if (!row) continue; for (let c = 0; c < row.length; c++) if (row[c] === 0) row[c] = 1; } };
@@ -115,7 +115,11 @@ await run('Section 1: helicopter auto takeoff on a normal move order', {}, `
     g.startLanding(h); step(2);
     h.orders = [{ kind: 'move', x: h.x - 200, y: h.y }];
     o['reaching a queued move while landed starts the takeoff'] = g.advanceOrderQueue(h) === true && h.state === 'move' && h.flightDir === 1 && h.landed === false;
-    step(2); g.commandStop(); g.startLanding(h); step(2);
+    step(2);
+    // V14 world update: the larger nyc3 map puts this spot over city blocks — fly back to the clear start spot to land
+    g.issueOrders([h], { kind: 'move', x: hq.x - 200, y: hq.y - 150 }, false);
+    for (let k = 0; k < 40 && Math.hypot(h.x - (hq.x - 200), h.y - (hq.y - 150)) > 12; k++) step(0.5);
+    g.commandStop(); step(1.5); g.startLanding(h); step(2);
 
     // no fuel: the order is refused, it stays landed (and does not crash)
     h.fuel = 0; select(h);
@@ -235,7 +239,7 @@ await run('Section 3: New York only (map selection) & old saves', {}, `
     o['a remembered Chicago choice falls back to New York'] = g.loadSettings().mapId === 'manhattan';
     g.closeHome();
     g.settings.mapId = 'brooklyn'; g.startNewGame(); g.paused = true;
-    o['a new standard game is always New York (designed island)'] = g.mapId === 'manhattan' && g.layoutId === 'nyc2';
+    o['a new standard game is always New York (designed island)'] = g.mapId === 'manhattan' && g.layoutId === 'nyc3';   // V14 world update: nyc3
     // an old Brooklyn save (made while the map existed) still loads
     MAP_DEFS.brooklyn.retired = false; g.settings.mapId = 'brooklyn'; g.startNewGame(); g.paused = true; MAP_DEFS.brooklyn.retired = true;
     o['(setup) a Brooklyn game as an older build made it'] = g.mapId === 'brooklyn' && g.layoutId === 'island';
@@ -248,7 +252,7 @@ await run('Section 3: New York only (map selection) & old saves', {}, `
     g.openHome('map'); g.buildMapCards();
     o['loading it does not bring the map back into the new-game list'] = document.querySelectorAll('#map-cards .map-card').length === 1 && document.querySelector('#map-cards .map-card').classList.contains('selected');
     g.closeHome(); g.startNewGame(); g.paused = true;
-    o['the next NEW GAME after it is New York again'] = g.mapId === 'manhattan' && g.layoutId === 'nyc2';
+    o['the next NEW GAME after it is New York again'] = g.mapId === 'manhattan' && g.layoutId === 'nyc3';
     g.closeHome();
 `);
 

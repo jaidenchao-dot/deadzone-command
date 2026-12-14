@@ -242,6 +242,7 @@ defineGameMethods({
         this.renderCorpses(ctx, this.cam.x - 80, this.cam.y - 80, this.cam.x + viewW + 80, this.cam.y + viewH + 80);
         this.renderRadZones(ctx);    // V13: radiation zones (faint tint + boundary) under everything
         this.renderFireZones(ctx);   // V13: napalm fire on the ground
+        this.renderBaseDecor(ctx);   // V14 (world update): debris & abandoned equipment of the old base (ground layer)
         this.renderRailGround(ctx);  // V14: track, platforms, module blueprints
         this.renderTrains(ctx);      // V14: trains on the track
 
@@ -281,6 +282,10 @@ defineGameMethods({
             this.renderCityStructure(ctx, b, z);
         }
 
+        // 5b. V14 (world update): survivor compound platforms (under the defenders) and rooftop survivor camps (on the roofs)
+        this.renderCompoundPlatforms(ctx);
+        this.renderRoofCamps(ctx);
+
         // 6. Y-Sorted Entities (Hives, Military Buildings, Vehicles, Infantry, Zombies)
         // Update 3 FOG FIX: non-player units are drawn ONLY while in live vision; structures outside live
         // vision are drawn from the player's last-known snapshot (never from their live state).
@@ -316,7 +321,11 @@ defineGameMethods({
         visibleEntities.sort((a, b) => sortY(a) - sortY(b));
 
         for (const ent of visibleEntities) {
+            // V14 (world update): units on a roof (or on its stairwell) are drawn at the roof's height
+            const lift = (ent.roof || ent.roofClimb) ? this.roofLift(ent) : (ent._alightT !== undefined ? this.railAlightLift(ent) : null);   // + stepping off a train
+            if (lift) { ctx.save(); ctx.translate(lift.dx, lift.dy); }
             this.renderEntity(ctx, ent);
+            if (lift) ctx.restore();
         }
 
         // 7. Projectiles & Tracers

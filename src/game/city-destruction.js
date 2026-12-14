@@ -159,6 +159,7 @@ defineGameMethods({
         const cells = this.structCells(b);
         cells[i] = 0;
         b._ver = (b._ver || 0) + 1;
+        this.onRoofCellLost(b, i);   // V14 (world update): whoever stood on that section falls; roof access refreshes
         if (b._pend) b._pend.delete(i);
         const tc = b.c + (i % b.w), tr = b.r + Math.floor(i / b.w);
         const row = this.blockedGrid[tr];

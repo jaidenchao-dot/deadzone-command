@@ -155,6 +155,9 @@ defineGameMethods({
             const i = cands[Math.floor(Math.random() * cands.length)], c = i % C, r = (i - c) / C;
             const x = c * T + 16, y = r * T + 16;
             if (existing.some(p => Math.hypot(p.x - x, p.y - y) < HAVOC_CORE.minApart)) continue;
+            // V14 (world update): never on / inside a walled compound or mercenary settlement
+            if (this.wallTiles && this.wallTiles.has(r * C + c)) continue;
+            if (this.isSettlement && (this.mercCamps || []).some(m => this.isSettlement(m) && Math.hypot(m.x - x, m.y - y) < ((MERC_V14[m.variant] || {}).R || 6) * T + 3 * T)) continue;
             const rec = this.createSpecialItem('havoc_core');
             if (!this.spawnItemOnGround(rec, x, y)) { this.specialItems = this.specialItems.filter(q2 => q2 !== rec); continue; }
             existing.push({ x: rec.x, y: rec.y });

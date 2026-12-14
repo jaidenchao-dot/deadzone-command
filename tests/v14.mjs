@@ -33,12 +33,19 @@ const H = `
     // an open strip of len tiles in a row with 'above' free rows above and 'below' below (track row = r)
     const strip = (len, above = 3, below = 1, near = hq) => {
         const hc = Math.floor(near.x / T), hr = Math.floor(near.y / T);
-        for (let d = 3; d < 60; d++) for (const r of [hr - d, hr + d]) for (let c0 = hc - 40; c0 < hc + 30; c0++) {
+        // (V14 world update: columns nearest the HQ first, so the strip stays inside the HQ's storage range on the larger LZ)
+        const cols = []; for (let c0 = hc - 40; c0 < hc + 30; c0++) cols.push(c0);
+        cols.sort((a, b) => Math.abs(a + len / 2 - hc) - Math.abs(b + len / 2 - hc));
+        // the free strip whose centre is nearest the HQ (rows and columns together)
+        let best = null, bestD = Infinity;
+        for (let d = 3; d < 60 && d < bestD; d++) for (const r of [hr - d, hr + d]) for (const c0 of cols) {
+            const dist = Math.hypot(c0 + len / 2 - hc, d);
+            if (dist >= bestD) continue;
             let ok = true;
             for (let c = c0; c < c0 + len && ok; c++) for (let rr = r - above; rr <= r + below; rr++) if (!g.isTileOpen(c, rr) || g.railTileObstructed(c, rr) || g.railTile(c, rr)) { ok = false; break; }
-            if (ok) return { c0, r };
+            if (ok) { best = { c0, r }; bestD = dist; break; }
         }
-        return null;
+        return best;
     };
     const wx = (c) => c * T + 16, wy = (r) => r * T + 16;
     const lay = (c0, r0, c1, r1, queue = false) => g.commitRailDrag(g.railDragTiles(c0, r0, c1, r1), queue);
@@ -60,7 +67,7 @@ async function run(name, body, opts = {}) {
     console.log(`\n${name}`);
     const r = await page.evaluate(`(() => { localStorage.clear(); const g0 = window.game;
         g0.settings = Object.assign({}, DEFAULT_SETTINGS, ${JSON.stringify(opts.settings || {})});
-        document.getElementById('btn-deploy').click(); g0.paused = true;
+        document.getElementById('btn-deploy').click(); g0.paused = true; g0.clearWorldUpdate();   // V14 world update: clean world (new content: v14-2.mjs)
         ${H}
         explore(); clearAll(); g.surgeTimer = 1e9; g.updateHqAutoResupply = () => {};
         g.showEndModal = () => {};   // every zombie was removed: no victory screen (it would swallow hotkeys)

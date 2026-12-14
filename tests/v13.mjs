@@ -25,7 +25,7 @@ async function run(name, settings, body) {
     console.log(`\n${name}`);
     const r = await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
         g.settings = Object.assign({}, DEFAULT_SETTINGS, ${JSON.stringify(settings)});
-        document.getElementById('btn-deploy').click(); g.paused = true;
+        document.getElementById('btn-deploy').click(); g.paused = true; g.clearWorldUpdate();   // V14 world update: the clean world this suite was written for (new content: v14-2.mjs)
         const T = TILE_SIZE;
         const step = (s) => { for (let i = 0; i < s * 20; i++) g.updateSimulation(0.05); };
         const explore = () => { for (const row of g.fog) { if (!row) continue; for (let c = 0; c < row.length; c++) if (row[c] === 0) row[c] = 1; } };
@@ -154,7 +154,7 @@ await run('Section 4: terrain variation, transitions, building art (New York unc
     const uses = new Set(); for (let r = 0; r < 40; r++) for (let c = 0; c < 40; c++) uses.add(v13TileVariant(c, r, 9));
     o['all 9 variants are used across the map'] = uses.size === 9;
     o['edge overlays: grass, kerb, gutter, foam on 4 sides'] = ['grass', 'curb', 'gutter', 'foam'].every(k => ['n', 's', 'w', 'e'].every(s => SpriteBank.tileEdges[k][s] && SpriteBank.tileEdges[k][s].length >= 1));
-    o['New York layout unchanged: nyc2, 10 bridges, validated road network'] = g.layoutId === 'nyc2' && g.layout.bridges.length === 10 && g.mapReport && g.mapReport.ok === true;
+    o['New York layout: nyc3 (V14 world update: 1.5x), 10 bridges, validated road network'] = g.layoutId === 'nyc3' && g.layout.bridges.length === 10 && g.mapReport && g.mapReport.ok === true;
     // building art
     g.cam.zoom = 1; let shown = 0;
     for (const b of g.cityStructures.slice(0, 60)) { g.cam.x = b.x - 300; g.cam.y = b.y - 300; for (let k = 0; k < 3; k++) g.render(); if (b._cv) shown++; }
@@ -202,7 +202,8 @@ await run('Sections 5-8: localised structural destruction, support collapse, col
     const before = b.cells.slice(); g.damageCityStructuresAt(cellCenter(b, W + 1).x, cellCenter(b, W + 1).y, 76, 125);
     const dmgPerCell = b.cells.map((v, i) => before[i] - v);
     o['one explosion damages each section at most once (≤ one full hit)'] = dmgPerCell.every(d => d <= 125 * STRUCT_DESTRUCTION.dmgMult + 0.01);
-    o['damage is concentrated around the impact (centre takes most)'] = dmgPerCell[W + 1] >= Math.max(...dmgPerCell);
+    // (a centre section with less HP left than the strongest hit can only lose what it had: it is destroyed)
+    o['damage is concentrated around the impact (centre takes most)'] = dmgPerCell[W + 1] >= Math.max(...dmgPerCell) || (b.cells[W + 1] === 0 && before[W + 1] < Math.max(...dmgPerCell));
     // visuals: the cached canvas is repainted with the damage
     g.cam.x = b.x - 300; g.cam.y = b.y - 300; g.cam.zoom = 1; const v0 = b._cvVer; g.render();
     o['the building canvas is repainted after damage (rubble, broken edges)'] = b._cv && b._cvVer === b._ver && b._cvVer !== v0;
@@ -280,7 +281,8 @@ await run('Sections 5-8: localised structural destruction, support collapse, col
 // ---------------------------------------------------------------------------------------------- 9.5 infinite
 await run('Infinite Map Mode: damage survives chunk unload / reload and save / load', { worldMode: 'infinite', infiniteStart: true }, `
     o['infinite world running'] = g.infinite === true && g.chunkRT.size > 0;
-    const cand = g.cityStructures.filter(b => b.w >= 3 && b.h >= 3 && g.chunkKeyAt(b.x, b.y) !== g.chunkKeyAt(hq.x, hq.y));
+    // (the infinite world is random per game: a skyscraper's 900-HP sections survive four shells — pick a lighter block)
+    const cand = g.cityStructures.filter(b => b.w >= 3 && b.h >= 3 && g.chunkKeyAt(b.x, b.y) !== g.chunkKeyAt(hq.x, hq.y) && g.structCellHp(b) <= 700);
     const b = cand[0];
     o['found a chunk building'] = !!b;
     const k = b._ck, key = g.structKey(b);

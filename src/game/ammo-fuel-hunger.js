@@ -114,7 +114,7 @@ defineGameMethods({
     },
 
     burnDriveFuel(ent, moved) {
-        if (moved > 0 && ent.category === 'vehicle') ent._odo = ((ent._odo || 0) + moved) % 100000;   // Update 10.1: track / wheel animation
+        if (moved > 0 && (ent.category === 'vehicle' || ent.vtype)) ent._odo = ((ent._odo || 0) + moved) % 100000;   // Update 10.1: track / wheel animation
         if (!ent.fuelMax || ent.isAir || !this.settings.fuel || moved <= 0) return;
         const fs = FUEL_SPECS[ent.type];
         ent.fuel = Math.max(0, ent.fuel - fs.burn * this.diffMult('fuel') * moved / 100);

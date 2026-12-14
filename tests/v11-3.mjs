@@ -25,7 +25,7 @@ async function run(name, settings, body) {
     console.log(`\n${name}`);
     const r = await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
         g.settings = Object.assign({}, DEFAULT_SETTINGS, ${JSON.stringify(settings)});
-        document.getElementById('btn-deploy').click(); g.paused = true;
+        document.getElementById('btn-deploy').click(); g.paused = true; g.clearWorldUpdate();   // V14 world update: the clean world this suite was written for (new content: v14-2.mjs)
         const T = TILE_SIZE;
         const step = (s) => { for (let i = 0; i < s * 20; i++) g.updateSimulation(0.05); };
         const explore = () => { for (const row of g.fog) { if (!row) continue; for (let c = 0; c < row.length; c++) if (row[c] === 0) row[c] = 1; } };
@@ -293,7 +293,15 @@ await run('Section 3: horde response to fire — dormant packs advance on the sh
     })();
     // --- a marching wave group under fire from an artillery battery
     const arty = g.createBuilding('artillery', hq.x + 300, hq.y - 700, true);
-    const src = { x: hq.x + 300, y: hq.y - 1900, r: 24, hiveId: null, label: 'TEST' };
+    // (V14 world update: on the 1.5x map the old fixed point lies beside a city block — use the nearest fully open 5x5 spot
+    // so every spawn try around the source lands on open ground)
+    const src = (() => { const c0 = Math.floor((hq.x + 300) / TILE_SIZE), r0 = Math.floor((hq.y - 1900) / TILE_SIZE);
+        for (let d = 0; d < 20; d++) for (let dr = -d; dr <= d; dr++) for (let dc = -d; dc <= d; dc++) {
+            if (Math.max(Math.abs(dr), Math.abs(dc)) !== d) continue;
+            let ok = true; for (let j = -2; j <= 2 && ok; j++) for (let i = -2; i <= 2 && ok; i++) if (!g.isSpawnableTile(c0 + dc + i, r0 + dr + j)) ok = false;
+            if (ok) return { x: (c0 + dc) * TILE_SIZE + 16, y: (r0 + dr) * TILE_SIZE + 16, r: 24, hiveId: null, label: 'TEST' };
+        }
+        return { x: hq.x + 300, y: hq.y - 1900, r: 24, hiveId: null, label: 'TEST' }; })();
     const types = []; for (let i = 0; i < 24; i++) types.push('walker');
     const grp = g.createWaveGroup(WAVE_TYPES[0], src, types, hq, 3);
     sync();

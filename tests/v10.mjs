@@ -23,7 +23,7 @@ async function run(name, settings, body) {
     console.log(`\n${name}`);
     const r = await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
         g.settings = Object.assign({}, DEFAULT_SETTINGS, ${JSON.stringify(settings)});
-        document.getElementById('btn-deploy').click(); g.paused = true;
+        document.getElementById('btn-deploy').click(); g.paused = true; g.clearWorldUpdate();   // V14 world update: the clean world this suite was written for (new content: v14-2.mjs)
         const step = (s) => { for (let i = 0; i < s * 20; i++) g.updateSimulation(0.05); };
         // the whole map counts as explored (placement needs explored ground) and the spatial grid is rebuilt after
         // the script creates entities by hand (in the real game both happen every frame)
@@ -252,7 +252,7 @@ await run('Walls: collision, orientation, corners, occupation, mounted turret, L
     eng.state = 'idle'; eng.orders = [];
     walls.forEach(w => { w.underConstruction = false; w.blueprint = false; });
     g._navCheckT = 0; g.buildNavGrid(true); g.rebuildWallIndex();
-    o['finished walls are in the collision index'] = g.wallTiles.size === 8;
+    o['finished walls are in the collision index'] = [...g.wallTiles.values()].filter(w => w.faction === 'player').length === 8;
     const corner = walls.find(w => Math.floor(w.x / T) === c0 + 4 && Math.floor(w.y / T) === r0);
     o['corner piece connects west and south neighbours (mask 12)'] = g.wallMask(corner) === 12 && g.wallOrientation(corner) === 'x';
     const mid = walls.find(w => Math.floor(w.x / T) === c0 + 2);
@@ -313,7 +313,7 @@ await run('Walls: collision, orientation, corners, occupation, mounted turret, L
     o['mounted turret has a magazine and fires over walls'] = tur.magSize === 150 && g.hasFireLine(tur, zn) === true;
     g.killEntity(tw, 'zombie');
     o['destroying the supporting wall removes the mounted turret'] = !g.entities.includes(tur);
-    o['wall destruction updates the collision index'] = g.wallTiles.size === 7 || (g.buildNavGrid(true), g.wallTiles.size === 7);
+    o['wall destruction updates the collision index'] = [...g.wallTiles.values()].filter(w => w.faction === 'player').length === 7 || (g.buildNavGrid(true), [...g.wallTiles.values()].filter(w => w.faction === 'player').length === 7);
     return o;`);
 
 await run('Aircraft, Food Delivery, Watchtower', {}, `
@@ -428,7 +428,7 @@ await run('Infinite Map Mode: V10 systems', { worldMode: 'infinite' }, `
     for (let i = 0; i < 3000 && walls.some(w => w.underConstruction); i++) g.updateSimulation(0.05);
     o['engineer builds the queued segments in infinite mode'] = walls.every(w => !w.underConstruction);
     g.buildNavGridInfinite('full');
-    o['wall index is maintained per chunk nav rebuild'] = g.wallTiles.size === 4;
+    o['wall index is maintained per chunk nav rebuild'] = [...g.wallTiles.values()].filter(w => w.faction === 'player').length === 4;
     g.buildPlacementType = 'watchtower'; g.tryPlaceBuilding(hq.x - 200, hq.y + 200, false);
     o['watchtower can be placed in infinite mode'] = g.entities.some(e => e.type === 'watchtower');
     g.openHome('saves'); o['save works'] = g.saveToSlot('slot2', false);

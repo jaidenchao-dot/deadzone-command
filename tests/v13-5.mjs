@@ -28,7 +28,7 @@ async function run(name, settings, body) {
     console.log(`\n${name}`);
     const r = await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
         g.settings = Object.assign({}, DEFAULT_SETTINGS, ${JSON.stringify(settings)});
-        document.getElementById('btn-deploy').click(); g.paused = true;
+        document.getElementById('btn-deploy').click(); g.paused = true; g.clearWorldUpdate();   // V14 world update: the clean world this suite was written for (new content: v14-2.mjs)
         const T = TILE_SIZE;
         const step = (s) => { for (let i = 0; i < s * 20; i++) g.updateSimulation(0.05); };
         const stepUntil = (fn, s) => { for (let i = 0; i < s * 20 && !fn(); i++) g.updateSimulation(0.05); return fn(); };
@@ -102,7 +102,19 @@ await run('Section 2: storage networks, linking, collectors', {}, `
     d2.res.scrap = 400; d2.res.fuel = 100; g.resBump();
     const before = tot();
     const chain = [];
-    for (let y = d1.y - RES_STORAGE.depotRange + 64; y > d2.y + 64; y -= RES_STORAGE.depotRange - 64) chain.push(depotAt(hq.x, y));
+    // (V14 world update: on the 1.5x map openArea may shift a depot around a city block — each link steps from the
+    // previous depot's real position toward d2, so no gap exceeds the link range)
+    for (let prev = d1, k = 0; k < 30 && Math.hypot(prev.x - d2.x, prev.y - d2.y) > RES_STORAGE.depotRange - 64; k++) {
+        const dd = Math.hypot(d2.x - prev.x, d2.y - prev.y);
+        let nx = null;
+        for (const f of [0.6, 0.4, 0.25, 0.12]) {
+            const s = RES_STORAGE.depotRange * f / dd, d = depotAt(prev.x + (d2.x - prev.x) * s, prev.y + (d2.y - prev.y) * s);
+            if (Math.hypot(d.x - prev.x, d.y - prev.y) <= RES_STORAGE.depotRange - 16) { nx = d; break; }
+            g.removeEntityQuiet(d); g.resMarkDirty();
+        }
+        if (!nx) break;
+        prev = nx; chain.push(prev);
+    }
     g.resMarkDirty();
     const linked = g.netOfNode(d2) === g.netOfNode(hq);
     const mid = tot();

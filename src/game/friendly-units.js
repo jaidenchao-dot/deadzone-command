@@ -42,6 +42,9 @@ defineGameMethods({
         if (ent.climbT > 0) { this.updateClimb(ent, dt); return; }
         // a mounted soldier always stands exactly on its walkway slot (nothing can nudge it off the wall)
         if (ent.onWall) this.snapToWallSlot(ent);
+        // V14 (world update): rooftops — climbing up / down a stairwell, the 'roof' order, edge status & exposure
+        if (ent.roofClimb) { this.updateRoofClimb(ent, dt); return; }
+        if ((ent.roof || ent.state === 'roofgo') && this.updateRoofUnit(ent, dt)) return;
 
         // Update 10: a unit that has finished its current order starts the next queued one
         if (ent.state === 'idle' && ent.orders && ent.orders.length && !(ent.hoistTimer > 0) && !(ent.rappelTimer > 0)) {
@@ -290,6 +293,7 @@ defineGameMethods({
             const target = this.getEntityById(ent.targetId);
             // Destroyed things can't be repaired; finished or unfinished-construction targets end the job
             if (!target || target.hp >= target.maxHp || target.underConstruction || target.faction !== 'player') {
+                if (target && target.hp >= target.maxHp && target.ruined) this.finishRestore(target);   // V14 (world update)
                 if (target && target.hp >= target.maxHp && ent.type === 'mechanic') {
                     this.particles.push({ x: target.x, y: target.y - 18, vy: -16, text: '🔧 REPAIRED', color: '#58a6ff', life: 1.1, maxLife: 1.1 });
                 }
@@ -298,6 +302,7 @@ defineGameMethods({
                 ent.repairing = false;
                 return;
             }
+            if (target.ruined && this.ruinRepairStep(ent, target, dt)) return;   // V14 (world update): paid restoration of the old base
             if (Math.hypot(target.x - ent.x, target.y - ent.y) <= ent.radius + target.radius + 18) {
                 const udef = UNIT_DEFS[ent.type];
                 // Update 4: mechanics are the specialists; engineers keep their original 38 HP/s
@@ -436,10 +441,14 @@ defineGameMethods({
                 ent.targetId = null;
             } else {
                 const dist = Math.hypot(target.x - ent.x, target.y - ent.y);
-                if (dist <= this.effectiveRange(ent)) {
+                if (ent.roof && !ent.atEdge) {
+                    // V14 (world update): only a soldier at the roof's edge can fire — walk to the edge facing the target
+                    if (!this.roofSeekEdge(ent, target, dt)) this.coastEntity(ent, dt);
+                } else if (dist <= this.effectiveRange(ent)) {
                     // Update 10: aim (turret / body) and fire only when aligned and the line of fire is clear
+                    if (ent.roof) ent._edgeNote = false;
                     this.engageTarget(ent, target, dt);
-                } else if (ent.onWall) {
+                } else if (ent.onWall || ent.roof) {
                     // a soldier on a wall waits for the target to come into range instead of leaving the wall
                     this.autoEngage(ent, dt, true);
                 } else {

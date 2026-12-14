@@ -22,7 +22,7 @@ async function run(name, settings, body) {
     console.log(`\n${name}`);
     const r = await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
         g.settings = Object.assign({}, DEFAULT_SETTINGS, ${JSON.stringify(settings)});
-        document.getElementById('btn-deploy').click(); g.paused = true;
+        document.getElementById('btn-deploy').click(); g.paused = true; g.clearWorldUpdate();   // V14 world update: the clean world this suite was written for (new content: v14-2.mjs)
         const step = (s) => { for (let i = 0; i < s * 20; i++) g.updateSimulation(0.05); };
         const explore = () => { for (const row of g.fog) { if (!row) continue; for (let c = 0; c < row.length; c++) if (row[c] === 0) row[c] = 1; } };
         const sync = () => { g.buildSpatialGrid(); };
@@ -86,7 +86,7 @@ await run('Explosions: distance falloff, knockback, corpses, wrecks, missiles', 
     const zw = dummy('walker', (wc - 1) * TILE_SIZE + 22, wr * TILE_SIZE + 16); sync();
     g.applyBlastKnockback((wc - 2) * TILE_SIZE, wr * TILE_SIZE + 16, 90, 'missile', [[zw, Math.hypot(zw.x - (wc - 2) * TILE_SIZE, 0)]]);
     for (let i = 0; i < 20; i++) g.updateKnockback(0.05);
-    o['knockback stops at a solid wall (never through it)'] = zw.x < wc * TILE_SIZE && g.wallTiles.size === 1;
+    o['knockback stops at a solid wall (never through it)'] = zw.x < wc * TILE_SIZE && [...g.wallTiles.values()].filter(w => w.faction === 'player').length === 1;
     // --- corpses ---
     const c0 = g.corpses.length;
     const zd = dummy('walker', ix, iy + 1000); sync(); g.killEntity(zd, 'player');
@@ -177,7 +177,7 @@ await run('Developer cheats: Infinite Resources, Instant Build, Instant Troop Pr
     g.updateDragBuildLine(ws.x + 4 * TILE_SIZE, ws.y); g.commitDragBuildLine(false);
     const walls = g.entities.filter(e => e.type === 'wall' && e.category === 'building');
     g.buildNavGrid(true);
-    o['Instant Build: dragged walls are finished and solid at once'] = walls.length === 5 && walls.every(w => !w.underConstruction) && g.wallTiles.size === 5;
+    o['Instant Build: dragged walls are finished and solid at once'] = walls.length === 5 && walls.every(w => !w.underConstruction) && [...g.wallTiles.values()].filter(w => w.faction === 'player').length === 5;
     g.scrap = 10;
     g.buildPlacementType = 'armory'; g.tryPlaceBuilding(hq.x + 420, hq.y - 260, false);
     o['Instant Build: placement still fails without resources'] = !g.entities.some(e => e.type === 'armory');

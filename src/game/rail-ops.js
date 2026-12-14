@@ -19,8 +19,8 @@ defineGameMethods({
         if (ent.type === 'station_ext' || ent.type === 'stationmgr') return ent.stationId ? this.getEntityById(ent.stationId) : null;
         return null;
     },
-    railStationList() { return [...this.railIndex().stations.values()].filter(S => !S.st.underConstruction).sort((a, b) => a.st.id - b.st.id); },
-    railMgrOk(S) { return !!(S && S.mgr && !S.mgr.underConstruction && !S.mgr._removed); },
+    railStationList() { return [...this.railIndex().stations.values()].filter(S => !S.st.underConstruction && !S.st.ruined).sort((a, b) => a.st.id - b.st.id); },
+    railMgrOk(S) { return !!(S && S.mgr && !S.mgr.underConstruction && !S.mgr._removed && !S.mgr.ruined); },
     // a station was removed: schedules forget it, trains heading there stop
     railStationRemoved(st) {
         for (const t of this.trains || []) {
@@ -58,7 +58,7 @@ defineGameMethods({
         if (pulse) this._mgrPulse = 1.5;
         for (const S of this.railIndex().stations.values()) {
             const m = S.mgr;
-            if (!m || m.underConstruction || m._removed) continue;
+            if (!m || m.underConstruction || m._removed || m.ruined) continue;
             if (m.jobs && m.jobs.length) this.updateSupplyJobs(m, dt);
             if (pulse && this.cargoWeight(m) > 0.5) this.supplyPulse(m, RAIL.mgrSupplyRadius, false);
         }
@@ -251,6 +251,7 @@ defineGameMethods({
         if (d > 30 + (u.radius || 8)) { this.moveEntityToward(u, car.x, car.y, dt); return true; }
         if (!t.dwell || t.v > 0) { u._railWait = true; return true; }   // waits beside the track until the train stands at a station
         car.passengers.push(u);
+        this.noteRailBoard(u, car);   // V14 (world update): boarding animation (render only)
         const i = this.entities.indexOf(u);
         if (i >= 0) this.entities.splice(i, 1);
         u._removed = true; u.state = 'idle'; u.targetId = null; u.orders = []; u._railWait = false;
@@ -271,6 +272,7 @@ defineGameMethods({
             p.x = spot.x; p.y = spot.y; p.state = 'idle'; p.targetId = null; p.targetPos = null; p.orders = []; p._removed = false;
             p.vx = 0; p.vy = 0; if (p.nav) p.nav.path = null;
             this.entities.push(p);
+            this.noteRailAlight(p, car);   // V14 (world update): steps off the car (render only)
         });
         car.passengers = [];
         if (n && !quiet) this.showRadio(`🚆 ${n} PASSENGER(S) UNLOADED.`);
@@ -295,6 +297,7 @@ defineGameMethods({
         }
         const car = this.entities.find(e => e.category === 'traincar' && Math.hypot(e.x - wx, e.y - wy) <= e.radius + 8);
         if (!car) return false;
+        if (car.ruined && this.getSelectedMobileForces().some(u => u.type === 'engineer' || u.type === 'mechanic')) return false;   // V14 (world update): restore it instead
         const mobile = this.getSelectedMobileForces().filter(u => !u.isAir && !u.canFly);
         if (!mobile.length) return false;
         this.issueOrders(mobile, { kind: 'boardtrain', carId: car.id }, queue);
