@@ -75,7 +75,7 @@ async function run(name, settings, body) {
 
 // ---------------------------------------------------------------------------------------------- 1. definitions & start
 await run('Section 1: version, definitions, the HQ store & starting resources', {}, `
-    o['still V13 (no V14)'] = GAME_VERSION === 'V13' && document.title.includes('V13') && !document.title.includes('V14');
+    o['displayed version is V14 (since the railway update)'] = GAME_VERSION === 'V14' && document.title.includes('V14');
     const D = BUILDING_DEFS.storage;
     o['Resource Storage Depot exists (2x2, hotkey F, priced in Scrap & Fuel)'] = !!D && D.size === 2 && D.hotkey === 'F' && D.scrap > 0 && typeof D.fuel === 'number';
     o['two depot upgrade tiers with growing capacity'] = STORAGE_UPGRADES.length === 2 && STORAGE_UPGRADES[0].capScrap > RES_STORAGE.depot.scrap && STORAGE_UPGRADES[1].capScrap > STORAGE_UPGRADES[0].capScrap && STORAGE_UPGRADES[1].capFuel > STORAGE_UPGRADES[0].capFuel;
@@ -111,7 +111,7 @@ await run('Section 2: storage networks, linking, collectors', {}, `
     // split by dismantling a chain link: its stock moves into its own network, nothing is lost
     const link = chain[Math.floor(chain.length / 2)]; link.res.scrap = 50; g.resBump();
     const b2 = tot(), ref = g.dismantleRefund(link);
-    g.selectedIds = new Set([link.id]); g.dismantleSelectedBuildings(); g.resMarkDirty();
+    g.finishDismantle([link.id]); g.resMarkDirty();   // V13 fix: the end of an engineer dismantle (DISMANTLE itself only marks it)
     const after = tot();
     const drops = g.entities.filter(e => e.category === 'resdrop').reduce((a, e) => a + e.res.scrap, 0);
     o['dismantling a link splits the network'] = g.netOfNode(d2) !== g.netOfNode(hq);

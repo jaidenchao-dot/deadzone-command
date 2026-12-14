@@ -126,6 +126,13 @@ defineGameMethods({
                 u.state = 'build'; u.targetId = b.id; u.targetPos = null; u.building = false;
                 return true;
             }
+            // V13 fix: take a structure marked for dismantling down (engineer-dismantle.js)
+            case 'dismantle': {
+                const b = live(o.bldId, e => e.category === 'building' && e.faction === 'player' && !!e.dismantle && !e.underConstruction);
+                if (!b || u.type !== 'engineer') return false;
+                u.state = 'dismantle'; u.targetId = b.id; u.targetPos = null; u.dismantling = false;
+                return true;
+            }
             // V13 (resource storage): Resource Mode trucks — load from / unload into a storage node, recover salvage
             case 'resload':
             case 'resunload': {
@@ -179,6 +186,12 @@ defineGameMethods({
                 this.setDeliveryZone(u, o.zone, true);
                 return false; // completes instantly — carry on with the next queued order
             // V11: special items — walk to a ground item and take it / carry an item to the Command Center
+            case 'boardtrain': {   // V14: walk to a train and board it while it stands at a station
+                const car = live(o.carId, e => e.category === 'traincar');
+                if (!car) return false;
+                u.state = 'boardtrain'; u.targetId = car.id; u.targetPos = null;
+                return true;
+            }
             case 'pickup': {
                 const it = live(o.targetId, e => e.category === 'item');
                 if (!it) return false;

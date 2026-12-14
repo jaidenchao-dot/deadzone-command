@@ -157,7 +157,7 @@ await run('Section 3: action panel — two columns, scrolling, dynamic updates, 
     const eng = g.entities.find(e => e.type === 'engineer'); select(eng);
     const n = grid.querySelectorAll('.cmd-btn').length;
     $('action-panel').style.maxHeight = '200px';
-    o['a long list scrolls inside the panel (both columns kept)'] = n === 17 && grid.scrollHeight > grid.clientHeight + 10 && nCols(grid) === 2;
+    o['a long list scrolls inside the panel (both columns kept)'] = n === 18 && grid.scrollHeight > grid.clientHeight + 10 && nCols(grid) === 2;
     grid.scrollTop = 60; const st = grid.scrollTop; g.updateCommandGrid();
     o['rebuilding for the same selection keeps the scroll position'] = st > 0 && Math.abs(grid.scrollTop - st) <= 1;
     const z0 = g.cam.zoom;
@@ -262,7 +262,7 @@ await run('Section 5: Tactical Map — Operations Intelligence (sectors, survivo
 
 await run('Section 6: main menu briefing and Field Manual', {}, `
     o['the briefing is short and states the premise'] = menuText.length < 420 && /CITY HAS FALLEN/i.test(menuText) && /Survive the hordes\\. Rebuild your stronghold\\. Take back the city\\./.test(menuText);
-    o['the version label still reads DEADZONE COMMAND V13'] = document.querySelector('#start-modal .modal-title').textContent.replace(/\\s+/g, ' ').trim() === 'DEADZONE COMMAND V13' && $('version-tag').textContent === 'DEADZONE COMMAND V13';
+    o['the version label reads DEADZONE COMMAND V14 (since the railway update)'] = document.querySelector('#start-modal .modal-title').textContent.replace(/\\s+/g, ' ').trim() === 'DEADZONE COMMAND V14' && $('version-tag').textContent === 'DEADZONE COMMAND V14';
     const man = document.querySelector('[data-panel="manual"]');
     o['the detailed instructions moved to a FIELD MANUAL tab (controls, hotkeys, every update)'] = !!document.querySelector('.home-tab[data-tab="manual"]') && /Controls:/.test(man.textContent) && /Hold R/.test(man.textContent) && /V11\\.4/.test(man.textContent) && /Shift/.test(man.textContent);
     o['the city name follows the chosen map in both tabs'] = $('brief-city').textContent === $('brief-city-2').textContent && $('brief-city').textContent.length > 2;

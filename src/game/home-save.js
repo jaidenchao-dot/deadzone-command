@@ -184,6 +184,7 @@ defineGameMethods({
         g('set-autosave').checked = !!st.autosave;
         if (g('set-showfps')) g('set-showfps').checked = st.showFps !== false;   // V13
         if (g('set-confirmdismantle')) g('set-confirmdismantle').checked = st.confirmDismantle !== false;   // V13 (bomber payloads update)
+        if (g('set-trainfuel')) g('set-trainfuel').checked = st.trainFuel !== false;   // V14: locomotive Oil
         this.applyFpsSetting();
         if (g('set-inf-render')) g('set-inf-render').value = String(st.infRender || 2);
         if (g('set-inf-load')) g('set-inf-load').value = String(st.infLoad || 3);
@@ -321,6 +322,8 @@ defineGameMethods({
     serializeGame() {
         // generic scalar/state capture (everything JSON-safe that isn't rebuilt from the map or transient)
         const skip = new Set(['canvas', 'ctx', 'minimap', 'mctx', 'terrain', 'blockedGrid', 'fog', 'cityStructures', 'cityProps',
+            '_railIdx', '_railOcc', '_railHeld', '_railSec', '_railGates', '_railDirty', '_railVer', '_railOccVer', '_railAdopt', '_railAdoptT', 'railOpen', 'railMode', 'railModalId',
+            '_railModalSig', '_railDrag', '_railDragStart', '_railSendId', 'railMenu', '_mgrPulse', '_railDeadlockMsg', '_railRemoved', '_railModalT', '_railPick', '_railBound',   // V14 transients
             'navBlocked', 'navClear', '_navA', '_navBudget', '_navKey', 'navVersion', '_navCheckT',
             'chunks', 'chunkRT', 'activeChunks', 'renderChunks', '_loadQueue', '_fogVis', '_districtIndex', '_navLastRT', '_navLastK', '_infT', '_navDirty',
             'entities', 'projectiles', 'particles', 'pings', 'selectedIds', 'keys', 'mouseScreen', 'mouseWorld', 'isDragging', 'dragStart',
@@ -531,6 +534,7 @@ defineGameMethods({
         this.resJobs = []; this.nextResJobId = 1; this.stats = null; this.closeStatistics(true);
         this._resNet = null; this._resResv = null; this._placeStat = null; this._resLoose = null; this._resLegacy = null;
         this._resRestoring = true;
+        this.railReset();   // V14: a save without railway state has no trains (older saves never spawn railway pieces)
         // scalar & array state
         for (const [key, v] of Object.entries(data.state)) this[key] = v;
         if (!this.havocState || typeof this.havocState !== 'object') this.havocState = { unlockedAt: null, escalated: false, bnSeq: 0 };
@@ -546,6 +550,7 @@ defineGameMethods({
         this.entities = entities;
         this.migrateResourceState(!!data.state.resV);   // V13 (resource storage)
         this.migrateStats();                             // V13: older saves start their statistics now
+        this.railAfterLoad();                            // V14: train records follow their cars
         // V11: items & missions follow their records; saves older than V11 get the starting Radios in HQ storage
         this.migrateSpecialItems(data.state.specialItems === undefined);
         this.airstrikes = Array.isArray(this.airstrikes) ? this.airstrikes.filter(s => s && typeof s.t === 'number') : [];

@@ -11,11 +11,21 @@ defineGameMethods({
         this.showRadio(this.showIntel ? `📡 SURVIVOR INTEL OVERLAY ON — ${open} ACTIVE SIGNAL(S). ZONES ARE ESTIMATES.` : '📡 SURVIVOR INTEL OVERLAY HIDDEN.');
     },
 
+    // V13 fix: production tooltips — population is one base-wide pool (no storage range), say so when it is the blocker
+    popLimitNote(pop) {
+        if (this.popUsed + pop <= this.popMax) return '';
+        return `COMMAND LIMIT (${this.popUsed}/${this.popMax} POP): population is shared by the whole base — build Barracks Housing [C] anywhere, it does not need to be near this building or a storage depot. `;
+    },
+
     updateHUDReadouts() {
         // V13 (resource storage): the total OWNED — every storage node plus Resource Mode trucks and materials engineers carry
         const tot = this.resTotals();
         document.getElementById('ui-scrap').textContent = this.infiniteResources ? '∞' : Math.floor(tot.scrap);
         document.getElementById('ui-fuel').textContent = this.infiniteResources ? '∞' : Math.floor(tot.fuel);
+        // V13 fix: "SCRAP: 100/2000" — out of the total storage capacity (HQ + every finished depot)
+        const cap = this.resCapacity();
+        document.getElementById('ui-scrap-cap').textContent = this.infiniteResources ? '' : '/' + Math.floor(cap.scrap);
+        document.getElementById('ui-fuel-cap').textContent = this.infiniteResources ? '' : '/' + Math.floor(cap.fuel);
         document.getElementById('ui-pop').textContent = `${this.popUsed}/${this.cheatOn('infinitePop') ? '∞' : this.popMax}`;
         document.getElementById('ui-survivors').textContent = this.survivorsRescued;
 
@@ -68,7 +78,14 @@ defineGameMethods({
                 parts.push(`<span style="color:#56d4dd">🏗 BLUEPRINT ${pct}% — ${ent.matJob ? 'WAITING FOR ITS MATERIALS' : 'AWAITING ENGINEER (SELECT ONE & RIGHT-CLICK THE SITE)'}</span>`);
             }
         }
-        parts.push(...this.resStatusParts(ent));   // V13 (resource storage): storage / network / delivery / carry / truck cargo
+        // V13 fix: structure being taken down by engineers
+        if (ent.dismantle && !ent.underConstruction && ent.category === 'building') {
+            const D = ent.dismantle, pct = D.t > 0 ? Math.floor(Math.min(1, (D.p || 0) / D.t) * 100) : 0, n = ent.dWorkerCount || 0;
+            if (n > 0) parts.push(`<span style="color:#ffa657">⛏ DISMANTLING ${pct}% — ${Math.ceil((D.t - (D.p || 0)) / this.constructionRate(n))}s LEFT · ${n} ENGINEER${n > 1 ? 'S' : ''} WORKING</span>`);
+            else parts.push(`<span style="color:#d29922">⛏ MARKED FOR DISMANTLING ${pct}% — ${this.dismantleAssigned(ent) ? 'ENGINEER ON THE WAY' : 'AWAITING AN ENGINEER'} · CANCEL [X]</span>`);
+        }
+        parts.push(...this.resStatusParts(ent));
+        parts.push(...this.railStatusParts(ent));   // V14: train mode / destination / transfers / waiting reasons   // V13 (resource storage): storage / network / delivery / carry / truck cargo
         if (ent.infected) {
             parts.push(`<span style="color:#a6e22e">☣ INFECTED — TURNS IN ${Math.ceil(ent.infectionTimer)}s (MEDIC CAN CURE)</span>`);
         }
@@ -109,6 +126,10 @@ defineGameMethods({
         if (ent.state === 'build' && ent.targetId) {
             const b = this.getEntityById(ent.targetId);
             if (b) parts.push(`<span style="color:#f2cc60">🏗 ${ent.building ? 'BUILDING' : 'EN ROUTE TO'} ${b.name.toUpperCase()} (${Math.floor((b.buildProgress / b.buildTime) * 100)}%)</span>`);
+        }
+        if (ent.state === 'dismantle' && ent.targetId) {   // V13 fix
+            const b = this.getEntityById(ent.targetId);
+            if (b && b.dismantle) parts.push(`<span style="color:#ffa657">⛏ ${ent.dismantling ? 'DISMANTLING' : 'EN ROUTE TO DISMANTLE'} ${b.name.toUpperCase()} (${Math.floor(Math.min(1, (b.dismantle.p || 0) / (b.dismantle.t || 1)) * 100)}%)</span>`);
         }
         if (ent.type === 'fooddelivery') parts.push(`<span style="color:#f2cc60">🍖 ${this.fdStatusText(ent)}</span>`);
         // V11.4: paid repair of a wall / gate — cost, the section's own cooldown, or the enemy restriction (live)
@@ -217,12 +238,14 @@ defineGameMethods({
             if (e.category === 'vehicle' && e.passengers && e.passengers.length) for (const pe of this.passengerItemEntries(e)) if (pe.rec.type === 'airstrike') sig += 'a' + Math.ceil(this.airstrikeCooldown(pe.rec));
             if (e.rappelAll) sig += 'A';   // V11.3
             if (e.matJob) sig += 'J';      // V13 (resource storage): delivery pending
+            if (e.dismantle) sig += 'D';   // V13 fix: marked for dismantling (DISMANTLE <-> CANCEL DISMANTLE)
             if (e.supply) sig += 'c' + (e.cargoMode === 'resource' ? 'r' + (this.truckResLoad(e) >= 0.5 ? 1 : 0) + (this.truckResRoom(e) >= 0.5 ? 1 : 0) + (e.resMix || 'b')[0] : 's');
             sig += this.havocGridSig(e);   // V13: HAVOC stimulant / Obliteration / equip state
         }
         sig += '|' + !!(this.upgrades && this.upgrades.havoc) + ':' + this.havocCoresInHq().length;   // V13: HAVOC battalion unlock & cores in HQ
         sig += '|' + this.entities.some(e => e.faction === 'player' && e.type === 'mechanic');
         sig += '|' + this.entities.some(e => e.faction === 'player' && this.isMedicUnit(e) && e.treatCharges > 0);
+        sig += this.railGridSig();   // V14
         return sig;
     },
 
@@ -361,7 +384,13 @@ defineGameMethods({
             document.getElementById('hp-bar-inner').style.width = `${hpPct}%`;
             document.getElementById('sel-title').textContent = ent.name.toUpperCase();
 
-            if (ent.category === 'unit') {
+            const railCard = this.railCardStats(ent);   // V14: trains, stations, signals, track
+            if (railCard) {
+                if (railCard.title) document.getElementById('sel-title').textContent = railCard.title.toUpperCase();
+                document.getElementById('sel-stats').innerHTML = railCard.html;
+                document.getElementById('sel-desc').textContent = railCard.desc;
+                this.refreshLiveStatus();
+            } else if (ent.category === 'unit') {
                 document.getElementById('sel-stats').innerHTML =
                     `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
                     (ent.unarmed ? '<span>UNARMED</span>' : (ent.havoc ? '' : `<span class="xd">DMG: ${ent.damage}</span><span class="xd">RNG: ${ent.range}</span>`)) +

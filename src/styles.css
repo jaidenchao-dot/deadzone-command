@@ -61,6 +61,7 @@ html, body {
 
 .res-scrap { color: #f2cc60; border-color: #6e5619; }
 .res-fuel { color: #58a6ff; border-color: #1f4e8c; }
+.res-cap { opacity: 0.6; margin-left: -5px; }   /* V13 fix: "/capacity" right after the amount (cancels the pill's flex gap) */
 .res-pop { color: #56d364; border-color: #235c2b; }
 .res-sectors { color: #79c0ff; border-color: #265d8f; }
 .res-hives { color: #ff7b72; border-color: #7a2723; }
@@ -1230,3 +1231,39 @@ html, body {
 #confirm-body p.warn { color: #ffa657; }
 #confirm-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
 .confirm-btn.danger { border-color: #d0453a; color: #ffb3ab; }
+
+/* ===== V14: RAILWAY SCREEN (#rail-modal: schedule / station / network) ===== */
+#rail-modal { position: fixed; inset: 0; background: rgba(5, 8, 8, 0.86); z-index: 46; display: flex; align-items: center; justify-content: center; padding: 10px; }
+#rail-frame { width: 100%; max-width: 1040px; max-height: 100%; display: flex; flex-direction: column; background: #0b0f0e; border: 2px solid #6b5a3d; border-radius: 6px; box-shadow: 0 0 0 1px #241e13, 0 18px 50px rgba(0, 0, 0, 0.85); overflow: hidden; }
+#rail-head { height: 40px; min-height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: linear-gradient(180deg, #24201a 0%, #17140d 100%); border-bottom: 1px solid #6b5a3d; color: #c7bba9; white-space: nowrap; }
+#rail-head .rail-title { display: inline-flex; align-items: center; gap: 8px; color: #f5ead6; font-size: 20px; letter-spacing: 2px; text-shadow: 0 0 6px rgba(242, 204, 96, 0.35); overflow: hidden; text-overflow: ellipsis; }
+#rail-head .stats-spacer { flex: 1; }
+#rail-head .tactical-btn { border-color: #6b5a3d; color: #f5ead6; }
+#rail-body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px; color: #d8cfbd; font-size: 15px; }
+#rail-body .rail-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 8px; }
+#rail-body .rail-sec { margin: 10px 0 4px; padding-bottom: 2px; border-bottom: 1px solid #3a3226; color: #f2cc60; letter-spacing: 2px; font-size: 14px; }
+#rail-body .rail-lbl { color: #9c927f; font-size: 13px; letter-spacing: 1px; }
+#rail-body .rail-live { color: #79c0ff; font-size: 13px; margin-left: 8px; }
+#rail-body .rail-text { background: #151a18; color: #f5ead6; border: 1px solid #4a4030; padding: 2px 6px; font: inherit; width: 200px; }
+#rail-body .rail-num { background: #151a18; color: #f5ead6; border: 1px solid #4a4030; padding: 1px 4px; font: inherit; width: 64px; }
+#rail-body .rail-sel { background: #151a18; color: #f5ead6; border: 1px solid #4a4030; font: inherit; font-size: 13px; padding: 1px 2px; }
+#rail-body .rail-btn { background: #1d231f; color: #f5ead6; border: 1px solid #6b5a3d; padding: 2px 10px; font: inherit; font-size: 14px; cursor: pointer; letter-spacing: 1px; }
+#rail-body .rail-btn:hover:not(:disabled) { background: #2b332d; }
+#rail-body .rail-btn:disabled { opacity: 0.4; cursor: default; }
+#rail-body .rail-btn.go { border-color: #3fb950; color: #9be9a8; }
+#rail-body .rail-btn.danger { border-color: #a5403a; color: #ff9b94; }
+#rail-body .rail-btn.sm { padding: 0 6px; font-size: 13px; }
+#rail-body .rail-stops { display: flex; flex-direction: column; gap: 3px; }
+#rail-body .rail-stop { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 3px 6px; background: #121715; border: 1px solid #262d29; }
+#rail-body .rail-stop.cur { border-color: #f2cc60; background: #1b1a12; }
+#rail-body .rail-idx { width: 18px; color: #f2cc60; text-align: right; }
+#rail-body .rail-stname { min-width: 120px; color: #f5ead6; }
+#rail-body .rail-empty, #rail-body .rail-info { color: #9c927f; font-size: 14px; margin: 3px 0; }
+#rail-body .rail-warn { color: #ff9b94; font-size: 14px; margin: 3px 0; }
+#rail-body .rail-warn-in { color: #ffa657; font-size: 13px; }
+#rail-body .rail-chk { display: inline-flex; align-items: center; gap: 4px; margin-right: 14px; font-size: 14px; cursor: pointer; }
+#rail-body .rail-rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px; }
+#rail-body .rail-cars { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+#rail-body .rail-car { color: #c9c0ae; }
+#rail-body .rail-net-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 3px 4px; border-bottom: 1px solid #1d2320; font-size: 14px; }
+#selection-panel .rail-mods { color: #c9c0ae; }

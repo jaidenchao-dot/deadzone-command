@@ -68,7 +68,7 @@ defineGameMethods({
             if (gi > 0 || Math.random() < 0.35) {
                 let best = null, bestD = Infinity;
                 for (const e of this.entities) {
-                    if (e.faction !== 'player' || e.category !== 'building' || e.type === 'wall' || e.type === 'gate') continue;
+                    if (e.faction !== 'player' || e.category !== 'building' || e.type === 'wall' || e.type === 'gate' || e.railFlat) continue;
                     const d = Math.hypot(e.x - src.x, e.y - src.y);
                     if (d < bestD) { bestD = d; best = e; }
                 }
@@ -297,7 +297,7 @@ defineGameMethods({
                         if (g._stuckN >= 2) {
                             let best = null, bd = Infinity;
                             for (const e of this.entities) {
-                                if (e.faction !== 'player' || e.category !== 'building' || e.isAir) continue;
+                                if (e.faction !== 'player' || e.category !== 'building' || e.isAir || e.railFlat) continue;
                                 const d = Math.hypot(e.x - g.anchorX, e.y - g.anchorY);
                                 if (d < bd) { bd = d; best = e; }
                             }

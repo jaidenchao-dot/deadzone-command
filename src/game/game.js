@@ -112,7 +112,8 @@ class DeadzoneRTSGame {
         initSpritesV13();         // V13: terrain variants & transitions, street-prop weathering (explosion sheets are lazy)
         initSpritesHavoc();       // V13: HAVOC Marines (7 roles + corpses), the HAVOC Equipment Box, HAVOC command icons
         initSpritesBomber();      // V13: bomber payload bombs (napalm / carpet / atomic) and the bomber command icons
-        initSpritesStorage();     // V13 (resource storage): Resource Storage Depot tiers, salvage drops, logistics & statistics icons
+        initSpritesStorage();
+        initSpritesRail();        // V14: track pieces, platforms, trains, signals, train gates & railway icons     // V13 (resource storage): Resource Storage Depot tiers, salvage drops, logistics & statistics icons
         this.bindEvents();
         this.applyVersionLabels();
         this.initPanelToggles();
@@ -223,6 +224,7 @@ class DeadzoneRTSGame {
         // V11
         this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this.burning = []; this.beams = []; this.flameStreams = {}; this._flaresPlaced = false; this.nextItemId = 1; this.nextMissionId = 1;
         this.fireZones = []; this.atomicBlasts = []; this.radZones = []; this._nukeQ = null; this.closePayloadManager(); this.closeConfirmDialog();   // V13 bomber payloads
+        this.railReset();   // V14: no trains / track index in a new game
         this.havocCoresSpawned = 0;   // V13: HAVOC Cores scattered so far (max HAVOC_CORE.count per world)
         this.dataLogs = { unlocked: {}, read: {} };   // V13: Data Logs archive (saved; empty — no records exist yet)
         this.closeDataLogs(true);
@@ -557,6 +559,9 @@ class DeadzoneRTSGame {
                 this.updateSurvivor(ent, dt);
             }
         }
+
+        // V14: trains (movement along the track graph, signals, gates, station transfers)
+        this.updateTrains(dt);
 
         // Update 7: anything that wasn't driven this frame but still has momentum brakes to a halt
         for (const e of this.entities) {

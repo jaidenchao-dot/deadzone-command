@@ -358,7 +358,17 @@ defineGameMethods({
             };
         }
 
-        if (hasEngineer) {
+        if (!hasEngineer && this.railMenu) this.railMenu = false;   // V14
+        if (hasEngineer && this.railMenu) {
+            this.railEngineerSlots(place);   // V14: Railroads & Trains submenu
+        } else if (hasEngineer) {
+            // V14: one button opens the railway submenu
+            place(17, {
+                icon: 'railroads', cat: 'build', label: 'RAILROADS', hotkey: 'E',
+                title: 'Railroads & Trains', cost: 'Track, stations, signals, train gates, locomotives & modules',
+                desc: 'Opens the railway construction menu: track (drag), Station Starter / Extender / Manager, Train Gate, Rail & Chain Signals, Locomotive and the Resource / Unit Transport / Ammunition modules. BACK [B] returns.',
+                action: () => { this.railMenu = true; this.buildPlacementType = null; this.updateRotateButtonUI(); this.updateCommandGrid(); }
+            });
             // Update 10: + Watchtower; every building is placed as a blueprint the engineer walks to and builds (Shift = queue sites)
             // V11.3: + Barracks Housing (the 16th command — the grid grows a sixth column for it)
             const bldTypes = ['collector', 'barracks', 'battalionhq', 'motorpool', 'armory', 'artillery', 'silo', 'turret', 'wall', 'gate', 'watchtower', 'housing', 'storage'];
@@ -485,7 +495,7 @@ defineGameMethods({
                         hotkey: def.hotkey,
                         title: `Deploy ${def.name}${countBadge}` + (locked ? ' [LOCKED]' : ''),
                         cost: `${def.scrap} Scrap, ${def.fuel} Fuel | ${def.pop} Pop` + (def.requiresCore ? ` | 1 HAVOC Core (${cores} in HQ)` : ''),
-                        desc: havocLocked ? 'LOCKED — research Project HAVOC: Mechanized Warfare Program (Armory → Technology Tree). ' + def.desc : (locked ? 'Requires Armory & Tech Lab [Y]. ' + def.desc : (noCore ? 'NO HAVOC CORE IN HQ STORAGE — find one in the city and store it at the Command Center. ' + def.desc : def.desc)),
+                        desc: havocLocked ? 'LOCKED — research Project HAVOC: Mechanized Warfare Program (Armory → Technology Tree). ' + def.desc : (locked ? 'Requires Armory & Tech Lab [Y]. ' + def.desc : (noCore ? 'NO HAVOC CORE IN HQ STORAGE — find one in the city and store it at the Command Center. ' + def.desc : this.popLimitNote(def.pop) + def.desc)),
                         disabled: locked || noCore || !this.canAffordAny(selectedPlayerBlds, def.scrap, def.fuel) || this.popUsed + def.pop > this.popMax,
                         action: () => this.queueAcrossSelectedBuildings(selectedPlayerBlds, bKey, 'battalion')
                     };
@@ -502,7 +512,7 @@ defineGameMethods({
                         hotkey: def.hotkey,
                         title: `Train ${def.name}${countBadge}` + (locked ? ' [LOCKED]' : ''),
                         cost: `${def.scrap} Scrap` + (def.fuel ? `, ${def.fuel} Fuel` : '') + ` | ${def.pop} Pop`,
-                        desc: locked ? 'Requires Armory & Tech Lab [Y].' : def.desc,
+                        desc: locked ? 'Requires Armory & Tech Lab [Y].' : this.popLimitNote(def.pop) + def.desc,
                         disabled: locked || !this.canAffordAny(selectedPlayerBlds, def.scrap, def.fuel) || this.popUsed + def.pop > this.popMax,
                         action: () => this.queueAcrossSelectedBuildings(selectedPlayerBlds, uType, 'unit')
                     };
@@ -519,7 +529,7 @@ defineGameMethods({
                         hotkey: def.hotkey,
                         title: `Build ${def.name} (Cap: ${def.capacity})${countBadge}` + (locked ? ' [LOCKED]' : ''),
                         cost: `${def.scrap} Scrap, ${def.fuel} Fuel | ${def.pop} Pop`,
-                        desc: locked ? 'Requires Armory & Tech Lab [Y].' : def.desc,
+                        desc: locked ? 'Requires Armory & Tech Lab [Y].' : this.popLimitNote(def.pop) + def.desc,
                         disabled: locked || !this.canAffordAny(selectedPlayerBlds, def.scrap, def.fuel) || this.popUsed + def.pop > this.popMax,
                         action: () => this.queueAcrossSelectedBuildings(selectedPlayerBlds, vKey, 'vehicle')
                     };
@@ -535,7 +545,7 @@ defineGameMethods({
                         hotkey: def.hotkey,
                         title: `Build ${def.name}${countBadge}` + (locked ? ' [LOCKED]' : ''),
                         cost: `${def.scrap} Scrap, ${def.fuel} Fuel | ${def.pop} Pop · ${def.buildTime}s`,
-                        desc: locked ? 'Requires Armory & Tech Lab [Y].' : def.desc,
+                        desc: locked ? 'Requires Armory & Tech Lab [Y].' : this.popLimitNote(def.pop) + def.desc,
                         disabled: locked || !this.canAffordAny(selectedPlayerBlds, def.scrap, def.fuel) || this.popUsed + def.pop > this.popMax,
                         action: () => this.queueAcrossSelectedBuildings(selectedPlayerBlds, vKey, 'vehicle')
                     };
@@ -773,13 +783,25 @@ defineGameMethods({
 
         const dismantlable = selectedPlayerBlds.filter(b => b.type !== 'hq');
         if (dismantlable.length > 0 && !hasEngineer && !hasMobile) {
-            slots[11] = {
+            // V13 fix: finished structures are taken down by engineers on site; when everything selected is already
+            // marked, the same button cancels the dismantling
+            const allMarked = dismantlable.every(b => b.dismantle && !b.underConstruction);
+            const anyEng = this.entities.some(e => e.faction === 'player' && e.type === 'engineer');
+            slots[11] = allMarked ? {
+                icon: 'close',
+                label: 'CANCEL DISMANTLE',
+                hotkey: 'X',
+                title: `Cancel Dismantling${dismantlable.length > 1 ? ` (x${dismantlable.length})` : ''}`,
+                cost: 'Progress is lost · nothing is refunded until a structure comes down',
+                desc: 'Stops the engineers taking the selected structure(s) down; the structures stay as they are and keep working.',
+                action: () => this.cancelDismantle(dismantlable.map(b => b.id))
+            } : {
                 icon: 'dismantle',
                 label: 'DISMANTLE',
                 hotkey: 'X',
                 title: `Dismantle Structure${dismantlable.length > 1 ? ` (x${dismantlable.length})` : ''}`,
-                cost: dismantlable.some(b => b.underConstruction) ? 'Blueprints refund up to 100%, finished structures 60%' : 'Refunds 60% Scrap & Fuel',
-                desc: 'Deconstruct selected structure(s) and salvage construction resources (60% when finished; an untouched blueprint refunds everything). Cancelling a site also releases the engineers working on it.',
+                cost: dismantlable.some(b => b.underConstruction) ? 'Blueprints are cancelled at once (refund up to 100%) · finished structures: engineers, 60%' : `Combat Engineers take it down on site · refunds 60% Scrap & Fuel${anyEng ? '' : ' · NO ENGINEER YET'}`,
+                desc: 'Marks the selected finished structure(s) for dismantling: Combat Engineers walk there and take them down over time (more engineers work faster); the 60% salvage is paid into the covering storage network when a structure comes down. An unfinished blueprint is cancelled at once (an untouched one refunds everything) and its engineers are released.',
                 action: () => this.requestDismantle()   // V13: confirmation (Settings → Confirm Building Dismantling)
             };
         }
@@ -788,6 +810,7 @@ defineGameMethods({
         // placed last so they always take free slots and never displace an existing command
         if (hasMobile) this.bomberCommandSlots(selected, place);   // V13: altitude / Auto Drop / Drop Bomb / Target Location
         if (hasMobile) this.havocCommandSlots(selected, place);
+        this.railCommandSlots(selected, place);   // V14: trains, stations, signals
 
         const tooltip = document.getElementById('cmd-tooltip');
         // V11.3: commands that want the same slot never overwrite each other (place() above)

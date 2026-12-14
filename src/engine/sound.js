@@ -228,6 +228,69 @@ class TacticalSoundEngine {
         } catch (e) {}
     }
 
+    // V14: train brake screech — louder and higher the harder the train brakes (0..1)
+    // V14 fix: ONE continuous brake event per braking period — a thin steel-on-steel wheel squeal (sine partials with a
+    // slow wobble, smooth swell and fade, pitch sagging as the train slows) over a low rolling rumble; no harsh
+    // sawtooth / square beeps retriggered every frame
+    playTrainBrake(intensity = 0.5, duration = 1.5) {
+        const i = Math.max(0.15, Math.min(1, intensity));
+        if (!this.canPlay('trainbrake', 0.8)) { this.takeAtt(); return; }
+        const att = this.takeAtt();
+        if (att <= 0.02 || !this.ctx) return;
+        try {
+            const ctx = this.ctx, now = ctx.currentTime, dur = Math.max(0.5, Math.min(3.5, duration));
+            const out = ctx.createGain();
+            const peak = (0.018 + 0.03 * i) * att;
+            out.gain.setValueAtTime(0.0001, now);
+            out.gain.exponentialRampToValueAtTime(peak, now + 0.18);
+            out.gain.setValueAtTime(peak, now + dur * 0.55);
+            out.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+            const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3000; bp.Q.value = 1.2;
+            bp.connect(out); out.connect(ctx.destination);
+            const base = 2300 + 500 * i + Math.random() * 300;
+            const lfo = ctx.createOscillator(), lfoGain = ctx.createGain();
+            lfo.frequency.value = 5 + Math.random() * 3; lfoGain.gain.value = base * 0.012;
+            lfo.connect(lfoGain);
+            [[1, 1], [1.5, 0.35], [2.02, 0.18]].forEach(([mul, g]) => {
+                const o = ctx.createOscillator(), og = ctx.createGain();
+                o.type = 'sine';
+                o.frequency.setValueAtTime(base * mul, now);
+                o.frequency.linearRampToValueAtTime(base * mul * 0.82, now + dur);
+                lfoGain.connect(o.frequency);
+                og.gain.value = g;
+                o.connect(og); og.connect(bp);
+                o.start(now); o.stop(now + dur + 0.05);
+            });
+            lfo.start(now); lfo.stop(now + dur + 0.05);
+            // low wheel / bogie rumble under the squeal
+            this.noiseBurst(dur, 'lowpass', 260, 140, 0.05 * att);
+        } catch (e) { /* audio unavailable */ }
+    }
+
+    // V14 fix: a dull thud when a train at full speed runs someone over
+    playTrainHit() {
+        if (!this.canPlay('trainhit', 0.12)) { this.takeAtt(); return; }
+        const att = this.takeAtt();
+        if (att <= 0.02) return;
+        try { this.noiseBurst(0.14, 'lowpass', 520, 120, 0.12 * att); this.tone('sine', 110, 55, 0.12, 0.05 * att); } catch (e) { /* audio unavailable */ }
+    }
+
+    // V14 fix: the air brakes release when a train comes to a standstill — a soft falling hiss
+    playTrainHiss() {
+        if (!this.canPlay('trainhiss', 1.2)) { this.takeAtt(); return; }
+        const att = this.takeAtt();
+        if (att <= 0.02) return;
+        try { this.noiseBurst(0.9, 'highpass', 4200, 1800, 0.045 * att); } catch (e) { /* audio unavailable */ }
+    }
+
+    // V14: two-tone horn when a train arrives at a station
+    playTrainHorn() {
+        if (!this.canPlay('trainhorn', 2.5)) { this.takeAtt(); return; }
+        const att = this.takeAtt();
+        if (att <= 0.02) return;
+        try { this.tone('sawtooth', 311, 305, 0.7, 0.028 * att); this.tone('sawtooth', 370, 362, 0.7, 0.022 * att); } catch (e) { /* audio unavailable */ }
+    }
+
     playGateToggle(opening = true) {
         if (!this.canPlay('gate', 0.15)) return;
         try {

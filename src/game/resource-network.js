@@ -131,6 +131,7 @@ defineGameMethods({
         if (!e) return 0;
         if (e.category === 'building') return this.isStorageNode(e) ? Math.max(0, this.storageCap(e)[k] - ((e.res && e.res[k]) || 0)) : 0;
         if (e.supply) return this.truckResRoom(e);
+        if (e.category === 'traincar' && e.type === 'car_res') return Math.max(0, this.railCarCap(e)[k] - ((e.res && e.res[k]) || 0));   // V14
         if (e.type === 'engineer') return Infinity;
         return 0;
     },
@@ -241,6 +242,12 @@ defineGameMethods({
         return t;
     },
     netOfNode(e) { return this.resNet().nodeNet.get(e.id) || null; },
+    // V13 fix: total storage capacity of every finished node (HQ + depots, all networks) — the HUD's "100/2000"
+    resCapacity() {
+        const out = { scrap: 0, fuel: 0 };
+        for (const e of this.resNet().nodes) { const c = this.storageCap(e); out.scrap += c.scrap; out.fuel += c.fuel; }
+        return out;
+    },
 
     // ================================================================== spending =================================
     resAvailAt(at) {

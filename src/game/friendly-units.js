@@ -265,6 +265,7 @@ defineGameMethods({
 
         // V13 (resource storage): material deliveries for upgrades, and spare materials walked back into storage
         if (ent.state === 'matrun') { if (this.updateMatRunState(ent, dt)) return; }
+        if (ent.state === 'boardtrain') { if (this.updateBoardTrain(ent, dt)) return; }   // V14
         if (ent.state === 'matreturn') { if (this.updateMatReturn(ent, dt)) return; }
 
         // Update 10: engineers physically build blueprints (one site at a time; queued sites follow in order)
@@ -272,6 +273,12 @@ defineGameMethods({
             if (this.updateEngineerBuild(ent, dt)) return;
         } else if (ent.building) {
             ent.building = false;
+        }
+        // V13 fix: engineers take structures marked for dismantling down on site
+        if (ent.state === 'dismantle' && ent.targetId) {
+            if (this.updateEngineerDismantle(ent, dt)) return;
+        } else if (ent.dismantling) {
+            ent.dismantling = false;
         }
 
         // Update 10: infantry climbing onto a wall section

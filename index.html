@@ -11,8 +11,8 @@
     <!-- Top Tactical Bar -->
     <div id="top-bar">
         <div class="res-group" id="res-group">
-            <div class="res-pill res-scrap" title="Scrap Metal — Harvested automatically by Depot Collectors and Supply Crates">SCRAP: <span id="ui-scrap">550</span></div>
-            <div class="res-pill res-fuel" title="JP-8 Fuel — Used for Vehicles, Battalions, Artillery, and Tech Upgrades">FUEL: <span id="ui-fuel">200</span></div>
+            <div class="res-pill res-scrap" title="Scrap Metal — Harvested automatically by Depot Collectors and Supply Crates. Shown as owned / total storage capacity (Command Center + Resource Storage Depots)">SCRAP: <span id="ui-scrap">550</span><span id="ui-scrap-cap" class="res-cap">/1500</span></div>
+            <div class="res-pill res-fuel" title="JP-8 Fuel — Used for Vehicles, Battalions, Artillery, and Tech Upgrades. Shown as owned / total storage capacity (Command Center + Resource Storage Depots)">FUEL: <span id="ui-fuel">200</span><span id="ui-fuel-cap" class="res-cap">/600</span></div>
             <div class="res-pill res-pop" title="Command Population Limit — Build Barracks, Battalion HQ, or Motor Pool to expand">POP: <span id="ui-pop">5/16</span></div>
         </div>
 
@@ -200,6 +200,7 @@
                     <select id="set-inf-load"><option value="2">2 chunks</option><option value="3">3 chunks (Default)</option><option value="4">4 chunks</option><option value="5">5 chunks</option></select></div>
                 <div class="set-row"><div><span class="set-label">SHOW FPS</span><span class="set-help">Small frame-rate readout at the bottom of the battlefield (ON by default).</span></div><input type="checkbox" id="set-showfps"></div>
                 <div class="set-row"><div><span class="set-label">CONFIRM BUILDING DISMANTLING</span><span class="set-help">Ask "Dismantle this building?" before a structure is taken down (ON by default).</span></div><input type="checkbox" id="set-confirmdismantle"></div>
+                <div class="set-row"><div><span class="set-label">LOCOMOTIVE FUEL</span><span class="set-help">Locomotives burn Oil while moving and refuel at stations from the connected storage network; empty tanks leave only reserve power (ON by default).</span></div><input type="checkbox" id="set-trainfuel"></div>
                 <div class="set-row"><div><span class="set-label">AUTOSAVE</span><span class="set-help">Saves to the Autosave slot every 2 minutes.</span></div><input type="checkbox" id="set-autosave"></div>
                 <div class="set-row"><span class="set-help">Logistics toggles &amp; difficulty apply immediately; map &amp; density apply to the next deployment.</span><button class="home-mini-btn" id="btn-set-default">RESET TO DEFAULT</button></div>
             </div>
@@ -302,6 +303,19 @@
     </div>
 </div>
 
+<!-- V14: RAILWAY — train schedule / station operations / network status. Built by rail-ops.js (textContent only). -->
+<div id="rail-modal" style="display:none;">
+    <div id="rail-frame">
+        <div id="rail-head">
+            <span class="rail-title" data-px-icon="railroads"><span id="rail-title">RAILWAY</span></span>
+            <span class="stats-spacer"></span>
+            <button id="btn-rail-net" class="tactical-btn" data-px-icon="rail_network" title="Railway network status"><span class="px-txt">NETWORK</span></button>
+            <button id="btn-rail-close" class="tactical-btn" data-px-icon="close" title="Close [Q / Esc]"><span class="px-txt">CLOSE [Q]</span></button>
+        </div>
+        <div id="rail-body"></div>
+    </div>
+</div>
+
 <!-- V13 (resource storage): STATISTICS — campaign record (Control Panel). Built by statistics.js. -->
 <div id="stats-modal" style="display:none;">
     <div id="stats-frame">
@@ -381,6 +395,7 @@
     <script src="src/engine/sprites-havoc.js"></script>
     <script src="src/engine/sprites-bomber.js"></script>
     <script src="src/engine/sprites-storage.js"></script>
+    <script src="src/engine/sprites-rail.js"></script>
     <script src="src/game/game.js"></script>
     <!-- Update 10 systems -->
     <!-- Update 10.1 systems -->
@@ -439,9 +454,14 @@
     <script src="src/game/bomber-payloads.js"></script>
     <script src="src/game/bomber-effects.js"></script>
     <script src="src/game/dismantle-confirm.js"></script>
+    <script src="src/game/engineer-dismantle.js"></script>
     <script src="src/game/resource-network.js"></script>
     <script src="src/game/resource-logistics.js"></script>
     <script src="src/game/statistics.js"></script>
+    <script src="src/game/rail-network.js"></script>
+    <script src="src/game/rail-trains.js"></script>
+    <script src="src/game/rail-ops.js"></script>
+    <script src="src/game/rail-render.js"></script>
     <script src="src/main.js"></script>
 </body>
 </html>

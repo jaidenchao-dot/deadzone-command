@@ -73,12 +73,17 @@ defineGameMethods({
     requestDismantle() {
         const ids = this.dismantleTargets();
         if (!ids.length) return;
+        // V13 fix: everything selected is already being taken down -> the button cancels that (nothing to confirm)
+        const sel = ids.map(id => this.getEntityById(id)).filter(Boolean);
+        if (sel.length && sel.every(b => b.dismantle && !b.underConstruction)) { this.cancelDismantle(ids); return; }
         if (!this.settings || this.settings.confirmDismantle === false) { this.dismantleSelectedBuildings(ids); return; }
         const blds = ids.map(id => this.getEntityById(id)).filter(Boolean);
         const name = (b) => (BUILDING_DEFS[b.type] && BUILDING_DEFS[b.type].name) || b.type;
         const ref = blds.reduce((a, b) => { const r = this.dismantleRefund(b); a.s += r.scrap; a.f += r.fuel; return a; }, { s: 0, f: 0 });
         const lines = [blds.length === 1 ? `${name(blds[0]).toUpperCase()}${blds[0].underConstruction ? ' (BLUEPRINT)' : ''}` : `${blds.length} STRUCTURES: ${[...new Set(blds.map(name))].join(', ').toUpperCase()}`,
             `SALVAGE: +${ref.s} SCRAP, +${ref.f} FUEL. This cannot be undone.`];
+        // V13 fix: finished structures are taken down by Combat Engineers on site (blueprints are cancelled at once)
+        if (blds.some(b => !b.underConstruction)) lines.splice(1, 0, 'Combat Engineers will walk there and take it down; the salvage is paid when it comes down.');
         this.showConfirmDialog({
             title: blds.length === 1 ? 'Dismantle this building?' : `Dismantle these ${blds.length} buildings?`,
             lines,

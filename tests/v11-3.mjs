@@ -236,7 +236,7 @@ await run('Section 6: command grid never overlaps — helicopter with a flare ke
     const live = all.filter(b => !b.classList.contains('empty'));
     // V11.5: the action panel lists commands in exactly two columns (no filler buttons) and scrolls when needed
     const nCols = (el) => getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length;
-    o['engineer: 17 commands (13 structures incl. HOUSING and, since V13, STORAGE DEPOT + stop / hold / pursue / strict) in the two-column action panel'] = live.length === 17 && all.length === 17 && nCols(grid) === 2;
+    o['engineer: 18 commands (13 structures incl. HOUSING and, since V13, STORAGE DEPOT, since V14 RAILROADS + stop / hold / pursue / strict) in the two-column action panel'] = live.length === 18 && all.length === 18 && nCols(grid) === 2;
     o['HOUSING [C] is among them with its population bonus in the label'] = !!document.querySelector('.cmd-btn[data-hotkey="C"]') && document.querySelector('.cmd-btn[data-hotkey="C"]').textContent.includes('HOUSING');
     o['every engineer command of V11.2 is still there (collector, barracks, battalion HQ, motor pool, armory, artillery, silo, turret, wall, gate, watchtower)'] = ['R', 'B', 'N', 'M', 'Y', 'Z', 'I', 'T', 'L', 'G', 'O'].every(k => !!document.querySelector('.cmd-btn[data-hotkey="' + k + '"]'));
     const r2 = live.map(b => b.getBoundingClientRect());
@@ -609,7 +609,7 @@ await run('Sections 13-14: heavy ammunition capacity & automatic HQ resupply', {
     const inv = Object.assign({}, sv.inventory); g.openHome('saves'); g.saveToSlot('slot1', false); g.loadFromSlot('slot1'); g.closeHome();
     const sv3 = g.entities.find(e => e.id === sv.id);
     o['saves keep every ammunition count exactly'] = !!sv3 && AMMO_ORDER.every(t => Math.floor(sv3.inventory[t]) === Math.floor(inv[t]));
-    o['the version label reads the central constant (V13 since the V13 update)'] = GAME_VERSION === 'V13' && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V13';
+    o['the version label reads the central constant (V14 since the railway update)'] = GAME_VERSION === 'V14' && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V14';
     return o;`);
 
 await run('Infinite Map Mode: housing, gates, tent, artillery tiers, auto resupply, horde response & saves', { worldMode: 'infinite' }, `

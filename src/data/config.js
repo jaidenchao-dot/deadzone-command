@@ -3,7 +3,7 @@
 // ============================================================================
 // Update 10.1: single source of truth for the displayed version (home screen title, page title, HUD tag)
 const GAME_TITLE = 'DEADZONE COMMAND';
-const GAME_VERSION = 'V13';   // V13: the ONE place the displayed version lives (title screen, page title, HUD tag; the build stamps index.html from it)
+const GAME_VERSION = 'V14';   // V13: the ONE place the displayed version lives (title screen, page title, HUD tag; the build stamps index.html from it)
 const TILE_SIZE = 32;
 let MAP_COLS = 96;
 let MAP_ROWS = 96;
@@ -386,6 +386,10 @@ const WALL_RANGE_BONUS = 1.15;        // elevated firing position
 const WALL_VISION_BONUS = 1.35;
 // V13: engineers walk to the nearest REACHABLE working position within BUILD_REACH (engineering.js engineerWorkSpot)
 const ENGINEER_SPOT = { margin: 10, maxExpand: 5000, spreadTiles: 3, keepTiles: 2, refresh: 4, failMemory: 3 };
+// V13 fix: dismantling is engineer work — a finished structure is taken down by Combat Engineers on site over
+// max(minTime, buildTime x timeMult) seconds (capped at maxTime), several engineers cooperate like on a construction
+// site (constructionRate). `dispatch` = seconds between checks that send an idle engineer to an unattended structure.
+const DISMANTLE = { timeMult: 0.5, minTime: 2, maxTime: 25, dispatch: 2 };
 const BUILD_REACH = 70;               // V11.3: 26 -> 70 — engineers build ANY structure from this far (beyond radii), incl. past a wall section
 const CLIMB_TIME = 0.8;
 // Vehicle fuel: max tank, burn rate (ground: per 100px driven; air: per second airborne). Supply vehicles are exempt.

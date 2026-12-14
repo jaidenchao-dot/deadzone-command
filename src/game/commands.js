@@ -220,11 +220,12 @@ defineGameMethods({
                         clicked = ent;
                         break;
                     }
-                    if (!clicked || (ent.faction === 'player' && clicked.faction !== 'player')) {
-                        clicked = ent;
+                    if (!clicked || (ent.faction === 'player' && clicked.faction !== 'player') || (clicked.railFlat && !ent.railFlat && ent.faction === 'player')) {
+                        clicked = ent;   // V14: anything else beats the track under it
                     }
                 }
             }
+            if (clicked && clicked.category === 'traincar') { const t = this.railTrainOfCar(clicked); const p = t && this.getEntityById(t.primary); if (p) clicked = p; }   // V14: one train = one selection
             if (clicked) {
                 const now = performance.now();
                 const isDoubleClick = (now - this.lastClickTime < 340) && this.lastClickedEntType === `${clicked.category}_${clicked.type}`;
@@ -265,7 +266,7 @@ defineGameMethods({
             }
             if (!foundUnit) {
                 for (const ent of this.entities) {
-                    if (ent.faction === 'player' && ent.category === 'building') {
+                    if (ent.faction === 'player' && ent.category === 'building' && !ent.railFlat) {   // V14: track only when nothing else is in the box
                         if (ent.x >= x1 && ent.x <= x2 && ent.y >= y1 && ent.y <= y2) {
                             this.selectedIds.add(ent.id);
                             foundUnit = true;
@@ -281,6 +282,7 @@ defineGameMethods({
 
     // Update 10: `queue` (Shift held) appends the order to each unit's command queue instead of replacing it
     issueRightClickOrder(wx, wy, queue = false) {
+        if (this.railRightClick(wx, wy, queue)) return;   // V14: send a train to a station / board a train
         const selectedProdBlds = this.entities.filter(e =>
             this.selectedIds.has(e.id) &&
             e.faction === 'player' &&
@@ -322,6 +324,7 @@ defineGameMethods({
             // Update 3 fog fix: unseen units can't be targeted; remembered (last-known) structures still can
             if (ent.faction !== 'player' && ent.category !== 'depot' && !this.isEntityVisible(ent) &&
                 !(this.isMemoryEntity(ent) && this.knownStructures.has(ent.id))) continue;
+            if ((ent.railFlat && !ent.underConstruction) || ent.category === 'traincar') continue;   // V14: finished track is ground
             if (Math.hypot(ent.x - wx, ent.y - wy) <= ent.radius + 10) {
                 targetEnt = ent;
                 break;
@@ -351,6 +354,18 @@ defineGameMethods({
                 this.pings.push({ x: targetEnt.x, y: targetEnt.y, color: '#f2cc60', life: 0.6 });
                 sfx.playRadioAck('confirm');
                 this.showRadio(`🏗 ${engs.length} ENGINEER(S) ${queue ? 'QUEUED FOR' : 'MOVING TO BUILD'} ${targetEnt.name.toUpperCase()}.`);
+                return;
+            }
+        }
+
+        // 0. V13 fix: engineers + right-click a structure marked for dismantling -> go and help take it down (Shift queues)
+        if (targetEnt && targetEnt.faction === 'player' && targetEnt.category === 'building' && targetEnt.dismantle && !targetEnt.underConstruction) {
+            const engs = mobile.filter(u => u.type === 'engineer');
+            if (engs.length > 0) {
+                this.issueOrders(engs, { kind: 'dismantle', bldId: targetEnt.id }, queue);
+                this.pings.push({ x: targetEnt.x, y: targetEnt.y, color: '#ffa657', life: 0.6 });
+                sfx.playRadioAck('confirm');
+                this.showRadio(`⛏ ${engs.length} ENGINEER(S) ${queue ? 'QUEUED TO DISMANTLE' : 'MOVING TO DISMANTLE'} ${targetEnt.name.toUpperCase()}.`);
                 return;
             }
         }
@@ -698,9 +713,10 @@ defineGameMethods({
         // construction / repair / treatment / supply jobs in progress. The site / job that was stopped is remembered so the
         // idle engineer (auto-join) or mechanic (auto-repair) does not pick the very same task up again by itself a
         // second later — a new player order (applyOrder) lifts that
-        if ((u.state === 'build' || u.state === 'repair') && u.targetId) u._autoBlock = u.targetId;
+        if ((u.state === 'build' || u.state === 'repair' || u.state === 'dismantle') && u.targetId) u._autoBlock = u.targetId;   // V13 fix: + dismantling (the structure stays marked)
+        if (u.state === 'dismantle' && u.targetId) { const b = this.getEntityById(u.targetId); if (b && b.dWorkers) { const i = b.dWorkers.indexOf(u.id); if (i !== -1) b.dWorkers.splice(i, 1); } }
         if (u.state === 'build' && u.targetId) { const b = this.getEntityById(u.targetId); if (b && b.workers) { const i = b.workers.indexOf(u.id); if (i !== -1) b.workers.splice(i, 1); } }
-        u.building = false; u.repairing = false; u._mountT = 0;
+        u.building = false; u.repairing = false; u.dismantling = false; u._mountT = 0;
         if (u.supply) { u.pending = []; u._runStarted = null; }
         if (u.fd) { if (this.fdReleaseClaims) this.fdReleaseClaims(u); u.fd.job = null; u.fd.status = u.zone ? 'WAITING' : 'NO ZONE'; }
         u.installItemId = null; u.storeItemId = null;
@@ -766,6 +782,7 @@ defineGameMethods({
     },
 
     executeTargetingClick(wx, wy, queue = false) {
+        if (this.targetingMode === 'railsend') { this.executeRailSendClick(wx, wy); return; }   // V14
         // V11: HQ Special Items Storage -> DEPLOY ITEM on open ground near the Command Center
         if (this.targetingMode === 'deployitem') {
             if (this.deployItemFromHq(this._deployItemId, wx, wy)) { this.targetingMode = null; this._deployItemId = null; this.updateSelectionUI(); }

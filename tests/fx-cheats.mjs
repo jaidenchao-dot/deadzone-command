@@ -93,7 +93,7 @@ await run('Explosions: distance falloff, knockback, corpses, wrecks, missiles', 
     const corpse = g.corpses[g.corpses.length - 1];
     o['a killed zombie leaves a corpse (no more puddle-only death)'] = g.corpses.length === c0 + 1 && corpse.k === 'zombie_walker' && !g.entities.includes(zd);
     o['corpse poses vary (3 per type, generated for every human & zombie type)'] = corpse.p >= 0 && corpse.p < 3 && SpriteBank.corpses.zombie_walker.length === 3 && ['unit_rifleman','unit_engineer','unit_heavy','merc_raider','surv_civilian0','zombie_abomination','zombie_bloater'].every(k => SpriteBank.corpses[k] && SpriteBank.corpses[k].length === 3);
-    const ux = g.createUnit('heavy', ix + 60, iy + 1000); sync(); g.killEntity(ux, 'zombie');
+    const ux = g.createUnit('heavy', ix + 60, iy + 1000); sync(); g.killEntity(ux, 'merc');   // V14 fixes: killed by the infected a soldier rises as a zombie (no body) — use another killer here
     o['a killed soldier leaves a body of its own type'] = g.corpses[g.corpses.length - 1].k === 'unit_heavy';
     step(0.5);
     const cx1 = corpse.x, cy1 = corpse.y; step(1);
@@ -242,9 +242,9 @@ await run('Developer cheats: Infinite Resources, Instant Build, Instant Troop Pr
 await run('Interface: version label, collapsible panels, animation & sprite coverage, old saves', {}, `
     const hq = g.getHqEntity();
     clearZone(hq.x, hq.y, 1200);
-    o['central version constant'] = GAME_VERSION === 'V13' && GAME_TITLE === 'DEADZONE COMMAND';
-    o['home screen title shows DEADZONE COMMAND V13'] = document.querySelector('#start-modal .modal-title').textContent.replace(/\\s+/g, ' ').trim() === 'DEADZONE COMMAND V13';
-    o['page title and HUD tag carry the version'] = document.title.startsWith('DEADZONE COMMAND V13') && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V13';
+    o['central version constant'] = GAME_VERSION === 'V14' && GAME_TITLE === 'DEADZONE COMMAND';
+    o['home screen title shows DEADZONE COMMAND V14 (V14 since the railway update)'] = document.querySelector('#start-modal .modal-title').textContent.replace(/\\s+/g, ' ').trim() === 'DEADZONE COMMAND V14';
+    o['page title and HUD tag carry the version'] = document.title.startsWith('DEADZONE COMMAND V14') && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V14';
     // panels
     const toggles = document.querySelectorAll('.panel-toggle');
     // V11.5: the bottom console is gone — selection card, action panel, minimap, controls column, resources, status

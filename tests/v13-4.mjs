@@ -78,7 +78,7 @@ async function run(name, settings, body) {
 
 // ---------------------------------------------------------------------------------------------- 1. definitions
 await run('Section 1: version, payload table & a new Bomber', {}, `
-    o['still V13 (no V14)'] = GAME_VERSION === 'V13' && document.title.includes('V13') && !document.title.includes('V14');
+    o['displayed version is V14 (since the railway update)'] = GAME_VERSION === 'V14' && document.title.includes('V14');
     const S = BOMB_PAYLOADS.standard, N = BOMB_PAYLOADS.napalm, C = BOMB_PAYLOADS.carpet, A = BOMB_PAYLOADS.atomic;
     o['four payloads: Default, Napalm, Carpet, Atomic'] = BOMB_PAYLOAD_ORDER.join() === 'standard,napalm,carpet,atomic';
     o['Default: 45 bombs, 3 per volley, 2 s between volleys, damage unchanged'] = S.cap === 45 && S.perAttack === 3 && S.interval === 2 && S.dmgMult === 1 && S.splash === null;
@@ -409,16 +409,17 @@ await run('Section 10: dismantle confirmation', {}, `
     select(t2);
     const dbtn = document.querySelectorAll('#confirm-btns button')[0];
     dbtn.click();
-    o['the dialog dismantles the building it was opened for (not the new selection)'] = !g.entities.includes(t1) && g.entities.includes(t2);
-    const s1 = g.scrap;
-    o['no double dismantle (a second press does nothing)'] = g.pressConfirmButton(tok, 0) === false && g.scrap === s1 && (() => { g.dismantleSelectedBuildings([t1.id]); return g.scrap === s1; })();
+    // V13 fix: confirming MARKS the structure — engineers take it down on site (tests/v13-6.mjs)
+    o['the dialog dismantles the building it was opened for (not the new selection)'] = !!t1.dismantle && g.entities.includes(t1) && !t2.dismantle;
+    const s1 = g.scrap; t1.dismantle.p = 0.5;
+    o['no double dismantle (a second press does nothing)'] = g.pressConfirmButton(tok, 0) === false && g.scrap === s1 && (() => { g.dismantleSelectedBuildings([t1.id]); return g.scrap === s1 && t1.dismantle.p === 0.5; })();
     // don't ask again
     select(t2); btn('X').click();
     document.querySelectorAll('#confirm-btns button')[2].click();
-    o["DON'T ASK AGAIN dismantles and turns the setting off (saved)"] = !g.entities.includes(t2) && g.settings.confirmDismantle === false && JSON.parse(localStorage.getItem('deadzone_settings') || '{}').confirmDismantle === false && document.getElementById('set-confirmdismantle').checked === false;
+    o["DON'T ASK AGAIN dismantles and turns the setting off (saved)"] = !!t2.dismantle && g.settings.confirmDismantle === false && JSON.parse(localStorage.getItem('deadzone_settings') || '{}').confirmDismantle === false && document.getElementById('set-confirmdismantle').checked === false;
     const e = tile(hq.x - 240, hq.y - 220); const t3 = g.createBuilding('turret', e.x + 16, e.y + 16, true); sync();
     select(t3); btn('X').click();
-    o['with the setting off, DISMANTLE acts at once'] = !g.entities.includes(t3) && !g.confirmOpen;
+    o['with the setting off, DISMANTLE acts at once'] = !!t3.dismantle && !g.confirmOpen;
 `);
 
 // ---------------------------------------------------------------------------------------------- 11. bulwark

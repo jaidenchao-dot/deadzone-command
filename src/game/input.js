@@ -31,6 +31,7 @@ defineGameMethods({
         bindSet('set-infinite', 'infiniteStart', true);
         bindSet('set-autosave', 'autosave', true);
         bindSet('set-confirmdismantle', 'confirmDismantle', true);   // V13: Confirm Building Dismantling
+        bindSet('set-trainfuel', 'trainFuel', true);   // V14: locomotives burn / refuel Oil
         bindSet('set-showfps', 'showFps', true);   // V13: applies at once (applyFpsSetting via refreshSettingsUI)
         bindSet('set-inf-render', 'infRender', false, v => +v);
         bindSet('set-inf-load', 'infLoad', false, v => +v);
@@ -148,6 +149,16 @@ defineGameMethods({
                 }
                 if (this.buildPlacementType) {
                     const bt = this.buildPlacementType;
+                    if (this.isRailPiece(bt)) {   // V14: track drags on the tile grid; every other rail piece is one click
+                        if (bt === 'rail') {
+                            const c = Math.floor(wp.x / TILE_SIZE), r = Math.floor(wp.y / TILE_SIZE);
+                            this.isDragBuilding = true;
+                            this._railDragStart = { c, r };
+                            this.dragBuildStart = { x: c * TILE_SIZE + 16, y: r * TILE_SIZE + 16 };
+                            this.updateDragBuildLine(wp.x, wp.y);
+                        } else this.tryPlaceRailPiece(wp.x, wp.y, this.isQueueModifier(e));
+                        return;
+                    }
                     if (bt === 'wall' || bt === 'gate') {
                         this.isDragBuilding = true;
                         this.dragBuildStart = {
@@ -329,7 +340,7 @@ defineGameMethods({
             }
             // V13: the Data Logs archive (and the Statistics screen) are screens of their own too — Esc / Q close them,
             // Space pauses, nothing else reaches the game
-            if (this.logsOpen || this.statsOpen) {
+            if (this.logsOpen || this.statsOpen || this.railOpen) {   // V14: + the railway screen
                 if (e.code === 'Escape' || e.code === 'KeyQ') { e.preventDefault(); this.cancelActiveAction(); }
                 else if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
                 return;

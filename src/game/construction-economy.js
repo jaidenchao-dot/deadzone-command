@@ -65,7 +65,12 @@ defineGameMethods({
             }
         }
 
+        // V14: nothing but railway pieces goes on a track tile (track, platforms, train gates, modules)
+        if (!this.isRailPiece(type)) {
+            for (let r = rMin; r <= rMax; r++) for (let c = cMin; c <= cMax; c++) { const rt = this.railTile(c, r); if (rt && (rt.rail || rt.st || rt.gate)) return false; }
+        }
         for (const ent of this.entities) {
+            if (ent.railFlat) continue;   // V14: track pieces are checked per tile above
             if (ent.category === 'building' || ent.category === 'hive' || ent.category === 'depot' ||
                 ent.category === 'mercstruct' || ent.category === 'fort' || ent.category === 'shelter') {
                 const minDist = half + ent.radius - 4;
@@ -176,6 +181,11 @@ defineGameMethods({
     updateDragBuildLine(wx, wy) {
         if (!this.dragBuildStart) return;
         const type = this.buildPlacementType;
+        if (type === 'rail') {   // V14: track drags follow the tile grid (L-shaped)
+            this._railDrag = this.railDragTiles(this._railDragStart.c, this._railDragStart.r, Math.floor(wx / TILE_SIZE), Math.floor(wy / TILE_SIZE));
+            this.dragBuildTiles = this._railDrag.map(p => ({ x: p.c * TILE_SIZE + 16, y: p.r * TILE_SIZE + 16 }));
+            return;
+        }
         if (type !== 'wall' && type !== 'gate') {
             // V11: a row of same-size structures (spacing = footprint), straight or L-shaped like a wall drag
             this.dragBuildTiles = this.dragBuildPathSized(this.dragBuildStart, Math.round(wx / 16) * 16, Math.round(wy / 16) * 16, BUILDING_DEFS[type].size || 1);
@@ -207,6 +217,7 @@ defineGameMethods({
     commitDragBuildLine(queue = false) {
         const type = this.buildPlacementType;
         if (!type || this.dragBuildTiles.length === 0) return;
+        if (type === 'rail') { this.commitRailDrag(this._railDrag, queue); this._railDrag = null; return; }   // V14 (placement stays active, like walls)
         const def = BUILDING_DEFS[type];
         const generic = type !== 'wall' && type !== 'gate';
         // V11: a non-wall drag of one = the classic single placement (depot snapping, wall mounting, messages)
@@ -275,7 +286,10 @@ defineGameMethods({
     // V13: `ids` = the exact buildings captured when the dismantle was requested (the confirmation dialog binds to
     // them); without it the current selection is used as before. Already-removed buildings are skipped, so a second
     // confirmation can never dismantle (or refund) the same structure twice.
-    dismantleSelectedBuildings(ids = null) {
+    // V13 fix: this is now the END of a dismantle — reached when engineers have taken a structure down (or a blueprint
+    // is cancelled, or Instant Build is on); DISMANTLE [X] itself only marks it (dismantleSelectedBuildings,
+    // engineer-dismantle.js). `opts.byEngineers`: one structure finished on site (walls / gates come down quietly).
+    finishDismantle(ids = null, opts = {}) {
         const pick = ids ? new Set(ids) : this.selectedIds;
         const selectedBlds = this.entities.filter(e =>
             pick.has(e.id) && !e._removed &&
@@ -306,6 +320,7 @@ defineGameMethods({
             if (bld.type === 'storage' || bld.type === 'hq') this.onStorageNodeLost(bld, 'dismantle');
             if (r.scrap > 0 || r.fuel > 0) refunds.push([bld.x, bld.y, r.scrap, r.fuel]);
             if (bld.type === 'wall') this.onWallDestroyed(bld);
+            if (bld.railFlat || bld.railGate || (BUILDING_DEFS[bld.type] && BUILDING_DEFS[bld.type].rail)) this._railRemoved = (this._railRemoved || []).concat([bld]);   // V14
             if (bld.type === 'turret' && bld.mountedOn) { const w = this.getEntityById(bld.mountedOn); if (w && w.mountedTurret === bld.id) w.mountedTurret = null; }
             this.spawnImpactParticles(bld.x, bld.y, '#d29922', 12);
             const idx = this.entities.indexOf(bld);
@@ -315,9 +330,11 @@ defineGameMethods({
         });
         this._navCheckT = 0;
         this.resMarkDirty();
+        if (this._railRemoved) { for (const b of this._railRemoved) this.onRailPieceRemoved(b); this._railRemoved = null; }   // V14: neighbours / schedules
         for (const [x, y, s, f] of refunds) this.refundAt({ x, y }, s, f);
         sfx.playDismantle();
-        this.showRadio(`DISMANTLED ${selectedBlds.length} STRUCTURE(S) — SALVAGED +${refundScrap} SCRAP, +${refundFuel} FUEL.`);
+        if (!opts.byEngineers) this.showRadio(`DISMANTLED ${selectedBlds.length} STRUCTURE(S) — SALVAGED +${refundScrap} SCRAP, +${refundFuel} FUEL.`);
+        else if (selectedBlds[0].type !== 'wall' && selectedBlds[0].type !== 'gate') this.showRadio(`⛏ ENGINEERS DISMANTLED ${(selectedBlds[0].name || 'A STRUCTURE').toUpperCase()} — SALVAGED +${refundScrap} SCRAP, +${refundFuel} FUEL.`);
         this.recalcPopulation();
         this.updateSelectionUI();
     },
@@ -405,8 +422,10 @@ defineGameMethods({
             sfx.playRadioAck('alert');
             return false;
         }
+        // Command Population is ONE base-wide pool (recalcPopulation): unlike Scrap / Oil it has no storage range — every
+        // finished housing block / barracks / Battalion HQ / Motor Pool / Airbase counts wherever it stands
         if (this.popUsed + def.pop > this.popMax) {
-            this.showRadio('COMMAND LIMIT REACHED. BUILD BARRACKS HOUSING [C], BARRACKS, BATTALION HQ, OR MOTOR POOL.');
+            this.showRadio(`COMMAND LIMIT REACHED (${this.popUsed}/${this.popMax} POP, NEEDS ${def.pop}). POPULATION IS SHARED BASE-WIDE — BUILD BARRACKS HOUSING [C] ANYWHERE (NO STORAGE RANGE NEEDED), OR A BARRACKS, BATTALION HQ OR MOTOR POOL.`);
             sfx.playRadioAck('alert');
             return false;
         }
@@ -581,11 +600,14 @@ defineGameMethods({
         if (instant) bld.hp = bld.maxHp;
         this.releaseSiteWorkers(bld);
         this.purgeOrdersFor(bld.id);        // queued "build this" orders for a finished site are moot
-        this.evictFromFootprint(bld);
-        this.evictItemsFromFootprint(bld);   // V11: special items never end up inside a structure
+        if (!bld.railFlat) {   // V14: track pieces are walked over — nobody is pushed off them
+            this.evictFromFootprint(bld);
+            this.evictItemsFromFootprint(bld);   // V11: special items never end up inside a structure
+        }
         this._navCheckT = 0;               // collision / nav / wall index pick the finished structure up at once
         if (bld.matJob) { const j = this.resJob(bld.matJob); if (j) this.dropJobTarget(j, bld.id); bld.matJob = null; }
         this.resMarkDirty();               // V13 (resource storage): a finished depot joins the storage network
+        if (bld.railFlat || bld.railGate || bld.type === 'stationmgr') this.railMarkDirty();   // V14: the track index picks it up
         if (bld.faction === 'player') this.statAdd('buildingsBuilt', 1);
         this.spawnImpactParticles(bld.x, bld.y, '#3fb950', 12);
         if (bld.type !== 'wall' && bld.type !== 'gate' && !instant) {
@@ -597,11 +619,14 @@ defineGameMethods({
     },
 
     updateBuilding(bld, dt) {
+        // V13 fix: engineers taking a marked structure down (it keeps working until the last piece comes off)
+        if (bld.dismantle && this.updateDismantleSite(bld, dt)) return;
         // Structures do nothing (no production, harvesting, firing or gate operation) until built
         if (bld.underConstruction) {
             this.updateConstruction(bld, dt);
             return;
         }
+        if (bld.railFlat) return;   // V14: track pieces do nothing on their own (trains / stations run in rail-*.js)
         // Update 6: Medic Tent treats one wounded friendly soldier at a time
         if (bld.type === 'medictent') this.updateMedicTent(bld, dt);
         // Update 5: stored aircraft refuel gradually at the Airbase
@@ -624,12 +649,14 @@ defineGameMethods({
             } else if (bld.manualGateState === 'closed') {
                 bld.isOpen = false;
             } else {
-                const friendlyNear = this.entities.some(e =>
+                let friendlyNear = this.entities.some(e =>
                     e.faction === 'player' &&
                     (e.category === 'unit' || e.category === 'vehicle') &&
                     !e.isAir &&
                     Math.hypot(e.x - bld.x, e.y - bld.y) < 56
                 );
+                // V14: a train gate also opens for trains (called ahead of the head, held while any car is on it)
+                if (bld.railGate && !friendlyNear && this.railGateWanted(bld)) friendlyNear = true;
                 if (friendlyNear !== bld.isOpen) {
                     bld.isOpen = friendlyNear;
                     sfx.playGateToggle(bld.isOpen);
@@ -701,6 +728,8 @@ defineGameMethods({
             } else if (ent.category === 'vehicle') {
                 used += VEHICLE_DEFS[ent.type].pop;
                 if (ent.passengers) used += this.popOfPassengers(ent.passengers);
+            } else if (ent.category === 'traincar') {
+                if (ent.passengers) used += this.popOfPassengers(ent.passengers);   // V14: troops riding a train
             } else if (ent.category === 'building') {
                 const def = BUILDING_DEFS[ent.type];
                 if (ent.type === 'housing') max += this.housingPopBonus(ent);   // V11.3: base + capacity tiers, finished blocks only (counted once)

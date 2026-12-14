@@ -107,7 +107,7 @@ defineGameMethods({
         let px = 0, py = 0;
         if (separate) {
             this.forEachInRadius(ent.x, ent.y, ent.radius + MAX_ENTITY_RADIUS, (other) => {
-                if (other.id === ent.id || other.category === 'item') return;   // V11: items on the ground are walked over
+                if (other.id === ent.id || other.category === 'item' || other.railFlat) return;   // V11: items on the ground are walked over (V14: so is track)
                 if (ent.isAir && !other.isAir) return;
                 if (ent.faction === 'player' && other.category === 'building' && other.type === 'gate' && other.isOpen) return;
                 const odx = ent.x - other.x, ody = ent.y - other.y;
@@ -190,7 +190,7 @@ defineGameMethods({
 
         // Soft separation & entity collision avoidance (Update 4: neighbours from the spatial grid)
         this.forEachInRadius(ent.x, ent.y, ent.radius + MAX_ENTITY_RADIUS, (other) => {
-            if (other.id === ent.id || other.category === 'item') return;   // V11
+            if (other.id === ent.id || other.category === 'item' || other.railFlat) return;   // V11 (V14: track)
             if (ent.isAir && !other.isAir) return;
             if (ent.faction === 'player' && other.category === 'building' && other.type === 'gate' && other.isOpen) return;
 

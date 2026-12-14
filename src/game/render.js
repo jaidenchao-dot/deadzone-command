@@ -242,6 +242,8 @@ defineGameMethods({
         this.renderCorpses(ctx, this.cam.x - 80, this.cam.y - 80, this.cam.x + viewW + 80, this.cam.y + viewH + 80);
         this.renderRadZones(ctx);    // V13: radiation zones (faint tint + boundary) under everything
         this.renderFireZones(ctx);   // V13: napalm fire on the ground
+        this.renderRailGround(ctx);  // V14: track, platforms, module blueprints
+        this.renderTrains(ctx);      // V14: trains on the track
 
         // 4. Urban Street Props (Wrecked Yellow Taxis, NYPD Cars, Buses, Subway Entrances)
         for (const prop of this.cityProps) {
@@ -391,6 +393,7 @@ defineGameMethods({
         }
 
         // V13: continuous flamethrower streams (render-only; the damage is the invisible flame rounds above)
+        this.renderRailSignals(ctx);   // V14: signal posts & aspects above the trains
         this.renderFlameStreams(ctx);
 
         // V11.7: laser beams & burning enemies (Laser Turret)
@@ -483,7 +486,7 @@ defineGameMethods({
                 ctx.setLineDash([]);
                 ctx.font = 'bold 11px VT323, monospace';
                 pts.forEach(([p, o], k) => {
-                    ctx.fillStyle = o.kind === 'attack' ? '#ff7b72' : (o.kind === 'build' ? '#f2cc60' : '#56d4dd');
+                    ctx.fillStyle = o.kind === 'attack' ? '#ff7b72' : (o.kind === 'build' ? '#f2cc60' : (o.kind === 'dismantle' ? '#ffa657' : '#56d4dd'));
                     ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
                     ctx.fillStyle = '#a5f3fc';
                     ctx.fillText(String(k + 1), p.x + 5, p.y - 4);
@@ -560,7 +563,9 @@ defineGameMethods({
         if (this.formPreview && !this.tacOpen) this.renderFormationPreview(ctx);
 
         // 13. Building Placement Ghost & Draggable Wall/Gate Preview
-        if (this.buildPlacementType) {
+        if (this.buildPlacementType && this.isRailPiece(this.buildPlacementType)) {
+            this.renderRailPlacement(ctx);   // V14
+        } else if (this.buildPlacementType) {
             const def = BUILDING_DEFS[this.buildPlacementType];
             const half = (def.size * TILE_SIZE) / 2;
             this.renderBridgeBoundaries(ctx);   // V11.2: the construction limit of any bridge near the cursor

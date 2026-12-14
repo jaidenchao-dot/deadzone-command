@@ -29,7 +29,7 @@ const HAVOC = {
     // multipliers while the stimulant is active / during the exhaustion afterwards
     stim:    { speed: 1.25, fire: 0.8,  accel: 1.4,  melee: 1.35, resist: 0.8,  med: 1.5 },
     exhaust: { speed: 0.8,  fire: 1.25, accel: 0.75, melee: 0.8,  resist: 1.15, med: 0.7 },
-    oblitCooldown: 180,
+    oblitCooldown: 10,   // V13 fix: 180 -> 10 s (owner request)
     secondaryArc: 1.75,        // rad — the off hand engages its own target inside ±100° of the facing
     medPatients: 5, medRange: 165, medRate: 9, medScan: 0.5,
     bulwark: { frontArc: 1.05, frontTaken: 0.45, zapEvery: 4, zapRange: 62, zapArc: 1.3, zapDmg: 34, zapMax: 4 },
@@ -980,7 +980,8 @@ defineGameMethods({
     },
 
     // ------------------------------------------------------------------ Obliteration (Demolitionist) -----------
-    havocOblitCooldown(ent) { return ent && typeof ent.oblitReadyAt === 'number' ? Math.max(0, ent.oblitReadyAt - this.elapsedTime) : 0; },
+    // V13 fix: capped at the current cooldown, so a save / packed box from the 180 s era never waits longer than 10 s
+    havocOblitCooldown(ent) { return ent && typeof ent.oblitReadyAt === 'number' ? Math.min(HAVOC.oblitCooldown, Math.max(0, ent.oblitReadyAt - this.elapsedTime)) : 0; },
 
     // finished friendly howitzers that could take a salvo right now (operational, no mission running)
     havocOblitBatteries() {

@@ -91,7 +91,7 @@ defineGameMethods({
         // tiles other engineers of this site already work from
         const claimed = new Set();
         for (const e of this.entities) {
-            if (e === ent || e.type !== 'engineer' || e.faction !== 'player' || e.state !== 'build' || e.targetId !== bld.id) continue;
+            if (e === ent || e.type !== 'engineer' || e.faction !== 'player' || (e.state !== 'build' && e.state !== 'dismantle') || e.targetId !== bld.id) continue;   // V13 fix: + dismantling crews
             if (e._bspot && e._bspot.bid === bld.id && !e._bspot.none) claimed.add(e._bspot.i);
             else claimed.add(Math.floor(e.y / TILE_SIZE) * cols + Math.floor(e.x / TILE_SIZE));
         }
@@ -221,11 +221,13 @@ defineGameMethods({
         return { scrap: Math.floor((def.scrap || 0) * frac), fuel: Math.floor((def.fuel || 0) * frac) };
     },
 
-    // Engineers currently working on / heading to a site go idle (their queues continue)
+    // Engineers currently working on / heading to a site go idle (their queues continue) — V13 fix: also a dismantling crew
     releaseSiteWorkers(bld) {
         for (const e of this.entities) {
             if (e.state === 'build' && e.targetId === bld.id) { e.state = 'idle'; e.targetId = null; e.building = false; }
+            if (e.state === 'dismantle' && e.targetId === bld.id) { e.state = 'idle'; e.targetId = null; e.dismantling = false; }
         }
         if (bld.workers) bld.workers.length = 0;
+        if (bld.dWorkers) bld.dWorkers.length = 0;
     }
 });

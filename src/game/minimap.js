@@ -62,7 +62,9 @@ defineGameMethods({
             mctx.strokeRect((d.c1 - M.c0) * sx, (d.r1 - M.r0) * sy, (d.c2 - d.c1 + 1) * sx, (d.r2 - d.r1 + 1) * sy);
         }
 
+        this.renderRailMinimap(mctx, (x) => ((x - M.ox) / M.W) * mw, (y) => ((y - M.oy) / M.H) * mh, mw / M.W);   // V14: track & trains
         for (const ent of this.entities) {
+            if (ent.railFlat || ent.category === 'traincar') continue;   // V14: drawn above
             const mx = ((ent.x - M.ox) / M.W) * mw;
             const my = ((ent.y - M.oy) / M.H) * mh;
 

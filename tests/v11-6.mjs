@@ -353,7 +353,7 @@ await run('Section 4: pixel-art action buttons & icons', {}, `
     // a future action only needs an icon key
     o['a future command slot only needs an icon key (category & art come from the registry)'] = uiIconCat('repair') === 'support' && uiIconCat('stop') === 'control' && /data-icon="repair"/.test(uiIconHTML('repair'));
     // the version stays V11
-    o['the displayed version is unchanged'] = GAME_VERSION === 'V13';
+    o['the displayed version is the central constant (V14 since the railway update)'] = GAME_VERSION === 'V14';
 `);
 
 await browser.close();

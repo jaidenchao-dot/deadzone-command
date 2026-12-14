@@ -59,6 +59,7 @@ defineGameMethods({
     },
 
     navStampStructure(e, put) {
+        if (e.railFlat) return;   // V14: track, platforms & signals never block ground movement
         // Update 10: an unfinished wall / gate is only a marked foundation — it neither blocks nor routes around
         if (e.category === 'building' && e.underConstruction && (e.type === 'wall' || e.type === 'gate')) return;
         const R = Math.max(10, (e.radius || 16) - 6);

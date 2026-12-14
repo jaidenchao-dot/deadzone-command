@@ -63,7 +63,7 @@ async function run(name, settings, body) {
 
 // ---------------------------------------------------------------------------------------------- 1. definitions
 await run('Definitions, version, research & lock', {}, `
-    o['still V13 (no V14)'] = GAME_VERSION === 'V13' && document.title.includes('V13') && !document.title.includes('V14');
+    o['displayed version is V14 (since the railway update)'] = GAME_VERSION === 'V14' && document.title.includes('V14');
     const U = UPGRADE_DEFS.havoc;
     o['tech node is named "Project HAVOC: Mechanized Warfare Program"'] = U.name === 'Project HAVOC: Mechanized Warfare Program' && !!TECH_TREE.find(n => n.key === 'havoc');
     o['its description carries the required text'] = U.desc.includes('Unlocks production of the experimental HAVOC Marine Battalion at Battalion HQ. Each battalion contains ten elite mechanized Marines occupying twenty population capacity.');
@@ -280,7 +280,7 @@ await run('HAVOC Equipment Box: death drop, pickup, equip, remove, HQ storage, n
     g.useHavocStim(cmd); const stimAt = cmd.stimAt;
     cmd.hw[1].mag = 3; cmd.ammo.pistol = 40;
     const items0 = g.entities.filter(e => e.category === 'item').length;
-    g.killEntity(cmd, 'zombie'); sync();
+    g.killEntity(cmd, 'merc'); sync();   // V14 fixes: a zombie kill would raise him as a zombie next to the box
     const rec = g.getItem(boxId);
     o['death leaves exactly ONE box on the ground'] = rec.state === 'ground' && groundEnts(boxId).length === 1 && g.entities.filter(e => e.category === 'item').length === items0 + 1;
     o['the Radio and A10 flare are packed inside the box (not scattered)'] = kitIds.length === 2 && kitIds.every(id => { const r = g.getItem(id); return r.state === 'packed' && r.boxId === boxId; }) && rec.pkg.contents.length === 2;
@@ -383,9 +383,13 @@ await run('Demolitionist Obliteration', {}, `
     o['every ready howitzer fires ONE salvo — Hold Fire batteries included'] = mis.length === 2 && mis.every(m => m.kind === 'arty_salvo') && new Set(mis.map(m => m.weaponId || m.assetId || m.wid)).size === 2;
     o['…the Hold Fire setting is kept'] = a2.holdFire === true;
     o['…the sheaf is spread (SATURATE), aim points rotated'] = (() => { const p = g.havocSaturatePoints(tx, ty, 2, 0.7); return Math.abs(Math.atan2(p[1].y - ty, p[1].x - tx) - 0.7) < 1e-6; })();
-    o['180 s cooldown'] = Math.abs(g.havocOblitCooldown(demo) - 180) < 0.01 && g.startObliteration(demo) === false;
-    g.elapsedTime += 181;
+    o['10 s cooldown (V13 fix: was 180 s)'] = HAVOC.oblitCooldown === 10 && Math.abs(g.havocOblitCooldown(demo) - 10) < 0.01 && g.startObliteration(demo) === false;
+    g.elapsedTime += 5;
+    o['…still recharging after 5 s'] = Math.abs(g.havocOblitCooldown(demo) - 5) < 0.01;
+    g.elapsedTime += 5.5;
     o['ready again after the cooldown'] = g.havocOblitCooldown(demo) === 0;
+    demo.oblitReadyAt = g.elapsedTime + 170;   // a timer stored under the old 180 s rule (old save / packed box)
+    o['…an old 180 s timer never waits longer than 10 s'] = Math.abs(g.havocOblitCooldown(demo) - 10) < 0.01;
 `);
 
 // ---------------------------------------------------------------------------------------------- 9. escalation

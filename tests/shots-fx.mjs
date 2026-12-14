@@ -31,7 +31,7 @@ await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
     // a destroyed humvee and a crashed helicopter wreck nearby, a soldier casualty, a tank that survived
     const hv = g.createVehicle('humvee', cx - 170, cy + 120); g.buildSpatialGrid(); g.killEntity(hv, 'zombie');
     const bh = g.createVehicle('blackhawk', cx + 190, cy + 150); g.buildSpatialGrid(); g.killEntity(bh, 'zombie'); step(22);
-    const rf = g.createUnit('rifleman', cx - 60, cy + 150); g.buildSpatialGrid(); g.killEntity(rf, 'zombie'); step(8);
+    const rf = g.createUnit('rifleman', cx - 60, cy + 150); g.buildSpatialGrid(); g.killEntity(rf, 'merc'); step(8);
     const tank = g.createVehicle('abrams', cx + 60, cy + 170); tank.angle = -0.4; tank.turretAngle = 0.3;
     // live units: a squad walking (animated legs) and a zombie pack shambling toward them
     for (let i = 0; i < 4; i++) { const u = g.createUnit(['rifleman','heavy','shotgunner','sniper'][i], cx - 200 + i * 26, cy - 160); u.state = 'move'; u.targetPos = { x: u.x + 300, y: u.y }; }

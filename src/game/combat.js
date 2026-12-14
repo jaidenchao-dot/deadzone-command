@@ -182,6 +182,7 @@ defineGameMethods({
 
     damageEntity(ent, amount, srcFaction = null) {
         if (!ent || typeof ent.hp !== 'number' || ent.hp <= 0) return;
+        if (ent.railFlat) return;   // V14: track / platforms / signals are indestructible infrastructure
         if (ent.havoc) amount = this.havocAbsorb(ent, amount);
         else if (ent.category === 'zombie' && ent.radUntil > this.elapsedTime) amount *= RADIATION.taken;   // V13: irradiated infected shrug off some damage   // V13: stimulant / Bulwark shield / 200 HP belt shield first, the excess carries over
         ent.hp -= amount;
@@ -202,6 +203,10 @@ defineGameMethods({
         ent._removed = true;
         this.selectedIds.delete(ent.id);
         const byPlayer = !srcFaction || srcFaction === 'player';
+        // V14 fix: a soldier killed BY THE INFECTED (claws, acid, a bloater burst …) rises as one of them — infected or not
+        const rises = srcFaction === 'zombie' && ent.faction === 'player' && ent.category === 'unit' && !ent.isAir;
+        if (ent.category === 'traincar') this.onTrainCarLost(ent);   // V14: cargo spills, passengers bail out, the train splits
+        else if (ent.category === 'building' && (ent.railGate || ent.type === 'stationmgr')) this.onRailPieceRemoved(ent);
         // Update 10: nobody keeps a queued order that pointed at the dead entity
         this.purgeOrdersFor(ent.id);
         // V11: special items the casualty carried fall to the ground next to it (recoverable, never duplicated)
@@ -213,7 +218,7 @@ defineGameMethods({
             this.spawnWreck(ent, blast);
             if (!(ent.isAir && !ent.landed)) this.spawnExplosion(ent.x, ent.y, (ent.radius || 20) * 1.7, 'vehicle');
         } else if (ent.category === 'unit' || ent.category === 'merc' || ent.category === 'survivor' || ent.category === 'zombie') {
-            this.spawnCorpse(ent, blast, this.isSevereDeath(ent, blast));
+            if (!rises) this.spawnCorpse(ent, blast, this.isSevereDeath(ent, blast));   // a soldier who rises leaves no body
         } else if (ent.category === 'building' || ent.category === 'mercstruct' || ent.category === 'fort') {
             const light = ent.type === 'wall' || ent.type === 'gate' || ent.category === 'fort';
             const R = ent.category === 'building' ? (ent.size || 1) * TILE_SIZE * 0.55 : (ent.radius || 16) * 1.4;
@@ -288,6 +293,7 @@ defineGameMethods({
             if (ent.category === 'vehicle' && ent.passengers && ent.passengers.length > 0) {
                 this.ejectPassengers(ent);
             }
+            if (rises) this.riseAsZombie(ent);   // V14 fix
         } else if (ent.faction === 'merc') {
             if (ent.category === 'merc') {
                 if (byPlayer) {
@@ -333,6 +339,7 @@ defineGameMethods({
         let bestDist = range;
         this.forEachInRadius(src.x, src.y, range, (ent) => {
             if (ent === src) return;
+            if (isRailInert(ent)) return;   // V14: trains and track are never picked as targets
             if (!this.areHostile(src.faction, ent.faction)) return;
             if (typeof ent.hp !== 'number') return;
             if (src.faction === 'zombie' && ent.isAir && !canHitAir) return;
@@ -391,7 +398,7 @@ defineGameMethods({
         let bestDist = range;
         for (const ent of this.entities) {
             if (ent.faction !== 'player') continue;
-            if (ent.isAir) continue;
+            if (ent.isAir || isRailInert(ent)) continue;   // V14
             if (ent.category === 'building' && ent.type === 'gate' && ent.isOpen) continue;
             const d = Math.hypot(ent.x - x, ent.y - y);
             if (d <= bestDist) {

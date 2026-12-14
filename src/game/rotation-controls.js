@@ -34,6 +34,7 @@ const CANCEL_STEPS = [
     { name: 'tech-tree', level: 1, active: g => !!g.techOpen, cancel: g => g.closeTechTree() },
     { name: 'data-logs', level: 1, active: g => !!g.logsOpen, cancel: g => g.closeDataLogs() },   // V13
     { name: 'statistics', level: 1, active: g => !!g.statsOpen, cancel: g => g.closeStatistics() },   // V13 (resource storage)
+    { name: 'rail-modal', level: 1, active: g => !!g.railOpen, cancel: g => g.closeRailModal() },   // V14: railway screen
     // --- level 1: pending targeting / placement / preview on the main map
     { name: 'formation-preview', level: 1, active: g => !!g.formPreview, cancel: g => { g.formPreview = null; g._formCache = null; sfx.playRadioAck('select'); } },
     { name: 'targeting', level: 1, active: g => !!g.targetingMode || !!g.zoneDrag, cancel: g => {
@@ -49,6 +50,7 @@ const CANCEL_STEPS = [
     } },
     { name: 'box-select', level: 1, active: g => !!g.isDragging, cancel: g => { g.isDragging = false; } },
     // --- level 2: a command selection waiting for its confirmation
+    { name: 'rail-menu', level: 2, active: g => !!g.railMenu, cancel: g => { g.railMenu = false; g.updateCommandGrid(); sfx.playRadioAck('select'); } },   // V14: railway build submenu
     { name: 'item-selected', level: 2, active: g => !!g._selItemId, cancel: g => { g._selItemId = null; sfx.playRadioAck('select'); g.updateSelectionUI(); } },
     // --- level 3: the selection itself
     { name: 'selection', level: 3, active: g => g.selectedIds.size > 0, cancel: g => g.clearSelection() }

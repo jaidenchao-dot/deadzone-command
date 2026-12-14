@@ -54,14 +54,14 @@ async function run(name, settings, body) {
 {
     const html = fs.readFileSync(path.join(root, 'dist', 'index.html'), 'utf8');
     console.log('\nSection 11: version (static build)');
-    check(/<title>DEADZONE COMMAND V13/.test(html), 'built page title says DEADZONE COMMAND V13');
+    check(/<title>DEADZONE COMMAND V14/.test(html), 'built page title says DEADZONE COMMAND V14 (V14 since the railway update)');
     check(!/DEADZONE COMMAND V1[0-2]\b/.test(html), 'no stale V10 / V11 / V12 label left in the built page');
     check(html.indexOf('</html>') > html.lastIndexOf('</body>') && html.trim().endsWith('</html>'), 'nothing is left after </html> (stray field-manual line moved back)');
 }
 await run('Section 11: version display reads the central constant', {}, `
-    o['central constant: GAME_VERSION is V13'] = GAME_VERSION === 'V13' && GAME_TITLE === 'DEADZONE COMMAND';
-    o['title screen shows DEADZONE COMMAND V13'] = document.querySelector('#start-modal .modal-title').textContent.replace(/\\s+/g, ' ').trim() === 'DEADZONE COMMAND V13';
-    o['page title and HUD tag carry V13'] = document.title.startsWith('DEADZONE COMMAND V13') && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V13';
+    o['central constant: GAME_VERSION is V14'] = GAME_VERSION === 'V14' && GAME_TITLE === 'DEADZONE COMMAND';
+    o['title screen shows DEADZONE COMMAND V14'] = document.querySelector('#start-modal .modal-title').textContent.replace(/\\s+/g, ' ').trim() === 'DEADZONE COMMAND V14';
+    o['page title and HUD tag carry V14'] = document.title.startsWith('DEADZONE COMMAND V14') && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V14';
     o['save format version unchanged (old saves stay compatible)'] = SAVE_VERSION === 3;
     o['field manual has the V13 notes'] = /V13 — Explosions/.test(document.body.textContent);
 `);

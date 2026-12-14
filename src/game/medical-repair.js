@@ -250,6 +250,36 @@ defineGameMethods({
         return true;
     },
 
+    // V14 fix: a soldier killed by the infected gets back up as a zombie (killEntity already dropped its items,
+    // carried materials and counted the loss); it stands up on open ground next to where it fell
+    riseAsZombie(ent) {
+        let x = ent.x, y = ent.y;
+        if (ent.onWall || !this.navOpenAt(x, y)) {
+            const c0 = Math.floor(x / TILE_SIZE), r0 = Math.floor(y / TILE_SIZE);
+            let best = null;
+            for (let ring = 1; ring <= 3 && !best; ring++) for (let dr = -ring; dr <= ring && !best; dr++) for (let dc = -ring; dc <= ring; dc++) {
+                if (Math.max(Math.abs(dr), Math.abs(dc)) !== ring) continue;
+                const px = (c0 + dc) * TILE_SIZE + 16, py = (r0 + dr) * TILE_SIZE + 16;
+                if (this.navOpenAt(px, py)) { best = { x: px, y: py }; break; }
+            }
+            if (best) { x = best.x; y = best.y; }
+        }
+        const heavy = ent.type === 'heavy' || ent.type === 'gunner' || !!ent.havoc;
+        const zType = heavy && Math.random() < 0.4 ? 'brute' : (Math.random() < 0.25 ? 'runner' : 'walker');
+        const z = this.createZombie(zType, x, y, false);
+        z.angle = ent.angle || 0;
+        this.decals.push({ x: ent.x, y: ent.y, radius: 9, color: 'rgba(92, 24, 34, 0.5)' });
+        if (this.decals.length > 140) this.decals.shift();
+        this.spawnImpactParticles(x, y, '#a6e22e', 12);
+        if (this.elapsedTime - (this._riseRadioAt || -99) > 5) {
+            this._riseRadioAt = this.elapsedTime;
+            sfx.playRadioAck('alert');
+            this.showRadio(`☣ ${ent.name ? ent.name.toUpperCase() : 'A SOLDIER'} WAS KILLED BY THE INFECTED AND HAS RISEN AS ONE OF THEM!`);
+        }
+        this.recalcPopulation();
+        return z;
+    },
+
     transformInfected(ent, alreadyRemoved = false) {
         if (!alreadyRemoved) this.removeEntityQuiet(ent);
         // V13 (resource storage): carried materials fall to the ground; the soldier counts as lost

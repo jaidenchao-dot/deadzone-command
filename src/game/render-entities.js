@@ -40,6 +40,7 @@ defineGameMethods({
     },
 
     renderEntity(ctx, ent) {
+        if (ent.railFlat || ent.category === 'traincar') return;   // V14: drawn by the railway passes (rail-render.js)
         const isSelected = this.selectedIds.has(ent.id);
 
         if (isSelected) {
@@ -182,7 +183,9 @@ defineGameMethods({
             // Update 10.1: the structure's art is drawn by one closure so a blueprint can show it as a ghost that
             // fills in from the ground up as engineers work (see drawBlueprint)
             const drawBody = () => {
-                if (ent.type === 'gate') {
+                if (ent.type === 'gate' && ent.railGate) {
+                    this.drawTrainGate(ctx, ent);   // V14
+                } else if (ent.type === 'gate') {
                     ctx.save();
                     ctx.translate(ent.x, ent.y);
                     ctx.rotate((ent.rotation || 0) * (Math.PI / 2));
@@ -389,6 +392,29 @@ defineGameMethods({
                 }
             }
 
+            // V13 fix: structure marked for dismantling — orange outline, take-down progress, crew size
+            if (ent.dismantle && !ent.underConstruction) {
+                const half = pxSize / 2;
+                const pct = ent.dismantle.t > 0 ? Math.min(1, (ent.dismantle.p || 0) / ent.dismantle.t) : 0;
+                const workers = ent.dWorkerCount || 0;
+                ctx.strokeStyle = workers > 0 ? '#ffa657' : '#b0703a';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([3, 4]);
+                ctx.strokeRect(ent.x - half + 1, ent.y - half + 1, pxSize - 2, pxSize - 2);
+                ctx.setLineDash([]);
+                const bw = Math.max(28, pxSize * 0.8);
+                ctx.fillStyle = '#0d1117';
+                ctx.fillRect(ent.x - bw / 2 - 1, ent.y + half + 3, bw + 2, 6);
+                ctx.fillStyle = workers > 0 ? '#ffa657' : '#8b949e';
+                ctx.fillRect(ent.x - bw / 2, ent.y + half + 4, bw * pct, 4);
+                if (ent.size >= 2 || isSelected) {
+                    ctx.font = 'bold 12px VT323, monospace';
+                    ctx.fillStyle = workers > 0 ? '#ffa657' : '#d29922';
+                    const txt = workers > 0 ? `DISMANTLING ${Math.floor(pct * 100)}% · ${workers} ENG` : `DISMANTLE ${Math.floor(pct * 100)}% · NEEDS ENGINEER`;
+                    ctx.fillText(txt, ent.x - txt.length * 2.6, ent.y + half + 20);
+                }
+            }
+
             if (ent.hp < ent.maxHp || isSelected) {
                 this.renderHealthBar(ctx, ent.x, ent.y - pxSize / 2 - 6, Math.max(26, pxSize * 0.75), ent.hp, ent.maxHp, '#3fb950');
             }
@@ -458,10 +484,12 @@ defineGameMethods({
             ctx.restore();
 
             // Update 10: engineer at work — sparks toward the site
-            if (ent.building && ent.state === 'build') {
+            // V13 fix: + engineers dismantling a structure (orange sparks)
+            if ((ent.building && ent.state === 'build') || (ent.dismantling && ent.state === 'dismantle')) {
                 const b = this.getEntityById(ent.targetId);
                 if (b) {
-                    ctx.strokeStyle = (Math.floor(performance.now() / 110) % 2) ? '#f2cc60' : '#ffd166';
+                    const dm = ent.state === 'dismantle';
+                    ctx.strokeStyle = (Math.floor(performance.now() / 110) % 2) ? (dm ? '#ffa657' : '#f2cc60') : (dm ? '#ff7b42' : '#ffd166');
                     ctx.lineWidth = 1.5;
                     ctx.beginPath();
                     ctx.moveTo(ent.x, ent.y);
