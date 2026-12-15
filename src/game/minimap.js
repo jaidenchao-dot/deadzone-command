@@ -1,6 +1,11 @@
 'use strict';
 // Minimap / radar
 defineGameMethods({
+    // minimap frame: the whole map (V11: the standard map is not square — shown letterboxed inside the square radar)
+    minimapFrame() {
+        const S = Math.max(MAP_COLS, MAP_ROWS), c0 = Math.floor((MAP_COLS - S) / 2), r0 = Math.floor((MAP_ROWS - S) / 2);
+        return { ox: c0 * TILE_SIZE, oy: r0 * TILE_SIZE, W: S * TILE_SIZE, H: S * TILE_SIZE, c0, r0, cols: S, rows: S };
+    },
     renderMinimap() {
         const mctx = this.mctx;
         const mw = this.minimap.width;
@@ -10,7 +15,6 @@ defineGameMethods({
 
         if (!this.terrain || this.terrain.length === 0) return;
 
-        // Update 7: in Infinite Map Mode the radar shows a 128-tile window around the camera
         const M = this.minimapFrame();
         const sx = mw / M.cols;
         const sy = mh / M.rows;

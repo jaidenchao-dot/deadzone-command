@@ -145,7 +145,7 @@
             <div class="brief-lead">THE CITY HAS FALLEN.</div>
             <p>Command your survivors, establish defences, secure resources and reclaim <strong id="brief-city">New York City</strong> from the infected. Destroy the mutated hives, liberate every district and hold your <span id="brief-hq">Battery Park</span> HQ.</p>
             <p class="brief-tag">Survive the hordes. Rebuild your stronghold. Take back the city.</p>
-            <div class="brief-hint">Choose Standard or Infinite mode on <b>CITY MAP</b> and deploy. Controls, hotkeys and every system are in the <a href="#" class="brief-link" data-tab-link="manual">FIELD MANUAL</a>.</div>
+            <div class="brief-hint">Deploy to New York from <b>CITY MAP</b>. Controls, hotkeys and every system are in the <a href="#" class="brief-link" data-tab-link="manual">FIELD MANUAL</a> — and in the in-game <b>GUIDEBOOK</b> (Control Panel).</div>
         </div>
         </div>
         <div class="home-panel" data-panel="manual" style="display:none">
@@ -161,7 +161,7 @@
             • <strong>Logistics &amp; Armor:</strong> Structures take time to build (Engineers nearby speed it up). New <em>Rocket Trucks, Flame APCs, Apache gunships &amp; B-1B Bombers</em> at the Motor Pool; <em>Combat Mechanics</em> [R] repair buildings &amp; vehicles; abandoned civilian cars can be hotwired by infantry. Open the <strong>🛠 CHEAT MENU</strong> (left side) any time for ∞ Resources, Instant Build and Instant Troop Production.<br>
             • <strong>Supply Logistics:</strong> Every weapon has <em>limited ammunition</em>, troops get <em>hungry</em> and vehicles burn <em>fuel</em>. Keep <strong>Supply Trucks [U] / Heavy [H] / Tracked [K]</strong> and the <strong>Supply Chinook</strong> near your forces — <strong>RESUPPLY [E]</strong>, <strong>TRANSFER [F]</strong>, and <strong>REFILL AT HQ [M]</strong> (costs Scrap &amp; Fuel).<br>
             • <strong>Air Power:</strong> Build an <strong>Airbase [P]</strong> at the HQ to produce aircraft and store up to 3 helicopters &amp; 3 planes (stored aircraft refuel). Helicopters <strong>LAND / TAKE OFF [O]</strong> to load troops, or <em>rappel</em> them out while hovering. The infected now act as a <em>hive mind</em> — gunfire draws coordinated packs.<br>
-            • <strong>Movement &amp; Infinite Map:</strong> Soldiers and vehicles now have <em>momentum</em> — they build up speed, brake and turn like the real thing (tanks pivot, trucks need room to stop). Pick <strong>∞ INFINITE MAP MODE</strong> on the City Map tab for an endless city that streams in around your forces.<br>
+            • <strong>Movement:</strong> Soldiers and vehicles have <em>momentum</em> — they build up speed, brake and turn like the real thing (tanks pivot, trucks need room to stop).<br>
             • <strong>V10 — Command &amp; Control:</strong> Hold <strong>Shift</strong> while giving ANY order to <em>queue</em> it (move waypoints, attacks, boarding, several blueprints…). <strong>AUTO PURSUE [P]</strong> is OFF by default: units hold their ground and shoot everything in range but never chase. <strong>STRICT TARGET [V]</strong> locks a unit onto one enemy. Weapons reload from magazines (watch the amber bar); tank turrets and roof guns rotate independently of the hull.<br>
             • <strong>V10 — Engineering &amp; Fortifications:</strong> Buildings start as <em>blueprints</em> — Combat Engineers must walk to the site and build them (more engineers = faster, with diminishing returns). Walls drag horizontally, vertically or in an L and join up with corners; nothing phases through them. Right-click a finished wall with infantry to man it from above; build a <strong>Turret</strong> on a wall for an elevated gun. New: <strong>Watchtower [O]</strong> (long sight line) and <strong>Food Delivery Personnel</strong> (Barracks) with <strong>SET DELIVERY ZONE [Z]</strong>. Supply trucks carry 75% of their old cargo and serve 6 troops + 1 vehicle at a time. Planes never hover: they circle objectives and fly bombing passes.<br>
             • <strong>V11 — Radios, Tactical Map &amp; Fire Support:</strong> Your HQ holds 5 <strong>Radios</strong> (select HQ → SPECIAL ITEMS STORAGE → DEPLOY ITEM, then right-click the radio with a soldier or ground vehicle to pick it up and <em>EQUIP</em> it). An equipped radio operator observes everything in its own view range; open the <strong>🗺 TACTICAL MAP [Tab]</strong>, select a Howitzer or Missile Silo, pick a mission type and click coordinates <em>inside radio coverage</em> to confirm a fire mission. Artillery now only engages automatically within 13 tiles (toggle <strong>HOLD FIRE [H]</strong>); radio-directed missions reach any observed point with slightly growing dispersion, and its shells — like cruise missiles — <em>hit your own troops and buildings</em>. Coordinates are measured from the HQ at (0,0). Items can be dropped, stored at HQ, and are left behind when their carrier dies. Vehicles and aircraft get radios only from a <em>Combat Mechanic</em> (INSTALL RADIO [B]). Three <strong>A-10 Airstrike Flares</strong> lie beside the hive nearest your LZ: pick one up with a soldier and call a GAU-8 gun run. Click-and-drag now places rows of any structure.<br>
@@ -175,10 +175,6 @@
         </div>
         <div class="home-panel" data-panel="map" style="display:none">
             <div class="briefing-box">
-                <div class="mode-row">
-                    <button class="home-mini-btn mode-btn" data-mode="standard">🏙 STANDARD CAMPAIGN (DEFAULT)</button>
-                    <button class="home-mini-btn mode-btn" data-mode="infinite">∞ INFINITE MAP MODE</button>
-                </div>
                 <div id="mode-help" class="set-help" style="margin-bottom:6px;"></div>
                 <div style="color:#7ee787; margin-bottom:6px;">AREA OF OPERATIONS — NEW YORK CITY. Applies when you deploy a new game.</div>
                 <div id="map-cards" class="map-cards"></div>
@@ -194,10 +190,7 @@
                 <div class="set-row"><div><span class="set-label">TROOP HUNGER</span><span class="set-help">Human troops need rations or they starve.</span></div><input type="checkbox" id="set-hunger"></div>
                 <div class="set-row"><div><span class="set-label">VEHICLE FUEL</span><span class="set-help">Vehicles burn fuel; aircraft crash when empty.</span></div><input type="checkbox" id="set-fuel"></div>
                 <div class="set-row"><div><span class="set-label">START WITH ∞ RESOURCES</span><span class="set-help">Sandbox: deploy with Infinite Resources on.</span></div><input type="checkbox" id="set-infinite"></div>
-                <div class="set-row"><div><span class="set-label">∞ RENDER DISTANCE</span><span class="set-help">Infinite Map: chunks drawn in full detail around your forces.</span></div>
-                    <select id="set-inf-render"><option value="1">1 chunk</option><option value="2">2 chunks (Default)</option><option value="3">3 chunks</option><option value="4">4 chunks</option></select></div>
-                <div class="set-row"><div><span class="set-label">∞ SIMULATION DISTANCE</span><span class="set-help">Infinite Map: world loaded around your forces so hordes can gather & travel.</span></div>
-                    <select id="set-inf-load"><option value="2">2 chunks</option><option value="3">3 chunks (Default)</option><option value="4">4 chunks</option><option value="5">5 chunks</option></select></div>
+
                 <div class="set-row"><div><span class="set-label">SHOW FPS</span><span class="set-help">Small frame-rate readout at the bottom of the battlefield (ON by default).</span></div><input type="checkbox" id="set-showfps"></div>
                 <div class="set-row"><div><span class="set-label">CONFIRM BUILDING DISMANTLING</span><span class="set-help">Ask "Dismantle this building?" before a structure is taken down (ON by default).</span></div><input type="checkbox" id="set-confirmdismantle"></div>
                 <div class="set-row"><div><span class="set-label">LOCOMOTIVE FUEL</span><span class="set-help">Locomotives burn Oil while moving and refuel at stations from the connected storage network; empty tanks leave only reserve power (ON by default).</span></div><input type="checkbox" id="set-trainfuel"></div>
@@ -233,6 +226,7 @@
             <span id="tac-note" title="Status">SELECT A FIRE SUPPORT ASSET, A MISSION TYPE, THEN CLICK THE TARGET COORDINATES.</span>
             <button id="btn-tac-intel" class="tactical-btn" data-px-icon="ops_intel" title="Show / hide Operations Intelligence: sector, survivor and mercenary status"><span class="px-txt">OPS INTEL</span></button>
             <label class="tac-toggle" title="Show the observation radius of every equipped Radio"><input type="checkbox" id="tac-show-coverage" checked> RADIO COVERAGE</label>
+            <label class="tac-toggle" title="Railroads: show / hide the railway (thin track lines, stations, trains)"><input type="checkbox" id="tac-show-rail" checked> RAILROADS</label>
             <button id="btn-tac-close" class="tactical-btn" data-px-icon="close" title="Close the Tactical Map [Tab / Esc]"><span class="px-txt">CLOSE [TAB]</span></button>
         </div>
         <div id="tac-body">
@@ -316,7 +310,44 @@
     </div>
 </div>
 
+<!-- V14 (railway network manager): RAILWAY NETWORK — live schematic of the railway (Control Panel). Built by rail-netmap.js. -->
+<div id="railnet-modal" style="display:none;">
+    <div id="railnet-frame">
+        <div id="railnet-head">
+            <span class="railnet-title" data-px-icon="rail_network">RAILWAY NETWORK</span>
+            <span id="railnet-summary"></span>
+            <span class="stats-spacer"></span>
+            <button id="btn-railnet-fit" class="tactical-btn" data-px-icon="tacmap" title="Frame the whole railway"><span class="px-txt">FIT</span></button>
+            <button id="btn-railnet-focus" class="tactical-btn" data-px-icon="target_loc" title="Centre on the selection [F]"><span class="px-txt">FOCUS [F]</span></button>
+            <button id="btn-railnet-close" class="tactical-btn" data-px-icon="close" title="Close [Q / Esc]"><span class="px-txt">CLOSE [Q]</span></button>
+        </div>
+        <div id="railnet-layers"></div>
+        <div id="railnet-body">
+            <div id="railnet-mapwrap"><canvas id="railnet-canvas" width="900" height="560"></canvas></div>
+            <div id="railnet-side"></div>
+        </div>
+    </div>
+</div>
+
 <!-- V13 (resource storage): STATISTICS — campaign record (Control Panel). Built by statistics.js. -->
+<!-- V14 (guidebook): GUIDEBOOK — in-game manual (Control Panel). Articles are data in guidebook.js; built only while open. -->
+<div id="guide-modal" style="display:none;">
+    <div id="guide-frame">
+        <div id="guide-head">
+            <span class="guide-title" data-px-icon="guidebook">GUIDEBOOK</span>
+            <span id="guide-progress"></span>
+            <span class="logs-spacer"></span>
+            <button id="btn-guide-close" class="tactical-btn" data-px-icon="close" title="Close the Guidebook [Q / Esc]"><span class="px-txt">CLOSE [Q]</span></button>
+        </div>
+        <div id="guide-body">
+            <div id="guide-side">
+                <div class="logs-side-head">CONTENTS</div>
+                <div id="guide-list"></div>
+            </div>
+            <div id="guide-view"></div>
+        </div>
+    </div>
+</div>
 <div id="stats-modal" style="display:none;">
     <div id="stats-frame">
         <div id="stats-head">
@@ -421,7 +452,7 @@
     <script src="src/game/session.js"></script>
     <script src="src/game/world-map.js"></script>
     <script src="src/game/nyc-map.js"></script>
-    <script src="src/game/infinite-map.js"></script>
+
     <script src="src/game/entities.js"></script>
     <script src="src/game/survivors-mercs.js"></script>
     <script src="src/game/input.js"></script>
@@ -463,10 +494,15 @@
     <script src="src/game/rail-trains.js"></script>
     <script src="src/game/rail-ops.js"></script>
     <script src="src/game/rail-render.js"></script>
+    <script src="src/game/rail-damage.js"></script>
+    <script src="src/game/rail-netmap.js"></script>
+    <script src="src/game/rail-layer.js"></script>
     <script src="src/game/starting-base.js"></script>
     <script src="src/game/rooftops.js"></script>
     <script src="src/game/survivor-encounters.js"></script>
     <script src="src/game/merc-settlements.js"></script>
+    <script src="src/game/merc-prisoners.js"></script>
+    <script src="src/game/guidebook.js"></script>
     <script src="src/game/rail-passengers.js"></script>
     <script src="src/main.js"></script>
 </body>

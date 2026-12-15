@@ -11,6 +11,8 @@
 //   (and allied survivors) with the same falloff, armour and knockback rules — once per explosion.
 // • Hold Fire (per battery): ON = no automatic engagement, fire missions still work. OFF = automatic engagement in
 //   the local radius, skipping shots whose expected blast area would touch a friendly BUILDING (never troops).
+//   V14: per-battery Allow Friendly Fire (`bld.allowFF`, default OFF = also skips shots endangering friendly troops /
+//   vehicles / train cars / survivors; ON = skips nothing). Missions and manual salvos are unaffected.
 // • Fire missions (`this.fireMissions`): created by the Tactical Map, executed by the weapon's own firing cycle
 //   (artillery: one shell per reload; silo: the existing cruise missile), with live status & impact feedback.
 const FIRE_SUPPORT = {
@@ -52,11 +54,9 @@ defineGameMethods({
         return Math.max(base, dist / speed);
     },
 
-    // V13: a valid target point of the current world (standard map: inside its bounds; infinite: any coordinate — the
-    // radio-coverage rule already keeps it next to an observer, i.e. inside the streamed area)
+    // V13: a valid target point of the current world (inside the map's bounds)
     worldPointValid(x, y) {
         if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
-        if (this.infinite) return true;
         return x >= 0 && y >= 0 && x <= MAP_WIDTH && y <= MAP_HEIGHT;
     },
 
@@ -110,6 +110,30 @@ defineGameMethods({
         return hit;
     },
 
+    // V14: Allow Friendly Fire OFF also protects friendly troops, vehicles, train cars and allied survivors (aircraft in
+    // the air are never hit by artillery) — one spatial query
+    blastThreatensFriendly(x, y, R) {
+        let hit = false;
+        this.forEachInRadius(x, y, R + MAX_ENTITY_RADIUS, (e) => {
+            if (hit || e.hp <= 0 || e._removed || !(e.faction === 'player' || e.faction === 'survivor')) return;
+            if (e.canFly && !e.landed) return;
+            if (e.category !== 'building' && e.category !== 'unit' && e.category !== 'vehicle' && e.category !== 'survivor' && e.category !== 'traincar') return;
+            if (e.railFlat) return;   // track / platforms are inert
+            if (Math.hypot(e.x - x, e.y - y) <= R + (e.radius || 10)) hit = true;
+        });
+        return hit;
+    },
+    toggleAllowFF(blds) {
+        const arties = blds.filter(b => b.type === 'artillery' && b.faction === 'player');
+        if (!arties.length) return;
+        const on = !arties.every(b => b.allowFF);
+        arties.forEach(b => { b.allowFF = on; b._unsafe = {}; b._autoTid = null; });
+        sfx.playRadioAck(on ? 'alert' : 'select');
+        this.showRadio(on ? `⚠ ALLOW FRIENDLY FIRE ON — ${arties.length} BATTERY${arties.length > 1 ? 'S' : ''} WILL FIRE AUTOMATICALLY EVEN WHEN FRIENDLY TROOPS OR STRUCTURES ARE IN THE BLAST AREA.`
+                          : `🛡 ALLOW FRIENDLY FIRE OFF — ${arties.length} BATTERY${arties.length > 1 ? 'S' : ''} SKIP${arties.length > 1 ? '' : 'S'} AUTOMATIC SHOTS THAT WOULD ENDANGER FRIENDLY TROOPS, VEHICLES OR STRUCTURES.`);
+        this.updateSelectionUI(); this.updateCommandGrid();
+    },
+
     // friendlies (units / vehicles / structures of the player and allied survivors) inside a blast area
     friendliesInBlast(x, y, R) {
         const out = { units: 0, buildings: 0 };
@@ -154,8 +178,10 @@ defineGameMethods({
             }
             return;
         }
-        // 3. automatic defence (Hold Fire OFF): visible enemies inside the automatic range, never a shot that would
-        //    blast a friendly structure; friendly troops are NOT considered (deliberate — see the Hold Fire description)
+        // 3. automatic defence (Hold Fire OFF): visible enemies inside the automatic range. V14: Allow Friendly Fire OFF
+        //    (default) skips shots whose blast would reach friendly troops, vehicles or structures; ON skips nothing
+        //    (structures were always protected before — the battery owner now accepts that risk explicitly).
+        //    Fire missions (1.) and local bombardment orders (2.) are unchanged by either switch.
         if (bld.holdFire) return;
         const range = this.artilleryAutoRange(bld);
         const now = this.elapsedTime;
@@ -164,8 +190,9 @@ defineGameMethods({
             const until = bld._unsafe[e.id];
             if (until && until > now) return false;
             if (until) delete bld._unsafe[e.id];
+            if (bld.allowFF) return true;   // V14: friendly fire accepted
             const R = (bld.splash || 0) + this.artilleryDispersion(Math.hypot(e.x - bld.x, e.y - bld.y), bld);
-            if (this.blastThreatensFriendlyBuilding(e.x, e.y, R)) { bld._unsafe[e.id] = now + FIRE_SUPPORT.unsafeMemory; return false; }
+            if (this.blastThreatensFriendly(e.x, e.y, R)) { bld._unsafe[e.id] = now + FIRE_SUPPORT.unsafeMemory; return false; }
             return true;
         };
         let target = bld._autoTid ? this.getEntityById(bld._autoTid) : null;
@@ -189,7 +216,7 @@ defineGameMethods({
         arties.forEach(b => { b.holdFire = on; if (on) b._autoTid = null; });
         sfx.playRadioAck('select');
         this.showRadio(on ? `🛑 HOLD FIRE ON — ${arties.length} BATTERY${arties.length > 1 ? 'S' : ''} WILL ONLY FIRE ON TACTICAL MAP FIRE MISSIONS.`
-                          : `💣 HOLD FIRE OFF — ${arties.length} BATTERY${arties.length > 1 ? 'S' : ''} ENGAGE${arties.length > 1 ? '' : 'S'} ENEMIES WITHIN ${Math.round(this.artilleryAutoRange() / TILE_SIZE)} TILES (FRIENDLY TROOPS NOT PROTECTED).`);
+                          : `💣 HOLD FIRE OFF — ${arties.length} BATTERY${arties.length > 1 ? 'S' : ''} ENGAGE${arties.length > 1 ? '' : 'S'} ENEMIES WITHIN ${Math.round(this.artilleryAutoRange() / TILE_SIZE)} TILES (${arties.every(b => b.allowFF) ? 'ALLOW FRIENDLY FIRE ON — FRIENDLIES AT RISK' : 'FRIENDLIES PROTECTED UNLESS ALLOW FRIENDLY FIRE IS ON'}).`);
         this.updateSelectionUI();
     },
 
@@ -459,6 +486,6 @@ defineGameMethods({
     blastHitsFriendly(weapon, srcFaction, ent) {
         if (!FIRE_SUPPORT.friendlyFireWeapons.has(weapon) || srcFaction !== 'player') return false;
         if (ent.faction !== 'player' && ent.faction !== 'survivor') return false;
-        return ent.category === 'unit' || ent.category === 'vehicle' || ent.category === 'building' || ent.category === 'survivor' || ent.category === 'fort';
+        return ent.category === 'unit' || ent.category === 'vehicle' || ent.category === 'building' || ent.category === 'survivor' || ent.category === 'fort' || ent.category === 'traincar';   // V14 (train damage): + train cars
     }
 });

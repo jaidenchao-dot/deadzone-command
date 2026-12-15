@@ -270,7 +270,7 @@ await run('Section 6: main menu briefing and Field Manual', {}, `
     o['the ? button opens the Field Manual'] = g.homeOpen === true && getComputedStyle(man).display !== 'none';
     document.querySelector('.brief-link').click();
     o['the briefing link opens the Field Manual too'] = getComputedStyle(man).display !== 'none';
-    o['game modes, settings and saves tabs are still there'] = ['briefing', 'map', 'settings', 'saves'].every(t => !!document.querySelector('.home-tab[data-tab="' + t + '"]')) && document.querySelectorAll('.mode-btn').length === 2;
+    o['game modes, settings and saves tabs are still there'] = ['briefing', 'map', 'settings', 'saves'].every(t => !!document.querySelector('.home-tab[data-tab="' + t + '"]')) && document.querySelectorAll('.mode-btn').length === 0;   // V14: Infinite Map Mode removed
     g.showHomeTab('briefing');
     o['RESUME and DEPLOY remain available'] = shown('btn-resume') && shown('btn-deploy');
     $('btn-resume').click();
@@ -298,20 +298,7 @@ await run('Section 7: saves, panel preferences and no duplicated handlers', {}, 
     o['the game keeps running'] = g.running === true;
 `);
 
-await run('Section 8: Infinite Map Mode', { worldMode: 'infinite' }, `
-    const hq = g.getHqEntity(); g.surgeTimer = 1e9; sync();
-    o['minimap top left in infinite mode'] = shown('minimap-frame') && R('minimap-frame').left < 30;
-    const u = g.entities.find(e => e.faction === 'player' && e.type === 'rifleman'); select(u);
-    o['selection card and action panel work in infinite mode'] = shown('selection-panel') && shown('action-panel') && !!btn('X');
-    g.openTacticalMap(); g.renderTacticalMap();
-    const rows = document.querySelectorAll('#tac-intel .ti-row').length;
-    o['the sector list shows the 12 nearest sectors at most'] = rows > 0 && rows <= 12 && rows <= g.districts.length;
-    g.setTacIntelTab('survivors'); g.setTacIntelTab('mercs'); g.closeTacticalMap();
-    o['save and load work'] = saveLoad() === true;
-    step(3);
-    o['runs'] = true;
-`);
-
+// V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).
 await browser.close();
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll V11.5 checks passed');
 process.exit(failed ? 1 : 0);

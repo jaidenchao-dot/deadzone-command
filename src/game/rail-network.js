@@ -45,7 +45,8 @@ const railKey = (c, r) => (r + 40000) * 80000 + (c + 40000);
 const RAIL_PIECES = ['rail', 'station', 'station_ext', 'stationmgr', 'traingate', 'rail_signal', 'chain_signal', 'locomotive', 'car_res', 'car_unit', 'car_ammo'];
 const RAIL_MODULES = ['locomotive', 'car_res', 'car_unit', 'car_ammo'];
 const RAIL_FLAT = new Set(['rail', 'station', 'station_ext', 'rail_signal', 'chain_signal', 'locomotive', 'car_res', 'car_unit', 'car_ammo']);
-const isRailInert = (e) => !!(e && (e.railFlat || e.category === 'traincar' || e.ruined));   // V14 (world update): + ruins of the old base
+// V14 (train damage): live train cars are targets now (only track, ruins and wrecks stay inert)
+const isRailInert = (e) => !!(e && (e.railFlat || e.ruined));   // V14 (world update): + ruins of the old base (incl. train wrecks)
 // module capacities and upgrade tiers (base + 3)
 const RAIL_CAR_CAP = {
     car_res: [{ scrap: 1500, fuel: 500 }, { scrap: 2250, fuel: 750 }, { scrap: 3000, fuel: 1000 }, { scrap: 4500, fuel: 1500 }],
@@ -95,7 +96,7 @@ defineGameMethods({
         if (!this.fog[r] || (this.fog[r][c] === 0 && !this.cheatOn('noFog'))) return false;
         if (this.bridgeBuildAllowed && !this.bridgeBuildAllowed(c, r)) return false;   // V11.2 limit still applies
         const x = c * TILE_SIZE + 16, y = r * TILE_SIZE + 16;
-        if (!this.infinite && (x < 128 || x > MAP_WIDTH - 128 || y < 64 || y > MAP_HEIGHT - 128)) return false;
+        if (x < 128 || x > MAP_WIDTH - 128 || y < 64 || y > MAP_HEIGHT - 128) return false;
         return true;
     },
     // a non-rail structure (building, wall, gate, hive, depot …) covering the tile?
@@ -258,11 +259,13 @@ defineGameMethods({
     // from = { c, r, a } the first tile the head enters; returns { steps, cost } ending with the head at the far end of
     // the platform, or null. `train` gives the penalties for track held by other trains.
     railFindRoute(from, stationId, train) {
-        const idx = this.railIndex(), S = idx.stations.get(stationId);
-        if (!S || !S.len) return null;
+        // V14 (track layer): `stationId` may also be a goal TILE { c, r } (the Track Layer drives to its construction front)
+        const goalTile = stationId && typeof stationId === 'object' ? railKey(stationId.c, stationId.r) : null;
+        const idx = this.railIndex(), S = goalTile === null ? idx.stations.get(stationId) : null;
+        if (goalTile === null && (!S || !S.len)) return null;
         const start = idx.tiles.get(railKey(from.c, from.r));
         if (!start || !start.done || !(start.m & (1 << from.a))) return null;
-        const inPlat = new Set(S.tiles.map(t => t.k));
+        const inPlat = new Set(S ? S.tiles.map(t => t.k) : []);
         const dist = new Map(), prev = new Map(), heap = [];
         const push = (n, d) => { heap.push([d, n]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
         const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
@@ -277,6 +280,12 @@ defineGameMethods({
             expanded++;
             const k = Math.floor(n / 4), a = n % 4, t = idx.tiles.get(k);
             if (!t) continue;
+            if (goalTile !== null && k === goalTile) {
+                // leave straight on when that side is connected, else by any other connected side (curve / dead end)
+                let b = railOpp(a);
+                if (!(t.m & (1 << b))) for (let s = 0; s < 4; s++) if (s !== a && (t.m & (1 << s))) { b = s; break; }
+                goal = { n, b }; break;
+            }
             // goal: a platform end tile, leaving the platform straight ahead
             if (inPlat.has(k)) {
                 const b = railOpp(a);

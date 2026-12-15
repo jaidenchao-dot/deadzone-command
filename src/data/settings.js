@@ -120,7 +120,7 @@ function mixHex(hex, target, t) {
 }
 
 const DEFAULT_SETTINGS = { difficulty: 'standard', ammo: true, hunger: true, fuel: true, density: 10, infiniteStart: false, autosave: true, mapId: 'manhattan',
-    worldMode: 'standard', infRender: 2, infLoad: 3, infActive: 1,
+    worldMode: 'standard',   // V14 (guidebook update): the only mode — Infinite Map Mode was removed
     showFps: true,
     trainFuel: true,   // V14: locomotives burn Oil (rail-trains.js railFuelOn)
     confirmDismantle: true };   // V13 (bomber payloads update): ask before dismantling a building   // V13: FPS readout ON by default (a stored settings object without the key gets it from here)

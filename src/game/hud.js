@@ -86,6 +86,8 @@ defineGameMethods({
         }
         parts.push(...this.worldStatusParts(ent));   // V14 (world update): ruins of the old base, rooftop position, survivor groups
         parts.push(...this.resStatusParts(ent));
+        parts.push(...this.trackLayerStatusParts(ent));   // V14 (track layer): rails aboard / job
+        parts.push(...this.prisonerStatusParts(ent));     // V14 (prisoners): captives / pens
         parts.push(...this.railStatusParts(ent));   // V14: train mode / destination / transfers / waiting reasons   // V13 (resource storage): storage / network / delivery / carry / truck cargo
         if (ent.infected) {
             parts.push(`<span style="color:#a6e22e">☣ INFECTED — TURNS IN ${Math.ceil(ent.infectionTimer)}s (MEDIC CAN CURE)</span>`);
@@ -231,6 +233,7 @@ defineGameMethods({
             if (e.mountedTurret) sig += 'T';
             // V11
             if (e.holdFire) sig += 'F';
+            if (e.allowFF) sig += 'X';   // V14: Allow Friendly Fire
             if (e.bombardTarget) sig += 'b';
             if (e.category === 'building' && e.tier !== undefined) sig += 't' + (e.tier || 0);   // V11.2 walls, V11.3 gates / tents / batteries / housing
             // V11.4: the REPAIR button follows each section's cooldown / enemy restriction, the A-10 button its flare
@@ -252,8 +255,7 @@ defineGameMethods({
 
     checkWinLossConditions() {
         const hqAlive = this.entities.some(e => e.category === 'building' && e.type === 'hq');
-        // Update 7: the infinite map has no final victory — survive, expand and reclaim as far as you can
-        const allReclaimed = !this.infinite && this.districts.length > 0 && this.districts.every(d => d.status === 'reclaimed');
+        const allReclaimed = this.districts.length > 0 && this.districts.every(d => d.status === 'reclaimed');
 
         // Update 10: a result screen that was dismissed with CONTINUE GAME is not shown again for the same condition
         if (!this.endShown) this.endShown = { defeat: false, victory: false };
@@ -474,7 +476,8 @@ defineGameMethods({
                         this.tierChip(as.tier, ARTILLERY_UPGRADES.length, as.dual ? 'TWIN BARREL' : '') +
                         `<span class="xd" style="color:#f2cc60">⬆ TIER ${as.tier}/${ARTILLERY_UPGRADES.length}${as.dual ? ' — TWIN BARREL (ALTERNATING, x2 RATE)' : (as.tier ? ' — FIRE CONTROL' : '')} · DMG ${ent.damage} · ${ent.fireRate}s${as.dual ? ' PER BARREL' : ''} · DISPERSION x${as.dispersion.toFixed(2)}${as.tier < ARTILLERY_UPGRADES.length ? ` · UPGRADE [U]: ${ARTILLERY_UPGRADES[as.tier].name.toUpperCase()}` : ''}</span>` +
                         `<span class="xd" style="color:#ffb547">AUTO RANGE ${Math.round(this.artilleryAutoRange(ent) / TILE_SIZE)} TILES · FIRE MISSIONS: ANY RADIO-OBSERVED TARGET (DISPERSION GROWS SLIGHTLY WITH DISTANCE)</span>` +
-                        `<span style="color:${ent.holdFire ? '#ff7b72' : '#8b949e'}">${ent.holdFire ? '🛑 HOLD FIRE ON' : '💣 HOLD FIRE OFF — FRIENDLY TROOPS NOT PROTECTED'}</span>`;
+                        `<span style="color:${ent.holdFire ? '#ff7b72' : '#8b949e'}">${ent.holdFire ? '🛑 HOLD FIRE ON' : '💣 HOLD FIRE OFF'}</span>` +
+                        `<span style="color:${ent.allowFF ? '#ff7b72' : '#7ee787'}">${ent.allowFF ? '⚠ FRIENDLY FIRE: ON — FRIENDLIES AT RISK' : '🛡 FRIENDLY FIRE: OFF'}</span>`;   // V14
                     document.getElementById('sel-desc').textContent = BUILDING_DEFS.artillery.desc;
                 } else {
                     const ms = ent.type === 'medictent' ? this.medicTentSpec(ent) : null;

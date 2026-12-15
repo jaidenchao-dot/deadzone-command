@@ -313,6 +313,29 @@ function initSpritesWorld() {
         ctx.fillStyle = '#7a1f1a'; ctx.fillRect(28, 8, 4, 46);
     });
 
+    // V14 (prisoners): chain-link prisoner pen (closed / opened) — 64x64, interior left open so the captives show
+    const penArt = (open) => createPixelCanvas(64, 64, (ctx) => {
+        ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(6, 8, 56, 54);
+        ctx.fillStyle = '#4a4236'; ctx.fillRect(4, 4, 56, 56);       // packed dirt floor
+        for (let i = 0; i < 26; i++) { ctx.fillStyle = i % 2 ? '#3d362c' : '#574d3f'; ctx.fillRect(6 + (i * 13) % 52, 6 + (i * 7) % 52, 2, 1); }
+        ctx.fillStyle = '#8a7d5a'; ctx.fillRect(8, 46, 10, 6); ctx.fillStyle = '#6b5f42'; ctx.fillRect(8, 46, 10, 1);   // a bedroll
+        ctx.fillStyle = '#2f5d7a'; ctx.fillRect(48, 10, 6, 7);                              // water barrel
+        const post = (x, y) => { ctx.fillStyle = '#2a2d31'; ctx.fillRect(x - 1, y - 1, 3, 3); ctx.fillStyle = '#8b949e'; ctx.fillRect(x, y - 1, 1, 1); };
+        ctx.fillStyle = 'rgba(170,180,190,0.55)';
+        for (let x = 4; x < 60; x += 3) { ctx.fillRect(x, 4, 1, 2); ctx.fillRect(x + 1, 58, 1, 2); }   // chain-link (top / bottom)
+        for (let y = 4; y < 60; y += 3) { ctx.fillRect(4, y, 2, 1); ctx.fillRect(58, y + 1, 2, 1); }   // (sides)
+        ctx.fillStyle = '#9aa3ad'; ctx.fillRect(4, 4, 56, 1); ctx.fillRect(4, 59, 56, 1); ctx.fillRect(4, 4, 1, 56); ctx.fillRect(59, 4, 1, 56);
+        // barbed wire coils on top
+        for (let x = 6; x < 58; x += 6) { ctx.fillStyle = '#c9d1d9'; ctx.fillRect(x, 2, 2, 1); ctx.fillRect(x + 2, 3, 1, 1); }
+        [[4, 4], [59, 4], [4, 59], [59, 59], [31, 4], [31, 59]].forEach(([x, y]) => post(x, y));
+        // gate on the bottom side (red padlock when closed)
+        ctx.fillStyle = '#1b1f24'; ctx.fillRect(24, 57, 16, 4);
+        if (open) { ctx.fillStyle = '#9aa3ad'; ctx.fillRect(40, 44, 1, 15); ctx.fillStyle = 'rgba(170,180,190,0.55)'; for (let y = 45; y < 59; y += 3) ctx.fillRect(41, y, 2, 1); }
+        else { ctx.fillStyle = '#9aa3ad'; for (let x = 25; x < 40; x += 3) ctx.fillRect(x, 58, 1, 2); ctx.fillStyle = '#da3633'; ctx.fillRect(31, 56, 3, 3); ctx.fillStyle = '#ffd166'; ctx.fillRect(32, 57, 1, 1); }
+    });
+    SpriteBank.mstruct_mpen = penArt(false);
+    SpriteBank.mstruct_mpen_open = penArt(true);
+
     // ---- UI icons -------------------------------------------------------------------------------------------
     if (typeof UI_ICON_DEFS !== 'undefined') {
         UI_ICON_DEFS.roof_up = { cat: 'control', draw(P) {

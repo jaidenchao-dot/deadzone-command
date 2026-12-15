@@ -33,18 +33,7 @@ defineGameMethods({
         bindSet('set-confirmdismantle', 'confirmDismantle', true);   // V13: Confirm Building Dismantling
         bindSet('set-trainfuel', 'trainFuel', true);   // V14: locomotives burn / refuel Oil
         bindSet('set-showfps', 'showFps', true);   // V13: applies at once (applyFpsSetting via refreshSettingsUI)
-        bindSet('set-inf-render', 'infRender', false, v => +v);
-        bindSet('set-inf-load', 'infLoad', false, v => +v);
-        document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => {
-            this.settings.worldMode = b.dataset.mode;
-            this.saveSettings();
-            sfx.playRadioAck('select');
-            this.refreshModeUI();
-            this.refreshHomeButtons();
-            this.setHomeNote(b.dataset.mode === 'infinite'
-                ? '∞ INFINITE MAP selected — an endless procedurally generated sprawl in the chosen city style. Applies to your next NEW GAME.'
-                : 'STANDARD CAMPAIGN selected. Applies to your next NEW GAME.');
-        }));
+
         document.getElementById('btn-set-default').addEventListener('click', () => {
             const keepMap = this.settings.mapId;
             this.settings = Object.assign({}, DEFAULT_SETTINGS, { mapId: keepMap });
@@ -340,9 +329,17 @@ defineGameMethods({
             }
             // V13: the Data Logs archive (and the Statistics screen) are screens of their own too — Esc / Q close them,
             // Space pauses, nothing else reaches the game
-            if (this.logsOpen || this.statsOpen || this.railOpen) {   // V14: + the railway screen
+            if (this.logsOpen || this.statsOpen || this.railOpen || this.guideOpen) {   // V14: + the railway screen (+ the Guidebook)
                 if (e.code === 'Escape' || e.code === 'KeyQ') { e.preventDefault(); this.cancelActiveAction(); }
                 else if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
+                return;
+            }
+            // V14 (railway network manager): its own WASD / arrow panning, F focus, Esc / Q close; nothing reaches the game
+            if (this.railnetOpen) {
+                if (e.code === 'Escape' || e.code === 'KeyQ') { e.preventDefault(); this.cancelActiveAction(); }
+                else if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
+                else if (WASD_CODES.has(e.code) || e.code.startsWith('Arrow')) { e.preventDefault(); if (!e.ctrlKey && !e.metaKey && !e.altKey) (this._rnKeys || (this._rnKeys = {}))[e.code] = true; }
+                else if (e.code === 'KeyF') { e.preventDefault(); this.railNetFocusSel(); }
                 return;
             }
             // V11.4: the Technology Tree is a screen of its own — battlefield hotkeys do not reach the game under it
@@ -433,6 +430,7 @@ defineGameMethods({
         window.addEventListener('keyup', (e) => {
             this.keys[e.code] = false;
             if (this.tacKeys) this.tacKeys[e.code] = false;
+            if (this._rnKeys) this._rnKeys[e.code] = false;   // V14 (railway network manager)
             if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.shiftDown = false;
             // V11.2: releasing R keeps the chosen orientation; a quick tap is the ordinary R hotkey instead
             if (e.code === 'KeyR' && this.rot && this.rot.held) {

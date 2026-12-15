@@ -386,7 +386,7 @@ await run('7. Train gate, braking effects, zombies ignore trains, destroyed car,
     const car = g.railCars(tr)[1];
     const z2 = g.createZombie('walker', car.x, car.y - 20); sync();
     const zt2 = g.findNearestHostile(z2, 60, false);
-    ${C('ztrain', "!zt2 || zt2.category !== 'traincar'", 'zombies never target trains')}
+    ${C('ztrain', "zt2 && zt2.category === 'traincar'", 'V14 (train damage): the infected attack trains')}
     g.removeEntityQuiet(z); g.removeEntityQuiet(z2);
     // hard braking: the gate ahead is locked shut while a fast train is close to it
     g.railSendTo(tr, A.id);
@@ -400,7 +400,7 @@ await run('7. Train gate, braking effects, zombies ignore trains, destroyed car,
     ${C('brake', "maxB > 1", 'a gate locked shut right ahead triggers hard braking (sparks / screech)')}
     ${C('stopped', "blk.v === 0 && headCar().x > gate.x + 10", 'and the train stops short of it')}
     gate.manualGateState = null;
-    // destroyed car: cargo spills, passengers bail out, train splits
+    // destroyed car: cargo spills, passengers bail out, the car stays on the track as a wreck (V14 train damage)
     const res = train(['locomotive', 'car_res', 'car_unit', 'locomotive'], s.c0 + 13, s.r + 0) || null;
     const rifle = g.createUnit('rifleman', 0, 0);
     g.removeEntityQuiet(rifle);
@@ -411,7 +411,7 @@ await run('7. Train gate, braking effects, zombies ignore trains, destroyed car,
     ${C('pop', "pop >= 1", 'troops aboard still count towards Command Population')}
     g.killEntity(unitCar, 'zombie');
     step(0.2);
-    ${C('split', "!g.trains.some(t => t.cars.includes(unitCar.id)) && g.trains.filter(t => t.cars.includes(tr.cars[0]) || t.cars.length === 1).length >= 1", 'a destroyed module leaves the train (split, incomplete)')}
+    ${C('split', "unitCar.wrecked && g.entities.includes(unitCar) && g.trains.some(t => t.cars.includes(unitCar.id) && !t.valid)", 'a destroyed module becomes a wreck that stays in the train (train inoperable)')}
     ${C('bail', "g.entities.includes(rifle)", 'its passengers bail out onto the ground')}
     // dismantle a standing empty train
     const tr2 = train(['locomotive', 'car_res', 'locomotive'], s.c0 + 5, s.r);
@@ -566,20 +566,7 @@ await run('10. UI screens: schedule, station, network; keyboard; rename', `
     ${C('trackcard', "/TRACK: STRAIGHT/.test(document.getElementById('sel-stats').textContent)", 'a track tile card shows its connection type')}
 `);
 
-await run('11. Infinite Map Mode', `
-    cheats(true);
-    const s = strip(20, 3, 1);
-    ${C('inf', "g.infinite", 'infinite mode running')}
-    if (s) {
-        lay(s.c0, s.r, s.c0 + 19, s.r);
-        const A = piece('station', s.c0 + 3, s.r), B = piece('station', s.c0 + 16, s.r);
-        const tr = train(['locomotive', 'car_res', 'locomotive'], s.c0 + 8, s.r);
-        g.railSendTo(tr, B.id);
-        stepUntil(() => tr.dwell, 60);
-        ${C('infrun', "tr && tr.dwell && tr.dwell.st === B.id", 'trains run on infinite maps')}
-    }
-`, { settings: { worldMode: 'infinite' } });
-
+// V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).
 await run('12. V14 fixes: risen soldiers, speed through curves & gates, run-over kills, brake effects, close button', `
     // --- a soldier killed by the infected rises as a zombie (not infected beforehand); killed by anything else he does not
     const zc = () => g.entities.filter(e => e.category === 'zombie').length;

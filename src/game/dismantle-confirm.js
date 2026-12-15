@@ -8,6 +8,12 @@
 // • requestDismantle(): captures the exact building ids at request time. Settings → Confirm Building Dismantling
 //   (`settings.confirmDismantle`, default ON) shows "Dismantle this building?" with DISMANTLE / CANCEL / DON'T ASK
 //   AGAIN (turns the setting off, saved, then dismantles). Q never dismantles.
+// • V14 (cargo warning): actions that used to be REFUSED until a vehicle / train was emptied by hand (Supply Chinook →
+//   Track mode, supply truck Resource → Supply mode, dismantling a train) now ask instead: `confirmCargoLoss` lists
+//   exactly what would be destroyed (Scrap, Oil, supply cargo, ammunition, rails) with DESTROY CARGO & CONTINUE /
+//   CANCEL — I'LL EMPTY IT (Q / Esc = cancel). `cargoLossTally` / `cargoLossLines` describe it, `discardCargo`
+//   removes it (resources leave the totals through resBump — nothing is moved or refunded). People are never
+//   destroyed: passengers simply step off.
 defineGameMethods({
     showConfirmDialog(opts) {
         const m = document.getElementById('confirm-modal');
@@ -57,6 +63,51 @@ defineGameMethods({
         const i = (c.opts.buttons || []).findIndex(b => b.cancel);
         if (i >= 0) this.pressConfirmButton(c.token, i); else this.closeConfirmDialog();
         return true;
+    },
+
+    // V14 (cargo warning) ---------------------------------------------------------------------------------------
+    // kinds: { res: Scrap / Oil hold, inv: supply / ammunition cargo, rails: Track Layer rails }
+    cargoLossTally(ents, kinds) {
+        const T = { scrap: 0, fuel: 0, inv: {}, rails: 0 };
+        for (const e of ents) {
+            if (!e) continue;
+            const k = typeof kinds === 'function' ? kinds(e) : kinds;
+            if (k.res && e.res) { T.scrap += e.res.scrap || 0; T.fuel += e.res.fuel || 0; }
+            if (k.inv && e.inventory) for (const t in e.inventory) if (e.inventory[t] > 0.5) T.inv[t] = (T.inv[t] || 0) + e.inventory[t];
+            if (k.rails && e.rails > 0) T.rails += e.rails;
+        }
+        return T;
+    },
+    cargoLossLines(T) {
+        const out = [];
+        if (T.scrap >= 0.5) out.push(`${Math.floor(T.scrap)} SCRAP`);
+        if (T.fuel >= 0.5) out.push(`${Math.floor(T.fuel)} OIL`);
+        for (const t in T.inv) out.push(`${Math.floor(T.inv[t])} × ${((AMMO_DEFS[t] && AMMO_DEFS[t].name) || t).toUpperCase()}`);
+        if (T.rails > 0) out.push(`${T.rails} RAIL${T.rails === 1 ? '' : 'S'} (WORTH ${T.rails * BUILDING_DEFS.rail.scrap} SCRAP)`);
+        return out;
+    },
+    discardCargo(e, kinds) {
+        if (!e) return;
+        if (kinds.res && e.res && (e.res.scrap > 0 || e.res.fuel > 0)) { e.res.scrap = 0; e.res.fuel = 0; this.resBump(); }
+        if (kinds.inv && e.inventory) {
+            for (const j of (e.jobs || []).slice()) if (j && j.plan && e.reserved) this.releaseSupplyJob(e, j);
+            for (const t in e.inventory) e.inventory[t] = 0;
+            if (e.reserved) for (const t in e.reserved) e.reserved[t] = 0;
+            e.jobs = []; e.pending = []; e._runStarted = null; e._hqAuto = false;
+            if (e.state === 'resupply' || e.state === 'gotransfer') { e.state = 'idle'; e.targetId = null; }
+        }
+        if (kinds.rails && e.rails > 0) e.rails = 0;
+    },
+    // what: the action ('CONVERT TO TRACK MODE' …); lines: cargoLossLines(...); action: runs once on confirm
+    confirmCargoLoss(title, what, lossLines, action) {
+        const lines = ['⚠ WARNING: THIS WILL DESTROY THE CARGO ABOARD:'];
+        for (const l of lossLines) lines.push('• ' + l);
+        lines.push(`Cancel and unload it yourself first (nothing is lost), or ${what.toLowerCase()} now and the cargo is gone for good.`);
+        sfx.playRadioAck('alert');
+        this.showConfirmDialog({ title, danger: true, lines, buttons: [
+            { label: 'DESTROY CARGO & CONTINUE', cls: 'danger', action },
+            { label: "CANCEL — I'LL EMPTY IT", cancel: true, action: () => { this.showRadio('📦 CANCELLED — NOTHING WAS DESTROYED.'); } }
+        ] });
     },
 
     closeConfirmDialog() {

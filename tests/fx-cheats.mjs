@@ -288,29 +288,7 @@ await run('Interface: version label, collapsible panels, animation & sprite cove
     o['settled corpses & wrecks survive save / load without duplication'] = g.corpses.length === nc && g.wrecks.length === nw && g.corpses.every(c => c.z === 0);
     return o;`);
 
-await run('Infinite Map Mode: effects, bodies and cheats', { worldMode: 'infinite' }, `
-    const hq = g.getHqEntity();
-    const ix = hq.x + INF_CHUNK * TILE_SIZE - 20, iy = hq.y;   // right on a chunk boundary
-    const z0 = dummy('walker', ix, iy), z1 = dummy('walker', ix + 36, iy); sync();
-    g.panCameraToWorld(ix, iy);   // V13: blasts far off-screen spawn no particles (the damage never depended on it)
-    g.applyProjectileImpact({ x: ix, y: iy, splash: 76, damage: 125, weapon: 'artillery', faction: 'player' });
-    o['artillery falloff & explosion work across a chunk boundary'] = 1e6 - z0.hp === 125 && 1e6 - z1.hp > 0 && 1e6 - z1.hp < 125 && g.particles.length > 0;
-    step(0.5);
-    o['knockback moved the edge zombie'] = z1.x > ix + 40;
-    const zd = dummy('runner', ix, iy + 100); sync(); g.killEntity(zd, 'player');
-    o['corpses work in infinite mode'] = g.corpses.some(c => c.k === 'zombie_runner');
-    g.setCheat('instantBuild', true); g.infiniteResources = true; g.applyInfiniteResources();
-    g.buildPlacementType = 'watchtower'; g.tryPlaceBuilding(hq.x - 200, hq.y + 200, false);
-    o['Instant Build works in infinite mode'] = g.entities.some(e => e.type === 'watchtower' && !e.underConstruction);
-    g.setCheat('instantBuild', false);
-    // distant corpses are dropped by the sweep so memory never grows with exploration
-    g.corpses.push({ k: 'zombie_walker', p: 0, x: hq.x + 50000, y: hq.y, a: 0, t0: g.elapsedTime, life: 55, fall: 0, z: 0, vz: 0, vx: 0, vy: 0, sp: 0 });
-    g.updateCorpses(1.1);
-    o['far-away corpses are cleaned up in infinite mode'] = !g.corpses.some(c => c.x === hq.x + 50000);
-    g.openHome('saves'); o['save works'] = g.saveToSlot('slot2', false);
-    o['load works'] = g.loadFromSlot('slot2') && g.infinite;
-    return o;`);
-
+// V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).
 await run('Follow-up fixes: throw distance, watchtower, infinite pop, transport chinook, repair zone, wall rations, turret selection', {}, `
     const hq = g.getHqEntity();
     clearZone(hq.x, hq.y, 1500);

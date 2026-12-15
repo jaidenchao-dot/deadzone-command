@@ -332,7 +332,8 @@ await run('Section 6: supply trucks — Resource Mode, gradual loading, caps, sa
     const cap = g.truckResCap(sv);
     o['loading stops at the truck cap'] = sv.res.scrap + sv.res.fuel <= cap + 1e-6 && sv.res.scrap + sv.res.fuel >= Math.min(cap, T0.scrap + T0.fuel) - 1;
     o['loading moves resources, it never creates them'] = near(tot().scrap, T0.scrap, 0.01) && near(tot().fuel, T0.fuel, 0.01);
-    o['switching back to Supply Mode is refused while resources are aboard'] = (() => { g.toggleCargoMode([sv]); return sv.cargoMode === 'resource'; })();
+    // V14 (cargo warning): switching back with resources aboard asks first (cancel keeps them)
+    o['switching back to Supply Mode with resources aboard asks first (cancel keeps them)'] = (() => { const r0 = sv.res.scrap + sv.res.fuel; g.toggleCargoMode([sv]); const asked = !!g.confirmOpen && sv.cargoMode === 'resource'; g.cancelConfirmDialog(); return asked && !g.confirmOpen && sv.cargoMode === 'resource' && sv.res.scrap + sv.res.fuel === r0; })();
     o['resupply orders are refused in Resource Mode'] = (() => { const s = g.entities.find(e => e.type === 'rifleman' && e.faction === 'player'); g.applyOrder(sv, { kind: 'resupply', targetId: s.id }); return sv.state !== 'resupply'; })();
     // unload partially then Stop
     const d = depotAt(hq.x + 300, hq.y - 260);
@@ -399,7 +400,7 @@ await run('Section 7: depot panel, DETAILS, range overlay only when relevant', {
 await run('Section 8: Statistics — Control Panel screen, real play time, counters', {}, `
     clearAll(); quiet();
     const items = [...document.querySelectorAll('#cp-menu .cp-item')].map(b => b.dataset.entry);
-    o['Control Panel lists Statistics as the 4th entry'] = items.length === 4 && items[3] === 'stats';
+    o['Control Panel lists Statistics as the 4th entry'] = items.length === 6 && items[3] === 'stats';   // V14: + Railway Network, Guidebook
     g.openControlPanel(); document.querySelector('.cp-item[data-entry="stats"]').click();
     o['the entry opens the Statistics screen'] = g.statsOpen === true && shown('stats-modal');
     const secs = [...document.querySelectorAll('#stats-body .stats-sec-head')].map(h => h.textContent.trim());
@@ -521,15 +522,7 @@ await run('Section 10: saves, old saves, Infinite Resources, Instant Build', {},
 `);
 
 // ---------------------------------------------------------------------------------------------- 11. infinite map
-await run('Section 11: Infinite Map Mode', { worldMode: 'infinite' }, `
-    o['infinite world starts with resources in the HQ'] = g.infinite === true && !!hq.res && near(g.scrap, hq.res.scrap) && g.scrap > 0;
-    const d = g.createBuilding('storage', hq.x + 300, hq.y - 260, true); sync(); g.resMarkDirty();
-    o['depots link in infinite mode too'] = g.netOfNode(d) === g.netOfNode(hq);
-    step(5);
-    o['the simulation keeps running'] = g.running && !g.gameOver;
-    o['save / load in infinite mode keeps the totals'] = (() => { const t = tot(); saveLoad(); return near(tot().scrap, t.scrap, 0.02) && near(tot().fuel, t.fuel, 0.02); })();
-`);
-
+// V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).
 await browser.close();
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll V13 resource storage checks passed');
 process.exit(failed ? 1 : 0);

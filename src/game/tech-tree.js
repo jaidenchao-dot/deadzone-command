@@ -146,6 +146,8 @@ defineGameMethods({
         if (this.tacOpen) this.closeTacticalMap();
         if (this.logsOpen) this.closeDataLogs(true);   // V13: one full screen at a time
         if (this.statsOpen) this.closeStatistics(true);
+        if (this.railnetOpen) this.closeRailNet(true);   // V14
+        if (this.guideOpen) this.closeGuidebook(true);
         // battlefield commands in progress do not carry into the research screen, and the camera stops scrolling under it
         this.cancelPendingAction();
         WASD_CODES.forEach(k => { this.keys[k] = false; });

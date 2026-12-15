@@ -279,31 +279,7 @@ await run('Sections 5-8: localised structural destruction, support collapse, col
 `);
 
 // ---------------------------------------------------------------------------------------------- 9.5 infinite
-await run('Infinite Map Mode: damage survives chunk unload / reload and save / load', { worldMode: 'infinite', infiniteStart: true }, `
-    o['infinite world running'] = g.infinite === true && g.chunkRT.size > 0;
-    // (the infinite world is random per game: a skyscraper's 900-HP sections survive four shells — pick a lighter block)
-    const cand = g.cityStructures.filter(b => b.w >= 3 && b.h >= 3 && g.chunkKeyAt(b.x, b.y) !== g.chunkKeyAt(hq.x, hq.y) && g.structCellHp(b) <= 700);
-    const b = cand[0];
-    o['found a chunk building'] = !!b;
-    const k = b._ck, key = g.structKey(b);
-    const cc = g.chunkCoordsOfKey(k);
-    for (let i = 0; i < 4; i++) g.applyProjectileImpact({ x: b.x + 4, y: b.y + 4, splash: 76, damage: 125, weapon: 'artillery', faction: 'player' });
-    o['section destroyed in a loaded chunk'] = b.cells && b.cells[0] === 0 && !blocked(b.c, b.r);
-    const rt = g.chunkRT.get(k), li = (b.r - cc.cy * INF_CHUNK) * INF_CHUNK + (b.c - cc.cx * INF_CHUNK);
-    o['chunk nav patched locally (nb & base)'] = rt.nb[li] === 0 && rt.base[li] === 0;
-    const snap = JSON.stringify(b.cells);
-    g.unloadChunk(k);
-    o['unloading drops the chunk\\'s building objects'] = !g.cityStructures.some(q => q._ck === k);
-    g.loadChunk(cc.cx, cc.cy); g.buildNavGridInfinite(true);
-    const nb = g.cityStructures.find(q => g.structKey(q) === key);
-    o['reloading restores the same damage (no reset, no duplicate)'] = nb && JSON.stringify(nb.cells) === snap && g.cityStructures.filter(q => g.structKey(q) === key).length === 1;
-    o['destroyed section still open after reload (collision + nav)'] = !blocked(nb.c, nb.r) && g.chunkRT.get(k).nb[li] === 0;
-    o['save + load (infinite)'] = saveLoad();
-    step(0.5);
-    const lb = g.cityStructures.find(q => g.structKey(q) === key);
-    o['damage persists through an infinite save'] = g.structDamage[key] && JSON.stringify(g.structDamage[key]) === snap && (!lb || (JSON.stringify(lb.cells) === snap && !blocked(lb.c, lb.r)));
-`);
-
+// V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).
 // ---------------------------------------------------------------------------------------------- 9. performance
 await run('Section 9: performance — battle with artillery, bombs, missiles & structural damage', {}, `
     g.surgeTimer = 1e9;

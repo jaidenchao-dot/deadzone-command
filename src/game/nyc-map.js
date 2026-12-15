@@ -185,7 +185,7 @@ defineGameMethods({
 
     // ------------------------------------------------------------------ bridge data (for future region modes) ---
     bridgeRoutes() { return (this.layout && this.layout.bridges) ? this.layout.bridges.map(b => ({ id: b.id, name: b.name, dest: b.dest, route: b.route, dir: b.dir, lanes: b.lanes, entry: b.entry, exit: b.exit })) : []; },
-    bridgeAtTile(c, r) { const L = this.layout; if (!L || !L.bridges || this.infinite) return null; return L.bridges.find(b => c >= Math.min(b.deck.c0, b.plaza.c0) && c <= Math.max(b.deck.c1, b.plaza.c1) && r >= Math.min(b.deck.r0, b.plaza.r0) && r <= Math.max(b.deck.r1, b.plaza.r1)) || null; },
+    bridgeAtTile(c, r) { const L = this.layout; if (!L || !L.bridges) return null; return L.bridges.find(b => c >= Math.min(b.deck.c0, b.plaza.c0) && c <= Math.max(b.deck.c1, b.plaza.c1) && r >= Math.min(b.deck.r0, b.plaza.r0) && r <= Math.max(b.deck.r1, b.plaza.r1)) || null; },
 
     // ------------------------------------------------------------------ V11.2: bridge construction boundary ------
     // The player may build on a bridge only from its island end up to and including the midpoint of the deck; the
@@ -213,7 +213,7 @@ defineGameMethods({
     // (red dashed line + label) and the forbidden half is tinted — nothing is drawn otherwise, so decks stay clean.
     renderBridgeBoundaries(ctx) {
         const L = this.layout;
-        if (!L || !L.bridges || this.infinite) return;
+        if (!L || !L.bridges) return;
         const T = TILE_SIZE, mc = Math.floor(this.mouseWorld.x / T), mr = Math.floor(this.mouseWorld.y / T);
         for (const b of L.bridges) {
             const c0 = Math.min(b.deck.c0, b.plaza.c0) - 6, c1 = Math.max(b.deck.c1, b.plaza.c1) + 6, r0 = Math.min(b.deck.r0, b.plaza.r0) - 6, r1 = Math.max(b.deck.r1, b.plaza.r1) + 6;
@@ -238,7 +238,7 @@ defineGameMethods({
     // suspension towers with cables on the long bridges, and the quarantine checkpoint sign at the far end.
     renderBridges(ctx, x0, y0, x1, y1) {
         const L = this.layout;
-        if (!L || !L.bridges || this.infinite) return;
+        if (!L || !L.bridges) return;
         const T = TILE_SIZE;
         for (const b of L.bridges) {
             const d = b.deck;

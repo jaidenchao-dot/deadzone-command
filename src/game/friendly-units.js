@@ -45,6 +45,7 @@ defineGameMethods({
         // V14 (world update): rooftops — climbing up / down a stairwell, the 'roof' order, edge status & exposure
         if (ent.roofClimb) { this.updateRoofClimb(ent, dt); return; }
         if ((ent.roof || ent.state === 'roofgo') && this.updateRoofUnit(ent, dt)) return;
+        if (ent.state === 'raillay' && this.heliLayStep(ent, dt)) return;   // V14 (track layer): Chinook laying track from the air
 
         // Update 10: a unit that has finished its current order starts the next queued one
         if (ent.state === 'idle' && ent.orders && ent.orders.length && !(ent.hoistTimer > 0) && !(ent.rappelTimer > 0)) {
@@ -292,6 +293,10 @@ defineGameMethods({
         if (ent.state === 'repair' && ent.targetId) {
             const target = this.getEntityById(ent.targetId);
             // Destroyed things can't be repaired; finished or unfinished-construction targets end the job
+            if (target && target.category === 'traincar' && !target.ruined && target.hp >= target.maxHp) {   // V14 (train damage): on to the next damaged car of the same train
+                const nx = this.trainNextDamagedCar(target);
+                if (nx) { ent.targetId = nx.id; return; }
+            }
             if (!target || target.hp >= target.maxHp || target.underConstruction || target.faction !== 'player') {
                 if (target && target.hp >= target.maxHp && target.ruined) this.finishRestore(target);   // V14 (world update)
                 if (target && target.hp >= target.maxHp && ent.type === 'mechanic') {
@@ -303,6 +308,7 @@ defineGameMethods({
                 return;
             }
             if (target.ruined && this.ruinRepairStep(ent, target, dt)) return;   // V14 (world update): paid restoration of the old base
+            if (target.category === 'traincar' && this.trainRepairStep(ent, target, dt)) return;   // V14 (train damage): paid, train stopped
             if (Math.hypot(target.x - ent.x, target.y - ent.y) <= ent.radius + target.radius + 18) {
                 const udef = UNIT_DEFS[ent.type];
                 // Update 4: mechanics are the specialists; engineers keep their original 38 HP/s

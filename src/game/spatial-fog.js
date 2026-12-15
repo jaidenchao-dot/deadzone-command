@@ -25,7 +25,7 @@ defineGameMethods({
             for (let i = 0; i < cols * rows; i++) this.gridCells.push([]);
             this.entityById = new Map();
         }
-        // Update 7: only clear the cells used last frame (the infinite map's hash has 65k cells)
+        // Update 7: only clear the cells used last frame
         if (this._usedCells) { for (const ci of this._usedCells) this.gridCells[ci].length = 0; this._usedCells.length = 0; }
         else for (let i = 0; i < this.gridCells.length; i++) this.gridCells[i].length = 0;
         const used = this._usedCells || (this._usedCells = []);
@@ -34,14 +34,8 @@ defineGameMethods({
         for (const e of this.entities) {
             this.entityById.set(e.id, e);
             if (e.category === 'zombie') zc++;
-            let cx, cy;
-            if (GRID_WRAP) {
-                cx = ((Math.floor(e.x / GRID_CELL) % cols) + cols) % cols;
-                cy = ((Math.floor(e.y / GRID_CELL) % rows) + rows) % rows;
-            } else {
-                cx = Math.max(0, Math.min(cols - 1, Math.floor(e.x / GRID_CELL)));
-                cy = Math.max(0, Math.min(rows - 1, Math.floor(e.y / GRID_CELL)));
-            }
+            const cx = Math.max(0, Math.min(cols - 1, Math.floor(e.x / GRID_CELL)));
+            const cy = Math.max(0, Math.min(rows - 1, Math.floor(e.y / GRID_CELL)));
             const cell = this.gridCells[cy * cols + cx];
             if (cell.length === 0) used.push(cy * cols + cx);
             cell.push(e);
@@ -55,24 +49,6 @@ defineGameMethods({
     forEachInRadius(x, y, r, fn) {
         if (!this.gridBuilt) {
             for (const e of this.entities) fn(e);
-            return;
-        }
-        if (GRID_WRAP) {
-            // Update 7 (infinite map): toroidal spatial hash — cells alias every 32k px, so filter by bounding box
-            const c0 = Math.floor((x - r) / GRID_CELL), c1 = Math.floor((x + r) / GRID_CELL);
-            const r0 = Math.floor((y - r) / GRID_CELL), r1 = Math.floor((y + r) / GRID_CELL);
-            const lim = r + GRID_CELL;
-            for (let cy = r0; cy <= r1; cy++) {
-                const wy = ((cy % GRID_ROWS) + GRID_ROWS) % GRID_ROWS;
-                for (let cx = c0; cx <= c1; cx++) {
-                    const wx = ((cx % GRID_COLS) + GRID_COLS) % GRID_COLS;
-                    const cell = this.gridCells[wy * GRID_COLS + wx];
-                    for (let i = 0; i < cell.length; i++) {
-                        const e = cell[i];
-                        if (!e._removed && Math.abs(e.x - x) <= lim && Math.abs(e.y - y) <= lim) fn(e);
-                    }
-                }
-            }
             return;
         }
         const c0 = Math.max(0, Math.floor((x - r) / GRID_CELL)), c1 = Math.min(GRID_COLS - 1, Math.floor((x + r) / GRID_CELL));
@@ -107,7 +83,6 @@ defineGameMethods({
     },
 
     updateFogOfWar() {
-        if (this.infinite) return this.updateFogOfWarInfinite();
         for (let r = 0; r < MAP_ROWS; r++) {
             for (let c = 0; c < MAP_COLS; c++) {
                 if (this.fog[r][c] === 2) this.fog[r][c] = 1;

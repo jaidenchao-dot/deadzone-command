@@ -71,6 +71,7 @@ function uiPainter(ctx) {
         // mirrored row art (vehicle facing right, etc.)
         gx(rows, dx = 0, dy = 0, map) { P.g(rows.map(r => r.split('').reverse().join('')), dx, dy, map); },
         line(x0, y0, x1, y1, col) {
+            x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);   // V14: whole pixels only (a fractional end never matched -> endless loop)
             let dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx + dy;
             for (;;) { P.p(x0, y0, col); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } }
         },
@@ -170,6 +171,10 @@ const UI_ICON_DEFS = {
     cease_fire: { cat: 'danger', draw: P => { P.g(UIP.shell, 2, 3); P.g(['A....A', 'AA..AA', '.AAAA.', '..AA..', '.AAAA.', 'AA..AA', 'A....A'], 9, 8, { A: UI_PAL.r }); } },
     hold_fire_on: { cat: 'danger', draw: P => { P.g(UIP.shell, 2, 2); P.oct(8, 8, 8, 2, 'r', 'R'); P.r(9, 11, 6, 2, 'w'); } },
     hold_fire_off: { cat: 'combat', draw: P => { P.g(UIP.shell, 2, 2); P.r(4, 0, 1, 2, 'f'); P.badge('check', 9, 9); } },
+    // V14: Allow Friendly Fire (artillery) — OFF = friendlies protected (helmet + check), ON = risk accepted (helmet + red X, blast)
+    guidebook: { cat: 'system', draw: P => { P.r(1, 2, 14, 12, 'T'); P.r(2, 1, 6, 12, 'w'); P.r(8, 1, 6, 12, 'w'); P.r(7, 1, 2, 13, 's'); P.r(3, 3, 3, 1, 's'); P.r(3, 5, 4, 1, 's'); P.r(3, 7, 3, 1, 's'); P.r(10, 3, 3, 1, 's'); P.r(9, 5, 4, 1, 's'); P.r(10, 7, 3, 1, 's'); P.r(11, 9, 2, 6, 'r'); P.r(11, 14, 1, 1, 'R'); } },   // V14 (guidebook)
+    ff_off: { cat: 'support', draw: P => { P.g(UIP.shell, 1, 1); P.g(UIP.helmet, 8, 2); P.badge('check', 8, 10); } },
+    ff_on: { cat: 'danger', draw: P => { P.g(UIP.shell, 1, 1); P.g(UIP.helmet, 8, 2); P.r(6, 0, 1, 1, 'f'); P.r(7, 1, 1, 1, 'f'); P.r(13, 0, 1, 1, 'f'); P.badge('x', 9, 10); } },
     converge: { cat: 'tactical', draw: P => { P.ring(7.5, 7.5, 7, 'f'); P.ring(7.5, 7.5, 4, 'f'); P.r(7, 7, 2, 2, 'r'); } },
     saturate: { cat: 'tactical', draw: P => { [[7, 7], [7, 1], [7, 13], [2, 4], [12, 4], [2, 10], [12, 10]].forEach(([x, y]) => { P.r(x, y, 2, 2, 'f'); P.p(x, y, 'y'); }); } },
     line: { cat: 'tactical', draw: P => { [1, 5, 9, 13].forEach(x => { P.r(x, 6, 2, 3, 'f'); P.p(x, 6, 'y'); }); P.r(0, 11, 16, 1, 's'); } },

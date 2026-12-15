@@ -446,13 +446,13 @@ defineGameMethods({
                 if (w.fire > 0) { w.fire -= 0.28; this.addParticle({ x: w.x + (Math.random() - 0.5) * 12, y: w.y + (Math.random() - 0.5) * 8, vx: 0, vy: -16, fire: true, drag: 1, radius: 3 + Math.random() * 4, grow: 5, life: 0.3 + Math.random() * 0.2, maxLife: 0.5 }); }
             }
         }
-        // expiry sweep (once a second): old bodies fade out, very distant ones are dropped (infinite map hygiene)
+        // expiry sweep (once a second): old bodies and wrecks fade out
         this._corpseSweep = (this._corpseSweep || 0) - dt;
         if (this._corpseSweep <= 0) {
             this._corpseSweep = 1;
             const now = this.elapsedTime;
             const z = this.cam.zoom || 1, cx = this.cam.x + this.canvas.width / (2 * z), cy = this.cam.y + this.canvas.height / (2 * z);
-            const farLimit = this.infinite ? 5000 : 1e9;
+            const farLimit = 1e9;
             for (let i = this.corpses.length - 1; i >= 0; i--) { const c = this.corpses[i]; if (now - c.t0 > c.life || Math.hypot(c.x - cx, c.y - cy) > farLimit) this.corpses.splice(i, 1); }
             for (let i = this.wrecks.length - 1; i >= 0; i--) { const w = this.wrecks[i]; if (!w.air && (now - w.t0 > w.life || Math.hypot(w.x - cx, w.y - cy) > farLimit)) this.wrecks.splice(i, 1); }
         }

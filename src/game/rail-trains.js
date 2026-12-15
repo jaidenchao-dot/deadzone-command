@@ -55,14 +55,24 @@ defineGameMethods({
         const n = cars.length;
         const loco = (c) => c && c.type === 'locomotive';
         t.valid = n >= 3 && loco(cars[0]) && loco(cars[n - 1]) && cars.some(c => c.type !== 'locomotive');
+        // V14 (track layer): the Track Layer is a complete train on its own (exempt from the two-locomotive rule) and
+        // never runs in a consist
+        const layers = cars.filter(c => c.type === 'tracklayer').length;
+        if (layers) t.valid = n === 1;
         // V14 (world update): a car of the old base that has not been restored keeps the whole train out of service
-        const broken = cars.filter(c => c.ruined).length;
-        if (t.valid && broken) { t.valid = false; t.why = `DAMAGED — ENGINEERS MUST REPAIR ${broken} CAR${broken > 1 ? 'S' : ''}`; }
+        // V14 (train damage): so does a wreck (a wrecked locomotive makes the train inoperable — it is never split)
+        const wrecks = cars.filter(c => c.wrecked);
+        const broken = cars.filter(c => c.ruined && !c.wrecked).length;
+        const okConsist = t.valid;
+        if (wrecks.length) { t.valid = false; t.why = (wrecks.some(c => c.type === 'locomotive') ? 'LOCOMOTIVE WRECKED — TRAIN INOPERABLE' : `WRECKED — ${wrecks.length} CAR${wrecks.length > 1 ? 'S' : ''} DESTROYED`) + ' · RESTORE (ENGINEER REPAIR) OR DISMANTLE'; }
+        else if (layers && n > 1) t.why = 'A TRACK LAYER RUNS ALONE — IT CANNOT BE COUPLED';
+        else if (okConsist && broken) { t.valid = false; t.why = `DAMAGED — ENGINEERS MUST REPAIR ${broken} CAR${broken > 1 ? 'S' : ''}`; }
         else t.why = t.valid ? '' : (n < 3 ? 'INCOMPLETE TRAIN — NEEDS LOCOMOTIVE + MODULE + LOCOMOTIVE' : (!loco(cars[0]) || !loco(cars[n - 1]) ? 'INCOMPLETE TRAIN — A LOCOMOTIVE IS NEEDED AT BOTH ENDS' : 'INCOMPLETE TRAIN — ADD AT LEAST ONE MODULE'));
         const ends = [cars[0], cars[n - 1]].filter(loco);
         t.primary = (t.valid && ends.length) ? Math.min(...ends.map(c => c.id)) : (cars[0] ? cars[0].id : null);
         cars.forEach((c, i) => { c.trainId = t.id; c.flip = (c.type === 'locomotive' && i === n - 1 && n > 1); });
         if (!t.valid && (t.mode !== 'idle' || t.dest)) { t.mode = 'idle'; t.dest = null; t.dwell = null; }
+        if (!t.valid) { t.lay = null; t.goTile = null; t.routeGo = null; }   // V14 (track layer): a wrecked / damaged layer drops its job
         return t.valid;
     },
     railNewTrain(fields) {
@@ -86,6 +96,7 @@ defineGameMethods({
         if (type === 'car_res' && !bld.res) bld.res = { scrap: 0, fuel: 0 };
         if (type === 'car_ammo') { if (!bld.inventory) bld.inventory = {}; bld.cargoCapacity = RAIL_CAR_CAP.car_ammo[bld.tier].cargo; bld.reserved = {}; bld.jobs = []; }
         if (type === 'car_unit') { if (!bld.passengers) bld.passengers = []; bld.capacity = RAIL.unitSeats; }
+        if (type === 'tracklayer') { bld.vision = def.vision; if (bld.rails === undefined) bld.rails = TRACK_LAYER.cap; if (bld.autoRails === undefined) bld.autoRails = true; }   // V14 (track layer): 30 rails come with it
         const a = bld.axis === 'v' ? 0 : 3;
         const t = this.railNewTrain({ cars: [bld.id], steps: [{ c: bld.tc, r: bld.tr, a, b: railOpp(a) }], pos: 32 });
         bld.trainId = t.id;
@@ -107,7 +118,7 @@ defineGameMethods({
         let changed = true, guard = 0;
         while (changed && guard++ < 50) {
             changed = false;
-            const list = (this.trains || []).filter(t => this.railAligned(t) && t.cars.length && this.railBodySteps(t).length === t.cars.length);
+            const list = (this.trains || []).filter(t => this.railAligned(t) && t.cars.length && this.railBodySteps(t).length === t.cars.length && !t.cars.some(id => { const c = this.getEntityById(id); return c && c.type === 'tracklayer'; }));   // V14 (track layer): never couples
             outer: for (let i = 0; i < list.length; i++) for (let j = 0; j < list.length; j++) {
                 if (i === j) continue;
                 const A = list[i], B = list[j];
@@ -201,6 +212,7 @@ defineGameMethods({
         const list = this.trains.slice().sort((a, b) => a.id - b.id);
         for (const t of list) {
             if (!t.cars.length) { this.trains.splice(this.trains.indexOf(t), 1); continue; }
+            if (t.lay) this.trackLayerTick(t, dt);   // V14 (track layer): construction front / resupply job
             this.railTrainStep(t, dt);
         }
         this.railDeadlockCheck(dt);
@@ -278,7 +290,7 @@ defineGameMethods({
         const idx = this.railIndex(), occ = this._railOcc, held = this._railHeld;
         this.railRelease(t);
         const L = this.railLen(t);
-        const intent = t.valid && !t.paused && t.dest != null && !t.dwell && t.routeDest === t.dest;
+        const intent = t.valid && !t.paused && !t.dwell && (t.goTile ? t.routeGo === t.goTile.k : (t.dest != null && t.routeDest === t.dest)) && !this.trainRepairHold(t);   // V14 (train damage): a repair crew holds it; V14 (track layer): or a goal tile
         let hi = this.railHeadIdx(t);
         // the blocks under the train's own body (a train may always move within them — tile claims keep spacing)
         const own = new Set();
@@ -321,7 +333,7 @@ defineGameMethods({
             if (tile && tile.gate) tile.gate._trainCall = this.elapsedTime + 0.6;
         }
         // speed: gradual acceleration, braking to the end of the movement authority
-        const vmax = RAIL.vmax * this.railPower(t);
+        const vmax = this.railVmax(t);   // V14 (track layer): its own top speed
         const authV = Math.sqrt(2 * RAIL.brake * Math.max(0, D - 0.5));
         let brakeI = 0;
         if (intent) {
@@ -345,13 +357,13 @@ defineGameMethods({
         if (mv > 0 && this.railFuelOn()) for (const c of this.railCars(t)) if (c.type === 'locomotive' && c.fuel > 0) c.fuel = Math.max(0, c.fuel - mv / 32 * RAIL.fuelPerTile);
         if (mv > 0) t.odo = (t.odo || 0) + mv;
         // arrival at the destination platform end
-        if (intent && t.pos >= t.steps.length * 32 - 0.6) { t.pos = t.steps.length * 32; t.v = 0; this.railArrive(t); }
+        if (intent && t.pos >= t.steps.length * 32 - 0.6) { t.pos = t.steps.length * 32; t.v = 0; if (t.goTile) this.railGoArrive(t); else this.railArrive(t); }
         // trim the path behind the tail
         const ti = this.railTailIdx(t);
         if (ti > 0) { t.steps.splice(0, ti); t.pos -= ti * 32; t.resv = Math.max(0, (t.resv || 0) - ti); claimIdx -= ti; }
         hi = this.railHeadIdx(t);
         // a standing train without a destination drops the rest of its old route
-        if (!intent && t.v === 0 && !t.dwell && t.steps.length > hi + 1 && (t.dest == null || t.routeDest !== t.dest)) { t.steps.length = hi + 1; claimIdx = Math.min(claimIdx, hi); t.resv = hi; }
+        if (!intent && t.v === 0 && !t.dwell && t.steps.length > hi + 1 && (t.goTile ? t.routeGo !== t.goTile.k : (t.dest == null || t.routeDest !== t.dest))) { t.steps.length = hi + 1; claimIdx = Math.min(claimIdx, hi); t.resv = hi; }
         if ((t.resv || 0) < hi) t.resv = hi;
         this.railOccupy(t, Math.max(hi, claimIdx));
         t._claimIdx = Math.max(hi, claimIdx);
@@ -365,6 +377,7 @@ defineGameMethods({
         } else { t.blockedT = 0; t.waitOn = null; }
         this.railPoseCars(t);
         if (t.v > 3) this.railShoveAhead(t, vmax);
+        for (const c of this.railCars(t)) if (c.wrecked || c.hp < c.maxHp * 0.4 || this.elapsedTime - (c._hitT || -9) < 0.05) this.trainDamageFx(c);   // V14 (train damage)
     },
     // reservation when entering a signal tile at route index j: a rail signal needs the block behind it; a chain
     // signal needs every block up to the next rail signal (or the destination) — all or nothing
@@ -496,6 +509,7 @@ defineGameMethods({
     // keeps what is already claimed ahead (a moving train never jumps), plans the rest; a standing double-ended train
     // may reverse when that is shorter
     railPlanRoute(t, quiet) {
+        if (t.goTile) return this.railPlanRouteTile(t, quiet);   // V14 (track layer)
         const dest = t.dest;
         if (dest == null) return false;
         const S = this.railStation(dest);
@@ -553,14 +567,15 @@ defineGameMethods({
     },
     // the graph changed: routes through removed / disconnected track are planned again
     onRailGraphChanged() {
-        for (const t of this.trains || []) if (t.dest != null && !t.dwell) t._needPlan = true;
+        for (const t of this.trains || []) if ((t.dest != null || t.goTile) && !t.dwell) t._needPlan = true;
     },
     railDeadlockCheck(dt) {
         for (const t of this.trains || []) {
             if (t._needPlan && t.v === 0) { t._needPlan = false; this.railPlanRoute(t, true); }
             if (!(t.blockedT > RAIL.waitReport) || t.waitOn == null) { if (t.status && t.status.startsWith('WAITING')) t.status = ''; continue; }
             const on = typeof t.waitOn === 'number' ? this.railTrain(t.waitOn) : null;
-            t.status = on ? `WAITING FOR ${on.name.toUpperCase()}` : (t.waitOn === 'GATE' ? 'WAITING FOR A TRAIN GATE (LOCKED SHUT?)' : (t.waitOn === 'OBSTRUCTION' ? 'TRACK OBSTRUCTED (MODULE OR BLUEPRINT ON THE TRACK)' : 'WAITING — TRACK DISCONNECTED'));
+            const wreckOn = on && this.railCars(on).some(c => c.wrecked);   // V14 (train damage)
+            t.status = on ? (wreckOn ? `BLOCKED BY THE WRECK OF ${on.name.toUpperCase()}` : `WAITING FOR ${on.name.toUpperCase()}`) : (t.waitOn === 'GATE' ? 'WAITING FOR A TRAIN GATE (LOCKED SHUT?)' : (t.waitOn === 'OBSTRUCTION' ? 'TRACK OBSTRUCTED (MODULE OR BLUEPRINT ON THE TRACK)' : 'WAITING — TRACK DISCONNECTED'));
             if (!on || t.blockedT < RAIL.deadlockAfter) continue;
             // follow the wait chain; back to this train = deadlock
             const seen = new Set();

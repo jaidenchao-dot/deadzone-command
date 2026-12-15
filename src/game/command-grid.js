@@ -244,7 +244,7 @@ defineGameMethods({
                 place(13, {
                     icon: toRes ? 'res_mode' : 'sup_mode', label: toRes ? 'RESOURCE MODE' : 'SUPPLY MODE', hotkey: 'G',
                     title: toRes ? 'Switch to Resource Mode (haul Scrap & Oil)' : 'Switch back to Supply Mode',
-                    cost: toRes ? `Hold: ${selSupply.map(t => this.truckResCap(t)).join(' / ')} Scrap + Oil (supplies aboard stay sealed, untouched)` : 'Unload every Scrap / Oil first',
+                    cost: toRes ? `Hold: ${selSupply.map(t => this.truckResCap(t)).join(' / ')} Scrap + Oil (supplies aboard stay sealed, untouched)` : 'Scrap / Oil still aboard is destroyed (you are asked first — unload it to keep it)',
                     desc: 'RESOURCE MODE turns the truck into a Scrap & Oil hauler: load at one storage node, unload at another (or let engineers take materials from it), and recover salvage left by destroyed depots, trucks or engineers. Its ammunition, rations and fuel are NOT converted — they stay sealed aboard and shrink the resource space; supply actions are off. SUPPLY MODE needs the resource hold empty; nothing is ever deleted when switching.',
                     action: () => this.toggleCargoMode(selSupply)
                 });
@@ -613,10 +613,20 @@ defineGameMethods({
                     icon: allHold ? 'hold_fire_on' : 'hold_fire_off', label: `HOLD FIRE: ${allHold ? 'ON' : (selectedPlayerBlds.some(a => a.holdFire) ? 'MIXED' : 'OFF')}`, hotkey: 'H',
                     title: 'Hold Fire ' + (allHold ? 'ON' : 'OFF'),
                     cost: allHold ? 'No automatic engagement — fire missions only' : `Automatic engagement within ${autoTiles} tiles`,
-                    desc: 'Hold Fire OFF: the battery automatically attacks visible enemies within its local range. It avoids shots whose expected blast area threatens friendly BUILDINGS, but it does NOT account for nearby friendly troops — friendly units may be hit by artillery explosions. ' +
+                    desc: 'Hold Fire OFF: the battery automatically attacks visible enemies within its local range (whether it may endanger friendlies is the separate ALLOW FRIENDLY FIRE switch). ' +
                           'Hold Fire ON: the battery will not automatically engage enemies; radio-directed fire missions from the Tactical Map still work.',
                     active: allHold,
                     action: () => this.toggleHoldFire(selectedPlayerBlds)
+                };
+                // V14: Allow Friendly Fire (per battery, default OFF) — independent of Hold Fire
+                const allFF = selectedPlayerBlds.every(a => a.allowFF), someFF = selectedPlayerBlds.some(a => a.allowFF);
+                slots[6] = {
+                    icon: allFF ? 'ff_on' : 'ff_off', cat: allFF ? 'danger' : 'support', label: `FRIENDLY FIRE: ${allFF ? 'ON' : (someFF ? 'MIXED' : 'OFF')}`, hotkey: 'Y',
+                    title: 'Allow Friendly Fire ' + (allFF ? 'ON' : 'OFF'),
+                    cost: allFF ? 'Automatic shots ignore friendlies in the blast area — RISKY' : 'Automatic shots that would hit friendlies are skipped',
+                    desc: 'OFF (default): automatic fire skips any target whose expected blast area (splash + dispersion) would reach friendly troops, vehicles, train cars, allied survivors or structures — the battery waits for a safe shot. ON: the battery fires on any valid target even when friendlies are in the blast area (faster, but friendly units and structures can be hit). Hold Fire stays a separate switch; Tactical-Map fire missions and manual salvos / barrages are unchanged.',
+                    active: allFF,
+                    action: () => this.toggleAllowFF(selectedPlayerBlds)
                 };
                 slots[4] = {
                     icon: 'tacmap', label: 'TACTICAL MAP', hotkey: 'T',
@@ -811,6 +821,7 @@ defineGameMethods({
         if (hasMobile) this.bomberCommandSlots(selected, place);   // V13: altitude / Auto Drop / Drop Bomb / Target Location
         if (hasMobile) this.havocCommandSlots(selected, place);
         this.railCommandSlots(selected, place);   // V14: trains, stations, signals
+        { const ch = selected.filter(e => e.category === 'vehicle' && e.faction === 'player' && e.type === 'chinook' && !e._removed); if (ch.length && ch.length === selected.length) this.heliRailSlots(ch, place); }   // V14 (track layer): Supply Chinook TRACK / SUPPLY MODE
 
         const tooltip = document.getElementById('cmd-tooltip');
         // V11.3: commands that want the same slot never overwrite each other (place() above)

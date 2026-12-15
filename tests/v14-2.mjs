@@ -435,19 +435,7 @@ await run('10. Saves & old saves', `
     ${C('oldrun', "g.worldEnc && g.roofCamps.length === 0", 'older saves keep running (encounter director starts lazily, nothing is generated retroactively)')}
 `);
 
-await run('11. Infinite mode', `
-    ${C('inf', "g.infinite && g.startBase && g.getEntityById(g.startBase.depotId)", 'the ruined starting base is built in Infinite Map Mode too')}
-    ${C('cmp', "g.outposts.every(o => o.compound)", 'infinite outposts are compounds')}
-    g.cheats.noFog = true;
-    const hq2 = g.getHqEntity();
-    const u = g.createUnit('rifleman', hq2.x + 300, hq2.y); sync();
-    for (let k = 0; k < 6; k++) { g.panCameraToWorld(hq2.x + k * 900, hq2.y); u.x = hq2.x + k * 900; step(1); }
-    g.worldEnc.nextRoamAt = 0; step(1);
-    ${C('roam', "g.roamGroups.length >= 1", 'roaming groups appear in infinite mode')}
-    const sv = g.serializeGame(); g.restoreGame(JSON.parse(JSON.stringify(sv)));
-    ${C('save', "g.infinite && g.startBase && Array.isArray(g.roamGroups)", 'infinite saves keep the new state')}
-`, { settings: { worldMode: 'infinite' } });
-
+// V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).
 await run('12. Performance', `
     explore();
     const t0 = performance.now(); step(30); const ms = (performance.now() - t0) / 600;

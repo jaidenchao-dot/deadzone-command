@@ -415,26 +415,7 @@ await run('Menus, endgame & save compatibility', {}, `
     o['NEW GAME from the results screen starts a clean operation'] = g.running && !g.gameOver && !!g.getHqEntity() && g.endShown.defeat === false;
     return o;`);
 
-await run('Infinite Map Mode: V10 systems', { worldMode: 'infinite' }, `
-    const hq = g.getHqEntity();
-    g.infiniteResources = true; g.applyInfiniteResources();
-    const eng = g.entities.find(e => e.type === 'engineer');
-    g.selectedIds.clear(); g.selectedIds.add(eng.id);
-    g.buildPlacementType = 'wall';
-    g.dragBuildStart = { x: Math.floor((hq.x + 200) / TILE_SIZE) * TILE_SIZE + 16, y: Math.floor((hq.y - 160) / TILE_SIZE) * TILE_SIZE + 16 };
-    g.updateDragBuildLine(hq.x + 200, hq.y - 160 - 3 * TILE_SIZE); g.commitDragBuildLine(false);
-    const walls = g.entities.filter(e => e.type === 'wall' && e.category === 'building');
-    o['vertical wall drag works on the infinite map'] = walls.length === 4 && walls.every(w => w.orient === 'v') && eng.state === 'build';
-    for (let i = 0; i < 3000 && walls.some(w => w.underConstruction); i++) g.updateSimulation(0.05);
-    o['engineer builds the queued segments in infinite mode'] = walls.every(w => !w.underConstruction);
-    g.buildNavGridInfinite('full');
-    o['wall index is maintained per chunk nav rebuild'] = [...g.wallTiles.values()].filter(w => w.faction === 'player').length === 4;
-    g.buildPlacementType = 'watchtower'; g.tryPlaceBuilding(hq.x - 200, hq.y + 200, false);
-    o['watchtower can be placed in infinite mode'] = g.entities.some(e => e.type === 'watchtower');
-    g.openHome('saves'); o['save works'] = g.saveToSlot('slot2', false);
-    o['load works'] = g.loadFromSlot('slot2') && g.infinite && g.entities.filter(e => e.type === 'wall' && e.category === 'building').length === 4;
-    return o;`);
-
+// V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).
 await browser.close();
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll V10 checks passed');
 process.exit(failed ? 1 : 0);

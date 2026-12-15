@@ -17,13 +17,12 @@
 // fortresses uncommon, communities rare.
 
 const MERC_V14 = {
-    outpostFirst: 600, outpostEvery: 600, outpostCapStd: 7, outpostCapInf: 10,
+    outpostFirst: 600, outpostEvery: 600, outpostCapStd: 7,
     raidAfter: 1200, raidEvery: [300, 420], raidMin: 3, raidMax: 6, keepDefenders: 4,
     raidRange: 6500, raidTimeout: 300, hiveGap: 900, raidEngage: 650, raidSelfDefence: 150, stagger: 2.2,
     fortress: { R: 4, tier: 2, turrets: 3, maxMembers: 10, reinforce: 55, loot: [700, 260], doors: 2 },
     community: { R: 6, tier: 3, turrets: 5, maxMembers: 16, reinforce: 45, loot: [1200, 450], doors: 4, vehicles: [1, 3] },
     std: { fortress: 2, community: 1, minHq: 2600, spacing: 1600 },
-    inf: { fortress: 0.018, community: 0.007, fortressDist: 4, communityDist: 6 },
     vehAmmo: 420, vehFuel: 100
 };
 
@@ -59,7 +58,7 @@ defineGameMethods({
     settlementSiteFree(x, y, R, spacing) {
         const T = TILE_SIZE;
         const hq = this.getHqEntity();
-        if (hq && Math.hypot(hq.x - x, hq.y - y) < (this.infinite ? 2200 : MERC_V14.std.minHq)) return false;
+        if (hq && Math.hypot(hq.x - x, hq.y - y) < MERC_V14.std.minHq) return false;
         for (const c of this.mercCamps) if (Math.hypot(c.x - x, c.y - y) < spacing) return false;
         for (const o of this.outposts) if (Math.hypot(o.x - x, o.y - y) < spacing * 0.7) return false;
         if (this._hivesAt !== this.elapsedTime || !this._hives) { this._hives = this.entities.filter(e => e.category === 'hive'); this._hivesAt = this.elapsedTime; }   // (cached per sim time: site scans test many spots)
@@ -99,23 +98,7 @@ defineGameMethods({
         }
         return out;
     },
-    genChunkMercSettlement(cx, cy, rnd, dist, district) {
-        const I = MERC_V14.inf;
-        let variant = null;
-        const roll = rnd();
-        if (dist >= I.communityDist && roll < I.community) variant = 'community';
-        else if (dist >= I.fortressDist && roll < I.community + I.fortress) variant = 'fortress';
-        if (!variant) return null;
-        const spec = MERC_V14[variant];
-        for (let k = 0; k < 6; k++) {
-            const t = this.infOpenTile(rnd, cx, cy, spec.R + 3);
-            if (!t) continue;
-            if (this.settlementSiteScore(t.c, t.r, spec.R) < 0.7) continue;
-            if (!this.settlementSiteFree(t.c * TILE_SIZE + 16, t.r * TILE_SIZE + 16, spec.R, 1500)) continue;
-            return this.createMercSettlement(variant, t.c, t.r, `${district.name} ${variant === 'community' ? 'Free Company' : 'Bastion'}`);
-        }
-        return null;
-    },
+
     createMercSettlement(variant, c0, r0, name) {
         const T = TILE_SIZE, spec = MERC_V14[variant], R = spec.R;
         const names = variant === 'community' ? ['Ironside Commune', 'Free Company Enclave', 'Red Harbor Collective', 'Steel Covenant'] : ['Blackwater Bastion', 'Rust Fort', 'Gravel Keep', 'Hammerhead Redoubt', 'Crow\'s Bastion'];
@@ -325,27 +308,14 @@ defineGameMethods({
             if (!this.settlementSiteFree(c * T + 16, r * T + 16, 3, 1200)) return false;
             return !this.nearPlayerBase(c * T + 16, r * T + 16, 1400);
         };
-        if (!this.infinite) {
-            // standard map: scan a coarse 4-tile grid (cheap tile checks first), then pick one valid site at random —
-            // the crowded 1.5x city leaves few legal spots, and random sampling missed them too often
-            const found = [];
-            for (let r = 6; r < MAP_ROWS - 6; r += 4) for (let c = 6 + (r & 4 ? 2 : 0); c < MAP_COLS - 6; c += 4) {
-                if (this.fog[r] && this.fog[r][c] > 0) continue;   // only where the player is not looking / has not looked
-                if (ok(c, r)) found.push({ c, r });
-            }
-            return found.length ? found[Math.floor(Math.random() * found.length)] : null;
+        // scan a coarse 4-tile grid (cheap tile checks first), then pick one valid site at random — the crowded 1.5x
+        // city leaves few legal spots, and random sampling missed them too often
+        const found = [];
+        for (let r = 6; r < MAP_ROWS - 6; r += 4) for (let c = 6 + (r & 4 ? 2 : 0); c < MAP_COLS - 6; c += 4) {
+            if (this.fog[r] && this.fog[r][c] > 0) continue;   // only where the player is not looking / has not looked
+            if (ok(c, r)) found.push({ c, r });
         }
-        for (let k = 0; k < 160; k++) {   // infinite map: sample around the player's units / structures
-            const hq = this.getHqEntity();
-            const anchors = this.entities.filter(e => e.faction === 'player' && (e.category === 'unit' || e.category === 'building') && !e.railFlat);
-            const a = anchors[Math.floor(Math.random() * anchors.length)] || hq;
-            if (!a) return null;
-            const ang = Math.random() * Math.PI * 2, d = 1900 + Math.random() * 1400;
-            const c = Math.floor((a.x + Math.cos(ang) * d) / T), r = Math.floor((a.y + Math.sin(ang) * d) / T);
-            if (!this.blockedGrid[r] || this.blockedGrid[r][c] === undefined) continue;
-            if (ok(c, r)) return { c, r };
-        }
-        return null;
+        return found.length ? found[Math.floor(Math.random() * found.length)] : null;
     },
     updateMercSettlements(dt) {
         const W = this.worldEnc;
@@ -353,13 +323,14 @@ defineGameMethods({
         if (this.elapsedTime >= W.nextOutpostAt) {
             W.nextOutpostAt = this.elapsedTime + MERC_V14.outpostEvery * (0.8 + Math.random() * 0.4);
             const alive = this.mercCamps.filter(c => c.alive && !this.isSettlement(c)).length;
-            if (alive < (this.infinite ? MERC_V14.outpostCapInf : MERC_V14.outpostCapStd)) {
+            if (alive < MERC_V14.outpostCapStd) {
                 const s = this.findOutpostSite();
                 if (s) {
                     const names = ['Scrap Gang', 'Dog Pack Crew', 'Rust Raiders', 'Chain Boys', 'Lot 9 Gang', 'Gutter Kings'];
                     const camp = this.createMercCamp({ c: s.c, r: s.r, name: names[Math.floor(Math.random() * names.length)], raiders: 3, gunners: 1, marksmen: 1, towers: 1, maxMembers: 6, lootScrap: 300, lootFuel: 110 });
                     camp.variant = 'outpost';
                     camp.spawnedAt = this.elapsedTime;
+                    this.addMercPrisoners(camp);   // V14 (prisoners): a few captives
                 } else W.nextOutpostAt = this.elapsedTime + 30;   // no suitable ground this time: look again soon
             }
         }
@@ -372,7 +343,7 @@ defineGameMethods({
         for (const camp of this.mercCamps) {
             if (!this.isSettlement(camp)) continue;
             if (!camp.alive) { if (camp.raid) this.endRaid(camp); continue; }
-            if (this.infinite && !this.isActivePos(camp.x, camp.y) && !camp.raid) continue;   // a frozen chunk does not raid
+
             if (camp.nextRaidAt === null || camp.nextRaidAt === undefined) { camp.nextRaidAt = this.elapsedTime + 20 + stagger * 90 + Math.random() * 60; stagger++; continue; }
             if (camp.raid) {
                 const live = camp.raid.ids.map(id => this.getEntityById(id)).filter(m => m && m.raid);

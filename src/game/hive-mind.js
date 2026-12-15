@@ -5,8 +5,8 @@ defineGameMethods({
     // UPDATE 5: HIVE-MIND ALERT GRID (shared target information for the whole infestation)
     // ========================================================================
     resetAlertGrid() {
-        this.alertCols = this.infinite ? INF_ALERT_WRAP : Math.ceil(MAP_WIDTH / ALERT_CELL);
-        this.alertRows = this.infinite ? INF_ALERT_WRAP : Math.ceil(MAP_HEIGHT / ALERT_CELL);
+        this.alertCols = Math.ceil(MAP_WIDTH / ALERT_CELL);
+        this.alertRows = Math.ceil(MAP_HEIGHT / ALERT_CELL);
         const n = this.alertCols * this.alertRows;
         this.alertStr = new Float32Array(n);
         this.alertX = new Float32Array(n);
@@ -15,10 +15,6 @@ defineGameMethods({
     },
 
     alertIndex(c, r) {
-        if (this.infinite) {
-            const W = this.alertCols;
-            return (((r % W) + W) % W) * W + (((c % W) + W) % W);
-        }
         c = Math.max(0, Math.min(this.alertCols - 1, c));
         r = Math.max(0, Math.min(this.alertRows - 1, r));
         return r * this.alertCols + c;
@@ -70,8 +66,8 @@ defineGameMethods({
         const c0 = Math.floor(x / ALERT_CELL), r0 = Math.floor(y / ALERT_CELL);
         const span = Math.ceil(maxHear / ALERT_CELL);
         let best = null, bestScore = 0;
-        const rLo = this.infinite ? r0 - span : Math.max(0, r0 - span), rHi = this.infinite ? r0 + span : Math.min(this.alertRows - 1, r0 + span);
-        const cLo = this.infinite ? c0 - span : Math.max(0, c0 - span), cHi = this.infinite ? c0 + span : Math.min(this.alertCols - 1, c0 + span);
+        const rLo = Math.max(0, r0 - span), rHi = Math.min(this.alertRows - 1, r0 + span);
+        const cLo = Math.max(0, c0 - span), cHi = Math.min(this.alertCols - 1, c0 + span);
         for (let r = rLo; r <= rHi; r++) {
             for (let c = cLo; c <= cHi; c++) {
                 const i = this.alertIndex(c, r);

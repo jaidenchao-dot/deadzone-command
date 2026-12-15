@@ -96,7 +96,7 @@ SPECIAL_ITEM_DEFS.havoc_box = {
 // scattered at random on reachable, unexplored ground far from the LZ (standard map: all at the start; infinite map:
 // in newly generated chunks until the count is reached). A battalion order takes one core from the HQ's Special Items
 // Storage when it is queued (cancelling the order puts it back).
-const HAVOC_CORE = { count: 3, minHqDist: 1400, minApart: 1100, infMinDist: 3, infChance: 0.07 };
+const HAVOC_CORE = { count: 3, minHqDist: 1400, minApart: 1100 };
 SPECIAL_ITEM_DEFS.havoc_core = {
     name: 'HAVOC Core', category: 'Experimental Power Source', icon: '⚛', size: 1, equippable: false,
     desc: 'Unstable fusion cell that powers a HAVOC mechanized suit. Only three exist in the city — find them, carry them home and ' +
@@ -117,7 +117,6 @@ defineGameMethods({
     // Standard map: scatter the remaining cores on reachable, unexplored open ground far from the LZ (BFS over open
     // tiles from the HQ, so a core never lands on an unreachable roof, island or far shore)
     placeHavocCores() {
-        if (this.infinite) return 0;
         if (typeof this.havocCoresSpawned !== 'number') this.havocCoresSpawned = 0;
         const want = HAVOC_CORE.count - this.havocCoresSpawned;
         const hq = this.getHqEntity();
@@ -167,21 +166,6 @@ defineGameMethods({
         return placed;
     },
 
-    // Infinite map: a newly generated chunk far enough out may hold a core (own random stream — the chunk's other
-    // content is generated exactly as before)
-    maybePlaceHavocCoreInChunk(cx, cy, dist) {
-        if (typeof this.havocCoresSpawned !== 'number') this.havocCoresSpawned = 0;
-        if (this.havocCoresSpawned >= HAVOC_CORE.count || dist < HAVOC_CORE.infMinDist) return null;
-        const rnd = this.infRng(cx, cy, 23);
-        if (rnd() >= HAVOC_CORE.infChance) return null;
-        const t = this.infOpenTile(rnd, cx, cy, 4);
-        if (!t) return null;
-        const rec = this.createSpecialItem('havoc_core');
-        const ent = this.spawnItemOnGround(rec, t.c * TILE_SIZE + 16, t.r * TILE_SIZE + 16);
-        if (!ent) { this.specialItems = this.specialItems.filter(q => q !== rec); return null; }
-        this.havocCoresSpawned++;
-        return ent;
-    },
 
     // a battalion order takes one core out of HQ storage (null = none there)
     takeHavocCore() {

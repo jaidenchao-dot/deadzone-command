@@ -356,7 +356,7 @@ defineGameMethods({
         if (!w || w.id !== target.id) ent._matWatch = { id: target.id, best: d, at: now };
         else if (d < w.best - 24) { w.best = d; w.at = now; }
         else if (now - w.at > 12 && onStuck) { ent._matWatch = null; onStuck(); return; }
-        if (target.category === 'building' && d < 700 && !this.infinite) {
+        if (target.category === 'building' && d < 700) {
             const spot = this.engineerWorkSpot(ent, target);
             if (spot) { this.moveEntityToward(ent, spot.x, spot.y, dt); return; }
         }
@@ -582,10 +582,20 @@ defineGameMethods({
     },
 
     // ================================================================== Resource Mode trucks ====================
-    toggleCargoMode(trucks) {
+    toggleCargoMode(trucks, confirmed) {
         const list = (trucks || []).filter(t => t && t.supply && t.faction === 'player');
         if (!list.length) return;
         const toRes = list.some(t => t.cargoMode !== 'resource');
+        // V14 (cargo warning): Scrap / Oil still aboard no longer blocks the switch back — ask, then destroy it
+        if (!toRes && !confirmed) {
+            const loss = this.cargoLossLines(this.cargoLossTally(list, { res: true }));
+            if (loss.length) {
+                const ids = list.map(t => t.id);
+                this.confirmCargoLoss(list.length === 1 ? `Return ${list[0].name} to Supply mode?` : `Return ${list.length} trucks to Supply mode?`,
+                    'switch', loss, () => this.toggleCargoMode(ids.map(id => this.getEntityById(id)).filter(Boolean), true));
+                return;
+            }
+        }
         let n = 0, refused = 0;
         for (const t of list) {
             if (toRes) {
@@ -598,7 +608,10 @@ defineGameMethods({
                 if (!t.resMix) t.resMix = 'both';
                 n++;
             } else {
-                if (this.truckResLoad(t) >= 0.5) { refused++; continue; }
+                if (this.truckResLoad(t) >= 0.5) {
+                    if (!confirmed) { refused++; continue; }
+                    this.discardCargo(t, { res: true });   // V14 (cargo warning): the player confirmed
+                }
                 if (t.state === 'resload' || t.state === 'resunload' || t.state === 'respickup') { t.state = 'idle'; t.targetId = null; }
                 t.cargoMode = 'supply';
                 if (t.res) { t.res.scrap = 0; t.res.fuel = 0; }

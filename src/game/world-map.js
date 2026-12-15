@@ -4,11 +4,7 @@ defineGameMethods({
     // ========================================================================
     // UPDATE 2: SURVIVOR POCKETS, ARMED OUTPOSTS, MERC TERRITORIES & INTEL
     // ========================================================================
-    // Update 7: spawn check that also accepts not-yet-loaded ground in Infinite Map Mode
-    isSpawnableTile(c, r) {
-        if (this.isTileOpen(c, r)) return true;
-        return !!this.infinite && (!this.blockedGrid[r] || this.blockedGrid[r][c] === undefined);
-    },
+    isSpawnableTile(c, r) { return this.isTileOpen(c, r); },
 
     isTileOpen(c, r) {
         return !!(this.blockedGrid[r] && this.blockedGrid[r][c] === false);
@@ -352,14 +348,12 @@ defineGameMethods({
     },
 
     getDistrictAtWorld(wx, wy) {
-        if (this.infinite) { const S = 2 * INF_CHUNK * TILE_SIZE; return (this._districtIndex && this._districtIndex.get('s_' + Math.floor(wx / S) + '_' + Math.floor(wy / S))) || null; }
         const c = Math.floor(wx / TILE_SIZE);
         const r = Math.floor(wy / TILE_SIZE);
         return this.districts.find(d => c >= d.c1 && c <= d.c2 && r >= d.r1 && r <= d.r2) || null;
     },
 
     updateDistrictStates(silent = false) {
-        if (this.infinite) return this.updateDistrictStatesInfinite(silent);
         let changed = false;
 
         for (const d of this.districts) {

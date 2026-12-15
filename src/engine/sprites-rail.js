@@ -148,12 +148,32 @@ function initSpritesRail() {
         r(ctx, 11, 7, 10, 8, '#2b2a16'); r(ctx, 12, 8, 8, 6, '#f4bb35');
         r(ctx, 13, 9, 2, 4, '#2b2a16'); r(ctx, 17, 9, 2, 4, '#2b2a16');      // ammo crates marking
     });
+    // V14 (track layer): self-propelled track-laying car — yellow work body, rear cab, stacked rails amidships, a
+    // gantry crane at the front that lowers rail sections onto the next tile (the arm is animated by rail-layer.js)
+    RAIL_SPR.tracklayer = createPixelCanvas(32, 22, (ctx) => {
+        bogies(ctx);
+        plate(ctx, 2, 3, 27, 16, '#c99216', 0.24);
+        ctx.fillStyle = '#1c1f24'; for (let y = 3; y < 19; y += 4) ctx.fillRect(2, y, 2, 2);   // hazard stripes at the rear
+        plate(ctx, 3, 5, 7, 12, '#a87810', 0.22);                                             // rear cab
+        r(ctx, 4, 6, 2, 10, '#1c2530'); r(ctx, 4, 7, 1, 3, '#62d6e6');
+        r(ctx, 7, 4, 2, 2, '#ff9b42'); r(ctx, 7, 16, 2, 2, '#ff9b42');                        // beacons
+        // stacked rails + sleepers amidships
+        r(ctx, 11, 5, 11, 12, '#3a3f45');
+        ctx.fillStyle = '#6b4b2a'; for (let x = 12; x < 22; x += 3) ctx.fillRect(x, 6, 2, 10);
+        ctx.fillStyle = '#b8c0c8'; ctx.fillRect(11, 7, 11, 1); ctx.fillRect(11, 14, 11, 1);
+        ctx.fillStyle = '#8b949e'; ctx.fillRect(11, 9, 11, 1); ctx.fillRect(11, 12, 11, 1);
+        // front gantry crane (two legs + beam)
+        r(ctx, 23, 3, 2, 16, '#30363d'); r(ctx, 27, 3, 2, 16, '#30363d');
+        r(ctx, 23, 3, 8, 2, '#484f58'); r(ctx, 23, 17, 8, 2, '#484f58');
+        r(ctx, 29, 6, 2, 10, '#f4bb35'); r(ctx, 30, 10, 2, 2, '#1c1f24');
+        r(ctx, 31, 6, 1, 2, '#fff2a8'); r(ctx, 31, 14, 1, 2, '#fff2a8');                      // work lights
+    });
     // portraits / blueprint art (bld_<type>) and car aliases for the selection card
     const wrap = (spr, w, h) => createPixelCanvas(w, h, (ctx) => { ctx.drawImage(spr, Math.floor((w - spr.width) / 2), Math.floor((h - spr.height) / 2)); });
     SpriteBank.bld_rail = railTrackSprite(10);
     SpriteBank.bld_station = createPixelCanvas(96, 32, (ctx) => { ctx.drawImage(RAIL_SPR.plat_h, 0, 0); ctx.drawImage(RAIL_SPR.plat_h, 32, 0); ctx.drawImage(RAIL_SPR.plat_h, 64, 0); });
     SpriteBank.bld_station_ext = RAIL_SPR.plat_ext_h;
-    for (const k of ['locomotive', 'car_res', 'car_unit', 'car_ammo']) { SpriteBank['bld_' + k] = wrap(RAIL_SPR[k], 32, 32); SpriteBank[k] = SpriteBank['bld_' + k]; }
+    for (const k of ['locomotive', 'car_res', 'car_unit', 'car_ammo', 'tracklayer']) { SpriteBank['bld_' + k] = wrap(RAIL_SPR[k], 32, 32); SpriteBank[k] = SpriteBank['bld_' + k]; }   // V14 (track layer): + tracklayer
     SpriteBank.bld_stationmgr = createPixelCanvas(64, 64, (ctx) => {
         r(ctx, 2, 2, 60, 60, '#14191f'); r(ctx, 4, 4, 56, 56, '#3b3f44');
         plate(ctx, 8, 8, 34, 28, '#5b6470', 0.2);                             // operations block
@@ -197,6 +217,14 @@ function initSpritesRail() {
         rail_unload: { cat: 'vehicle', draw: P => { car(P, 1, 2, 'O', 14); P.r(7, 9, 2, 5, 'G'); P.line(5, 12, 8, 15, 'G'); P.line(10, 12, 8, 15, 'G'); } },
         rail_dir: { cat: 'control', draw: P => { trackIcon(P, 10); P.r(2, 3, 9, 3, 'G'); P.line(10, 1, 13, 4, 'G'); P.line(13, 4, 10, 7, 'G'); } },
         rail_config: { cat: 'support', draw: P => { P.disc(8, 8, 6, 's', 'S'); P.disc(8, 8, 2.5, 'k', 'k'); for (const [x, y] of [[7, 0], [7, 14], [0, 7], [14, 7]]) P.r(x, y, 2, 2, 's'); } },
-        rail_back: { cat: 'control', draw: P => { P.r(5, 6, 10, 4, 'w'); P.line(1, 8, 6, 3, 'w'); P.line(1, 8, 6, 13, 'w'); P.line(2, 8, 6, 4, 'w'); P.line(2, 8, 6, 12, 'w'); } }
+        rail_back: { cat: 'control', draw: P => { P.r(5, 6, 10, 4, 'w'); P.line(1, 8, 6, 3, 'w'); P.line(1, 8, 6, 13, 'w'); P.line(2, 8, 6, 4, 'w'); P.line(2, 8, 6, 12, 'w'); } },
+        // V14 (track layer): the Track Layer Train, LAY RAILROAD, rail resupply and its auto-resupply switch, the Chinook rail mode
+        b_tracklayer: { cat: 'build', draw: P => { car(P, 0, 7, 'y', 12); P.r(1, 8, 3, 3, 'k'); P.r(5, 5, 6, 2, 'g'); P.r(5, 4, 6, 1, 'w'); P.r(12, 3, 1, 9, 's'); P.r(15, 3, 1, 9, 's'); P.r(12, 3, 4, 1, 'S'); P.p(14, 4, 'y'); } },
+        lay_rail: { cat: 'build', draw: P => { trackIcon(P, 10); P.r(2, 1, 12, 2, 'g'); P.r(2, 1, 12, 1, 'w'); P.line(8, 3, 8, 7, 's'); P.line(6, 6, 8, 8, 'y'); P.line(10, 6, 8, 8, 'y'); } },
+        rail_resupply: { cat: 'support', draw: P => { for (let y = 2; y < 12; y += 3) { P.r(1, y, 10, 1, 'g'); P.r(1, y + 1, 10, 1, 'S'); } P.disc(12, 11, 3.5, 'y', 'Y'); P.r(11, 9, 2, 5, 'k'); P.r(10, 10, 4, 1, 'k'); P.r(10, 12, 4, 1, 'k'); } },
+        auto_rails_on: { cat: 'support', draw: P => { for (let y = 3; y < 12; y += 3) P.r(1, y, 9, 1, 'g'); P.disc(12, 8, 3.5, 'G', 'E'); P.line(10, 8, 11, 10, 'k'); P.line(11, 10, 14, 6, 'k'); } },
+        auto_rails_off: { cat: 'support', draw: P => { for (let y = 3; y < 12; y += 3) P.r(1, y, 9, 1, 'S'); P.disc(12, 8, 3.5, 'r', 'R'); P.line(10, 6, 13, 9, 'w'); P.line(13, 6, 10, 9, 'w'); } },
+        heli_rail_mode: { cat: 'vehicle', draw: P => { P.r(2, 3, 11, 4, 'O'); P.r(0, 1, 16, 1, 'S'); P.r(7, 1, 1, 2, 'S'); P.line(5, 7, 4, 11, 's'); P.line(10, 7, 11, 11, 's'); P.r(2, 11, 12, 1, 'g'); P.r(2, 13, 12, 1, 'g'); for (let x = 3; x < 14; x += 3) P.r(x, 11, 1, 3, 'n'); } },
+        heli_supply_mode: { cat: 'vehicle', draw: P => { P.r(2, 3, 11, 4, 'O'); P.r(0, 1, 16, 1, 'S'); P.r(7, 1, 1, 2, 'S'); P.line(5, 7, 5, 10, 's'); P.line(10, 7, 10, 10, 's'); P.r(4, 10, 8, 5, 'h'); P.r(4, 12, 8, 1, 'y'); } }
     });
 }

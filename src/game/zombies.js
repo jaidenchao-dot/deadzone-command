@@ -302,16 +302,10 @@ defineGameMethods({
             const activeZombies = this.zombieCount !== undefined ? this.zombieCount : this.entities.filter(e => e.category === 'zombie').length;
             // Update 4: hives birth a burst of up to 10 infected per cycle (10x), refilling the city up to a 10x cap
             const burst = Math.max(0, Math.min(ZOMBIE_POP_MULT, HIVE_POP_CAP - activeZombies));
-            const sleepRec = (this.infinite && !this.isActivePos(hive.x, hive.y)) ? this.chunks.get(this.chunkKeyAt(hive.x, hive.y)) : null;
             for (let bi = 0; bi < burst; bi++) {
                 const ang = Math.random() * Math.PI * 2;
                 const sx = hive.x + Math.cos(ang) * (hive.radius + 16);
                 const sy = hive.y + Math.sin(ang) * (hive.radius + 16);
-                if (sleepRec) {
-                    const pool0 = hive.spawnPool || ['walker', 'runner'];
-                    if (sleepRec.frozen.length < Math.round(320 * Math.max(0.2, ZOMBIE_POP_MULT / 10))) sleepRec.frozen.push([pool0[Math.floor(Math.random() * pool0.length)], Math.round(sx), Math.round(sy), 0]);
-                    continue;
-                }
                 const tc = Math.floor(sx / TILE_SIZE);
                 const tr = Math.floor(sy / TILE_SIZE);
                 if (this.blockedGrid[tr] && !this.blockedGrid[tr][tc]) {

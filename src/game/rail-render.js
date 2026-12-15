@@ -102,16 +102,19 @@ defineGameMethods({
                 ctx.fillRect(-14, -9, 30, 20);
                 if (spr) ctx.drawImage(spr, -16, -11);
                 if (c.ruined) ctx.drawImage(ruinOverlay(32, 22, c.id), -16, -11);   // V14 (world update): damaged car of the old base
+                if (c.wrecked || c.hp < c.maxHp * 0.7 || this.elapsedTime - (c._hitT || -9) < 0.12) this.drawTrainDamage(ctx, c);   // V14 (train damage)
                 if (c.type === 'car_unit') this.drawRailPassengers(ctx, c);           // V14 (world update): the troops / vehicle aboard
+                if (c.type === 'tracklayer') this.drawTrackLayerLoad(ctx, c);         // V14 (track layer): rail stack + working gantry
                 if (sel) { ctx.strokeStyle = t.valid ? '#3fb950' : '#ffa657'; ctx.lineWidth = 1.5; ctx.strokeRect(-16, -11, 32, 22); }
                 ctx.restore();
-                if (c.hp < c.maxHp) this.renderHealthBar(ctx, c.x, c.y - 16, 26, c.hp, c.maxHp, c.ruined ? '#ffa657' : '#3fb950');   // V14 fix: the bar's real signature
+                if (c.layP) this.drawTrackLayFx(ctx, c);
+                if (c.hp < c.maxHp) this.renderHealthBar(ctx, c.x, c.y - 16, 26, c.hp, c.maxHp, c.wrecked ? '#ff4d3a' : (c.ruined ? '#ffa657' : (c.hp < c.maxHp * 0.4 ? '#ff7b72' : '#3fb950')));   // V14 fix: the bar's real signature
             }
             if (sel && cars.length && (this.cam.zoom || 1) >= 0.6) {
                 const h = cars[0];
                 ctx.font = 'bold 11px VT323, monospace';
                 ctx.fillStyle = t.valid ? '#f2cc60' : '#ffa657';
-                ctx.fillText(t.name + (t.valid ? '' : (cars.some(c => c.ruined) ? ' (DAMAGED)' : ' (INCOMPLETE)')), h.x - 20, h.y - 18);
+                ctx.fillText(t.name + (t.valid ? '' : (cars.some(c => c.wrecked) ? ' (WRECKED)' : (cars.some(c => c.ruined) ? ' (DAMAGED)' : ' (INCOMPLETE)'))), h.x - 20, h.y - 18);
             }
         }
         this.renderRailBoardFx(ctx);   // V14 (world update): soldiers stepping onto a car

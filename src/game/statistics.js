@@ -83,13 +83,8 @@ defineGameMethods({
         if (d > 0 && d <= 0.25) this.stats.time += d;
     },
 
-    // share of the map explored (standard map: tiles ever seen; infinite map: explored chunks, no total)
+    // share of the map explored (tiles ever seen)
     exploredShare() {
-        if (this.infinite) {
-            let n = 0;
-            if (this.chunks) for (const rec of this.chunks.values()) if (rec.gen) n++;
-            return { chunks: n };
-        }
         const key = (this._fogVer || 0) + ':' + Math.floor((this.elapsedTime || 0) / 5);
         if (this._exploreCache && this._exploreCache.key === key) return this._exploreCache.v;
         let seen = 0, total = 0;
@@ -152,8 +147,8 @@ defineGameMethods({
                 ['Resources Transported', n(S.resTransported)]
             ] },
             { key: 'exploration', title: 'EXPLORATION', icon: 'tacmap', rows: [
-                this.infinite ? ['Sectors Explored', n(ex.chunks)] : ['City Explored', `${(ex.pct || 0).toFixed(1)}%`],
-                ['Districts Secured', `${n(reclaimed)}${districts.length && !this.infinite ? ' / ' + districts.length : ''}`],
+                ['City Explored', `${(ex.pct || 0).toFixed(1)}%`],
+                ['Districts Secured', `${n(reclaimed)}${districts.length ? ' / ' + districts.length : ''}`],
                 ['Survivors Rescued', n(this.survivorsRescued)]
             ] }
         ];
@@ -176,6 +171,8 @@ defineGameMethods({
         if (this.tacOpen) this.closeTacticalMap();
         if (this.techOpen) this.closeTechTree(true);
         if (this.logsOpen) this.closeDataLogs(true);
+        if (this.railnetOpen) this.closeRailNet(true);   // V14
+        if (this.guideOpen) this.closeGuidebook(true);
         this.cancelPendingAction();
         WASD_CODES.forEach(k => { this.keys[k] = false; });
         ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].forEach(k => { this.keys[k] = false; });

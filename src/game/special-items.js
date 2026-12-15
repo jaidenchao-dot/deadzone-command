@@ -150,8 +150,7 @@ defineGameMethods({
         return true;
     },
 
-    // A-10 Airstrike Flares next to the hive nearest the starting HQ (standard map at start; infinite map when the
-    // first hive is generated). `hive` optional: the hive to use.
+    // A-10 Airstrike Flares next to the hive nearest the starting HQ (at the start). `hive` optional: the hive to use.
     grantAirstrikeFlares(hive = null) {
         if (this._flaresPlaced) return 0;
         const hq = this.getHqEntity();

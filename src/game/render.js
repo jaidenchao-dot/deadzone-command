@@ -47,14 +47,8 @@ defineGameMethods({
                 const tile = this.terrain[r][c];
                 const px = c * TILE_SIZE;
                 const py = r * TILE_SIZE;
-                // Update 7: loaded chunks outside the render ring draw as flat low-detail ground
-                if (this.infinite && !this.renderChunks.has(this.chunkKey(Math.floor(c / INF_CHUNK), Math.floor(r / INF_CHUNK)))) {
-                    ctx.fillStyle = INF_LOWDETAIL[tile] || '#20252c';
-                    ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-                    continue;
-                }
                 // V11.1: the designed island carries per-tile render metadata (lane markings, deck direction)
-                const meta = (!this.infinite && this.layout.meta) ? this.layout.meta[r * MAP_COLS + c] : -1;
+                const meta = this.layout.meta ? this.layout.meta[r * MAP_COLS + c] : -1;
                 // V13: 9 variants per ground type (brightness tone from smooth noise × detail layout from a hash) so the
                 // city never shows one repeated tile; mainland / checkpoint keep their own art
                 const vkey = tile === 'bridge' ? (meta === NYC_META.deckV ? 'bridge_v' : 'bridge_h') : tile;
@@ -134,8 +128,8 @@ defineGameMethods({
                     }
                 } else if (tile === 'road') {
                     // Avenue centerlines & intersection crosswalk stripes
-                    const isAvCenter = this.infinite ? (c % INF_CHUNK === 1) : this.layout.avenueCenters.includes(c);
-                    const isStCenter = this.infinite ? (r % INF_CHUNK === 1) : this.layout.streetCenters.includes(r);
+                    const isAvCenter = this.layout.avenueCenters.includes(c);
+                    const isStCenter = this.layout.streetCenters.includes(r);
                     if (isAvCenter && !isStCenter && r % 2 === 0) {
                         ctx.fillStyle = this.laneMarkColor(c, r, 0.45);
                         ctx.fillRect(px + 14, py + 4, 2, 10);
@@ -251,7 +245,6 @@ defineGameMethods({
             const tc = Math.floor(prop.x / TILE_SIZE);
             const tr = Math.floor(prop.y / TILE_SIZE);
             if (!this.fog[tr] || (!this.fog[tr][tc] && !(reveal && this.fog[tr][tc] !== undefined))) continue;
-            if (this.infinite && !this.renderChunks.has(prop._ck)) continue;
             const spr = SpriteBank['prop_' + prop.type];
             if (!spr) continue;
             ctx.save();
@@ -271,13 +264,7 @@ defineGameMethods({
                 }
             }
             if (!anyExplored) continue;
-            if (this.infinite && !this.renderChunks.has(b._ck)) {
-                // Update 7: low-detail building block beyond the render ring (V13: only the sections still standing)
-                ctx.fillStyle = b.roofCol;
-                if (b.cells) this.forEachStandingRun(b, (c, r, w, h) => ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, w * TILE_SIZE, h * TILE_SIZE));
-                else ctx.fillRect(b.x, b.y, b.pxW, b.pxH);
-                continue;
-            }
+
             // V13: detailed facades / roofs, weathering and localised damage, painted once into a cached canvas
             this.renderCityStructure(ctx, b, z);
         }
@@ -403,6 +390,7 @@ defineGameMethods({
 
         // V13: continuous flamethrower streams (render-only; the damage is the invisible flame rounds above)
         this.renderRailSignals(ctx);   // V14: signal posts & aspects above the trains
+        this.renderTrackLayAir(ctx);   // V14 (track layer): Chinook rail bundles / sections being lowered, planned routes
         this.renderFlameStreams(ctx);
 
         // V11.7: laser beams & burning enemies (Laser Turret)

@@ -21,9 +21,9 @@ const SURV_V14 = {
     compoundR: 3,             // Chebyshev radius of the compound perimeter (tiles)
     threatR: 380,             // a compound notices threats inside this radius
     thinkT: 0.5,
-    roof: { std: 4, chunkChance: 0.05, min: 2, max: 4, contactR: 120, minHq: 1300, spacing: 900, flareEvery: 7 },
+    roof: { std: 4, min: 2, max: 4, contactR: 120, minHq: 1300, spacing: 900, flareEvery: 7 },
     roam: {
-        civCap: 3, milCap: 2, infCivCap: 4, infMilCap: 3,
+        civCap: 3, milCap: 2,
         firstAt: 90, spawnEvery: 160,
         civMin: 2, civMax: 6, milMin: 3, milMax: 7,
         civSight: 290, campGap: 900, milSight: 320,        // limited perception (px)
@@ -331,7 +331,7 @@ defineGameMethods({
     roamById(id) { return this.roamGroups.find(g => g.id === id) || null; },
     roamCaps() {
         const R = SURV_V14.roam;
-        return this.infinite ? { civ: R.infCivCap, militia: R.infMilCap } : { civ: R.civCap, militia: R.milCap };
+        return { civ: R.civCap, militia: R.milCap };
     },
     nearPlayerBase(x, y, r) {
         let near = false;
@@ -358,19 +358,8 @@ defineGameMethods({
     findRoamSpawnTile(kind = 'civ') {
         const T = TILE_SIZE;
         for (let k = 0; k < 120; k++) {
-            let c, r;
-            if (this.infinite) {
-                const anchors = this.entities.filter(e => e.faction === 'player' && (e.category === 'unit' || e.type === 'hq'));
-                const a = anchors[Math.floor(Math.random() * anchors.length)];
-                if (!a) return null;
-                const ang = Math.random() * Math.PI * 2, d = 1400 + Math.random() * 1200;
-                c = Math.floor((a.x + Math.cos(ang) * d) / T); r = Math.floor((a.y + Math.sin(ang) * d) / T);
-                if (!this.blockedGrid[r] || this.blockedGrid[r][c] === undefined) continue;
-                if (this.isWorldPointVisible(c * T + 16, r * T + 16, true)) continue;   // real fog (the No-Fog cheat is display only)
-            } else {
-                c = 2 + Math.floor(Math.random() * (MAP_COLS - 4)); r = 2 + Math.floor(Math.random() * (MAP_ROWS - 4));
-            }
-            if (!this.roamTileOk(c, r, { unseen: !this.infinite, hqMin: SURV_V14.roam.minHq })) continue;
+            const c = 2 + Math.floor(Math.random() * (MAP_COLS - 4)), r = 2 + Math.floor(Math.random() * (MAP_ROWS - 4));
+            if (!this.roamTileOk(c, r, { unseen: true, hqMin: SURV_V14.roam.minHq })) continue;
             // people survive out there only where the street is (nearly) clear of the infected
             if (this.zombiesNear(c * T + 16, r * T + 16, kind === 'civ' ? 620 : 520, kind === 'civ' ? 0 : 2)) continue;
             // ...and not under the guns of a mercenary camp
@@ -428,7 +417,7 @@ defineGameMethods({
         if (!g.memberIds.length) return false;
         if (!g.memberIds.includes(g.leaderId)) g.leaderId = g.memberIds[0];
         const leader = this.getEntityById(g.leaderId);
-        if (this.infinite && !this.isActivePos(leader.x, leader.y)) return true;   // frozen with the chunk (LOD)
+
         if (!g.discovered && this.isEntityVisible(leader)) {
             g.discovered = true;
             this.showRadio(g.kind === 'civ'
@@ -528,7 +517,7 @@ defineGameMethods({
         const sb = this.startBase;
         const drop = new Set();
         for (const e of this.entities) {
-            if (e.oldBase || e.roofCampId || e.rgroup || (sb && e.id === sb.depotId)) drop.add(e);
+            if (e.oldBase || e.roofCampId || e.rgroup || e.captive || (e.category === 'mercstruct' && e.type === 'mpen') || (sb && e.id === sb.depotId)) drop.add(e);   // V14 (prisoners): + captives & pens
             else if (e.campId && this.isSettlement(this.mercCamps.find(c => c.id === e.campId))) drop.add(e);
         }
         if (sb && sb.trainId) this.trains = this.trains.filter(t => t.id !== sb.trainId);
@@ -548,24 +537,13 @@ defineGameMethods({
     // new standard game: rooftop camps, the first roaming groups, mercenary settlements (merc-settlements.js)
     populateWorldEncounters() {
         this.worldEnc = { v: 1, nextRoamAt: SURV_V14.roam.firstAt, nextOutpostAt: MERC_V14.outpostFirst };
-        if (!this.infinite) {
-            this.gridBuilt = false;
-            this.buildSpatialGrid();   // placement checks query the spatial grid: it must hold the freshly generated world
-            this.placeRoofCampsStandard(SURV_V14.roof.std);
-            for (let k = 0; k < 2; k++) this.spawnRoamGroup('civ', this.findRoamSpawnTile('civ'));
-            this.spawnRoamGroup('militia', this.findRoamSpawnTile('militia'));
-            this.placeMercSettlementsStandard();
-        }
-    },
-    // infinite chunks: occasionally a rooftop camp on one of the chunk's intact buildings (+ settlements)
-    genChunkEncounters(cx, cy, rnd, dist, district) {
-        if (dist >= 1 && rnd() < SURV_V14.roof.chunkChance) {
-            const N = INF_CHUNK, list = [];
-            for (const b of this.cityStructures) if (Math.floor(b.c / N) === cx && Math.floor(b.r / N) === cy && this.roofCampSiteOk(b)) list.push(b);
-            if (list.length) this.createRoofCamp(list[Math.floor(rnd() * list.length)], rnd);
-        }
-        this.buildSpatialGrid();
-        this.genChunkMercSettlement(cx, cy, rnd, dist, district);
+        this.gridBuilt = false;
+        this.buildSpatialGrid();   // placement checks query the spatial grid: it must hold the freshly generated world
+        this.placeRoofCampsStandard(SURV_V14.roof.std);
+        for (let k = 0; k < 2; k++) this.spawnRoamGroup('civ', this.findRoamSpawnTile('civ'));
+        this.spawnRoamGroup('militia', this.findRoamSpawnTile('militia'));
+        this.placeMercSettlementsStandard();
+        this.stockMercPrisoners();   // V14 (prisoners): captive survivors in every mercenary site of the new game
     },
     updateWorldEncounters(dt) {
         if (!this.worldEnc) this.worldEnc = { v: 1, nextRoamAt: this.elapsedTime + SURV_V14.roam.firstAt, nextOutpostAt: this.elapsedTime + MERC_V14.outpostFirst };
@@ -574,6 +552,7 @@ defineGameMethods({
         if (this._encT <= 0) {
             this._encT = SURV_V14.roam.thinkT;
             this.updateRoofCamps();
+            this.updateMercPrisoners();   // V14 (prisoners)
             for (let i = this.roamGroups.length - 1; i >= 0; i--) if (!this.roamThink(this.roamGroups[i])) this.roamGroups.splice(i, 1);
         }
         if (this.elapsedTime >= W.nextRoamAt) {

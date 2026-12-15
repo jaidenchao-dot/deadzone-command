@@ -167,9 +167,9 @@ await run('Section 2: Control Panel dropdown', {}, `
     cb.click();
     const items = [...menu.querySelectorAll('.cp-item')];
     o['clicking it opens the dropdown'] = shown(menu) && g.cpOpen === true && cb.getAttribute('aria-expanded') === 'true';
-    // V13: the dropdown now lists exactly four screens (Data Logs, then Statistics added by later V13 updates)
-    o['it lists exactly Tactical Map, Tech Tree (and, since V13, Data Logs and Statistics)'] = items.length === 4 && /TACTICAL MAP/.test(items[0].textContent) && /TECH TREE/.test(items[1].textContent) && /DATA LOGS/.test(items[2].textContent) && /STATISTICS/.test(items[3].textContent);
-    o['entries are on screen, clickable, compact and enabled'] = items.every(i => shown(i) && hits(i) && onScreen(R(i)) && !i.disabled && !i.classList.contains('disabled')) && R(menu).height < 180 && R(menu).width < 320;
+    // V13: Data Logs, then Statistics; V14 (guidebook update): Railway Network and Guidebook -> six screens
+    o['it lists exactly Tactical Map, Tech Tree (and, since V13 / V14, Data Logs, Statistics, Railway Network, Guidebook)'] = items.length === 6 && /TACTICAL MAP/.test(items[0].textContent) && /TECH TREE/.test(items[1].textContent) && /DATA LOGS/.test(items[2].textContent) && /STATISTICS/.test(items[3].textContent) && /RAILWAY NETWORK/.test(items[4].textContent) && /GUIDEBOOK/.test(items[5].textContent);
+    o['entries are on screen, clickable, compact and enabled'] = items.every(i => shown(i) && hits(i) && onScreen(R(i)) && !i.disabled && !i.classList.contains('disabled')) && R(menu).height < 270 && R(menu).width < 320;   // V14: six entries
     items[0].click();
     o['Tactical Map opens the Tactical Operations Map'] = g.tacOpen === true && $('tacmap-modal').style.display === 'flex';
     o['the dropdown closed and the button shows a screen is open'] = !shown(menu) && g.cpOpen === false && cb.classList.contains('active-tac');
@@ -209,11 +209,11 @@ await run('Section 2: Control Panel dropdown', {}, `
     CONTROL_PANEL_ENTRIES.push({ key: '__test', label: 'TEST SCREEN', icon: 'ops_intel', desc: 'test', open: () => { opened++; }, isOpen: () => false });
     g.buildControlPanelMenu(); cb.click();
     const ti = menu.querySelector('.cp-item[data-entry="__test"]'); ti.click();
-    o['a new entry added to CONTROL_PANEL_ENTRIES appears and works (no handler duplication)'] = !!ti && opened === 1 && menu.querySelectorAll('.cp-item').length === 5;   // V13: 4 entries + the test one
+    o['a new entry added to CONTROL_PANEL_ENTRIES appears and works (no handler duplication)'] = !!ti && opened === 1 && menu.querySelectorAll('.cp-item').length === 7;   // V14: 6 entries + the test one
     CONTROL_PANEL_ENTRIES.pop(); g.buildControlPanelMenu();
     o['save / load'] = saveLoad() === true;
     cb.click();
-    o['after a load the menu is the same (4 entries since V13) and opens once per click'] = g.cpOpen === true && menu.querySelectorAll('.cp-item').length === 4;
+    o['after a load the menu is the same (6 entries since V14) and opens once per click'] = g.cpOpen === true && menu.querySelectorAll('.cp-item').length === 6;
     menu.querySelectorAll('.cp-item')[0].click();
     o['and still opens the Tactical Map'] = g.tacOpen === true; g.closeTacticalMap();
     o['the dropdown state is not saved'] = !('cpOpen' in JSON.parse(JSON.stringify(g.serializeGame().state || {})));
@@ -233,7 +233,7 @@ await run('Section 3: New York only (map selection) & old saves', {}, `
     const txt = $('map-cards').textContent;
     o['the CITY MAP tab offers only the New York map'] = cards.length === 1 && /Manhattan/.test(txt) && !/Brooklyn|Chicago/.test(txt) && cards[0].classList.contains('selected');
     o['no empty placeholders in the list'] = [...cards].every(c => c.querySelector('canvas') && c.textContent.trim().length > 10);
-    o['Standard / Infinite mode choice is still there'] = document.querySelectorAll('.mode-btn').length === 2;
+    o['V14: the Infinite Map Mode choice is gone (New York standard map only)'] = document.querySelectorAll('.mode-btn').length === 0;
     o['no obsolete map names anywhere on the home screen'] = !/Brooklyn|Chicago/i.test($('start-modal').textContent.replace(/Brooklyn Bridge|Brooklyn Crossing/g, ''));
     localStorage.setItem('deadzone_settings', JSON.stringify(Object.assign({}, DEFAULT_SETTINGS, { mapId: 'chicago' })));
     o['a remembered Chicago choice falls back to New York'] = g.loadSettings().mapId === 'manhattan';
@@ -256,13 +256,7 @@ await run('Section 3: New York only (map selection) & old saves', {}, `
     g.closeHome();
 `);
 
-await run('Section 3b: Infinite Map Mode still works', { worldMode: 'infinite' }, `
-    o['infinite mode starts with the New York style'] = g.infinite === true && g.mapId === 'manhattan' && g.running === true;
-    step(2);
-    o['and runs'] = g.running === true;
-    o['save / load'] = saveLoad() === true;
-`);
-
+// V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).
 await run('Section 4: pixel-art action buttons & icons', {}, `
     const hq = g.getHqEntity(); clearAll(); g.surgeTimer = 1e9; g.cheats.infiniteResources = true;
     const mk = (t, dx, dy) => g.createBuilding(t, hq.x + dx, hq.y + dy, true);

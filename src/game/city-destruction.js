@@ -299,18 +299,8 @@ defineGameMethods({
 
     // local nav patch for one opened tile: its own value + vehicle clearance of the 3x3 around it
     structNavOpen(c, r) {
-        if (this.infinite) {
-            const N = INF_CHUNK;
-            const rt = this.chunkRT && this.chunkRT.get(this.chunkKey(Math.floor(c / N), Math.floor(r / N)));
-            if (!rt) return;
-            const li = (r % N) * N + (c % N);
-            rt.base[li] = 0;
-            rt.nb[li] = this.structureStampAt(c, r);
-            this._navLastK = null;
-        } else {
-            if (!this.navBlocked) return;
-            this.navBlocked[r * MAP_COLS + c] = this.structureStampAt(c, r);
-        }
+        if (!this.navBlocked) return;
+        this.navBlocked[r * MAP_COLS + c] = this.structureStampAt(c, r);
         for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) this.navRecalcClear(c + dc, r + dr);
         this.navVersion = (this.navVersion || 0) + 1;
     },
@@ -324,11 +314,7 @@ defineGameMethods({
             const v = this.navV(rr * MAP_COLS + cc);
             if (v === 1 || v === 3) { ok = false; break; }
         }
-        if (this.infinite) {
-            const N = INF_CHUNK;
-            const rt = this.chunkRT && this.chunkRT.get(this.chunkKey(Math.floor(c / N), Math.floor(r / N)));
-            if (rt) rt.cl[(r % N) * N + (c % N)] = ok ? 1 : 0;
-        } else if (this.navClear) this.navClear[r * MAP_COLS + c] = ok ? 1 : 0;
+        if (this.navClear) this.navClear[r * MAP_COLS + c] = ok ? 1 : 0;
     },
 
     // ------------------------------------------------------------------ persistence ------------------------
@@ -363,24 +349,12 @@ defineGameMethods({
     // standard map, after the save state is in place and BEFORE the nav grid is rebuilt from blockedGrid
     restoreStructDamage() {
         if (!this.structDamage || typeof this.structDamage !== 'object' || Array.isArray(this.structDamage)) this.structDamage = {};
-        if (this.infinite) return;   // chunks apply their own buildings' damage as they load
         for (const b of this.cityStructures) this.applyStructDamage(b);
         // a record that matches no building of this map (e.g. edited save) is dropped
         const keys = new Set(this.cityStructures.map(b => this.structKey(b)));
         for (const k of Object.keys(this.structDamage)) if (!keys.has(k)) delete this.structDamage[k];
     },
 
-    // Infinite Map Mode: called by loadChunk for its freshly generated buildings (nb / base = the chunk's nav arrays)
-    applyChunkStructDamage(rt) {
-        if (!this.structDamage) return;
-        const N = INF_CHUNK;
-        for (const b of rt.structs) {
-            for (const [tc, tr] of this.applyStructDamage(b)) {
-                const li = (tr - rt.cy * N) * N + (tc - rt.cx * N);
-                if (li >= 0 && li < N * N) { rt.nb[li] = 0; rt.base[li] = 0; }
-            }
-        }
-    },
 
     resetCityDestruction() {
         this.structDamage = {};

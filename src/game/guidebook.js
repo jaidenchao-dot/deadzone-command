@@ -1,0 +1,477 @@
+'use strict';
+// V14 (guidebook): GUIDEBOOK — the in-game manual (Control Panel → GUIDEBOOK; Q / Esc close).
+//
+// DATA-DRIVEN: GUIDE_CATEGORIES (id, label, colour) and GUIDE_ARTICLES ({ id, cat, title, summary, body }). A body is a
+// list of blocks: a plain string = a paragraph; { h } = a sub-heading; { steps: [...] } = a numbered tutorial;
+// { list: [...] } = bullet points; { tip } = a highlighted tip; { keys: [[key, text], ...] } = a hotkey table.
+// A new article = one object in GUIDE_ARTICLES (no code change). Text is set with textContent only.
+// Reading progress (optional): the ids of opened articles are remembered in localStorage (GUIDE_STORE) — it is a
+// preference of the player, not part of a save. The screen builds its DOM only while open (signature-gated).
+
+const GUIDE_STORE = 'dz_guide_read';
+
+const GUIDE_CATEGORIES = [
+    { id: 'start', label: 'GETTING STARTED', color: '#7ee787' },
+    { id: 'res', label: 'RESOURCE MANAGEMENT', color: '#f2cc60' },
+    { id: 'build', label: 'CONSTRUCTION & ENGINEERING', color: '#ffa657' },
+    { id: 'mil', label: 'MILITARY UNITS', color: '#79c0ff' },
+    { id: 'def', label: 'DEFENSIVE SYSTEMS', color: '#d2a8ff' },
+    { id: 'tac', label: 'TACTICAL OPERATIONS', color: '#ff7b72' },
+    { id: 'air', label: 'AIRCRAFT', color: '#a5d6ff' },
+    { id: 'havoc', label: 'HAVOC MARINES', color: '#ff9bce' },
+    { id: 'surv', label: 'SURVIVORS & MERCENARIES', color: '#e3b341' },
+    { id: 'rail', label: 'RAILROADS & TRAINS', color: '#56d4dd' }
+];
+
+const GUIDE_ARTICLES = [
+    // ---------------------------------------------------------------- GETTING STARTED
+    { id: 'start_overview', cat: 'start', title: 'Your First Minutes', summary: 'What you start with and what to do first.',
+      body: [
+        'You command the last organised force in a New York overrun by the infected. Your Command Center (HQ) stands at the Battery, the southern tip of Manhattan, inside a landing-zone compound. Around it lie the ruins of an older base: broken walls, an empty Resource Storage Depot and a damaged rail yard with one damaged train.',
+        { h: 'First steps' },
+        { steps: [
+            'Look around: W / A / S / D move the camera, the mouse wheel zooms. The minimap (top left) also moves the camera when clicked.',
+            'Select your starting squad (drag a box or click) and right-click to move. Right-click an enemy to attack.',
+            'Select a Combat Engineer and open its build menu on the right. Build a Resource Collector inside the HQ\'s storage range so Scrap starts flowing.',
+            'Repair the ruined walls of the old base: select an engineer and right-click a broken section (paid once at the repair price).',
+            'Train more troops at the Barracks (and later the Battalion HQ) and keep an eye on the radio messages.'
+        ] },
+        { tip: 'Space pauses the game. Q always cancels: first the pending action (placement, targeting), then the command, then the selection.' }
+      ] },
+    { id: 'start_controls', cat: 'start', title: 'Controls & Hotkeys', summary: 'Camera, selection, orders and the universal keys.',
+      body: [
+        { keys: [
+            ['W A S D', 'Camera only — never a command'],
+            ['Q', 'Cancel (pending action → command → selection); closes screens'],
+            ['Space', 'Pause / resume'],
+            ['Tab', 'Tactical Map'],
+            ['Shift + order', 'Queue the order after the current ones'],
+            ['Hold R', 'Rotate a formation, fire pattern, A-10 strip or carpet strip'],
+            ['X', 'Stop (cancels every action of the selection)'],
+            ['H', 'Hold position'],
+            ['P', 'Auto Pursue on / off (off by default)'],
+            ['V', 'Strict Targeting — only the chosen target'],
+            ['Ctrl + 1–6', 'Save a squad (1–6 recalls it)']
+        ] },
+        'Every command button on the right shows its hotkey on a keycap. Hover a button for its cost and description. The selection card (bottom left) is compact; DETAILS ▸ shows every readout.'
+      ] },
+    { id: 'start_panels', cat: 'start', title: 'The Interface', summary: 'Top bar, Control Panel, selection card and action panel.',
+      body: [
+        { list: [
+            'Top bar: Scrap and Oil as OWNED / TOTAL STORAGE CAPACITY, Command Population, the clock and the CONTROL PANEL button.',
+            'Control Panel: Tactical Map, Tech Tree, Data Logs, Statistics, Railway Network and this Guidebook.',
+            'Left column: minimap, formations (LINE / WEDGE / BOX), squads, intel buttons, save / load, and the selection card.',
+            'Right: the action panel with every command of the selection in two columns (it scrolls when there are many).'
+        ] },
+        { tip: 'Panels fold with their arrow buttons; the game remembers which ones you folded.' }
+      ] },
+
+    // ---------------------------------------------------------------- RESOURCES
+    { id: 'res_physical', cat: 'res', title: 'Physical Scrap & Oil', summary: 'Resources live in storage and only nearby buildings can spend them.',
+      body: [
+        'Scrap and Oil are physical. They are kept in the HQ\'s own store (1,500 Scrap / 600 Oil, range 16 tiles) and in Resource Storage Depots (engineer [F], 1,000 / 500, range 13 tiles; UPGRADE [U] to 2,000 / 1,000 and 4,000 / 2,000).',
+        'Storage nodes within range of each other form ONE network. A building can only spend from a network that covers it: production, research, repairs, airbase service and rations all pay locally.',
+        { h: 'Collectors' },
+        'Resource Collectors produce only into a connected network with room. Their card says STORAGE FULL or NO STORAGE CONNECTION when they stop.',
+        { h: 'Building outside coverage' },
+        'A structure placed outside every storage range is paid by ENGINEER DELIVERY: the nearest free engineer walks to a storage node (or a Resource Mode truck), takes exactly the price, and carries it to the site. The blueprint makes no progress until its materials arrive.',
+        { tip: 'Connecting or splitting networks never creates or destroys stock. A destroyed depot spills its contents as salvage that a Resource Mode truck can recover.' }
+      ] },
+    { id: 'res_trucks', cat: 'res', title: 'Supply Trucks & Resource Mode', summary: 'Ammunition, rations, fuel — and hauling Scrap / Oil.',
+      body: [
+        'Supply vehicles carry ammunition, rations and fuel. They resupply nearby troops automatically; RESUPPLY [E] hands out to everyone nearby, DIRECT RESUPPLY [J] drives to one unit, TRANSFER [F] moves cargo to another supply vehicle. The HQ restocks supply vehicles inside its resupply radius automatically (paid).',
+        'RESOURCE MODE [G] turns a truck into a Scrap / Oil hauler with its own hold: LOAD [L] at one storage node, UNLOAD [Y] at another, MIX [O] chooses the ratio. Supplies stay sealed aboard — nothing is converted. Switching back to SUPPLY MODE with Scrap / Oil still in the hold asks first: confirm and that cargo is destroyed, or cancel and unload it. Only Resource Mode trucks recover salvage (right-click it).'
+      ] },
+    { id: 'res_tutorial_depot', cat: 'res', title: 'Tutorial: Extend Your Storage Network', summary: 'Reach a distant build site without engineer deliveries.',
+      body: [
+        { steps: [
+            'Select a Combat Engineer and choose STORAGE DEPOT [F].',
+            'Place the depot so its range circle overlaps the range of the HQ or another depot (the overlay shows the links while placing).',
+            'Wait for the engineers to build it — it joins the network as soon as it is finished.',
+            'Placements inside the new range now show STORAGE CONNECTED and are paid directly.',
+            'Select the depot and UPGRADE [U] when you need more capacity.'
+        ] }
+      ] },
+
+    // ---------------------------------------------------------------- CONSTRUCTION
+    { id: 'build_engineers', cat: 'build', title: 'Engineers & Blueprints', summary: 'How construction, repair and dismantling work.',
+      body: [
+        'Every structure is placed as a blueprint. Combat Engineers within reach build it; several engineers work faster (with diminishing returns). Shift keeps placing; drags place rows of structures.',
+        'Engineers also repair, restore the ruins of the old base, and dismantle: DISMANTLE [X] (after a confirmation) marks a structure and engineers take it down on site for a 60% refund. Unfinished blueprints are cancelled at once.',
+        { tip: 'STOP [X] on an engineer keeps the progress of the site it was working on.' }
+      ] },
+    { id: 'build_walls', cat: 'build', title: 'Walls & Gates', summary: 'Solid fortifications, tiers and paid repairs.',
+      body: [
+        'Walls are solid for everyone and drag in straight or L-shaped lines. Infantry can climb onto a wall (two per section) for extra range and vision; turrets can be mounted on wall sections.',
+        'UPGRADE WALL [U] raises a section through three tiers (2,200 → 4,400 → 8,800 → 17,600 HP); gates share the system (3,200 → 25,600 HP).',
+        'REPAIR [Y] is paid and instant, but each section then has a 180-second cooldown, and repairs are refused while an enemy is within 160 px.'
+      ] },
+    { id: 'build_tech', cat: 'build', title: 'Technology Tree', summary: 'Research needs a finished Armory.',
+      body: [
+        'Open the Technology Tree from the Control Panel or from a selected Armory [T]. Columns are dependency depth; a node shows its cost and requirements. Researching needs a finished Armory and is paid from the Armory\'s storage network.'
+      ] },
+
+    // ---------------------------------------------------------------- MILITARY
+    { id: 'mil_infantry', cat: 'mil', title: 'Infantry & Vehicles', summary: 'Magazines, pursuit, targeting and turrets.',
+      body: [
+        'Every weapon has limited ammunition: the carried total, of which a magazine is loaded; reloading takes time. Supply vehicles and the HQ refill ammunition.',
+        'Auto Pursue [P] is OFF by default: units fight what comes into range but do not chase. Strict Targeting [V] keeps a unit on the target you chose.',
+        'Vehicle turrets rotate independently of the hull. Vehicles carry passengers (passengers bail out when the vehicle is destroyed).',
+        { tip: 'A soldier killed by the infected rises as a zombie — keep wounded troops away from the claws.' }
+      ] },
+    { id: 'mil_medical', cat: 'mil', title: 'Medics, Infection & Repairs', summary: 'Keeping troops and machines alive.',
+      body: [
+        'Infected soldiers turn after a timer unless a Medic or a Medic Tent cures them. The Medic Tent heals several patients at once (beds by tier) and holds 10 cures that recharge.',
+        'Mechanics repair vehicles; SET REPAIR ZONE [Z] keeps a mechanic working inside a zone.'
+      ] },
+
+    // ---------------------------------------------------------------- DEFENCE
+    { id: 'def_turrets', cat: 'def', title: 'Turrets & Specializations', summary: 'Normal, Minigun, Sniper, Laser.',
+      body: [
+        'A finished defence turret can be specialized once: NORMAL [N] (tougher, longer belt), MINIGUN [M] (bursts, weaker against heavy targets), SNIPER [K] (long range, pierces several enemies) or LASER [L] (instant beam that sets targets on fire).',
+        'Turrets mounted on walls cannot be hit by melee zombies — the infected claw the wall section under them.'
+      ] },
+    { id: 'def_artillery', cat: 'def', title: 'Howitzers', summary: 'Automatic defence, Hold Fire and Allow Friendly Fire.',
+      body: [
+        'A Howitzer automatically shells visible enemies within its local range (about 13 tiles). Its two switches are independent:',
+        { list: [
+            'HOLD FIRE [H]: ON = no automatic shots at all (Tactical-Map fire missions still fire).',
+            'FRIENDLY FIRE [Y]: OFF (default) = the battery skips any automatic shot whose expected blast area (splash + dispersion) would reach your troops, vehicles, train cars, allied survivors or structures. ON = it fires on any valid target even when friendlies are in the blast — faster, but risky.'
+        ] },
+        'Manual salvos [F] / barrages [G] and radio-directed fire missions are not affected by either switch. UPGRADE [U] improves shells, reload and accuracy; tier 2 adds a second barrel firing alternately.'
+      ] },
+
+    // ---------------------------------------------------------------- TACTICAL
+    { id: 'tac_radio', cat: 'tac', title: 'Radios & the Tactical Map', summary: 'Observers, coordinates and fire missions.',
+      body: [
+        'Radios are special items stored at the HQ (DEPLOY ITEM [K]). A soldier with an EQUIPPED Radio is a radio operator: anything inside his vision can be targeted by long-range fire.',
+        'The Tactical Map [Tab] shows HQ-relative coordinates, radio coverage, your fire-support assets and Operations Intelligence (sectors, survivors, mercenaries).',
+        { h: 'Calling a fire mission' },
+        { steps: [
+            'Open the Tactical Map [Tab] and select one or more batteries (or a Missile Silo).',
+            'Choose the mission: SINGLE SALVO, FIRE FOR EFFECT or CRUISE MISSILE, and a pattern (CONVERGE, SATURATE, LINE, COLUMN, RING — hold R to rotate the shaped ones).',
+            'Click coordinates inside radio coverage. The panel warns about friendly fire.',
+            'Confirm. The marker shows the impacts as they land.'
+        ] },
+        { tip: 'Only the centre of a pattern needs radio coverage. Tactical-Map missile strikes have no range limit inside the map.' }
+      ] },
+    { id: 'tac_items', cat: 'tac', title: 'Special Items & the A-10 Flare', summary: 'Pick up, equip, store, deploy.',
+      body: [
+        'Special items are unique: right-click one with a unit to pick it up, then EQUIP / UNEQUIP / DROP / STORE IN HQ from the selection card. Infantry carry two size points.',
+        'A-10 Airstrike Flares call a gun run along a strip (hold R to rotate it). Each flare is reusable with its own 60-second cooldown.'
+      ] },
+
+    // ---------------------------------------------------------------- AIRCRAFT
+    { id: 'air_basics', cat: 'air', title: 'Helicopters, Planes & the Airbase', summary: 'Flight, fuel, landing and servicing.',
+      body: [
+        'Helicopters take off by themselves when given a move order, hover, land [O], rappel troops and pick soldiers up by rope. Planes never hover — they orbit and make passes.',
+        'Aircraft burn fuel; an empty helicopter cannot take off. The Airbase stores 3 helicopters and 3 planes and services stored and landed aircraft (fuel, ammunition, repairs) — paid from its storage network.',
+        'Bombers carry a payload chosen at the Airbase (PAYLOAD [M]): Default, Napalm, Carpet (only at 16,000 m) or Atomic (confirmation every time). Altitude (RAISE [E] / LOWER [C]) trades vision for safety.'
+      ] },
+    { id: 'air_chinook', cat: 'air', title: 'Track Layer Chinook', summary: 'The Supply Chinook can lay railroad from the air.',
+      body: [
+        'A Supply Chinook can switch to TRACK MODE [Z] while LANDED at an Airbase. Supplies, ammunition, Scrap or Oil still aboard are never converted into rails: a warning lists what would be DESTROYED, so you can cancel and unload first. Passengers simply step off. Rails (up to 20) are bought from the Airbase\'s storage network at 12 Scrap each.',
+        'In Track mode the supply functions are off. See RAILROADS & TRAINS → Track Layer Chinook for laying track. SUPPLY MODE [Z] at an Airbase returns unused rails as Scrap.'
+      ] },
+
+    // ---------------------------------------------------------------- HAVOC
+    { id: 'havoc_overview', cat: 'havoc', title: 'HAVOC Marine Battalion', summary: 'Experimental super soldiers.',
+      body: [
+        'Research Project HAVOC (Tech Tree, needs the Armory) and bring a HAVOC Core back to the HQ — three are hidden in the city. A Battalion HQ then trains the ten-man HAVOC Marine Battalion [H] (the core is consumed).',
+        'Each Marine has 500 HP, a regenerating 200 HP energy belt, one stimulant, and role weapons that fire simultaneously: Commander, Combat Medic, two Bulwarks with handheld shields, Incinerator, Heavy Gunner, Demolitionist (OBLITERATION [O] calls every ready howitzer) and three Assault Marines.',
+        'A fallen Marine leaves a HAVOC Equipment Box with the whole suit; any ordinary soldier can pick it up and EQUIP HAVOC [I].'
+      ] },
+
+    // ---------------------------------------------------------------- SURVIVORS & MERCS
+    { id: 'surv_survivors', cat: 'surv', title: 'Survivors', summary: 'Shelters, compounds, rooftops and roaming groups.',
+      body: [
+        { list: [
+            'Locked shelters hold 5–10 civilians — open them with a unit.',
+            'Armed compounds defend themselves until your forces make contact; then the defenders join you.',
+            'Rooftop camps signal SOS: send infantry up the stairwell (right-click the building) to reach them.',
+            'Roaming civilians join on contact; militia patrols fight small groups but never join.'
+        ] },
+        'Rescued survivors become your units; RETURN TO HQ [R] grants their bonus (Command Pop, triage, collector output or a free rifleman).'
+      ] },
+    { id: 'surv_mercs', cat: 'surv', title: 'Mercenaries & Prisoners', summary: 'Outposts, fortresses, communities, raids — and captives.',
+      body: [
+        'Rogue mercenaries hold outposts, fortresses (level-2 walls, gun emplacements, barracks) and communities (level-3 walls, patrols, armoured cars). Destroying the stronghold / barracks stops reinforcements and raids and drops their stockpile. After 20 minutes of play, fortresses and communities raid your positions.',
+        { h: 'Freeing prisoners' },
+        'Mercenary sites hold captive survivors in prisoner pens: outposts a few, fortresses more, communities the most.',
+        { steps: [
+            'Find the pen (chain-link enclosure with a red padlock) inside the mercenary site — a radio message reports prisoners when it is spotted.',
+            'Clear the mercenaries around the pen (a pen does not open while a guard is within about 9 tiles).',
+            'Send any unit or vehicle to the pen: the gate opens and the captives join your command.',
+            'Or destroy the pen — the captives run free (blasts can hurt them).',
+            'Lead the freed survivors back with RETURN TO HQ [R] for their bonus.'
+        ] }
+      ] },
+
+    // ---------------------------------------------------------------- RAILROADS (most detailed)
+    { id: 'rail_overview', cat: 'rail', title: 'Railroads: Overview', summary: 'What trains do and the pieces you build.',
+      body: [
+        'Trains move Scrap, Oil, ammunition and troops between stations automatically. Everything is built by engineers: select a Combat Engineer → RAILROADS [E] opens the railway menu (BACK [B] or Q returns).',
+        { keys: [
+            ['TRACK [T]', '12 Scrap per tile — drag to lay a line; connects automatically'],
+            ['STATION [N]', 'Exactly 3 tiles of straight track; rotate with R'],
+            ['EXTENDER [E]', 'Lengthens a platform at its end (platform length = the longest train it serves)'],
+            ['STATION MGR [M]', 'One per station, touching its long side: loads / unloads through ITS storage network'],
+            ['TRAIN GATE [G]', 'A gate in a wall that opens for trains'],
+            ['RAIL SIGNAL [I] / CHAIN SIGNAL [C]', 'Split the line into blocks so several trains can share it'],
+            ['LOCOMOTIVE [L]', 'Two are needed per train — one at each end'],
+            ['RESOURCE / TROOP / AMMO CAR', 'Modules between the locomotives'],
+            ['TRACK LAYER [K]', 'Self-propelled car that lays track by itself (no locomotives)']
+        ] },
+        'Track never goes on water, bridge decks or the far shores, cannot cross structures, and is never a zombie target. It does not block ground movement.'
+      ] },
+    { id: 'rail_trains', cat: 'rail', title: 'Building a Train', summary: 'Locomotive + module(s) + locomotive.',
+      body: [
+        'A train is LOCOMOTIVE + at least one MODULE + LOCOMOTIVE. Place the pieces next to each other on finished straight track: each becomes a car when it is built and couples with the cars it touches. Two locomotives alone are incomplete.',
+        { list: [
+            'Resource car: 1,500 Scrap / 500 Oil (UPGRADE CARS [I] up to 4,500 / 1,500).',
+            'Ammunition car: 900 (up to 2,700) — supplies Station Managers and troops.',
+            'Troop car: 12 seats (HAVOC Marines take 2, vehicles take their transport size). Units board at a station by right-clicking the train while it waits there.'
+        ] },
+        'With Locomotive Fuel on (Settings), locomotives burn Oil and refuel at stations from network Oil; an empty train crawls at 30% power.'
+      ] },
+    { id: 'rail_schedule', cat: 'rail', title: 'Schedules & Station Rules', summary: 'Automatic operation.',
+      body: [
+        'Select a train → SCHEDULE [M]. Add stops, then for each stop choose LOAD / UNLOAD / NONE, a resource filter, unit unloading and a departure condition: FULL, EMPTY, TRANSFER DONE, TIME, AMOUNT or NOW, plus a maximum wait. Keep REPEAT on for a loop, then START [G].',
+        'Manual control: PAUSE / RESUME [G], STOP [X], SEND TO [T] (click a station), DEPART NOW [N], UNLOAD [U] (troops), RENAME [E], NETWORK [K].',
+        'A station\'s CONFIGURE [M] decides what that station may load or unload (resources, ammunition, units, refuelling). Loading takes only what is really in the manager\'s network — trains never create resources and never connect two networks.',
+        { tip: 'A train that cannot continue says why on its card: NO ROUTE, PLATFORM TOO SHORT, STORAGE EMPTY / FULL, NO STATION MANAGER, WAITING FOR another train…' }
+      ] },
+    { id: 'rail_tutorial_scrap', cat: 'rail', title: 'Tutorial: Automatic Scrap Delivery', summary: 'Nine steps from a remote depot to your base.',
+      body: [
+        'Goal: a train that carries Scrap from a remote storage network (collectors + depot) to the HQ network, forever.',
+        { steps: [
+            'Build Resource Collectors and a Resource Storage Depot at the remote site so the Scrap collects in a network of its own.',
+            'Select an engineer → RAILROADS [E] → TRACK [T] and drag a line from the remote site to your base (L-shaped drags; existing track is reused).',
+            'Place a STATION [N] on 3 straight tiles at each end (rotate with R). Add EXTENDERs [E] so each platform is at least as long as the train (3 cars = 3 tiles).',
+            'Place a STATION MGR [M] touching the long side of each station, INSIDE the storage range of the depot (remote) and of the HQ / a depot (base). Each manager loads / unloads only through its own network.',
+            'On straight track, place LOCOMOTIVE [L], RESOURCE CAR [F], LOCOMOTIVE [L] in a row. When they are built they couple into one train.',
+            'Select the train → SCHEDULE [M] → ADD STOP: the remote station, action LOAD, resource SCRAP, condition FULL (set a max wait so it never waits forever).',
+            'ADD STOP: the base station, action UNLOAD, condition EMPTY.',
+            'Keep REPEAT on and press START [G]. The train shuttles automatically.',
+            'Open the Railway Network screen (Control Panel) to watch it; use each station\'s CONFIGURE [M] so the remote one only loads and the base one only unloads.'
+        ] },
+        { tip: 'Want a second train on the same line? Build a passing loop and signals first (see Signals).' }
+      ] },
+    { id: 'rail_signals', cat: 'rail', title: 'Signals, Blocks & Passing Loops', summary: 'Several trains on one network without collisions.',
+      body: [
+        'Signals split the track into blocks; only one train may be in a block at a time. Single-track sections between junctions are claimed in one direction, so two trains never meet head-on.',
+        { list: [
+            'RAIL SIGNAL: lets a train into the block behind it when that block is free.',
+            'CHAIN SIGNAL: lets a train in only if it can also get through the NEXT rail-signal block — put them at junction and loop entrances so trains never stop inside a crossing.',
+            'DIRECTION [O] on a selected signal: both ways → one way → the other way.'
+        ] },
+        { h: 'A passing loop' },
+        { steps: [
+            'Lay a second track beside the main line for a few tiles and join both ends back to it.',
+            'Put CHAIN signals at the two loop entrances.',
+            'Put RAIL signals at both ends of both loop tracks.',
+            'Trains now wait in the loop for each other instead of deadlocking. The game warns by radio if trains block each other in a cycle.'
+        ] }
+      ] },
+    { id: 'rail_gates', cat: 'rail', title: 'Train Gates', summary: 'Let trains through your walls.',
+      body: [
+        'A TRAIN GATE [G] is a gate (3,200 HP, upgradable like other gates) placed on straight track in a wall line. It opens in time for an approaching train and stays open until the whole train has passed. Zombies attack it like any gate.'
+      ] },
+    { id: 'rail_damage', cat: 'rail', title: 'Train Damage, Wrecks & Repairs', summary: 'Trains can be attacked and destroyed.',
+      body: [
+        'Every car has its own HP and armour: locomotives are the most durable, troop cars armoured, resource and ammunition cars the most vulnerable. The infected (claws and acid), mercenaries and explosions damage trains. Damaged cars smoke, burn and show hits.',
+        'A car at 0 HP becomes a WRECK that stays on the track: the train is NOT split, it stops, and it blocks the line for other trains. Its cargo spills as salvage (nothing is duplicated) and passengers bail out. A wrecked locomotive makes the train inoperable.',
+        { h: 'Repairing' },
+        { steps: [
+            'Select an engineer (or mechanic) and right-click a damaged or wrecked car.',
+            'The train stays stopped while the crew works; repairs are paid from the storage network at the train (the cost is shown by radio).',
+            'Repeat for every damaged car (the crew moves on to the next one by itself).',
+            'Or DISMANTLE [Z] a standing train: engineers take the cars apart (wrecks refund 25%). Cargo still aboard is destroyed — you are warned first; passengers step off.'
+        ] }
+      ] },
+    { id: 'rail_network', cat: 'rail', title: 'Railway Network Manager', summary: 'The whole railway on one screen.',
+      body: [
+        'Control Panel → RAILWAY NETWORK (or NETWORK [K] on a train) opens a live schematic: track, stations and managers, trains, signals and their state, junctions, gates, blocks, disconnected sections and waiting trains. Only explored areas are shown.',
+        { list: [
+            'Pan with W A S D / arrows or by dragging, zoom with the wheel; FIT shows everything, FOCUS [F] follows the selection.',
+            'Click a train: location, destination, speed, schedule, cargo, condition and state, with START / PAUSE / STOP / SEND TO / SCHEDULE / MODULES / VIEW.',
+            'Click a station: platform length, manager and storage connection, incoming trains, CONFIGURE / RENAME.',
+            'The layer buttons hide or show terrain, track, stations, trains, signals, blocks and warnings.'
+        ] },
+        'Every button uses the ordinary train commands — traffic safety (signals, blocks, gates) always applies. Q / Esc closes the screen.',
+        { tip: 'The Tactical Map can show the railway too: tick RAILROADS in its toolbar.' }
+      ] },
+    { id: 'rail_tracklayer', cat: 'rail', title: 'Track Layer Train', summary: 'Automatic track construction from the ground.',
+      body: [
+        'The TRACK LAYER [K] (Engineer → RAILROADS) is a single self-propelled car: a complete train on its own, exempt from the two-locomotive rule, and it never couples with other cars. Build it on finished straight track like any car. It comes with 30 rails.',
+        { steps: [
+            'Select the Track Layer and press LAY RAILROAD [L].',
+            'Click the destination: the preview shows the route (L-shaped, starting where the layer stands), new tiles in purple, existing track in blue, blocked tiles in red, and the rails needed versus carried.',
+            'Click again to confirm. Shift + click queues more legs from the end of the previous one; Q cancels the preview.',
+            'The layer drives over finished track to the construction front, stops, lowers a rail section onto the next tile (about 1–2 s per tile) and rolls onto it.',
+            'STOP [X] ends the job at any time.'
+        ] },
+        { list: [
+            'One rail per NEW tile; existing tiles only gain the connection. The same rules as an engineer\'s drag apply — no water, bridges, structures, walls or unexplored ground. A blocked route stops the layer with the reason (RESUME LAY [H] after fixing it).',
+            'Rails are resupplied at an operational Station Manager connected to storage: 12 Scrap per rail, paid from that network (partial when short). RESUPPLY RAILS [J] goes now.',
+            'AUTO RAILS [G] (ON by default): out of rails, the layer drives to the nearest such station, buys rails, returns and continues. It never loops — with no reachable station or no Scrap it stops with a warning.',
+            'It is a train car: it can be attacked, wrecked and repaired like any other.'
+        ] }
+      ] },
+    { id: 'rail_chinook', cat: 'rail', title: 'Track Layer Chinook', summary: 'Laying track from the air.',
+      body: [
+        { steps: [
+            'Land a Supply Chinook on an Airbase apron (unload its cargo first if you want to keep it — otherwise the conversion destroys it after a warning).',
+            'Press TRACK MODE [Z]: it buys up to 20 rails from the Airbase\'s storage network (12 Scrap each). Supply functions are off while in Track mode.',
+            'Press LAY RAILROAD [L], click the START tile, click the END tile, then click again to confirm (Shift queues further legs from the last end; Q cancels).',
+            'The Chinook takes off, flies to each tile, hovers and lowers a rail section — it needs no track beneath it, but the ground rules are the same. It is slower than the Track Layer Train.',
+            'Out of rails it resupplies at the nearest Station Manager or Airbase connected to storage (AUTO RAILS [G]); RESUPPLY RAILS [J] does it on demand.',
+            'Land at an Airbase and press SUPPLY MODE [Z] to return: unused rails go back as Scrap.'
+        ] },
+        { tip: 'The Chinook stays an ordinary aircraft: it burns fuel and can be shot down while hovering over the work.' }
+      ] }
+];
+
+defineGameMethods({
+    guideRead() {
+        if (!this._guideReadSet) {
+            let arr = [];
+            try { arr = JSON.parse(localStorage.getItem(GUIDE_STORE) || '[]'); } catch (e) { arr = []; }
+            this._guideReadSet = new Set(Array.isArray(arr) ? arr : []);
+        }
+        return this._guideReadSet;
+    },
+    guideMarkRead(id) {
+        const s = this.guideRead();
+        if (s.has(id)) return;
+        s.add(id);
+        try { localStorage.setItem(GUIDE_STORE, JSON.stringify([...s])); } catch (e) { /* storage full / blocked: progress just is not kept */ }
+    },
+    guideArticle(id) { return GUIDE_ARTICLES.find(a => a.id === id) || null; },
+    bindGuidebook() {
+        const modal = document.getElementById('guide-modal');
+        if (!modal || modal.dataset.bound) return;
+        modal.dataset.bound = '1';
+        const close = document.getElementById('btn-guide-close');
+        if (close) close.addEventListener('click', () => this.closeGuidebook());
+        modal.addEventListener('mousedown', (e) => { if (e.target === modal) this.closeGuidebook(); });
+        const list = document.getElementById('guide-list');
+        if (list) list.addEventListener('click', (e) => {
+            const cat = e.target.closest && e.target.closest('.guide-cat');
+            if (cat) { this._guideCat = this._guideCat === cat.dataset.cat ? null : cat.dataset.cat; this._guideSig = null; this.refreshGuidebook(); return; }
+            const it = e.target.closest && e.target.closest('.guide-item');
+            if (it) this.selectGuideArticle(it.dataset.id);
+        });
+    },
+    openGuidebook(id) {
+        if (!this.running || this.homeOpen || this.gameOver) return false;
+        const modal = document.getElementById('guide-modal');
+        if (!modal) return false;
+        this.bindGuidebook();
+        if (this.tacOpen) this.closeTacticalMap();
+        if (this.techOpen) this.closeTechTree(true);
+        if (this.logsOpen) this.closeDataLogs(true);
+        if (this.statsOpen) this.closeStatistics(true);
+        if (this.railnetOpen) this.closeRailNet(true);
+        this.cancelPendingAction();
+        WASD_CODES.forEach(k => { this.keys[k] = false; });
+        ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].forEach(k => { this.keys[k] = false; });
+        this.guideOpen = true;
+        if (id && this.guideArticle(id)) this._guideSel = id;
+        if (!this._guideSel) this._guideSel = GUIDE_ARTICLES[0].id;
+        const a = this.guideArticle(this._guideSel);
+        if (a) { this._guideCat = a.cat; this.guideMarkRead(a.id); }
+        this._guideSig = null;
+        modal.style.display = 'flex';
+        this.closeControlPanel(); this.refreshControlPanel();
+        sfx.playRadioAck('select');
+        this.refreshGuidebook();
+        return true;
+    },
+    closeGuidebook(silent = false) {
+        const modal = document.getElementById('guide-modal');
+        if (modal) modal.style.display = 'none';
+        if (!this.guideOpen) return false;
+        this.guideOpen = false;
+        if (!silent) sfx.playRadioAck('select');
+        this.refreshControlPanel();
+        return true;
+    },
+    toggleGuidebook() { return this.guideOpen ? this.closeGuidebook() : this.openGuidebook(); },
+    selectGuideArticle(id) {
+        const a = this.guideArticle(id);
+        if (!a) return;
+        this._guideSel = id; this._guideCat = a.cat;
+        this.guideMarkRead(id);
+        this._guideSig = null;
+        sfx.playRadioAck('select');
+        this.refreshGuidebook();
+        const view = document.getElementById('guide-view');
+        if (view) view.scrollTop = 0;
+    },
+    // builds the list + reader only while open, only when the selection / progress changed
+    refreshGuidebook() {
+        if (!this.guideOpen) return;
+        const read = this.guideRead();
+        const sig = this._guideSel + '|' + this._guideCat + '|' + read.size;
+        if (sig === this._guideSig) return;
+        this._guideSig = sig;
+        const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
+        const prog = document.getElementById('guide-progress');
+        const nRead = GUIDE_ARTICLES.filter(a => read.has(a.id)).length;
+        if (prog) prog.textContent = `${nRead} / ${GUIDE_ARTICLES.length} ARTICLES READ`;
+        const list = document.getElementById('guide-list');
+        if (list) {
+            list.textContent = '';
+            for (const c of GUIDE_CATEGORIES) {
+                const arts = GUIDE_ARTICLES.filter(a => a.cat === c.id);
+                if (!arts.length) continue;
+                const open = this._guideCat === c.id;
+                const head = el('button', 'guide-cat' + (open ? ' open' : ''));
+                head.dataset.cat = c.id; head.style.setProperty('--cat', c.color);
+                head.appendChild(el('span', 'gc-arrow', open ? '▾' : '▸'));
+                head.appendChild(el('span', 'gc-label', c.label));
+                head.appendChild(el('span', 'gc-count', `${arts.filter(a => read.has(a.id)).length}/${arts.length}`));
+                list.appendChild(head);
+                if (!open) continue;
+                for (const a of arts) {
+                    const it = el('button', 'guide-item' + (a.id === this._guideSel ? ' selected' : '') + (read.has(a.id) ? '' : ' unread'));
+                    it.dataset.id = a.id; it.style.setProperty('--cat', c.color);
+                    it.appendChild(el('span', 'gi-title', a.title));
+                    if (a.summary) it.appendChild(el('span', 'gi-sum', a.summary));
+                    list.appendChild(it);
+                }
+            }
+        }
+        const view = document.getElementById('guide-view');
+        if (!view) return;
+        view.textContent = '';
+        const a = this.guideArticle(this._guideSel);
+        if (!a) { view.appendChild(el('div', 'guide-empty', 'Choose an article.')); return; }
+        const cat = GUIDE_CATEGORIES.find(c => c.id === a.cat) || { label: '', color: '#8b949e' };
+        view.style.setProperty('--cat', cat.color);
+        view.appendChild(el('div', 'guide-meta', cat.label));
+        view.appendChild(el('div', 'guide-title-big', a.title));
+        const body = el('div', 'guide-content');
+        for (const b of a.body) {
+            if (typeof b === 'string') body.appendChild(el('p', '', b));
+            else if (b.h) body.appendChild(el('h4', '', b.h));
+            else if (b.tip) body.appendChild(el('div', 'guide-tip', 'TIP: ' + b.tip));
+            else if (b.steps) { const ol = el('ol', 'guide-steps'); b.steps.forEach(s => ol.appendChild(el('li', '', s))); body.appendChild(ol); }
+            else if (b.list) { const ul = el('ul', 'guide-list'); b.list.forEach(s => ul.appendChild(el('li', '', s))); body.appendChild(ul); }
+            else if (b.keys) {
+                const tb = el('div', 'guide-keys');
+                b.keys.forEach(([k, t]) => { const r = el('div', 'gk-row'); r.appendChild(el('span', 'gk-key', k)); r.appendChild(el('span', 'gk-txt', t)); tb.appendChild(r); });
+                body.appendChild(tb);
+            }
+        }
+        view.appendChild(body);
+        // previous / next within the whole book
+        const i = GUIDE_ARTICLES.indexOf(a);
+        const nav = el('div', 'guide-nav');
+        const mk = (art, lbl) => { const bt = el('button', 'tactical-btn', lbl); bt.disabled = !art; if (art) bt.addEventListener('click', () => this.selectGuideArticle(art.id)); return bt; };
+        nav.appendChild(mk(GUIDE_ARTICLES[i - 1], '◂ PREVIOUS'));
+        nav.appendChild(mk(GUIDE_ARTICLES[i + 1], 'NEXT ▸'));
+        view.appendChild(nav);
+    }
+});

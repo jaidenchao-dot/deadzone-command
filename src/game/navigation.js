@@ -9,7 +9,6 @@ defineGameMethods({
     // squeeze down a gap they can't fit through. Paths are cached; nothing is recomputed every frame.
     // ========================================================================
     buildNavGrid(force = false) {
-        if (this.infinite) return this.buildNavGridInfinite(force);
         const cols = MAP_COLS, rows = MAP_ROWS, N = cols * rows;
         // structure signature: only rebuild when buildings / walls / hives etc. appear, finish or disappear
         let sig = 0, cnt = 0;
@@ -76,28 +75,10 @@ defineGameMethods({
         }
     },
 
-    // ---- tile accessors (flat array in the standard map; per-chunk arrays in Infinite Map Mode) ----
-    navChunkRT(ccx, ccy) {
-        const k = ccx * 100000 + ccy;
-        if (this._navLastK === k) return this._navLastRT;
-        const rt = this.chunkRT ? this.chunkRT.get(k) : null;
-        this._navLastK = k; this._navLastRT = rt;
-        return rt;
-    },
+    // ---- tile accessors (flat arrays over the map) ----
+    navV(i) { return this.navBlocked[i]; },
 
-    navV(i) {
-        if (!this.infinite) return this.navBlocked[i];
-        const c = i % MAP_COLS, r = (i - c) / MAP_COLS;
-        const rt = this.navChunkRT(Math.floor(c / INF_CHUNK), Math.floor(r / INF_CHUNK));
-        return (rt && rt.nb) ? rt.nb[(r % INF_CHUNK) * INF_CHUNK + (c % INF_CHUNK)] : 0; // unloaded ground: open
-    },
-
-    navC(i) {
-        if (!this.infinite) return this.navClear[i];
-        const c = i % MAP_COLS, r = (i - c) / MAP_COLS;
-        const rt = this.navChunkRT(Math.floor(c / INF_CHUNK), Math.floor(r / INF_CHUNK));
-        return (rt && rt.cl) ? rt.cl[(r % INF_CHUNK) * INF_CHUNK + (c % INF_CHUNK)] : 1;
-    },
+    navC(i) { return this.navClear[i]; },
 
     navIsBig(ent) { return (ent.category === 'vehicle' || !!ent.vtype) && (ent.radius || 0) >= 16; },
 
@@ -113,7 +94,7 @@ defineGameMethods({
     },
 
     navOpenAt(x, y) {
-        if (!this.navBlocked && !this.infinite) return true;
+        if (!this.navBlocked) return true;
         const c = Math.floor(x / TILE_SIZE), r = Math.floor(y / TILE_SIZE);
         if (c < 0 || r < 0 || c >= MAP_COLS || r >= MAP_ROWS) return false;
         const v = this.navV(r * MAP_COLS + c);
@@ -122,7 +103,7 @@ defineGameMethods({
 
     // Straight-line check along the unit's swept width (three parallel samples)
     navLineClear(ent, x0, y0, x1, y1) {
-        if (!this.navBlocked && !this.infinite) return true;
+        if (!this.navBlocked) return true;
         const big = this.navIsBig(ent);
         const dx = x1 - x0, dy = y1 - y0;
         const len = Math.hypot(dx, dy);
@@ -167,22 +148,14 @@ defineGameMethods({
     // window around start & goal in Infinite Map Mode). Returns world waypoints (string-pulled), a partial route
     // toward the closest reachable tile if the goal is sealed off / outside the box, or null.
     navFindPath(ent, sx, sy, tx, ty, maxExpand = 9000) {
-        if (!this.navBlocked && !this.infinite) this.buildNavGrid(true);
+        if (!this.navBlocked) this.buildNavGrid(true);
         const cols = MAP_COLS, rows = MAP_ROWS;
         const big = this.navIsBig(ent);
         const clampC = (v) => Math.max(0, Math.min(cols - 1, v)), clampR = (v) => Math.max(0, Math.min(rows - 1, v));
         const sc = clampC(Math.floor(sx / TILE_SIZE)), sr = clampR(Math.floor(sy / TILE_SIZE));
         const tc = clampC(Math.floor(tx / TILE_SIZE)), tr = clampR(Math.floor(ty / TILE_SIZE));
         // search box
-        let bc0 = 0, br0 = 0, bw = cols, bh = rows;
-        if (this.infinite) {
-            const M = 20, CAP = 160;
-            let c0 = Math.min(sc, tc) - M, c1 = Math.max(sc, tc) + M, r0 = Math.min(sr, tr) - M, r1 = Math.max(sr, tr) + M;
-            if (c1 - c0 + 1 > CAP) { c0 = Math.round(sc - CAP / 2 + Math.sign(tc - sc) * (CAP / 2 - M)); c1 = c0 + CAP - 1; }
-            if (r1 - r0 + 1 > CAP) { r0 = Math.round(sr - CAP / 2 + Math.sign(tr - sr) * (CAP / 2 - M)); r1 = r0 + CAP - 1; }
-            bc0 = Math.max(0, c0); br0 = Math.max(0, r0);
-            bw = Math.min(cols - 1, c1) - bc0 + 1; bh = Math.min(rows - 1, r1) - br0 + 1;
-        }
+        const bc0 = 0, br0 = 0, bw = cols, bh = rows;
         const BN = bw * bh;
         const L = (c, r) => (r - br0) * bw + (c - bc0);            // global tile -> local index
         const G = (li) => { const lc = li % bw; return (br0 + (li - lc) / bw) * cols + bc0 + lc; }; // local -> global index
@@ -199,7 +172,7 @@ defineGameMethods({
         const goal = inBox(gC, gR) ? L(gC, gR) : -1;   // goal outside the box: head for the closest point
         if (goal === start) return [[tx, ty]];
         if (!this._navA || this._navA.g.length < BN) {
-            const n = Math.max(BN, this.infinite ? 160 * 160 : BN);
+            const n = BN;
             this._navA = { g: new Float32Array(n), from: new Int32Array(n), seen: new Uint32Array(n), closed: new Uint32Array(n),
                 heapI: new Int32Array(n * 8), heapF: new Float32Array(n * 8), stamp: 0 };
         }
@@ -299,7 +272,7 @@ defineGameMethods({
         // Update 10: with another waypoint queued the braking distance includes the next leg (no full stop between legs)
         ent._goalDist = Math.hypot(tx - ent.x, ty - ent.y) + (ent._goalExtra || 0);
         ent._goalFrame = this.frameStamp;
-        if (ent.isAir || ent.landed || (!this.navBlocked && !this.infinite) || ent.category === 'building') return this.steerToward(ent, tx, ty, dt);
+        if (ent.isAir || ent.landed || !this.navBlocked || ent.category === 'building') return this.steerToward(ent, tx, ty, dt);
         const isZ = ent.category === 'zombie';
         const big = this.navIsBig(ent);
         let n = ent.nav;

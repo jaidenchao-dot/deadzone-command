@@ -256,18 +256,7 @@ await run('Sections 8-9: building art pass & idle animations', {}, `
     o['80 animated buildings render in a few ms per frame (' + ms.toFixed(2) + ' ms)'] = ms < 12;
 `);
 
-await run('Infinite Map Mode: specialized turrets fight, burn and save', { infinite: true }, `
-    const hq = g.getHqEntity(); clearAll(); g.surgeTimer = 1e9; g.scrap = 20000; g.fuel = 20000;
-    const q = tile(hq.x - 200, hq.y + 200); const t = g.createBuilding('turret', q.x, q.y, true); sync();
-    o['specialization works in infinite mode'] = g.specializeTurrets([t], 'laser') === 1 && t.spec === 'laser';
-    const z = g.createZombie('walker', t.x + 120, t.y, false); z.speed = 0; sync(); g.updateFogOfWar();
-    step(1.5);
-    o['the laser engages and burns there too'] = z._removed || z.hp < 70;
-    o['save / load keeps it'] = saveLoad() && byId(t.id) && byId(t.id).spec === 'laser' && g.entities.filter(e => e.type === 'turret').length === 1;
-    step(1);
-    o['the game keeps running after load'] = g.elapsedTime > 0;
-`);
-
+// V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).
 await run('Preserved: no new zombies, formations or energy systems; version label', {}, `
     o['zombie types unchanged'] = Object.keys(ZOMBIE_DEFS).join(',') === 'walker,runner,spitter,brute,bloater,stalker,screamer,abomination' || Object.keys(ZOMBIE_DEFS).length === 8;
     o['formations unchanged (no Column)'] = !document.querySelector('[data-formation="column"]');

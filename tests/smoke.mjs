@@ -47,18 +47,7 @@ await run('Standard campaign', {}, `
     step(10); o['still running after load'] = g.running && !g.gameOver;
     return o;`);
 
-await run('Infinite Map Mode', { worldMode: 'infinite' }, `
-    const o = {};
-    o['infinite world started'] = g.infinite && g.chunkRT.size > 0;
-    const hq = g.getHqEntity(); const v = g.createVehicle('blackhawk', hq.x + 100, hq.y);
-    v.fuel = v.fuelMax = 1e9; v.state = 'move'; v.targetPos = { x: hq.x + 12000, y: hq.y };
-    const before = g.chunks.size; step(70);
-    o['new chunks stream in as units explore'] = g.chunks.size > before;
-    o['far chunks unload'] = g.chunkRT.size < g.chunks.size;
-    g.openHome('saves'); o['save works'] = g.saveToSlot('slot2', false);
-    o['load works'] = g.loadFromSlot('slot2') && g.infinite;
-    return o;`);
-
+// V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).
 await browser.close();
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll smoke checks passed');
 process.exit(failed ? 1 : 0);

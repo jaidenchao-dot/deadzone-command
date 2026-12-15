@@ -6,7 +6,7 @@ defineGameMethods({
     // ========================================================================
     triggerZombieSurge() {
         const hives = this.entities.filter(e => e.category === 'hive');
-        if (hives.length === 0 && !this.infinite) return;
+        if (hives.length === 0) return;
 
         const w = this.surgeWave;
         // Pick a wave theme — first two waves are fixed introductions, later waves rotate without repeats
@@ -26,22 +26,6 @@ defineGameMethods({
         if (theme.subways) {
             const subs = this.cityProps.filter(pr => pr.type === 'subway').map(pr => ({ x: pr.x, y: pr.y, r: 24, hiveId: null, label: 'SUBWAY TUNNEL' }));
             if (subs.length > 0) sources = subs;
-        }
-        if (this.infinite) {
-            // Update 7: hordes come from the hives nearest the player's base — or, if none are close, out of the
-            // unexplored sprawl beyond the loaded area — and march in; they never pop up next to your troops
-            const hqP = this.getHqOrAnyPlayer();
-            if (hqP) {
-                sources.sort((a, b) => Math.hypot(a.x - hqP.x, a.y - hqP.y) - Math.hypot(b.x - hqP.x, b.y - hqP.y));
-                sources = sources.filter(sr => Math.hypot(sr.x - hqP.x, sr.y - hqP.y) < 9000).slice(0, 6);
-                if (sources.length === 0) {
-                    const R = (this.infRadius('load') + 0.3) * INF_CHUNK * TILE_SIZE;
-                    for (let k = 0; k < 3; k++) {
-                        const ang = Math.random() * Math.PI * 2;
-                        sources.push({ x: hqP.x + Math.cos(ang) * R, y: hqP.y + Math.sin(ang) * R, r: 24, hiveId: null, label: 'THE OUTSKIRTS' });
-                    }
-                }
-            }
         }
         for (let i = sources.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));

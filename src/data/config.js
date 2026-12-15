@@ -12,12 +12,8 @@ let MAP_HEIGHT = MAP_ROWS * TILE_SIZE; // 3072px
 // Update 7: Infinite Map Mode uses an effectively endless world (16384 x 16384 tiles ≈ 524k px each way, start in
 // the middle — hours of travel to any edge). Only chunks around the player's forces exist in memory.
 const STD_MAP_TILES = 96;
-const INF_WORLD_TILES = 16384;
-const INF_CHUNK = 32;                       // tiles per chunk side (1024 px)
-const INF_ORIGIN_CHUNK = INF_WORLD_TILES / INF_CHUNK / 2;   // 256
-const INF_GRID_WRAP = 256;                  // toroidal spatial-hash size (cells) in infinite mode
-const INF_ALERT_WRAP = 256;                 // toroidal hive-alert grid size (cells) in infinite mode
-const INF_LOWDETAIL = { road: '#2b3038', sidewalk: '#30353c', plaza: '#262b31', park: '#1f2c20', rubble: '#3a332e', water: '#0e1d2b' };
+// V14 (guidebook / railway update): Infinite Map Mode was REMOVED — the game is the New York map only. Saves made in
+// that mode are refused with a message on load (parseSaveText); no chunk constants remain.
 
 const UNIT_DEFS = {
     engineer: {
@@ -189,14 +185,15 @@ let GRID_ROWS = Math.ceil(MAP_HEIGHT / GRID_CELL);
 let GRID_WRAP = false;
 
 // V11: the standard campaign is no longer square — `layout` (STD_LAYOUTS entry) supplies its size
-function setWorldDimensions(infinite, layout = null) {
-    const cols = infinite ? INF_WORLD_TILES : (layout ? layout.cols : STD_MAP_TILES);
-    const rows = infinite ? INF_WORLD_TILES : (layout ? layout.rows : STD_MAP_TILES);
+// (the first argument is kept for call compatibility; Infinite Map Mode no longer exists, so it is ignored)
+function setWorldDimensions(_unused, layout = null) {
+    const cols = layout ? layout.cols : STD_MAP_TILES;
+    const rows = layout ? layout.rows : STD_MAP_TILES;
     MAP_COLS = cols; MAP_ROWS = rows;
     MAP_WIDTH = cols * TILE_SIZE; MAP_HEIGHT = rows * TILE_SIZE;
-    GRID_WRAP = !!infinite;
-    GRID_COLS = infinite ? INF_GRID_WRAP : Math.ceil(MAP_WIDTH / GRID_CELL);
-    GRID_ROWS = infinite ? INF_GRID_WRAP : Math.ceil(MAP_HEIGHT / GRID_CELL);
+    GRID_WRAP = false;
+    GRID_COLS = Math.ceil(MAP_WIDTH / GRID_CELL);
+    GRID_ROWS = Math.ceil(MAP_HEIGHT / GRID_CELL);
 }
 const MAX_ENTITY_RADIUS = 48;
 const COLLECTOR_YIELD_MULT = 1.5;      // V11.2: every Resource Collector's output x1.5 (early-game economy); rescued mechanics stack on top

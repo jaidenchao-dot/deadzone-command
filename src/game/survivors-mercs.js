@@ -1,6 +1,42 @@
 'use strict';
 // Survivors (shelters, outposts, intel signals, escort & abilities) and the mercenary faction
 defineGameMethods({
+    // an estimated survivor intel signal near (tx, ty) pointing at a real shelter / outpost / rooftop camp
+    addIntelSignal(tx, ty, refType, refId) {
+        const flavors = ['DISTRESS BEACON', 'RADIO CHATTER', 'FLARE SIGHTING', 'DRONE THERMAL HIT', 'SOS GRAFFITI', 'GUNFIRE REPORT'];
+        const callsigns = ['ALPHA', 'BRAVO', 'CHARLIE', 'DELTA', 'ECHO', 'FOXTROT', 'GOLF', 'HOTEL', 'INDIA', 'JULIET', 'KILO', 'LIMA', 'MIKE', 'NOVEMBER', 'OSCAR', 'PAPA'];
+        const ang = Math.random() * Math.PI * 2;
+        const off = 45 + Math.random() * 85;
+        const n = this.survivorIntel.length;
+        this.survivorIntel.push({
+            id: n + 1, label: `SIGNAL ${callsigns[n % callsigns.length]}${n >= callsigns.length ? '-' + Math.floor(n / callsigns.length) : ''}`,
+            x: tx + Math.cos(ang) * off, y: ty + Math.sin(ang) * off, radius: 170 + Math.random() * 30,
+            trueX: tx, trueY: ty, refType, refId, status: 'unknown',
+            flavor: flavors[Math.floor(Math.random() * flavors.length)], fade: 0
+        });
+    },
+
+    // Survivor outpost at a tile (V14 world update: a fortified compound)
+    createOutpostAt(sp) {
+        const T = TILE_SIZE;
+        const op = { id: this.nextEntityId++, name: sp.name, x: sp.c * T + T / 2, y: sp.r * T + T / 2, radius: 84, contacted: false, discovered: false, groupId: null };
+        op.groupId = 'outpost_' + op.id;
+        this.outposts.push(op);
+        this.buildSurvivorCompound(op, sp);
+        for (let i = 0; i < sp.militia; i++) {
+            // defenders start on the firing positions (platforms first)
+            const spot = op.spots && op.spots.length ? (op.spots.filter(s => s.plat).concat(op.spots.filter(s => !s.plat)))[i % op.spots.length] : null;
+            const ang = (i / sp.militia) * Math.PI * 2 + 0.4;
+            const m = this.createSurvivor('militia', spot ? spot.x : op.x + Math.cos(ang) * 36, spot ? spot.y : op.y + Math.sin(ang) * 36, op.groupId);
+            m.state = 'guard'; m.outpostId = op.id; m.postX = m.x; m.postY = m.y;
+        }
+        sp.extras.forEach((type, i) => {
+            const s2 = this.createSurvivor(type, op.x + (i - 0.5) * 12, op.y, op.groupId);
+            s2.state = 'guard'; s2.outpostId = op.id; s2.postX = s2.x; s2.postY = s2.y;
+        });
+        return op;
+    },
+
     populateSurvivorsAndMercs() {
         const T = TILE_SIZE;
 
@@ -33,7 +69,7 @@ defineGameMethods({
 
         // ---- B. ARMED SURVIVORS holding fortified outposts
         const outpostSpots = (this.layout || STD_LAYOUTS.classic).outposts;
-        // V14 (world update): every outpost is now a fortified compound (createOutpostAt, shared with the infinite map)
+        // V14 (world update): every outpost is now a fortified compound (createOutpostAt)
         outpostSpots.forEach(sp => this.createOutpostAt(sp));
 
         // ---- C. HOSTILE MERCENARY TERRITORIES (fortified bandit camps)
@@ -524,6 +560,7 @@ defineGameMethods({
     },
 
     updateSurvivor(s, dt) {
+        if (s.captive) return;   // V14 (prisoners): held in a mercenary pen until freed (merc-prisoners.js)
         // V14 (world update): compound defenders and roaming groups think as a group
         if (s.outpostId && this.updateCompoundDefender(s, dt)) return;
         if (s.rgroup && this.updateRoamMember(s, dt)) return;

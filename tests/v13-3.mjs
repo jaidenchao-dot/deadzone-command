@@ -510,25 +510,7 @@ await run('HAVOC Cores: research price, 3 random cores, one consumed per battali
     o['…and gets its 3 HAVOC Cores'] = g.specialItems.filter(r => r.type === 'havoc_core').length === 3 && g.havocCoresSpawned === 3;
 `);
 
-await run('HAVOC Cores in Infinite Map Mode', { worldMode: 'infinite', infiniteStart: true }, `
-    const cores = () => g.specialItems.filter(r => r.type === 'havoc_core');
-    o['none next to the LZ at the start (they lie further out)'] = cores().every(r => Math.hypot(r.x - hq.x, r.y - hq.y) > INF_CHUNK * TILE_SIZE * 2);
-    // explore outward until the world has generated its cores
-    let k = 0;
-    for (let ring = 3; ring < 12 && g.havocCoresSpawned < 3; ring++) {
-        for (let i = -ring; i <= ring; i++) for (const [dx, dy] of [[i, -ring], [i, ring], [-ring, i], [ring, i]]) {
-            if (g.havocCoresSpawned >= 3) break;
-            g.loadChunk(INF_ORIGIN_CHUNK + dx, INF_ORIGIN_CHUNK + dy);
-            k++;
-        }
-    }
-    o['the world generates its cores as it is explored (' + g.havocCoresSpawned + ' after ' + k + ' chunks)'] = g.havocCoresSpawned >= 1;
-    o['never more than 3'] = cores().length <= 3 && g.havocCoresSpawned <= 3 && cores().length === g.havocCoresSpawned;
-    o['each core is a ground item with one entity'] = cores().every(r => r.state === 'ground' && groundEnts(r.id).length === 1);
-    const n = g.havocCoresSpawned;
-    o['save + load keeps the count (no extra cores)'] = saveLoad() && g.havocCoresSpawned === n && cores().length === n;
-`);
-
+// V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).
 // ---------------------------------------------------------------------------------------------- 11. combat run
 await run('A HAVOC battalion fights a horde (stability, ammo is spent, Marines take damage)', {}, `
     const { bhq } = setupHavoc(); produce(bhq); clearAll();

@@ -394,24 +394,7 @@ await run('Fog of War cheat & cheat menu', {}, `
     o['the version label reads the central constant (V14 since the railway update)'] = GAME_VERSION === 'V14' && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V14';
     return o;`);
 
-await run('Infinite Map Mode: Humvees, Fog of War cheat on generated chunks, tactical framing, Q & rotation', { worldMode: 'infinite' }, `
-    const hq = g.getHqEntity(); clearZone(hq.x, hq.y, 1200); noFlares(); sync();
-    o['two Humvees in the infinite start too'] = g.entities.filter(e => e.type === 'humvee' && e.faction === 'player').length === 2;
-    g.setCheat('noFog', true);
-    o['Fog of War OFF reveals generated chunks but not the ungenerated world'] = g.isWorldPointVisible(hq.x + 200, hq.y + 200) === true && g.isWorldPointVisible(hq.x + 40000, hq.y + 40000) === false;
-    g.render(); g.renderMinimap(); g.openTacticalMap(); g.renderTacticalMap();
-    o['the Tactical Map frames the loaded chunks (finite zoom) and renders'] = g.tac.zoom >= TAC_RULES.minZoom && g.tac.zoom <= TAC_RULES.maxZoom && isFinite(g.tac.cx);
-    g.closeTacticalMap(); g.setCheat('noFog', false);
-    o['fog restored'] = g.isWorldPointVisible(hq.x + 2000, hq.y + 2000) === false;
-    const squad = [0, 1, 2].map(i => g.createUnit('rifleman', hq.x - 200 + i * 30, hq.y + 150)); sync();
-    g.selectedIds.clear(); squad.forEach(q => g.selectedIds.add(q.id));
-    g.mouseWorld.x = hq.x + 200; g.mouseWorld.y = hq.y + 150; g.beginRotation(); g.mouseWorld.y -= 100; g.updateRotation(); g.endRotation();
-    o['formation rotation works in infinite mode'] = !!g.formPreview && typeof g.formPreview.facing === 'number' && g.formationPreviewSlots().length === 3;
-    o['Q cancels it'] = g.cancelActiveAction() === true && g.formPreview === null;
-    step(3);
-    o['runs'] = true;
-    return o;`);
-
+// V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).
 await browser.close();
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll V11.2 checks passed');
 process.exit(failed ? 1 : 0);

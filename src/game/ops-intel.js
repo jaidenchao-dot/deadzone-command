@@ -62,12 +62,7 @@ defineGameMethods({
 
     // ---- data (small arrays only) --------------------------------------------------------------------------------
     tacIntelSectors() {
-        let list = this.districts || [];
-        if (this.infinite && list.length > 12) {
-            const cx = this.tac ? this.tac.cx : this.cam.x, cy = this.tac ? this.tac.cy : this.cam.y;
-            const dd = (d) => Math.hypot(((d.c1 + d.c2 + 1) / 2) * TILE_SIZE - cx, ((d.r1 + d.r2 + 1) / 2) * TILE_SIZE - cy);
-            list = list.slice().sort((a, b) => dd(a) - dd(b)).slice(0, 12);
-        }
+        const list = this.districts || [];
         return list.map(d => ({
             key: 'd' + d.c1 + ',' + d.r1, cls: d.status,
             x: ((d.c1 + d.c2 + 1) / 2) * TILE_SIZE, y: ((d.r1 + d.r2 + 1) / 2) * TILE_SIZE,
@@ -143,8 +138,8 @@ defineGameMethods({
             const raiding = alive && camp.raid && camp.raid.warned;
             return {
                 key: 'm' + camp.id + (alive ? '' : 'x') + (raiding ? 'r' : ''), cls: 'merc' + (alive ? '' : ' broken'), group: kind === 'OUTPOST' ? 'OUTPOSTS' : (kind === 'FORTRESS' ? 'FORTRESSES' : 'COMMUNITIES'),
-                x: camp.x, y: camp.y, main: `☠ ${camp.name.toUpperCase()}`, tag: alive ? (raiding ? 'RAIDING' : kind) : 'BROKEN',
-                title: `${camp.name} — Mercenary ${kind.toLowerCase()}. ${blurb[kind]} ${alive ? 'Destroy the ' + (kind === 'OUTPOST' ? 'stronghold' : 'barracks') + ' to stop reinforcements and seize the stockpile.' : 'Stronghold destroyed.'}`,
+                x: camp.x, y: camp.y, main: `☠ ${camp.name.toUpperCase()}${camp.prisoners > 0 && camp.prisSeen ? ' ⛓' + camp.prisoners : ''}`, tag: alive ? (raiding ? 'RAIDING' : kind) : 'BROKEN',
+                title: `${camp.name} — Mercenary ${kind.toLowerCase()}. ${blurb[kind]} ${alive ? 'Destroy the ' + (kind === 'OUTPOST' ? 'stronghold' : 'barracks') + ' to stop reinforcements and seize the stockpile.' : 'Stronghold destroyed.'}${camp.prisoners > 0 && camp.prisSeen ? ` ${camp.prisoners} survivor prisoner(s) held in a pen — clear the guards and send a unit to free them.` : ''}`,
                 _o: order[kind]
             };
         }).sort((a, b) => a._o - b._o);

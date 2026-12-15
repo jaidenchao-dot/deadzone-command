@@ -145,6 +145,7 @@ defineGameMethods({
     railCargo(t) {
         const o = { scrap: 0, fuel: 0, capScrap: 0, capFuel: 0, ammo: 0, ammoCap: 0, units: 0, seats: 0, nRes: 0, nAmmo: 0 };
         for (const c of this.railCars(t)) {
+            if (c.wrecked) continue;   // V14 (train damage): a wreck adds no capacity
             if (c.type === 'car_res') { const cap = this.railCarCap(c); o.scrap += c.res.scrap; o.fuel += c.res.fuel; o.capScrap += cap.scrap; o.capFuel += cap.fuel; o.nRes++; }
             else if (c.type === 'car_ammo') { o.ammo += this.cargoWeight(c); o.ammoCap += c.cargoCapacity; o.nAmmo++; }
             else if (c.type === 'car_unit') { o.units += this.passengerLoad(c); o.seats += c.capacity; }
@@ -340,6 +341,7 @@ defineGameMethods({
     },
     railStop(t) {
         t.mode = 'idle'; t.paused = false; t.dest = null; t.dwell = null;
+        t.lay = null; t.goTile = null; t.routeGo = null;   // V14 (track layer): STOP ends the track job
         this.showRadio(`🚆 ${t.name.toUpperCase()}: STOP — BRAKING.`);
         sfx.playRadioAck('confirm');
         this.railUiChanged();
@@ -347,6 +349,7 @@ defineGameMethods({
     railSendTo(t, stId) {
         if (!this.railRequireValid(t)) return;
         t.mode = 'goto'; t.paused = false; t.dwell = null; t.dest = stId; t.routeDest = null;
+        t.lay = null; t.goTile = null; t.routeGo = null;   // V14 (track layer)
         if (this.railPlanRoute(t)) this.showRadio(`🚆 ${t.name.toUpperCase()} SENT TO ${this.railStationName(stId).toUpperCase()}.`);
         sfx.playRadioAck('confirm');
         this.railUiChanged();
@@ -377,10 +380,25 @@ defineGameMethods({
         this.updateSelectionUI(); this.railUiChanged();
     },
     // engineers take a STANDING, EMPTY train apart on site (60% refund per module, like any structure)
-    railDismantleTrain(t) {
+    // V14 (cargo warning): cargo aboard no longer blocks it — the player is asked first (resources, ammunition and a
+    // Track Layer's rails are destroyed on confirm); passengers step off onto free ground
+    railCargoKinds(c) { return { res: c.type === 'car_res', inv: c.type === 'car_ammo', rails: c.type === 'tracklayer' }; },
+    railDismantleTrain(t, confirmed) {
+        if (!t || !this.trains.includes(t)) return;
         if (t.v > 0) { this.showRadio('🚆 STOP THE TRAIN BEFORE DISMANTLING IT.'); sfx.playRadioAck('alert'); return; }
-        const cars = this.railCars(t), cg = this.railCargo(t);
-        if (cg.scrap + cg.fuel > 0.5 || cg.ammo > 0.5 || cg.units > 0) { this.showRadio('🚆 UNLOAD THE TRAIN FIRST (CARGO OR PASSENGERS ABOARD).'); sfx.playRadioAck('alert'); return; }
+        const cars = this.railCars(t);
+        const kinds = (c) => this.railCargoKinds(c);
+        const loss = this.cargoLossLines(this.cargoLossTally(cars.filter(c => !c.wrecked), kinds));
+        if (loss.length && !confirmed) {
+            const id = t.id;
+            this.confirmCargoLoss(`Dismantle ${t.name}?`, 'dismantle', loss, () => this.railDismantleTrain(this.railTrain(id), true));
+            return;
+        }
+        for (const c of cars) this.discardCargo(c, kinds(c));
+        let off = 0;
+        for (const c of cars) if (c.passengers && c.passengers.length) off += this.railUnloadUnits(c, true);
+        if (loss.length) this.showRadio(`🚆 ${t.name.toUpperCase()}: CARGO DESTROYED — ${loss.join(', ')}.`);
+        if (off) this.showRadio(`🚆 ${t.name.toUpperCase()}: ${off} PASSENGER(S) STEPPED OFF.`);
         this.trains.splice(this.trains.indexOf(t), 1);
         const ids = [];
         for (const c of cars) {
@@ -410,7 +428,7 @@ defineGameMethods({
     // ---- command buttons ---------------------------------------------------------------------------------------
     railEngineerSlots(place) {
         const items = [['rail', 'TRACK (DRAG)'], ['station', 'STATION'], ['station_ext', 'EXTENDER'], ['stationmgr', 'STATION MGR'], ['traingate', 'TRAIN GATE'],
-            ['rail_signal', 'RAIL SIGNAL'], ['chain_signal', 'CHAIN SIGNAL'], ['locomotive', 'LOCOMOTIVE'], ['car_res', 'RESOURCE CAR'], ['car_unit', 'TROOP CAR'], ['car_ammo', 'AMMO CAR']];
+            ['rail_signal', 'RAIL SIGNAL'], ['chain_signal', 'CHAIN SIGNAL'], ['locomotive', 'LOCOMOTIVE'], ['car_res', 'RESOURCE CAR'], ['car_unit', 'TROOP CAR'], ['car_ammo', 'AMMO CAR'], ['tracklayer', 'TRACK LAYER']];   // V14 (track layer)
         items.forEach(([type, label], i) => {
             const def = BUILDING_DEFS[type];
             place(2 + i, {
@@ -438,6 +456,7 @@ defineGameMethods({
         if (cars.length === 1 && selected.length === 1) {
             const t = this.railTrainOfCar(cars[0]);
             if (!t) return;
+            if (cars[0].type === 'tracklayer') { this.trackLayerCommandSlots(t, place); return; }   // V14 (track layer)
             const mk = (icon, label, hotkey, title, desc, action, extra) => place(0, Object.assign({ icon, cat: 'vehicle', label, hotkey, title, cost: hotkey ? 'Hotkey: ' + hotkey : '', desc, action }, extra || {}));
             mk('rail_schedule', 'SCHEDULE', 'M', 'Train schedule', 'Opens the schedule: stops, load / unload per stop, departure conditions, repeat, and manual controls.', () => this.openRailModal('schedule', t.id));
             if (t.mode === 'auto' && !t.paused) mk('rail_pause', 'PAUSE', 'G', 'Pause the automatic schedule', 'The train brakes to a stop and keeps its schedule; RESUME continues.', () => this.railPause(t, true));
@@ -455,9 +474,9 @@ defineGameMethods({
                 mk(up ? 'upgrade' : 'max_tier', up ? 'UPGRADE CARS' : 'CARS MAX TIER', 'I', 'Upgrade freight modules',
                     'One tier per module per click: Resource 2,250 / 750 → 3,000 / 1,000 → 4,500 / 1,500; Ammunition x1.5 / x2 / x3. Paid from the storage network at the train.', () => this.railUpgradeModules(t), { disabled: !up, cost: up ? `next: ${up.scrap} Scrap, ${up.fuel} Fuel per module (${ups.length} upgradable)` : 'All modules at tier 3', cat: 'upgrade' });
             }
-            mk('rail_network', 'NETWORK', 'K', 'Railway network status', 'All trains and stations at a glance, with warnings.', () => this.openRailModal('network'));
+            mk('rail_network', 'NETWORK', 'K', 'Railway Network map', 'Opens the Railway Network screen centred on this train: every track, station, signal and train, with their states and controls.', () => this.openRailNet(t.id));
             mk('rail_rename', 'RENAME', 'E', 'Rename the train', 'Opens the schedule screen with the name field.', () => this.openRailModal('schedule', t.id, true));
-            mk('dismantle', 'DISMANTLE', 'Z', 'Dismantle the train', 'A standing, empty train is taken apart by engineers (60% refund per car).', () => this.railDismantleTrain(t), { cat: 'danger' });
+            mk('dismantle', 'DISMANTLE', 'Z', 'Dismantle the train', 'A standing train is taken apart by engineers (60% refund per car). Cargo aboard is destroyed (you are asked first); passengers step off.', () => this.railDismantleTrain(t), { cat: 'danger' });
             return;
         }
         const blds = selected.filter(e => e.category === 'building' && e.faction === 'player' && !e.underConstruction);
@@ -500,13 +519,15 @@ defineGameMethods({
             const t = this.railTrainOfCar(ent);
             if (!t) return null;
             const cg = this.railCargo(t);
-            const parts = [`<span>${t.valid ? 'TRAIN' : 'INCOMPLETE'}: ${t.cars.length} CARS</span>`];
+            const cond = this.trainCondition(t);   // V14 (train damage)
+            const parts = [`<span>${t.valid ? 'TRAIN' : (cond.wrecked ? 'WRECKED' : 'INCOMPLETE')}: ${t.cars.length} CARS</span>`];
+            parts.push(`<span style="color:${cond.pct >= 70 ? '#3fb950' : (cond.pct >= 40 ? '#f2cc60' : '#ff7b72')}">CONDITION ${cond.pct}%</span>`);
             if (cg.nRes) parts.push(`<span style="color:#f2cc60">SCRAP ${Math.round(cg.scrap)}/${cg.capScrap} · OIL ${Math.round(cg.fuel)}/${cg.capFuel}</span>`);
             if (cg.nAmmo) parts.push(`<span style="color:#79c0ff">AMMO ${Math.round(cg.ammo)}/${cg.ammoCap}</span>`);
             if (cg.seats) parts.push(`<span style="color:#7ee787">SEATS ${cg.units}/${cg.seats}</span>`);
             const locos = this.railCars(t).filter(c => c.type === 'locomotive');
             if (locos.length && this.railFuelOn()) parts.push(`<span class="xd">LOCO FUEL ${locos.map(l => Math.round(l.fuel)).join(' / ')} OF ${RAIL.fuelTank}</span>`);
-            parts.push(`<span class="xd">SPEED ${Math.round(t.v)} / ${RAIL.vmax} PX/S</span>`);
+            parts.push(`<span class="xd">SPEED ${Math.round(t.v)} / ${Math.round(this.railVmax(t))} PX/S</span>`);
             // DETAILS: the module list
             const list = this.railCars(t).map((c, i) => {
                 const nm = BUILDING_DEFS[c.type].name.replace(' Module', '').replace('Storage ', '');
@@ -515,7 +536,9 @@ defineGameMethods({
                 else if (c.type === 'car_ammo') x = ` ${Math.round(this.cargoWeight(c))}/${c.cargoCapacity} T${c.tier || 0}`;
                 else if (c.type === 'car_unit') x = ` ${this.passengerLoad(c)}/${c.capacity}`;
                 else if (c.type === 'locomotive') x = this.railFuelOn() ? ` FUEL ${Math.round(c.fuel)}` : '';
-                return `${i + 1}. ${nm.toUpperCase()}${x}`;
+                else if (c.type === 'tracklayer') x = ` RAILS ${c.rails || 0}`;
+                const hp = c.wrecked ? ' WRECK' : ` ${Math.round(c.hp / c.maxHp * 100)}%HP`;   // V14 (train damage)
+                return `${i + 1}. ${nm.toUpperCase()}${x}${hp}`;
             });
             parts.push(`<span class="xd rail-mods">${list.join(' · ')}</span>`);
             return { html: parts.join('') + '<span id="sel-live"></span>', desc: (t.valid ? 'Train: ' : 'Incomplete train: ') + 'both locomotives belong to this one train. Schedule [M] runs it automatically between stations; units board by right-clicking it while it stands at a station. ' + BUILDING_DEFS[ent.type].desc, title: t.name };
@@ -551,6 +574,9 @@ defineGameMethods({
         if (ent.category === 'traincar') {
             const t = this.railTrainOfCar(ent);
             if (!t) return out;
+            const cond = this.trainCondition(t);   // V14 (train damage)
+            if (cond.damaged && !cond.wrecked) out.push(`<span style="color:#ffa657">${cond.damaged} CAR${cond.damaged > 1 ? 'S' : ''} DAMAGED — ENGINEER REPAIR (PAID, TRAIN STOPPED)</span>`);
+            if (this.trainRepairHold(t)) out.push('<span style="color:#58a6ff">UNDER REPAIR — HELD IN PLACE</span>');
             if (!t.valid) { out.push(`<span style="color:#ff7b72">${t.why}</span>`); return out; }
             const st = t.dwell ? `AT ${this.railStationName(t.dwell.st).toUpperCase()}` : (t.dest != null ? `→ ${this.railStationName(t.dest).toUpperCase()}` : 'IDLE');
             const mode = t.mode === 'auto' ? (t.paused ? 'PAUSED' : 'AUTO') : (t.mode === 'goto' ? 'MANUAL' : 'STOPPED');

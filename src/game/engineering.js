@@ -82,7 +82,7 @@ defineGameMethods({
 
     // -> { i, x, y, d } (global tile index, its centre, path length in tiles) or null
     findBuildSpot(ent, bld, keepI = -1) {
-        if (!this.navBlocked && !this.infinite) this.buildNavGrid(true);
+        if (!this.navBlocked) this.buildNavGrid(true);
         const W = ENGINEER_SPOT, cols = MAP_COLS, rows = MAP_ROWS;
         const reach = this.buildReach(ent, bld) - W.margin;
         const half = (bld.size || 1) * TILE_SIZE / 2;
@@ -213,7 +213,7 @@ defineGameMethods({
     dismantleRefund(bld) {
         const def = BUILDING_DEFS[bld.type];
         if (bld.matJob) return { scrap: 0, fuel: 0 };   // V13 (resource storage): materials never delivered = nothing was paid
-        let frac = 0.6;
+        let frac = bld.wrecked ? TRAIN_DMG.wreckRefund : 0.6;   // V14 (train damage): a wreck is worth less
         if (bld.underConstruction) {
             const prog = bld.buildTime ? Math.max(0, Math.min(1, (bld.buildProgress || 0) / bld.buildTime)) : 1;
             frac = 0.6 + 0.4 * (1 - prog);

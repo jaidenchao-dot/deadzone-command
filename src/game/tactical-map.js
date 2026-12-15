@@ -75,6 +75,8 @@ defineGameMethods({
         if (close) close.addEventListener('click', () => this.closeTacticalMap());
         const cov = document.getElementById('tac-show-coverage');
         if (cov) cov.addEventListener('change', () => { this.tacShowCoverage = cov.checked; });
+        const rl = document.getElementById('tac-show-rail');   // V14 (railway network manager): Railroads: Show / Hide
+        if (rl) rl.addEventListener('change', () => { this.tacShowRail = rl.checked; });
         this.bindOpsIntel();   // V11.5: Operations Intelligence tabs (sectors / survivors / mercenaries)
         // collapsible side-panel sections (state remembered like the HUD panels)
         try { this._tacCollapsed = JSON.parse(localStorage.getItem(TAC_PANEL_STORAGE) || '{}') || {}; } catch (e) { this._tacCollapsed = {}; }
@@ -135,6 +137,8 @@ defineGameMethods({
         this.ensureTacticalOrigin();
         if (this.logsOpen) this.closeDataLogs(true);   // V13: one full screen at a time
         if (this.statsOpen) this.closeStatistics(true);
+        if (this.railnetOpen) this.closeRailNet(true);   // V14
+        if (this.guideOpen) this.closeGuidebook(true);
         if (!this.tac) {
             const z = this.cam.zoom || 1;
             const cx = this.cam.x + this.canvas.width / (2 * z), cy = this.cam.y + this.canvas.height / (2 * z);
@@ -142,6 +146,8 @@ defineGameMethods({
         }
         if (this.tacShowCoverage === undefined) this.tacShowCoverage = true;
         const cov = document.getElementById('tac-show-coverage'); if (cov) cov.checked = this.tacShowCoverage !== false;
+        if (this.tacShowRail === undefined) this.tacShowRail = true;
+        const rl = document.getElementById('tac-show-rail'); if (rl) rl.checked = this.tacShowRail !== false;
         this.tacOpen = true;
         this._tacPanelSig = null;
         modal.style.display = 'flex';
@@ -194,18 +200,14 @@ defineGameMethods({
 
     tacCenterOn(x, y) { if (this.tac) { this.tac.cx = x; this.tac.cy = y; } },
 
-    // V11.2: frame the discovered area — standard map: every explored tile; infinite: the loaded chunks and the
+    // V11.2: frame the discovered area — every explored tile (the No-Fog cheat: the whole map); formerly also the
     // records of explored ones (never the theoretical world). A little padding, zoom clamped to the usual limits.
     tacFrameDiscovered() {
         const cv = this.tacCanvas();
         if (!cv || !this.tac) return;
         let c0 = Infinity, r0 = Infinity, c1 = -Infinity, r1 = -Infinity;
         const add = (c, r) => { if (c < c0) c0 = c; if (c > c1) c1 = c; if (r < r0) r0 = r; if (r > r1) r1 = r; };
-        if (this.infinite) {
-            const N = INF_CHUNK;
-            if (this.chunks) for (const rec of this.chunks.values()) if (rec.fog || rec.gen) { add(rec.cx * N, rec.cy * N); add(rec.cx * N + N - 1, rec.cy * N + N - 1); }
-            if (this.chunkRT) for (const rt of this.chunkRT.values()) { add(rt.cx * N, rt.cy * N); add(rt.cx * N + N - 1, rt.cy * N + N - 1); }
-        } else if (this.fogRevealed()) {
+        if (this.fogRevealed()) {
             add(0, 0); add(MAP_COLS - 1, MAP_ROWS - 1);
         } else {
             for (let r = 0; r < this.fog.length; r++) { const row = this.fog[r]; if (!row) continue; for (let c = 0; c < row.length; c++) if (row[c] > 0) add(c, r); }
@@ -430,28 +432,18 @@ defineGameMethods({
     // muted map colours, structures as blocks, unexplored ground stays blank — nothing hidden is revealed.
     tacTerrainLayer() {
         const now = performance.now() / 1000;
-        const cc = Math.floor(this.tac.cx / TILE_SIZE), cr = Math.floor(this.tac.cy / TILE_SIZE);
-        let c0, r0, cols, rows;
-        if (this.infinite) { cols = rows = TAC_RULES.cacheTiles; c0 = cc - cols / 2; r0 = cr - rows / 2; }
-        else { c0 = 0; r0 = 0; cols = MAP_COLS; rows = MAP_ROWS; }
+        const c0 = 0, r0 = 0, cols = MAP_COLS, rows = MAP_ROWS;   // (V14: also drawn by the Railway Network screen, which may open first)
         const L = this._tacLayer;
-        if (L && now - L.at < TAC_RULES.cacheRefresh && (!this.infinite || (Math.abs(L.c0 + cols / 2 - cc) < cols / 4 && Math.abs(L.r0 + rows / 2 - cr) < rows / 4))) return L;
+        if (L && now - L.at < TAC_RULES.cacheRefresh) return L;
         const cv = (L && L.cv && L.cv.width === cols && L.cv.height === rows) ? L.cv : createPixelCanvas(cols, rows, () => {});
         const g = cv.getContext('2d');
         g.fillStyle = TAC_STYLE.unexplored; g.fillRect(0, 0, cols, rows);
-        const N = INF_CHUNK;
         for (let r = 0; r < rows; r++) {
             const wr = r0 + r, fRow = this.fog[wr], tRow = this.terrain[wr];
             for (let c = 0; c < cols; c++) {
                 const wc = c0 + c;
                 let f = fRow ? fRow[wc] : undefined;
                 if (f !== undefined && this.fogRevealed()) f = 2;   // V11.2: Fog of War cheat shows every generated tile
-                if (f === undefined && this.infinite) {
-                    // unloaded chunk: its record remembers which tiles were explored
-                    const rec = this.chunks && this.chunks.get(this.chunkKey(Math.floor(wc / N), Math.floor(wr / N)));
-                    if (rec && rec.fog && rec.fog[((wr % N) + N) % N * N + ((wc % N) + N) % N] === '1') { g.fillStyle = TAC_STYLE.explored; g.fillRect(c, r, 1, 1); }
-                    continue;
-                }
                 if (!f) continue;
                 const t = tRow ? tRow[wc] : null;
                 g.fillStyle = (t && TAC_STYLE.tiles[t]) || TAC_STYLE.explored;
@@ -507,6 +499,11 @@ defineGameMethods({
         ctx.setLineDash([]);
         // 3. coordinate grid (origin = HQ) with labels along the edges
         this.renderTacGrid(ctx, W, H);
+        // 3b. V14 (railway network manager): the railway as a subdued schematic — thin track lines, compact station
+        //     icons, small train marks; detail grows with the zoom level (the same renderer as the Railway Network screen)
+        if (this.tacShowRail !== false) {
+            this.drawRailSchematic(ctx, (x, y) => this.tacW2S(x, y), z, { tac: true, layers: { track: true, stations: true, trains: true }, W, H });
+        }
         // 4. radio coverage (subtle fill + boundary) — only where operators actually stand
         const ops = this.radioOperators();
         if (this.tacShowCoverage !== false) {
@@ -537,6 +534,7 @@ defineGameMethods({
             this.drawTacSymbol(ctx, e, p.x, p.y, z, false);
         }
         for (const e of friendlies) {
+            if (e.railFlat || e.category === 'traincar') continue;   // V14 (railway network manager): drawn by the rail layer (no square per track tile)
             const p = this.tacW2S(e.x, e.y);
             if (p.x < -pad || p.x > W + pad || p.y < -pad || p.y > H + pad) continue;
             this.drawTacSymbol(ctx, e, p.x, p.y, z, false);

@@ -454,37 +454,7 @@ await run('Section 5: Armory -> Technology Tree', {}, `
     o['the game keeps running'] = g.running === true;
     return o;`);
 
-await run('Infinite Map Mode: repair cooldown, turret protection, Q, A-10 cooldown, Technology Tree & saves', { worldMode: 'infinite' }, `
-    const hq = g.getHqEntity(); clearAll(); noFlares(); g.surgeTimer = 1e9; sync();
-    o['infinite mode is on'] = g.infinite === true;
-    g.scrap = 5000; g.fuel = 5000;
-    const p = tile(hq.x - 200, hq.y - 200);
-    const w = g.createBuilding('wall', p.x, p.y, true), w2 = g.createBuilding('wall', p.x + 32, p.y, true);
-    const tur = g.createBuilding('turret', w2.x, w2.y, true); tur.mountedOn = w2.id; tur.elevated = true; w2.mountedTurret = tur.id; tur.damage = 0; sync();
-    w.hp = w.maxHp - 600;
-    o['wall repair cooldown works in the infinite world'] = g.repairFortifications([w]) === 1 && g.fortRepairCooldown(w) === 180 && (w.hp -= 100, g.repairFortifications([w]) === 0);
-    const z = g.createZombie('walker', w2.x, w2.y + 34, false); z.hp = z.maxHp = 1e6; z.targetId = tur.id; sync();
-    o['enemies near the wall block repairs here too'] = (w2.hp = w2.maxHp - 300, g.fortRepairStatus(w2).why === 'enemies');
-    const th = tur.hp, wh = w2.hp; step(5);
-    o['mounted turrets are melee-proof in the infinite world'] = tur.hp === th && w2.hp < wh;
-    g.removeEntityQuiet(z); sync();
-    const u = g.createUnit('rifleman', hq.x - 120, hq.y - 260); const rec = give(u, 'airstrike'); sync();
-    select(u); g.startAirstrikeTargeting(u, rec);
-    o['Q cancels targeting, then the selection, in the infinite world'] = (key('KeyQ', 'q'), g.targetingMode === null && g.selectedIds.size === 1) && (key('KeyQ', 'q'), g.selectedIds.size === 0);
-    g.startAirstrikeTargeting(u, rec);
-    o['the reusable flare and its cooldown work in the infinite world'] = g.executeAirstrikeAt(u.x, u.y - 700) === true && g.specialItems.includes(rec) && near(g.airstrikeCooldown(rec), 60, 1e-6);
-    g.targetingMode = null;
-    const ap = tile(hq.x + 220, hq.y - 260); const arm = g.createBuilding('armory', ap.x + 16, ap.y + 16, true); sync();
-    select(arm); btn('T').click();
-    o['the Technology Tree opens and researches in the infinite world'] = g.techOpen === true && g.buyTech('ballistics') === true && g.upgrades.ballistics === true;
-    g.closeTechTree();
-    const cdW = g.fortRepairCooldown(w), cdA = g.airstrikeCooldown(rec);
-    o['save and load work'] = saveLoad() === true;
-    o['saves keep every new field in infinite mode'] = near(g.fortRepairCooldown(byId(w.id)), cdW, 0.1) && near(g.airstrikeCooldown(g.getItem(rec.id)), cdA, 0.1) && g.upgrades.ballistics === true && byId(tur.id).mountedOn === w2.id && g.techOpen === false;
-    step(3);
-    o['runs'] = true;
-    return o;`);
-
+// V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).
 await browser.close();
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll V11.4 checks passed');
 process.exit(failed ? 1 : 0);

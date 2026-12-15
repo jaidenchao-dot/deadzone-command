@@ -151,9 +151,9 @@ defineGameMethods({
             return !b || this.roofCellAt(b, wx, wy) < 0;
         }
         const row = this.blockedGrid[tr];
-        if (!row) return !this.infinite; // infinite mode: unloaded ground is simulated without collision
+        if (!row) return true;
         const v = row[tc];
-        if (v === undefined) return !this.infinite;
+        if (v === undefined) return true;
         // Update 10: finished walls and closed gates are solid for every ground mover
         if (this.wallTiles.size > 0 && this.wallBlocksTile(ent, tc, tr)) return true;
         if (ent.tracked && this.terrain[tr] && this.terrain[tr][tc] === 'rubble') return false;
@@ -220,8 +220,7 @@ defineGameMethods({
             const isTileBlocked = (wx, wy) => {
                 const tc = Math.floor(wx / TILE_SIZE);
                 const tr = Math.floor(wy / TILE_SIZE);
-                if (!this.blockedGrid[tr]) return !this.infinite;
-                if (this.infinite && this.blockedGrid[tr][tc] === undefined) return false;
+                if (!this.blockedGrid[tr]) return true;
                 // Update 10: zombies cannot pass solid walls / closed gates either
                 if (this.wallTiles.size > 0 && this.wallBlocksTile(ent, tc, tr)) return true;
                 // Update 5: tracked supply carriers crawl over rubble

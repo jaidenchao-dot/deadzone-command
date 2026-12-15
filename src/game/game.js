@@ -195,8 +195,9 @@ class DeadzoneRTSGame {
 
     // Update 5: apply the chosen game settings / mode to a fresh deployment
     applyGameSettings() {
-        // Update 7: standard campaign vs Infinite Map Mode (world size, spatial hash & alert grid follow the mode)
-        this.infinite = this.settings.worldMode === 'infinite';
+        // V14 (guidebook update): Infinite Map Mode was removed — every new game is the New York campaign
+        this.infinite = false;
+        this.settings.worldMode = 'standard';
         this.mapId = selectableMapId(this.settings.mapId);   // V11.6: retired maps (Brooklyn / Chicago) only load from saves
         this.mapDef = MAP_DEFS[this.mapId];
         // V11: new standard games use a Manhattan-shaped island; V11.1: New York gets the designed `nyc` island
@@ -273,8 +274,6 @@ class DeadzoneRTSGame {
         document.getElementById('pause-banner').style.display = 'none';
         this.updateRotateButtonUI();
 
-        // Update 7: Infinite Map Mode builds its world chunk by chunk around the player instead
-        if (this.infinite) { this.startInfiniteGame(); return; }
 
         this.generateNYCMap();
 
@@ -446,6 +445,7 @@ class DeadzoneRTSGame {
             if (this.techOpen) this.refreshTechTree();    // V11.4: research screen (only while open, redrawn only on change)
             if (this.payloadOpen) this.refreshPayloadModal();   // V13: Airbase payload screen (job progress, resources; signature-gated)
             if (this.statsOpen) this.refreshStatistics();       // V13 (resource storage): statistics screen (only while open, signature-gated)
+            if (this.railnetOpen) this.renderRailNet();         // V14 (railway network manager): schematic (only while open, ~20 fps)
         } catch (err) {
             // Safety net only — errors are still reported to the console instead of silently freezing the game.
             console.error('[DEADZONE] Frame error:', err);
@@ -459,7 +459,7 @@ class DeadzoneRTSGame {
         // V11.2: edge scrolling removed — the cursor touching a screen edge (or a UI panel beside it) never moves the
         // camera; keyboard, minimap, middle-drag panning and zoom are the camera controls. While the Tactical Map is
         // open its own WASD camera takes the keys.
-        if (!this.tacOpen && !this.techOpen && !this.logsOpen && !this.statsOpen) {
+        if (!this.tacOpen && !this.techOpen && !this.logsOpen && !this.statsOpen && !this.railnetOpen && !this.guideOpen && !this.railOpen) {
             if (this.keys['ArrowUp'] || this.keys['KeyW']) this.cam.y -= camSpeed;
             if (this.keys['ArrowDown'] || this.keys['KeyS']) this.cam.y += camSpeed;
             if (this.keys['ArrowLeft'] || this.keys['KeyA']) this.cam.x -= camSpeed;
@@ -496,7 +496,7 @@ class DeadzoneRTSGame {
         // Update 6: path budget per frame & nav grid refresh when structures change
         this._navBudget = { player: 10, zombie: 4, other: 4 };
         this._navCheckT = (this._navCheckT || 0) - dt;
-        if (this._navCheckT <= 0 || (!this.navBlocked && !this.infinite)) { this._navCheckT = 0.5; this.buildNavGrid(); }
+        if (this._navCheckT <= 0 || !this.navBlocked) { this._navCheckT = 0.5; this.buildNavGrid(); }
         this.decayAlerts(dt);
 
         // City-Wide Zombie Surge Countdown
@@ -510,18 +510,13 @@ class DeadzoneRTSGame {
         // Survivor logistics (vehicle drop-offs at base, HQ triage)
         this.updateSurvivorLogistics(dt);
 
-        // Update 7: Infinite Map chunk streaming / level-of-detail
-        if (this.infinite) this.infiniteTick(dt);
         const dtFrame = dt;
 
         // Update Entities
         for (let i = this.entities.length - 1; i >= 0; i--) {
             const ent = this.entities[i];
             if (!ent) continue;
-            // Update 7: outside the active bubble, enemies run a cheaper low-frequency update (or wait)
-            let lodStep = false;
-            if (this.infinite) { lodStep = this.infLodSkip(ent, dtFrame); if (lodStep === true) continue; }
-            const dt = lodStep === 'step' ? ent._lodDt : dtFrame;
+            const dt = dtFrame;
 
             if (ent.muzzleFlash > 0) ent.muzzleFlash = Math.max(0, ent.muzzleFlash - dt);
             if (ent.cooldown > 0) ent.cooldown = Math.max(0, ent.cooldown - dt);

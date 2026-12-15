@@ -170,15 +170,7 @@ await run('Save compatibility: nyc saves, old island saves keep their world, oth
     o['minimap letterboxes the 240 x 264 map and the tactical map renders'] = g.minimapFrame().cols === 264 && !!g._tacLayer;
     return o;`);
 
-await run('Infinite Map Mode is untouched by the New York geography', { worldMode: 'infinite' }, `
-    o['infinite world started without the island layout'] = g.infinite === true && g.chunkRT.size > 0 && !g.mapReport;
-    const hq = g.getHqEntity();
-    o['no water, bridges or far shores are generated in the infinite world'] = !g.terrain.some(row => row && row.some(t => t === 'water' || t === 'bridge' || t === 'mainland'));
-    step(5);
-    g.render(); g.renderMinimap();
-    o['renders'] = true;
-    return o;`);
-
+// V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).
 await browser.close();
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll New York map checks passed');
 process.exit(failed ? 1 : 0);

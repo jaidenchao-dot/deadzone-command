@@ -29,6 +29,16 @@ const CONTROL_PANEL_ENTRIES = [
         key: 'stats', label: 'STATISTICS', icon: 'statistics', hotkey: null,
         desc: 'Statistics — time played and the survival, military, economy and exploration record of this operation.',
         open: g => g.openStatistics(), isOpen: g => !!g.statsOpen
+    },
+    {   // V14 (railway network manager): live schematic of tracks, stations, signals and trains (rail-netmap.js)
+        key: 'railnet', label: 'RAILWAY NETWORK', icon: 'rail_network', hotkey: null,
+        desc: 'Railway Network — every track, station, signal and train on one map: select trains and stations, start / stop / send trains, see waiting and blocked trains.',
+        open: g => g.openRailNet(), isOpen: g => !!g.railnetOpen
+    },
+    {   // V14 (guidebook): the in-game manual (guidebook.js)
+        key: 'guide', label: 'GUIDEBOOK', icon: 'guidebook', hotkey: null,
+        desc: 'Guidebook — how every system works, with step-by-step tutorials (railroads, track layers, logistics, fire support, survivors…).',
+        open: g => g.openGuidebook(), isOpen: g => !!g.guideOpen
     }
 ];
 

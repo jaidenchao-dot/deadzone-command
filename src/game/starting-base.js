@@ -55,7 +55,7 @@ defineGameMethods({
             const t = this.terrain && this.terrain[rr] && this.terrain[rr][cc];
             if (!t || t === 'water' || t === 'bridge' || t === 'mainland' || t === 'checkpoint') return false;
             if (this.blockedGrid[rr] && this.blockedGrid[rr][cc]) return false;
-            if (!this.infinite && (cc < 4 || rr < 2 || cc > MAP_COLS - 5 || rr > MAP_ROWS - 5)) return false;
+            if (cc < 4 || rr < 2 || cc > MAP_COLS - 5 || rr > MAP_ROWS - 5) return false;
             if (this.bridgeBuildAllowed && !this.bridgeBuildAllowed(cc, rr)) return false;
         }
         const x = (c + foot / 2) * TILE_SIZE, y = (r + foot / 2) * TILE_SIZE, half = foot * TILE_SIZE / 2;
@@ -185,7 +185,7 @@ defineGameMethods({
         const why = this.ruinRestoreBlock(e);
         if (why === 'cooldown') return `DAMAGED — REPAIR AVAILABLE IN ${this.formatClock(this.fortRepairCooldown(e))}`;
         if (why === 'enemies') return 'DAMAGED — CANNOT REPAIR WHILE ENEMIES ARE NEARBY';
-        return `DAMAGED — NOT FUNCTIONAL · RESTORE: ENGINEER REPAIR (${c.scrap} SCRAP${c.fuel ? ' / ' + c.fuel + ' OIL' : ''})`;
+        return `${e.wrecked ? 'WRECKED' : 'DAMAGED'} — NOT FUNCTIONAL · RESTORE: ENGINEER REPAIR (${c.scrap} SCRAP${c.fuel ? ' / ' + c.fuel + ' OIL' : ''})`;
     },
     ruinSay(ent, msg) {
         if ((ent._ruinMsgAt || -99) + RUIN.msgGap > this.elapsedTime) return;
@@ -229,7 +229,7 @@ defineGameMethods({
     },
     finishRestore(b) {
         if (!this.isRuin(b)) return;
-        b.ruined = false; delete b.restorePaid;
+        b.ruined = false; delete b.restorePaid; delete b.wrecked;   // V14 (train damage): a restored wreck is a working car again
         b.hp = b.maxHp;
         if (b.type === 'wall' || b.type === 'gate') b.repairAt = this.elapsedTime;   // the normal repair cooldown runs from the finished restoration
         this.spawnImpactParticles(b.x, b.y, '#3fb950', 12);

@@ -255,8 +255,14 @@ await run('Fire missions, artillery rebalance, Hold Fire, friendly fire, missile
     g.killEntity(wallB, 'zombie'); g.removeEntityQuiet(nearZ);
     // friendly troops are NOT protected: a rifleman next to the target does not stop the shot
     const bait = dummy('brute', arty.x, arty.y - 320); const rf = g.createUnit('rifleman', bait.x + 30, bait.y); rf.hp = rf.maxHp = 1e6; sync(); arty.cooldown = 0; arty._autoTid = null; arty._autoScanAt = 0;
+    // V14 (guidebook update): ALLOW FRIENDLY FIRE is per battery and OFF by default -> troops are protected now;
+    // with it switched ON the battery fires anyway (the old V11 behaviour)
     shots = artyShots(100);
-    o['automatic fire does not hold back for friendly troops near the target'] = shots >= 1;
+    o['V14: friendly fire OFF (default) protects friendly troops near the target'] = !arty.allowFF && shots === 0;
+    g.toggleAllowFF([arty]); arty.cooldown = 0; arty._autoTid = null; arty._autoScanAt = 0; arty._unsafe = {};
+    shots = artyShots(100);
+    o['with ALLOW FRIENDLY FIRE ON automatic fire does not hold back for friendly troops'] = arty.allowFF === true && shots >= 1;
+    g.toggleAllowFF([arty]);
     g.removeEntityQuiet(bait); g.removeEntityQuiet(rf); g.projectiles.length = 0;
     // 4. main-map bombard orders are limited to the local range
     g.selectedIds.clear(); g.selectedIds.add(arty.id);
@@ -386,31 +392,7 @@ await run('Save compatibility: items, missions, hold fire, origin; older saves',
     o['old save: no fire missions, no item entities'] = g.fireMissions.length === 0 && !g.entities.some(e => e.category === 'item');
     return o;`);
 
-await run('Infinite Map Mode: items, coordinates, tactical map, fire mission', { worldMode: 'infinite' }, `
-    const hq = g.getHqEntity();
-    g.infiniteResources = true; g.applyInfiniteResources();
-    o['infinite HQ holds the starting Radios and is the origin'] = g.hqItems.length === 5 && g.worldToGrid(hq.x, hq.y).gx === 0 && g.worldToGrid(hq.x, hq.y).gy === 0;
-    const eng = g.entities.find(e => e.type === 'engineer');
-    o['deploy works in infinite mode'] = g.deployItemFromHq(g.hqItems[0], eng.x + 40, eng.y) === true;
-    const it = g.entities.find(e => e.category === 'item' && e.type === 'radio');
-    const rifle = g.createUnit('rifleman', it.x + 120, it.y); sync();
-    g.issueOrders([rifle], { kind: 'pickup', targetId: it.id }, false);
-    for (let i = 0; i < 400 && rifle.state === 'pickup'; i++) g.updateSimulation(0.05);
-    o['pickup & equip work in infinite mode'] = rifle.itemIds.length === 1 && g.equipItem(rifle, rifle.itemIds[0]) && g.radioOperators().length === 1 && consistent();
-    // coordinates stay stable while chunks stream in
-    const far = g.createVehicle('blackhawk', hq.x + 100, hq.y); far.fuel = far.fuelMax = 1e9; far.state = 'move'; far.targetPos = { x: hq.x + 6000, y: hq.y };
-    const c0 = g.formatGrid(hq.x + 2000, hq.y - 2000); step(30);
-    o['coordinates are unchanged after new chunks generated'] = g.formatGrid(hq.x + 2000, hq.y - 2000) === c0 && g.chunks.size > 9;
-    g.openTacticalMap(); g.renderTacticalMap(); g.tacCenterOn(far.x, far.y); g.renderTacticalMap();
-    o['tactical map renders the streamed world (cached terrain layer window)'] = g.tacOpen && g._tacLayer && g._tacLayer.cols === TAC_RULES.cacheTiles;
-    g.closeTacticalMap();
-    const arty = g.createBuilding('artillery', hq.x + 200, hq.y - 120, true); sync();
-    const chk = g.missionChecks(arty, 'arty_salvo', rifle.x + 50, rifle.y);
-    o['fire mission validation works in infinite mode'] = chk.ok === true;
-    g.openHome('saves'); o['save works'] = g.saveToSlot('slot2', false);
-    o['load works, items intact'] = g.loadFromSlot('slot2') && g.infinite && g.specialItems.filter(r => r.type === 'radio').length === 5 && consistent();
-    return o;`);
-
+// V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).
 await run('A-10 airstrike flares, ALL CHEATS button, drag placement of every structure', {}, `
     const hq = g.getHqEntity();
     const flares = g.specialItems.filter(r => r.type === 'airstrike');

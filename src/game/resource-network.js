@@ -131,6 +131,7 @@ defineGameMethods({
         if (!e) return 0;
         if (e.category === 'building') return this.isStorageNode(e) ? Math.max(0, this.storageCap(e)[k] - ((e.res && e.res[k]) || 0)) : 0;
         if (e.supply) return this.truckResRoom(e);
+        if (e.category === 'traincar' && e.wrecked) return 0;   // V14 (train damage)
         if (e.category === 'traincar' && e.type === 'car_res') return Math.max(0, this.railCarCap(e)[k] - ((e.res && e.res[k]) || 0));   // V14
         if (e.type === 'engineer') return Infinity;
         return 0;

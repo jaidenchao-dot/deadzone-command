@@ -160,7 +160,7 @@ defineGameMethods({
     // called from moveEntityToward for anything with ent.roof: walk over the roof, or to an access point and down
     roofMove(ent, tx, ty, dt) {
         const b = this.structByKey(ent.roof);
-        if (!b) { if (!this.infinite || this.cityStructAtTile(Math.floor(ent.x / TILE_SIZE), Math.floor(ent.y / TILE_SIZE)) === null) this.roofFall(ent, null, true); return; }
+        if (!b) { this.roofFall(ent, null, true); return; }
         let cur = this.roofCellAt(b, ent.x, ent.y);
         if (cur < 0) { this.roofFall(ent, b); return; }
         const goal = this.roofCellAt(b, tx, ty);
@@ -264,7 +264,7 @@ defineGameMethods({
         if (ent.state === 'roofgo') { this.updateRoofGo(ent, dt); return true; }
         if (!ent.roof) return false;
         const b = this.structByKey(ent.roof);
-        if (!b) { if (!this.infinite) this.roofFall(ent, null, true); return false; }
+        if (!b) { this.roofFall(ent, null, true); return false; }
         if (this.roofCellAt(b, ent.x, ent.y) < 0) { this.roofFall(ent, b); return false; }
         this.updateRoofEdge(ent, b);
         // an exposed shooter is heard: the hive mind pulls nearby infected to the building below
@@ -375,7 +375,7 @@ defineGameMethods({
             if (e.roofClimb) { const C = e.roofClimb; e.x = C.tx; e.y = C.ty; e.roofClimb = null; if (C.dir > 0) e.roof = C.key; }
             if (!e.roof) continue;
             const b = this.structByKey(e.roof);
-            if (!b) { if (!this.infinite) this.roofFall(e, null, true); continue; }
+            if (!b) { this.roofFall(e, null, true); continue; }
             if (this.roofCellAt(b, e.x, e.y) < 0) this.roofFall(e, b, true);
         }
     },

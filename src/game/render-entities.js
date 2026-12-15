@@ -109,8 +109,9 @@ defineGameMethods({
                 if (ent.hp < ent.maxHp || isSelected) this.renderHealthBar(ctx, ent.x, ent.y - 20, 24, ent.hp, ent.maxHp, '#ffa657');
                 return;
             }
-            const spr = SpriteBank['mstruct_' + ent.type];
+            const spr = (ent.open && SpriteBank['mstruct_' + ent.type + '_open']) || SpriteBank['mstruct_' + ent.type];   // V14 (prisoners): an opened pen
             if (spr) ctx.drawImage(spr, ent.x - spr.width / 2, ent.y - spr.height / 2);
+            if (ent.type === 'mpen' && (ent.hp < ent.maxHp || isSelected)) this.renderHealthBar(ctx, ent.x, ent.y - 36, 40, ent.hp, ent.maxHp, '#ffa657');
             if (ent.type === 'tower' || ent.type === 'mturret') {
                 ctx.save();
                 ctx.translate(ent.x, ent.y);

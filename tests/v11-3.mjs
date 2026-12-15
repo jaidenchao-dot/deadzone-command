@@ -620,30 +620,7 @@ await run('Sections 13-14: heavy ammunition capacity & automatic HQ resupply', {
     o['the version label reads the central constant (V14 since the railway update)'] = GAME_VERSION === 'V14' && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V14';
     return o;`);
 
-await run('Infinite Map Mode: housing, gates, tent, artillery tiers, auto resupply, horde response & saves', { worldMode: 'infinite' }, `
-    const hq = g.getHqEntity(); clearZone(hq.x, hq.y, 1500); noFlares(); sync();
-    g.infiniteResources = true; g.applyInfiniteResources();
-    g.setCheat('instantBuild', true); g.buildPlacementType = 'housing'; g.tryPlaceBuilding(hq.x + 200, hq.y - 160, false); g.setCheat('instantBuild', false);
-    const hs = g.entities.find(e => e.type === 'housing'); g.recalcPopulation();
-    o['Barracks Housing works in the infinite world (+14 Pop)'] = !!hs && !hs.underConstruction && g.housingPopBonus(hs) === 14 && g.upgradeHousing([hs]) === 1;
-    const gt = g.createBuilding('gate', tile(hq.x - 200, hq.y - 200).x, tile(hq.x - 200, hq.y - 200).y, true); sync();
-    o['gate tiers work in the infinite world'] = gt.maxHp === 3200 && g.upgradeWalls([gt]) === 1 && gt.maxHp === 6400;
-    const a = g.createBuilding('artillery', hq.x - 250, hq.y + 150, true); sync();
-    o['artillery tiers work in the infinite world'] = g.upgradeArtillery([a]) === 1 && g.upgradeArtillery([a]) === 1 && g.artillerySpec(a).dual;
-    const tent = g.createBuilding('medictent', hq.x + 250, hq.y + 150, true); const wnd = [0, 1, 2].map(i => { const u = g.createUnit('rifleman', tent.x + 50 + i * 20, tent.y); u.hp = 30; return u; }); sync(); step(1);
-    o['the tent treats three at once here too'] = tent.healTargetIds.length === 3 && wnd.every(u => u.hp > 40);
-    const sv = g.entities.find(e => e.type === 'supplytruck'); sv.inventory.rockets = 0; sv.x = hq.x + 300; sv.y = hq.y + 300; sync();
-    for (let i = 0; i < 200 && sv.inventory.rockets < 24; i++) g.updateSupplyVehicle(sv, 0.05);
-    o['automatic HQ resupply works in the infinite world'] = sv.inventory.rockets === 24;
-    const rif = g.createUnit('rifleman', hq.x, hq.y - 300); const z = g.createZombie('walker', hq.x, hq.y - 700, false); sync();
-    g.onZombieHit(z, { sx: rif.x, sy: rif.y, shooterId: rif.id });
-    o['hit zombies react in the infinite world'] = !!z.hiveGoal && z.hiveGoal.threat === true;
-    g.openHome('saves'); g.saveToSlot('slot2', false); g.loadFromSlot('slot2'); g.closeHome();
-    o['saves keep every new field in infinite mode'] = g.entities.find(e => e.id === hs.id).tier === 1 && g.entities.find(e => e.id === gt.id).tier === 1 && g.entities.find(e => e.id === a.id).tier === 2;
-    step(3);
-    o['runs'] = true;
-    return o;`);
-
+// V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).
 await browser.close();
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll V11.3 checks passed');
 process.exit(failed ? 1 : 0);

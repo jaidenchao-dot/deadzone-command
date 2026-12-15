@@ -183,6 +183,7 @@ defineGameMethods({
     damageEntity(ent, amount, srcFaction = null) {
         if (!ent || typeof ent.hp !== 'number' || ent.hp <= 0) return;
         if (ent.railFlat) return;   // V14: track / platforms / signals are indestructible infrastructure
+        if (ent.category === 'traincar') { amount = this.trainDamageTaken(ent, amount); if (!(amount > 0)) return; }   // V14 (train damage): armour; wrecks take no more
         if (ent.havoc) amount = this.havocAbsorb(ent, amount);
         else if (ent.category === 'zombie' && ent.radUntil > this.elapsedTime) amount *= RADIATION.taken;   // V13: irradiated infected shrug off some damage   // V13: stimulant / Bulwark shield / 200 HP belt shield first, the excess carries over
         ent.hp -= amount;
@@ -192,11 +193,13 @@ defineGameMethods({
             if (camp) camp.alertTimer = 6;
         }
         if (ent.hp <= 0) {
-            this.killEntity(ent, srcFaction);
+            if (ent.category === 'traincar') this.railWreckCar(ent, srcFaction);   // V14 (train damage): a wreck stays on the track
+            else this.killEntity(ent, srcFaction);
         }
     },
 
     killEntity(ent, srcFaction = null) {
+        if (ent && ent.category === 'traincar' && !ent._railRemove) { this.railWreckCar(ent, srcFaction); return; }   // V14 (train damage): never removed, wrecked
         const idx = this.entities.indexOf(ent);
         if (idx === -1) return;
         this.entities.splice(idx, 1);
@@ -353,6 +356,7 @@ defineGameMethods({
             if (ent.category === 'building' && ent.type === 'turret' && ent.mountedOn && src.category === 'zombie' && !canHitAir) return;   // V11.3: nor a turret mounted on a wall — the wall is the melee target
             if (ent.category === 'building' && ent.type === 'gate' && ent.isOpen) return;
             if (ent.ruined) return;   // V14 (world update): abandoned ruins of the old base are nobody's target
+            if (ent.captive) return;   // V14 (prisoners): captives in a pen are nobody's target
             if ((ent.roof || ent.roofClimb) && !this.roofTargetable(src, ent)) return;   // V14 (world update): rooftop concealment
             if (src.faction === 'merc' && src.category === 'merc' && !this.hasFireLine(src, ent)) return;
             const d = Math.hypot(ent.x - src.x, ent.y - src.y);

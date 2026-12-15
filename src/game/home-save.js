@@ -44,8 +44,7 @@ defineGameMethods({
         const mb = document.getElementById('btn-main-menu');
         if (mb) { mb.style.display = live ? '' : 'none'; if (this._pendingConfirm !== 'menu') mb.textContent = '⏏ RETURN TO MAIN MENU'; }
         const md = MAP_DEFS[selectableMapId(this.settings.mapId)];
-        const infTag = this.settings.worldMode === 'infinite' ? '∞ ' : '';
-        document.getElementById('btn-deploy').textContent = live ? `NEW GAME — ${infTag}${md.lz.toUpperCase()}` : `DEPLOY TO ${infTag}${md.lz.toUpperCase()}`;
+        document.getElementById('btn-deploy').textContent = live ? `NEW GAME — ${md.lz.toUpperCase()}` : `DEPLOY TO ${md.lz.toUpperCase()}`;
     },
 
     onDeployClicked() {
@@ -75,8 +74,7 @@ defineGameMethods({
         } else {
             set('brief-districts', '<em>Battery Park LZ</em>, <em>Financial District</em>, <em>SoHo &amp; Village</em>, <em>Lower East Side</em>, <em>Midtown &amp; Times Sq</em>, and <em>Central Park North</em>');
         }
-        const infMode = this.running ? !!this.infinite : this.settings.worldMode === 'infinite';
-        document.title = `${GAME_TITLE} ${GAME_VERSION} — ${infMode ? '∞ Infinite ' : ''}${md.city === 'NYC' ? 'NYC' : md.cityLong} Reclamation Tactical RTS`;
+        document.title = `${GAME_TITLE} ${GAME_VERSION} — ${md.city === 'NYC' ? 'NYC' : md.cityLong} Reclamation Tactical RTS`;
         this.refreshHomeButtons();
     },
 
@@ -162,13 +160,11 @@ defineGameMethods({
         });
     },
 
+    // V14 (guidebook update): one campaign only (Infinite Map Mode removed) — the CITY MAP tab just describes it
     refreshModeUI() {
-        const mode = this.settings.worldMode === 'infinite' ? 'infinite' : 'standard';
-        document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+        if (this.settings.worldMode !== 'standard') { this.settings.worldMode = 'standard'; this.saveSettings(); }
         const h = document.getElementById('mode-help');
-        if (h) h.textContent = mode === 'infinite'
-            ? '∞ Endless city generated around your forces as they explore. The chosen city sets the style. No final victory: expand, reclaim sectors and survive.'
-            : 'The hand-built city: 6 districts, 7 hives. Reclaim them all to win.';
+        if (h) h.textContent = 'The New York campaign: the island of Manhattan, ten bridges, seven hives. Reclaim every district to win.';
     },
 
     refreshSettingsUI() {
@@ -186,8 +182,6 @@ defineGameMethods({
         if (g('set-confirmdismantle')) g('set-confirmdismantle').checked = st.confirmDismantle !== false;   // V13 (bomber payloads update)
         if (g('set-trainfuel')) g('set-trainfuel').checked = st.trainFuel !== false;   // V14: locomotive Oil
         this.applyFpsSetting();
-        if (g('set-inf-render')) g('set-inf-render').value = String(st.infRender || 2);
-        if (g('set-inf-load')) g('set-inf-load').value = String(st.infLoad || 3);
         this.refreshModeUI();
         const help = { recruit: 'More starting resources, smaller waves, slower hunger & fuel use, fuller magazines.',
             standard: 'The intended balance. Recommended.', veteran: 'Fewer resources, bigger waves, faster hunger & fuel burn, smaller magazines.' };
@@ -203,6 +197,8 @@ defineGameMethods({
             if (!raw) return null;
             const obj = JSON.parse(raw);
             if (!obj || !SAVE_VERSIONS_ACCEPTED.has(obj.v) || !obj.meta || !obj.data) return { corrupt: true };
+            // V14 (guidebook update): a save made in the removed Infinite Map Mode is listed but cannot be loaded
+            if (/^∞/.test(String(obj.meta.mapName || '')) || /"infinite":true/.test(obj.data.slice(-4000))) return Object.assign({}, obj.meta, { unsupported: true });
             return obj.meta;
         } catch (e) { return { corrupt: true }; }
     },
@@ -222,6 +218,7 @@ defineGameMethods({
             mt.className = 'ss-meta' + (meta && !meta.corrupt ? '' : ' empty');
             if (!meta) mt.textContent = '— empty —';
             else if (meta.corrupt) mt.textContent = '⚠ unreadable save (will be ignored)';
+            else if (meta.unsupported) mt.textContent = '⚠ Infinite Map Mode save — this mode was removed; the save cannot be loaded (New York saves are unaffected).';
             else {
                 const mins = Math.floor(meta.elapsed / 60), secs = Math.floor(meta.elapsed % 60);
                 mt.textContent = `${meta.mapName} · Wave ${meta.wave} · ${meta.districts} districts · ${mins}:${String(secs).padStart(2, '0')} op time · ${meta.difficulty} — saved ${new Date(meta.savedAt).toLocaleString()}`;
@@ -254,7 +251,7 @@ defineGameMethods({
                 }
                 this._pendingConfirm = null;
                 this.loadFromSlot(slot);
-            }, !meta || meta.corrupt, this._pendingConfirm === 'load:' + slot ? 'warn' : '').textContent = this._pendingConfirm === 'load:' + slot ? 'LOAD?' : 'LOAD';
+            }, !meta || meta.corrupt || meta.unsupported, this._pendingConfirm === 'load:' + slot ? 'warn' : '').textContent = this._pendingConfirm === 'load:' + slot ? 'LOAD?' : 'LOAD';
             mk(this._pendingConfirm === 'del:' + slot ? 'DELETE?' : 'DELETE', () => {
                 if (this._pendingConfirm !== 'del:' + slot) {
                     this._pendingConfirm = 'del:' + slot;
@@ -324,6 +321,9 @@ defineGameMethods({
         const skip = new Set(['canvas', 'ctx', 'minimap', 'mctx', 'terrain', 'blockedGrid', 'fog', 'cityStructures', 'cityProps',
             '_railIdx', '_railOcc', '_railHeld', '_railSec', '_railGates', '_railDirty', '_railVer', '_railOccVer', '_railAdopt', '_railAdoptT', 'railOpen', 'railMode', 'railModalId',
             '_railModalSig', '_railDrag', '_railDragStart', '_railSendId', 'railMenu', '_mgrPulse', '_railDeadlockMsg', '_railRemoved', '_railModalT', '_railPick', '_railBound',   // V14 transients
+            'railnetOpen', '_rn', '_rnDrag', '_rnKeys', '_rnDirty', '_rnSig', '_rnCv', '_rnLastT', '_rnDrawAt', '_rnPanelT', '_rnMods', '_rnLayers', '_rnComp',   // V14 (railway network manager) transients
+            'guideOpen', '_guideSel', '_guideSig', '_guideCat',   // V14 (guidebook) transients
+            '_layId', '_layPend', '_layStart',   // V14 (track layer): LAY RAILROAD targeting (train.lay, Chinook layJob and rails ARE saved)
             'navBlocked', 'navClear', '_navA', '_navBudget', '_navKey', 'navVersion', '_navCheckT',
             'chunks', 'chunkRT', 'activeChunks', 'renderChunks', '_loadQueue', '_fogVis', '_districtIndex', '_navLastRT', '_navLastK', '_infT', '_navDirty',
             'entities', 'projectiles', 'particles', 'pings', 'selectedIds', 'keys', 'mouseScreen', 'mouseWorld', 'isDragging', 'dragStart',
@@ -363,29 +363,14 @@ defineGameMethods({
         const state = {};
         for (const key of Object.keys(this)) {
             if (skip.has(key)) continue;
+            if (key.startsWith('_tlMsg_')) continue;   // V14 (track layer): radio throttles
             const v = this[key];
             if (typeof v === 'function' || v === undefined) continue;
             if (v && typeof v === 'object' && (v instanceof Map || v instanceof Set || ArrayBuffer.isView(v) || v instanceof Node)) continue;
             state[key] = DeadzoneRTSGame.roundForSave(v);
         }
         state.resV = 1;   // V13 (resource storage): Scrap / Fuel are stored in the storage nodes' inventories (no global totals)
-        const fogStr = this.infinite ? '' : this.fog.map(row => row.join('')).join('|');
-        // Update 7: Infinite Map — explored chunks are saved as compact records (terrain itself is regenerated from the seed)
-        let chunkRecs = null;
-        if (this.infinite) {
-            chunkRecs = [];
-            for (const [k, rec] of this.chunks) {
-                let fog = rec.fog;
-                const rt = this.chunkRT.get(k);
-                if (rt) {
-                    let f = '';
-                    for (let lr = 0; lr < INF_CHUNK; lr++) { const row = this.fog[rt.cy * INF_CHUNK + lr]; for (let lc = 0; lc < INF_CHUNK; lc++) f += (row && row[rt.cx * INF_CHUNK + lc] > 0) ? '1' : '0'; }
-                    fog = f.indexOf('1') >= 0 ? f : null;
-                }
-                if (!rec.gen && !rec.frozen.length && !fog) continue;
-                chunkRecs.push([rec.cx, rec.cy, rec.gen ? 1 : 0, fog, rec.frozen]);
-            }
-        }
+        const fogStr = this.fog.map(row => row.join('')).join('|');
         const alerts = [];
         if (this.alertStr) for (let i = 0; i < this.alertStr.length; i++) if (this.alertStr[i] > 0.05) alerts.push([i, Math.round(this.alertStr[i] * 100) / 100, Math.round(this.alertX[i]), Math.round(this.alertY[i]), this.alertRecruits[i]]);
         return {
@@ -397,9 +382,7 @@ defineGameMethods({
             order: this.entities.map(e => e.id),
             known: [...this.knownStructures.entries()].map(([id, snap]) => [id, DeadzoneRTSGame.roundForSave(snap)]),
             fog: fogStr,
-            infinite: !!this.infinite,
-            infSeed: this.infSeed || 0,
-            chunks: chunkRecs,
+            infinite: false,   // V14 (guidebook update): always the New York map (Infinite Map Mode removed)
             alerts,
             // V13 (bomber payloads): bombs already released are part of the save (a reload never returns or duplicates them)
             bombsInFlight: this.projectiles.filter(p => p.payload).map(p => DeadzoneRTSGame.roundForSave(p)),
@@ -414,7 +397,7 @@ defineGameMethods({
             const data = this.serializeGame();
             const reclaimed = this.districts.filter(d => d.status === 'reclaimed').length;
             const meta = {
-                savedAt: Date.now(), mapId: this.mapId, mapName: (this.infinite ? '∞ Infinite · ' : '') + (this.mapDef || MAP_DEFS.manhattan).name,
+                savedAt: Date.now(), mapId: this.mapId, mapName: (this.mapDef || MAP_DEFS.manhattan).name,
                 wave: this.surgeWave, elapsed: Math.round(this.elapsedTime), districts: `${reclaimed}/${this.districts.length}`,
                 difficulty: (this.settings.difficulty || 'standard').toUpperCase()
             };
@@ -453,6 +436,8 @@ defineGameMethods({
         if (typeof obj.data !== 'string' || obj.data.length !== obj.len) throw new Error('save data is incomplete or corrupted');
         const data = JSON.parse(obj.data);
         if (!data || !Array.isArray(data.entities) || !data.state || !MAP_DEFS[data.mapId]) throw new Error('save data is malformed');
+        // V14 (guidebook update): Infinite Map Mode was removed — such a save is refused (never turned into a broken New York world)
+        if (data.infinite) throw new Error('this save was made in Infinite Map Mode, which is no longer supported (only New York saves can be loaded)');
         return { meta: obj.meta, data };
     },
 
@@ -497,25 +482,20 @@ defineGameMethods({
         HIVE_POP_CAP = 130 * ZOMBIE_POP_MULT;
         this.mapId = data.mapId;
         this.mapDef = MAP_DEFS[this.mapId];
-        // Update 7: rebuild the right kind of world (standard city or infinite chunk world)
-        const inf = !!data.infinite;
-        this.infinite = inf;
+        // the New York world (Infinite Map Mode saves are refused in parseSaveText)
+        if (data.infinite) throw new Error('Infinite Map Mode saves are not supported');
+        const inf = false;
+        this.infinite = false;
         // V11: saves remember their standard-map layout; anything older was played on the classic square city
         this.layoutId = (data.state && STD_LAYOUTS[data.state.layoutId]) ? data.state.layoutId : 'classic';
         setWorldDimensions(inf, STD_LAYOUTS[this.layoutId]);
         this.gridCells = null; this.gridBuilt = false; this.alertStr = null;
         this.navBlocked = null; this.navClear = null; this._navKey = null;
         this.resetFactionState();
-        if (inf) {
-            this.infSeed = data.infSeed || 1;
-            this.initInfiniteWorld();
-            for (const [cx, cy, gen, fog, frozen] of (data.chunks || [])) this.chunks.set(this.chunkKey(cx, cy), { cx, cy, gen: !!gen, fog: fog || null, frozen: frozen || [] });
-        } else {
-            this.generateNYCMap();
-        }
+        this.generateNYCMap();
         // fog
         const rows = String(data.fog || '').split('|');
-        if (!inf && rows.length === this.fog.length) {
+        if (rows.length === this.fog.length) {
             for (let r = 0; r < rows.length; r++) for (let c = 0; c < this.fog[r].length; c++) this.fog[r][c] = +(rows[r][c] || 0);
         }
         // Update 10.1: a save that predates bodies / wrecks / cheats must not inherit them from the previous session
@@ -603,13 +583,6 @@ defineGameMethods({
         this.syncInfiniteUI();
         this.gridBuilt = false;
         this.buildSpatialGrid();
-        if (inf) {
-            this.infinite = true;
-            this._districtIndex = new Map(this.districts.map(d => [d.id, d]));
-            this.activeChunks = new Set(); this.renderChunks = new Set(); this._loadQueue = [];
-            this.infiniteTick(0, true);
-            this.buildSpatialGrid();
-        }
         this._navKey = null;
         this.buildNavGrid(true);
         this.rebuildWallIndex();
@@ -633,7 +606,7 @@ defineGameMethods({
         try {
             const body = JSON.stringify(this.serializeGame());
             const reclaimed = this.districts.filter(d => d.status === 'reclaimed').length;
-            const meta = { savedAt: Date.now(), mapId: this.mapId, mapName: (this.infinite ? '∞ Infinite · ' : '') + this.mapDef.name, wave: this.surgeWave, elapsed: Math.round(this.elapsedTime), districts: `${reclaimed}/${this.districts.length}`, difficulty: (this.settings.difficulty || 'standard').toUpperCase() };
+            const meta = { savedAt: Date.now(), mapId: this.mapId, mapName: this.mapDef.name, wave: this.surgeWave, elapsed: Math.round(this.elapsedTime), districts: `${reclaimed}/${this.districts.length}`, difficulty: (this.settings.difficulty || 'standard').toUpperCase() };
             const text = JSON.stringify({ v: SAVE_VERSION, meta, len: body.length, data: body });
             const blob = new Blob([text], { type: 'application/json' });
             const a = document.createElement('a');
