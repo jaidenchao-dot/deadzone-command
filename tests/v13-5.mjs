@@ -481,14 +481,14 @@ await run('Section 10: saves, old saves, Infinite Resources, Instant Build', {},
     // old save: legacy global totals go into the HQ (overflow to the reserve), stats start at 0
     const data = JSON.parse(JSON.stringify(g.serializeGame()));
     delete data.state.resV; delete data.state.stats; delete data.state.resJobs;
-    data.state.scrap = 5000; data.state.fuel = 900;
+    data.state.scrap = 5000; data.state.fuel = 1900;   // V14 fix: above the HQ's 1,200 Oil
     const ents = g.unpackEntities(data.entities).filter(e => e.category !== 'resdrop' && e.type !== 'storage');
     ents.forEach(e => { delete e.res; delete e.resReserve; delete e.cargoMode; delete e.carryJob; delete e.matJob; delete e.resMix; });
     data.entities = g.packEntities(ents);
     g.restoreGame(data); g.closeHome(); g.paused = true; sync();
     const h2 = g.getHqEntity();
-    o['old save: the legacy totals are kept exactly'] = near(g.scrap, 5000, 0.01) && near(g.fuel, 900, 0.01);
-    o['…stored in the HQ, the overflow in its reserve'] = near(h2.res.scrap, RES_STORAGE.hq.scrap) && near(h2.resReserve.scrap, 5000 - RES_STORAGE.hq.scrap, 0.01) && near(h2.res.fuel, RES_STORAGE.hq.fuel) && near(h2.resReserve.fuel, 900 - RES_STORAGE.hq.fuel, 0.01);
+    o['old save: the legacy totals are kept exactly'] = near(g.scrap, 5000, 0.01) && near(g.fuel, 1900, 0.01);
+    o['…stored in the HQ, the overflow in its reserve'] = near(h2.res.scrap, RES_STORAGE.hq.scrap) && near(h2.resReserve.scrap, 5000 - RES_STORAGE.hq.scrap, 0.01) && near(h2.res.fuel, RES_STORAGE.hq.fuel) && near(h2.resReserve.fuel, 1900 - RES_STORAGE.hq.fuel, 0.01);
     o['…the reserve is spendable from the HQ network'] = g.canAffordAt(h2, 4000, 0);
     o['…statistics start at 0 (nothing invented) and say so'] = g.stats.time === 0 && g.stats.unitsTrained === 0 && g.stats.legacy === true;
     o['…old trucks are in Supply Mode'] = g.entities.filter(e => e.supply && e.faction === 'player').every(t => t.cargoMode !== 'resource');

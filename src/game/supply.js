@@ -264,6 +264,12 @@ defineGameMethods({
         // resupply runs, transfers) is off and the supplies aboard stay sealed
         if (sv.cargoMode === 'resource') return this.updateResTruck(sv, dt);
         if (!sv.jobs) sv.jobs = [];
+        // V14 fix: a Supply Chinook over SAM-defended New Jersey hands nothing over (running hand-overs are released)
+        if (sv.isAir && this.samAirBlock(sv)) {
+            for (const j of sv.jobs.slice()) this.releaseSupplyJob(sv, j);
+            if (sv.state === 'resupply' && sv.targetId) { const t = this.getEntityById(sv.targetId); if (t) { this.moveEntityToward(sv, t.x, t.y, dt); this.samAirBlock(sv, true); return true; } }
+            return false;
+        }
         this.updateSupplyJobs(sv, dt);
         this.processSupplyPending(sv);
         this.updateHqAutoResupply(sv, dt);   // V11.3: automatic top-up inside the Command Center's resupply radius

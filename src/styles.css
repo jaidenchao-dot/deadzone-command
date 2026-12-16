@@ -1339,3 +1339,18 @@ html, body {
 .guide-keys .gk-txt { color: #c9d1d9; }
 .guide-nav { display: flex; justify-content: space-between; margin-top: 18px; padding-top: 8px; border-top: 1px dashed #24403a; }
 .guide-empty { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 22px; color: #5f8a7b; }
+
+/* V14 fix: radiation zone warning (bottom centre, above the FPS meter) — one clickable line per active zone */
+#rad-warn { position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%); z-index: 14; display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: auto; }
+#rad-warn.off { display: none; }
+#rad-warn .rad-line { font-size: 16px; letter-spacing: 1px; color: #d7ff6a; background: rgba(12, 16, 6, 0.9); border: 1px solid #c8f04a; border-left: 4px solid #ffd23c; border-radius: 3px; padding: 1px 10px; white-space: nowrap; cursor: pointer; text-shadow: 0 1px 0 #000; animation: rad-blink 1.6s ease-in-out infinite; }
+#rad-warn .rad-line:hover { background: rgba(40, 52, 14, 0.95); }
+@keyframes rad-blink { 0%, 100% { border-color: #c8f04a; } 50% { border-color: #5a6b1e; } }
+
+/* V14 (New Jersey Sector): SAM missile-lock warning (one line per tracked aircraft), above the radiation warning */
+#sam-warn { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 15; display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: auto; }
+#sam-warn.off { display: none; }
+#sam-warn .sam-line { font-size: 17px; letter-spacing: 1px; color: #ffb4ad; background: rgba(28, 6, 6, 0.92); border: 1px solid #ff5a5a; border-left: 4px solid #ff3b30; border-radius: 3px; padding: 1px 12px; white-space: nowrap; cursor: pointer; text-shadow: 0 1px 0 #000; animation: sam-blink 0.8s steps(2, end) infinite; }
+#sam-warn .sam-line.inbound { color: #fff; background: rgba(120, 10, 10, 0.95); animation-duration: 0.3s; }
+#sam-warn .sam-line:hover { background: rgba(70, 14, 14, 0.95); }
+@keyframes sam-blink { 0% { opacity: 1; } 100% { opacity: 0.55; } }

@@ -416,6 +416,7 @@ defineGameMethods({
     },
     // state 'raillay' (from updateFriendlyMobile): fly to each tile, hover, lower a rail section. true = handled
     heliLayStep(h, dt) {
+        if (this.samAirBlock(h)) { if (h.layJob) this.heliLayBlock(h, 'SAM-DEFENDED NEW JERSEY AIRSPACE — NO TRACK LAYING HERE'); else { h.state = 'idle'; h.targetPos = null; } return true; }   // V14 fix
         const J = h.layJob;
         if (!J || h.railMode !== 'track') { h.state = 'idle'; return false; }
         h.layP = null;

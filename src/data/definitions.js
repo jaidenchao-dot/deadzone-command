@@ -250,7 +250,7 @@ const BUILDING_DEFS = {
     storage: {
         name: 'Resource Storage Depot', hotkey: 'F',
         scrap: 180, fuel: 40, size: 2, hp: 900, vision: 240, buildTime: 18,
-        desc: 'Industrial store for Scrap and Oil: 1,000 Scrap / 500 Oil (UPGRADE STORAGE [U]: 2,000 / 1,000, then 4,000 / 2,000). Collectors, production buildings and blueprints within its 13-tile connection range use its stock directly; depots within range of each other (or of the Command Center) link into one network. Engineers and Resource Mode supply trucks can collect from it.'
+        desc: 'Industrial store for Scrap and Oil: 2,500 Scrap / 1,250 Oil (UPGRADE STORAGE [U]: 5,000 / 2,500, then 10,000 / 5,000). Collectors, production buildings and blueprints within its 13-tile connection range use its stock directly; depots within range of each other (or of the Command Center) link into one network. Engineers and Resource Mode supply trucks can collect from it.'
     }
 };
 const MEDIC_TENT_HEAL_SCAN = 0.5;

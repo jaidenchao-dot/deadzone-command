@@ -261,8 +261,15 @@ defineGameMethods({
         shelters.forEach(sh => addSignal(sh.x, sh.y, 'shelter', sh.id));
         this.outposts.forEach(op => addSignal(op.x, op.y, 'outpost', op.id));
         // False leads — intel is an estimate, not a guarantee
-        addSignal(41 * TILE_SIZE, 37 * TILE_SIZE, null, null);
-        addSignal(81 * TILE_SIZE, 55 * TILE_SIZE, null, null);
+        // V14 fix: these classic tiles fall on the New Jersey island in the nyc4 world — nobody lives out there, so with
+        // the island the leads move with New York (the same place in the nyc3 design, NJ_SECTOR.dx / dy)
+        const nj = this.njLayout ? this.njLayout() : null;
+        // (and then the nearest open New York land tile — those classic tiles are river in the nyc3 design; no RNG used)
+        const nyLand = (c, r) => { const L = this.layout; for (let k = 0; k <= 40; k++) for (let dr = -k; dr <= k; dr++) for (let dc = -k; dc <= k; dc++) { if (Math.max(Math.abs(dr), Math.abs(dc)) !== k) continue; const cc = c + dc, rr = r + dr; if (L.land(cc, rr) && this.isTileOpen(cc, rr) && !this.inNjTile(cc, rr)) return [cc * TILE_SIZE + 16, rr * TILE_SIZE + 16]; } return [c * TILE_SIZE, r * TILE_SIZE]; };
+        const lead = (c, r) => (nj ? nyLand(c + NJ_SECTOR.dx, r + NJ_SECTOR.dy) : [c * TILE_SIZE, r * TILE_SIZE]);
+        addSignal(...lead(41, 37), null, null);
+        addSignal(...lead(81, 55), null, null);
+        if (nj) for (let i = sigs.length - 1; i >= 0; i--) if (this.inNjSector(sigs[i].x, sigs[i].y, 6) || this.inNjSector(sigs[i].trueX, sigs[i].trueY, 6)) sigs.splice(i, 1);
 
         // Shuffle so signal order/label never reveals which leads are real
         for (let i = sigs.length - 1; i > 0; i--) {
@@ -342,6 +349,7 @@ defineGameMethods({
     },
 
     updateMercStructure(s, dt) {
+        if (s.samSite) { this.updateSamSite(s, dt); return; }   // V14 (New Jersey Sector): radar lock & missile launches
         if (s.type !== 'tower' && s.type !== 'mturret') return;   // V14 (world update): + settlement gun emplacements
         s.elevated = true;   // Update 10: the bandit watchtower fires from height
         const target = this.findNearestHostile(s, s.range);

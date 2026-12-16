@@ -54,7 +54,7 @@ defineGameMethods({
         }
 
         if (ent.category === 'depot') {
-            ctx.drawImage(SpriteBank.depot_node, ent.x - 32, ent.y - 32);
+            ctx.drawImage((ent.rich && SpriteBank.depot_oil_rich) || SpriteBank.depot_node, ent.x - 32, ent.y - 32);   // V14 (New Jersey Sector): rich Oil deposit
             if (!ent.claimedBy) {
                 ctx.font = 'bold 13px VT323, monospace';
                 ctx.fillStyle = '#f2cc60';
@@ -102,6 +102,7 @@ defineGameMethods({
         }
 
         if (ent.category === 'mercstruct') {
+            if (ent.samSite) { this.drawSamSite(ctx, ent, isSelected); return; }   // V14 (New Jersey Sector)
             if (ent.type === 'mwall') {   // V14 (world update): the wall art in mercenary paint (tier 3 = armoured plating)
                 const m = this.foreignWallMask(ent), t3 = (ent.tier || 0) >= 3;
                 const spr = m === 0 ? (t3 ? SpriteBank.mwall_lone_v_t3 : SpriteBank.mwall_lone_v) : (t3 ? SpriteBank.mwall_mask_t3[m] : SpriteBank.mwall_mask[m]);
@@ -249,7 +250,7 @@ defineGameMethods({
                     ctx.drawImage(spr, ent.x - 16, ent.y - 32);
                 } else {
                     // V11.7: a specialized turret stands on its own mount art (same 32x32 footprint)
-                    const spr = (ent.type === 'turret' && ent.spec && SpriteBank['bld_turret_' + ent.spec]) || (ent.type === 'storage' && SpriteBank[this.storageSpriteKey(ent)]) || SpriteBank['bld_' + ent.type];   // V13 (resource storage): depot tier art
+                    const spr = (ent.type === 'turret' && ent.spec && SpriteBank['bld_turret_' + ent.spec]) || (ent.type === 'storage' && SpriteBank[this.storageSpriteKey(ent)]) || (ent.type === 'collector' && ent.oilRig && SpriteBank.bld_oilrig) || SpriteBank['bld_' + ent.type];   // V13 (resource storage): depot tier art   // V14 (New Jersey Sector): Oil Rig
                     if (spr) {
                         ctx.save();
                         ctx.translate(mounted ? mp.x : ent.x, (mounted ? mp.y : ent.y) - lift);

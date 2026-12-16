@@ -113,6 +113,7 @@ defineGameMethods({
     // Standard "aim is set, pull the trigger" step used by every firing site (respects cooldown, magazine & reload)
     tryFire(ent, tx, ty) {
         if (ent.havoc) return this.havocTryFire(ent, tx, ty);   // V13: every HAVOC weapon slot has its own cooldown / magazine / muzzle
+        if (ent.isAir && ent.faction === 'player' && this.samAirBlock(ent)) return false;   // V14 fix: no attacks from SAM-defended New Jersey airspace
         if (ent.type === 'bomber' && ent.category === 'vehicle' && ent.isAir) return this.bomberTryFire(ent, tx, ty);   // V13: payload volleys, Auto Drop, altitude rules
         if (ent.roof && !ent.atEdge) return false;   // V14 (world update): away from the roof's edge nobody fires
         if (!this.weaponReady(ent)) return false;

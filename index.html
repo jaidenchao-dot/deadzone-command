@@ -45,6 +45,8 @@
         <canvas id="game-canvas"></canvas>
         <div id="radio-banner">HQ ONLINE — BATTERY PARK LZ ESTABLISHED.</div>
         <div id="fps-meter" title="Frames per second (Settings → Show FPS)">FPS --</div>
+        <div id="rad-warn" class="off"></div>
+        <div id="sam-warn" class="off"></div>
         <div id="pause-banner">⏸ TACTICAL PAUSE ACTIVE — ISSUE ORDERS, FORMATIONS &amp; QUEUES FREELY</div>
         <!-- Update 10.1: developer cheat menu (replaces the single ∞ RESOURCES button) -->
         <div id="cheat-panel" style="display:none;">
@@ -227,6 +229,7 @@
             <button id="btn-tac-intel" class="tactical-btn" data-px-icon="ops_intel" title="Show / hide Operations Intelligence: sector, survivor and mercenary status"><span class="px-txt">OPS INTEL</span></button>
             <label class="tac-toggle" title="Show the observation radius of every equipped Radio"><input type="checkbox" id="tac-show-coverage" checked> RADIO COVERAGE</label>
             <label class="tac-toggle" title="Railroads: show / hide the railway (thin track lines, stations, trains)"><input type="checkbox" id="tac-show-rail" checked> RAILROADS</label>
+            <label class="tac-toggle" title="Radiation: show / hide the radioactive New Jersey Sector overlay"><input type="checkbox" id="tac-show-rad" checked> RADIATION</label>
             <button id="btn-tac-close" class="tactical-btn" data-px-icon="close" title="Close the Tactical Map [Tab / Esc]"><span class="px-txt">CLOSE [TAB]</span></button>
         </div>
         <div id="tac-body">
@@ -416,6 +419,7 @@
     <script src="src/data/settings.js"></script>
     <script src="src/data/layouts.js"></script>
     <script src="src/data/layouts-nyc.js"></script>
+    <script src="src/data/layouts-nj.js"></script>
     <script src="src/data/definitions.js"></script>
     <script src="src/engine/sound.js"></script>
     <script src="src/engine/sprites.js"></script>
@@ -428,6 +432,7 @@
     <script src="src/engine/sprites-storage.js"></script>
     <script src="src/engine/sprites-rail.js"></script>
     <script src="src/engine/sprites-world.js"></script>
+    <script src="src/engine/sprites-nj.js"></script>
     <script src="src/game/game.js"></script>
     <!-- Update 10 systems -->
     <!-- Update 10.1 systems -->
@@ -485,6 +490,7 @@
     <script src="src/game/havoc.js"></script>
     <script src="src/game/bomber-payloads.js"></script>
     <script src="src/game/bomber-effects.js"></script>
+    <script src="src/game/atomic-art.js"></script>
     <script src="src/game/dismantle-confirm.js"></script>
     <script src="src/game/engineer-dismantle.js"></script>
     <script src="src/game/resource-network.js"></script>
@@ -504,6 +510,8 @@
     <script src="src/game/merc-prisoners.js"></script>
     <script src="src/game/guidebook.js"></script>
     <script src="src/game/rail-passengers.js"></script>
+    <script src="src/game/nj-sector.js"></script>
+    <script src="src/game/sam-defense.js"></script>
     <script src="src/main.js"></script>
 </body>
 </html>

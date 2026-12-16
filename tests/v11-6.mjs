@@ -239,7 +239,7 @@ await run('Section 3: New York only (map selection) & old saves', {}, `
     o['a remembered Chicago choice falls back to New York'] = g.loadSettings().mapId === 'manhattan';
     g.closeHome();
     g.settings.mapId = 'brooklyn'; g.startNewGame(); g.paused = true;
-    o['a new standard game is always New York (designed island)'] = g.mapId === 'manhattan' && g.layoutId === 'nyc3';   // V14 world update: nyc3
+    o['a new standard game is always New York (designed island)'] = g.mapId === 'manhattan' && g.layoutId === 'nyc4';   // V14 (New Jersey Sector): nyc4   // V14 world update: nyc3
     // an old Brooklyn save (made while the map existed) still loads
     MAP_DEFS.brooklyn.retired = false; g.settings.mapId = 'brooklyn'; g.startNewGame(); g.paused = true; MAP_DEFS.brooklyn.retired = true;
     o['(setup) a Brooklyn game as an older build made it'] = g.mapId === 'brooklyn' && g.layoutId === 'island';
@@ -252,7 +252,7 @@ await run('Section 3: New York only (map selection) & old saves', {}, `
     g.openHome('map'); g.buildMapCards();
     o['loading it does not bring the map back into the new-game list'] = document.querySelectorAll('#map-cards .map-card').length === 1 && document.querySelector('#map-cards .map-card').classList.contains('selected');
     g.closeHome(); g.startNewGame(); g.paused = true;
-    o['the next NEW GAME after it is New York again'] = g.mapId === 'manhattan' && g.layoutId === 'nyc3';
+    o['the next NEW GAME after it is New York again'] = g.mapId === 'manhattan' && g.layoutId === 'nyc4';
     g.closeHome();
 `);
 

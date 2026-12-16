@@ -207,7 +207,7 @@ defineGameMethods({
 
     // ------------------------------------------------------------------ rooftop survivors ---------------------------
     roofCampSiteOk(b) {
-        if (!b || b.w * b.h < 4 || !this.roofHasIntact(b)) return false;
+        if (!b || b.nj || b.w * b.h < 4 || !this.roofHasIntact(b)) return false;   // V14 (New Jersey Sector): New York only
         if (b.cells && b.cells.some(v => v <= 0)) return false;
         if (!this.roofAccessList(b).length) return false;
         const key = this.structKey(b);
@@ -341,6 +341,7 @@ defineGameMethods({
     // a valid spawn / patrol tile: open ground, no bridge deck, away from player structures (and the start)
     roamTileOk(c, r, opts = {}) {
         if (!this.isTileOpen(c, r)) return false;
+        if (this.inNjTile(c, r)) return false;   // V14 (New Jersey Sector): nobody lives out there
         const t = this.terrain[r] && this.terrain[r][c];
         if (t === 'bridge' || t === 'water') return false;
         const x = c * TILE_SIZE + 16, y = r * TILE_SIZE + 16;
@@ -407,7 +408,7 @@ defineGameMethods({
         const T = TILE_SIZE, a0 = Math.atan2(leader.y - fromY, leader.x - fromX);
         for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) {
             const t = this.findOpenTileNear(Math.floor((leader.x + Math.cos(a0 + da) * dist) / T), Math.floor((leader.y + Math.sin(a0 + da) * dist) / T), 2);
-            if (t && this.isTileOpen(t.c, t.r) && this.navOpenAt(t.c * T + 16, t.r * T + 16)) return { x: t.c * T + 16, y: t.r * T + 16 };
+            if (t && this.isTileOpen(t.c, t.r) && !this.inNjTile(t.c, t.r) && this.navOpenAt(t.c * T + 16, t.r * T + 16)) return { x: t.c * T + 16, y: t.r * T + 16 };   // V14 fix: never onto the New Jersey island
         }
         return null;
     },
@@ -464,6 +465,7 @@ defineGameMethods({
                 if (nd > 150) {
                     const a = Math.atan2(leader.y - near.y, leader.x - near.x);
                     g.dest = { x: near.x + Math.cos(a) * 140, y: near.y + Math.sin(a) * 140 };
+                    if (this.inNjSector(g.dest.x, g.dest.y, 2)) { g.ignoreUntil = this.elapsedTime + 30; g.mode = 'wander'; g.dest = this.roamPickDest(g, leader); g.destAt = this.elapsedTime; }   // V14 fix: no fight on the island
                 } else g.dest = null;
                 return true;
             }

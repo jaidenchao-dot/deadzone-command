@@ -366,4 +366,4 @@ STD_LAYOUTS.nyc2 = makeNycLayout(STD_LAYOUTS.classic, { id: 'nyc2', cols: 160, s
 // directions (240 x 264 tiles, ~2.25x the area), the street grid infilled so blocks keep their size. Hives are the
 // same seven, only further apart. nyc2 stays registered so saves made on it keep their world.
 STD_LAYOUTS.nyc3 = makeNycLayout(STD_LAYOUTS.classic, { id: 'nyc3', scale: 1.5, cols: 240, rows: 264, shiftX: 15, islandTop: 16, harlemWidth: 18, queensShore: 222, brooklynShore: 186, bridges: NYC_BRIDGE_DEFS_V2, bridgeCars: true });
-function defaultLayoutFor(mapId) { return mapId === 'manhattan' ? 'nyc3' : DEFAULT_STD_LAYOUT; }
+function defaultLayoutFor(mapId) { return mapId === 'manhattan' ? 'nyc4' : DEFAULT_STD_LAYOUT; }

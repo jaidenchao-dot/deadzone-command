@@ -641,6 +641,7 @@ defineGameMethods({
 
     unloadVehiclePassengers(veh) {
         if (!veh.passengers || veh.passengers.length === 0) return;
+        if (this.samAirBlock(veh, true)) return;   // V14 fix: nothing leaves an aircraft in SAM-defended New Jersey airspace
         // Update 5: airborne helicopters fast-rope troops down one at a time
         if (veh.canFly && !veh.landed) {
             const troops = veh.passengers.filter(p => p.category !== 'vehicle').length;
@@ -684,6 +685,7 @@ defineGameMethods({
 
     unloadSinglePassenger(veh, paxIndex) {
         if (!veh.passengers || paxIndex < 0 || paxIndex >= veh.passengers.length) return;
+        if (this.samAirBlock(veh, true)) return;   // V14 fix
         if (veh.canFly && !veh.landed) {
             if (veh.passengers[paxIndex].category === 'vehicle') { sfx.playRadioAck('alert'); this.showRadio(`🚁 ${veh.name.toUpperCase()}: VEHICLES CAN ONLY BE UNLOADED ON THE GROUND — LAND [O] FIRST.`); return; }
             this.rappelPassenger(veh, paxIndex); return;

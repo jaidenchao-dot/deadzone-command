@@ -115,6 +115,7 @@ class DeadzoneRTSGame {
         initSpritesStorage();
         initSpritesRail();        // V14: track pieces, platforms, trains, signals, train gates & railway icons     // V13 (resource storage): Resource Storage Depot tiers, salvage drops, logistics & statistics icons
         initSpritesWorld();       // V14 (world update): broken walls, ruin overlays, base decor, survivor / merc fortifications, rooftop props
+        initSpritesNJ();          // V14 (New Jersey Sector): oil-field / military terrain & decor, SAM sites & missiles, the Oil Rig
         this.bindEvents();
         this.applyVersionLabels();
         this.initPanelToggles();
@@ -339,6 +340,9 @@ class DeadzoneRTSGame {
             this.createHive(t.c * TILE_SIZE, t.r * TILE_SIZE, hp.type, lbl);
         });
 
+        // V14 (New Jersey Sector): the second-stage island — ONE hive, its infected, the SAM network, rich Oil
+        this.populateNjSector();
+
         // Heavy Urban Zombie Infestation occupying streets, intersections & buildings
         this.populateCityInfestation();
 
@@ -367,7 +371,8 @@ class DeadzoneRTSGame {
         this.recalcPopulation();
         this.updateSelectionUI();
         this.renderControlGroupsBar();
-        this.showRadio(`OPERATION LIBERTY ONLINE — RETAKE ALL 6 ${this.mapDef.city} DISTRICTS & DESTROY 7 HIVES!`);
+        this.showRadio(`OPERATION LIBERTY ONLINE — RETAKE ALL 6 ${this.mapDef.city} DISTRICTS & DESTROY 7 HIVES!` +
+            (this.njLayout() ? ' NEW JERSEY SECTOR (NORTH-WEST, OVER THE GW & RIVERSIDE BRIDGES): 1 MORE HIVE, RADIOACTIVE, SAM-DEFENDED.' : ''));   // V14 (New Jersey Sector)
         this.refreshCityText();
         this.introRadioTimer = 4.5;
     }
@@ -669,6 +674,10 @@ class DeadzoneRTSGame {
         this.updateFireZones(dt);
         this.updateAtomicBlasts(dt);
         this.updateRadZones(dt);
+        // V14 (New Jersey Sector): island radiation / landmark discovery, SAM missiles in flight, lock warnings
+        this.updateNjSector(dt);
+        this.updateSamMissiles(dt);
+        this.updateSamWarnings(dt);
         // V13 (resource storage): engineer material deliveries (dispatcher) & statistics
         this.updateResLogistics(dt);
         this.tickPopPeak();

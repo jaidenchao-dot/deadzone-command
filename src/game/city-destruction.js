@@ -74,7 +74,7 @@ defineGameMethods({
         if (structHit) return 'metal';
         const t = this.terrain && this.terrain[r] ? this.terrain[r][c] : null;
         if (t === 'water') return 'water';
-        if (t === 'park' || t === 'mainland') return 'soil';
+        if (t === 'park' || t === 'mainland' || t === 'oilfield' || t === 'milgrass') return 'soil';   // V14 (New Jersey Sector): + oil-field earth, scrub
         if (t === 'road' || t === 'bridge') return 'asphalt';
         return 'concrete';
     },
@@ -139,7 +139,10 @@ defineGameMethods({
             if (amt < STRUCT_DESTRUCTION.minCellDmg) continue;
             const cells = this.structCells(b);
             const before = this.cellStateOf(b, i);
-            cells[i] = Math.max(0, Math.round((cells[i] - amt) * 10) / 10);
+            // V14 (New Jersey Sector): a landmark's core sections are battered but never destroyed (structCellCore)
+            const floorHp = b.core && this.structCellCore(b, i) ? Math.ceil(max * NJ_LAB_CORE_FLOOR) : 0;
+            if (floorHp && cells[i] <= floorHp) continue;
+            cells[i] = Math.max(floorHp, Math.round((cells[i] - amt) * 10) / 10);
             n++;
             if (cells[i] <= 0) destroyed.push(i);
             else if (this.cellStateOf(b, i) !== before) { chipX += cx; chipY += cy; chipN++; }
@@ -156,6 +159,7 @@ defineGameMethods({
 
     // a section is gone: open its tile, patch navigation locally, throw debris & dust from it
     destroyStructCell(b, i, sx, sy, collapse) {
+        if (b.core && this.structCellCore(b, i)) return;   // V14 (New Jersey Sector): the landmark's core always stands
         const cells = this.structCells(b);
         cells[i] = 0;
         b._ver = (b._ver || 0) + 1;
@@ -187,7 +191,7 @@ defineGameMethods({
         const q = this._collapseQ || (this._collapseQ = []);
         const pend = b._pend || (b._pend = new Set());
         const queue = (i, extra) => {
-            if (pend.has(i) || cells[i] <= 0) return;
+            if (pend.has(i) || cells[i] <= 0 || (b.core && this.structCellCore(b, i))) return;   // V14 (New Jersey Sector): + landmark core
             pend.add(i);
             q.push({ b, i, t: this.elapsedTime + STRUCT_DESTRUCTION.collapseDelay + Math.random() * 0.8 + extra });
         };
@@ -398,7 +402,7 @@ defineGameMethods({
             ctx.fillStyle = (Math.floor(performance.now() / 600) % 2 === 0) ? '#f85149' : '#5a1e1e';
             ctx.fillRect(rx + 5, ry + 5, 4, 4);
         }
-        if (z >= 0.75 && (!b.cells || b.cells[(b.h - 1) * b.w] > 0)) {
+        if (z >= 0.75 && !b.seg && (!b.cells || b.cells[(b.h - 1) * b.w] > 0)) {   // V14 (New Jersey Sector): no label on compound wall segments
             ctx.font = '12px VT323, monospace';
             ctx.fillStyle = 'rgba(230, 237, 243, 0.42)';
             ctx.fillText(b.label, rx + 6, ry + b.pxH - 6);
@@ -551,7 +555,8 @@ defineGameMethods({
         }
         for (let i = 0; i < W * H / 14; i++) fill(rnd() < 0.5 ? v13Shade(R, -0.16) : v13Shade(R, 0.1), Math.floor(rnd() * W), Math.floor(rnd() * H), 1, 1);
         const kind = b.kind;
-        if (kind === 'skyscraper') {
+        if (NJ_PALETTES[kind]) this.paintNjRoof(ctx, b, W, H, rnd, fill);   // V14 (New Jersey Sector): oil-field / military / laboratory roofs
+        else if (kind === 'skyscraper') {
             // curtain-wall crown, mechanical core, antenna, the odd helipad
             fill('#1c2530', 12, 12, W - 24, H - 24);
             ctx.strokeStyle = '#485666'; ctx.lineWidth = 1; ctx.strokeRect(12.5, 12.5, W - 25, H - 25);
@@ -622,7 +627,8 @@ defineGameMethods({
         const kind = b.kind;
         const lit = 'rgba(242, 204, 96, 0.32)';
         const gx = (b.c + cc) * TILE_SIZE;   // global x keeps the window rhythm continuous across sections
-        if (kind === 'skyscraper') {
+        if (NJ_PALETTES[kind]) this.paintNjFacade(ctx, b, x, y, w, h, gx, rnd, fill);   // V14 (New Jersey Sector)
+        else if (kind === 'skyscraper') {
             fill(v13Shade(wall, -0.18), x, y, w, h);
             for (let yy = y + 1; yy < y + h - 1; yy += 3) for (let xx = x; xx < x + w; xx += 4) {
                 const r = rnd();

@@ -45,15 +45,18 @@ async function run(name, settings, body) {
 await run('New York island: geography, road network, bridges, buildings, validation', {}, `
     const L = g.layout, hq = g.getHqEntity();
     // V14 world update: new games use nyc3 = the nyc2 design at 1.5x (240 x 264); row numbers below are scaled by 1.5
-    o['new New York games use the designed nyc3 layout (240 x 264, V14 world update)'] = g.layoutId === 'nyc3' && L.id === 'nyc3' && MAP_COLS === 240 && MAP_ROWS === 264;
+    // V14 (New Jersey Sector): new games use nyc4 = nyc3 unchanged, placed NJ_SECTOR.dy rows lower / dx columns further
+    // east in a 312 x 316 world (the New Jersey island north-west of it) — the nyc3 row numbers below get + Y
+    const Y = NJ_SECTOR.dy;
+    o['new New York games use the designed New York layout inside the New Jersey world (nyc4, 312 x 316)'] = g.layoutId === 'nyc4' && L.id === 'nyc4' && MAP_COLS === 312 && MAP_ROWS === 316;
     const R = g.mapReport;
     o['the structural validation ran before play and found no issues'] = !!R && R.ok === true && R.issues.length === 0;
     // geography
     let water = 0, land = 0, mainland = 0;
-    for (const row of g.terrain) for (const t of row) { if (t === 'water') water++; else if (t === 'mainland' || t === 'checkpoint') mainland++; else land++; }
+    g.terrain.forEach((row, r) => row.forEach((t, c) => { if (t === 'water') water++; else if (t === 'mainland' || t === 'checkpoint') mainland++; else if (L.land(c, r) || t === 'bridge') land++; }));   // land = New York only
     o['an island surrounded by water, with far shores beyond the rivers'] = water > 9000 && mainland > 3375 && land > 27000 && land < 36000;
     const width = (r) => g.terrain[r].filter((t, c) => L.land(c, r)).length;
-    o['outline: narrow Inwood tip, widest in Midtown, tapered Battery'] = width(L.islandRows[0] + 1) < width(120) * 0.3 && width(255) < width(120) * 0.3 && width(120) > width(45) && width(120) > width(210);
+    o['outline: narrow Inwood tip, widest in Midtown, tapered Battery'] = width(L.islandRows[0] + 1) < width(120 + Y) * 0.3 && width(255 + Y) < width(120 + Y) * 0.3 && width(120 + Y) > width(45 + Y) && width(120 + Y) > width(210 + Y);
     const n4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     const t = (c, r) => (g.terrain[r] || [])[c];
     let roadOnWater = 0, roads = 0, deadEnds = 0;
@@ -77,17 +80,19 @@ await run('New York island: geography, road network, bridges, buildings, validat
     o['10 highway bridges, each with a name, destination and route for future game modes'] = B.length === 10 && B.every(b => b.name && b.dest && b.route && ['E', 'W', 'N'].includes(b.dir)) && g.bridgeRoutes().length === 10;
     o['bridges face three shores (east, west, north) and are not evenly spaced'] = new Set(B.map(b => b.dir)).size === 3 && (() => { const rs = B.filter(b => b.dir === 'E').map(b => b.at).sort((a, b) => a - b); const gaps = rs.slice(1).map((r, i) => r - rs[i]); return new Set(gaps).size > 1; })();
     o['every deck tile is a bridge over water; decks are 3-4 lanes wide and at least 3 tiles long'] = B.every(b => { for (let r = b.deck.r0; r <= b.deck.r1; r++) for (let c = b.deck.c0; c <= b.deck.c1; c++) if (t(c, r) !== 'bridge' || g.blockedGrid[r][c]) return false; return b.lanes >= 3 && b.lanes <= 4 && b.length >= 3; });
-    o['every bridge starts on an island street and ends on a far-shore road at a blocked quarantine checkpoint'] = B.every(b => t(b.entry.c, b.entry.r) === 'road' && L.land(b.entry.c, b.entry.r) && t(b.exit.c, b.exit.r) === 'road' && !L.land(b.exit.c, b.exit.r) && t(b.checkpoint.c0, b.checkpoint.r0) === 'checkpoint' && g.blockedGrid[b.checkpoint.r0][b.checkpoint.c0]);
+    // V14 (New Jersey Sector): the GW / Riverside bridges now end on the New Jersey island's streets (no checkpoint)
+    o['the two New Jersey links start on a New York street and end on a New Jersey road'] = B.filter(b => b.njLink).length === 2 && B.filter(b => b.njLink).every(b => t(b.entry.c, b.entry.r) === 'road' && L.land(b.entry.c, b.entry.r) && t(b.exit.c, b.exit.r) === 'road' && g.inNjSector(b.exit.c * TILE_SIZE + 16, b.exit.r * TILE_SIZE + 16) && !b.checkpoint);
+    o['every other bridge starts on an island street and ends on a far-shore road at a blocked quarantine checkpoint'] = B.filter(b => !b.njLink).every(b => t(b.entry.c, b.entry.r) === 'road' && L.land(b.entry.c, b.entry.r) && t(b.exit.c, b.exit.r) === 'road' && !L.land(b.exit.c, b.exit.r) && t(b.checkpoint.c0, b.checkpoint.r0) === 'checkpoint' && g.blockedGrid[b.checkpoint.r0][b.checkpoint.c0]);
     o['bridge decks never overlap each other'] = B.every((a, i) => B.every((b, j) => i === j || a.deck.c1 < b.deck.c0 || b.deck.c1 < a.deck.c0 || a.deck.r1 < b.deck.r0 || b.deck.r1 < a.deck.r0));
     // buildings
-    o['the city is built up: 100+ blocks of buildings, none on water, roads, bridges or the quay'] = g.cityStructures.length >= 100 && g.cityStructures.every(s => { for (let r = s.r; r < s.r + s.h; r++) for (let c = s.c; c < s.c + s.w; c++) if (!['plaza', 'sidewalk', 'park'].includes(t(c, r))) return false; return true; });
-    o['buildings vary by district: skyscrapers downtown & midtown, brownstones in the village & uptown, warehouses on the waterfront'] = (() => { const kinds = (r0, r1) => g.cityStructures.filter(s => s.r >= r0 && s.r < r1).map(s => s.kind); const share = (arr, k) => arr.filter(x => x === k).length / Math.max(1, arr.length); return share(kinds(123, 150), 'skyscraper') > share(kinds(5, 37), 'skyscraper') && share(kinds(5, 37), 'brownstone') > share(kinds(37, 93), 'brownstone') && g.cityStructures.some(s => s.kind === 'warehouse'); })();
+    o['the city is built up: 100+ blocks of buildings, none on water, roads, bridges or the quay'] = g.cityStructures.filter(s => !s.nj).length >= 100 && g.cityStructures.filter(s => !s.nj).every(s => { for (let r = s.r; r < s.r + s.h; r++) for (let c = s.c; c < s.c + s.w; c++) if (!['plaza', 'sidewalk', 'park'].includes(t(c, r))) return false; return true; });
+    o['buildings vary by district: skyscrapers downtown & midtown, brownstones in the village & uptown, warehouses on the waterfront'] = (() => { const kinds = (r0, r1) => g.cityStructures.filter(s => !s.nj && s.r >= r0 && s.r < r1).map(s => s.kind); const share = (arr, k) => arr.filter(x => x === k).length / Math.max(1, arr.length); return share(kinds(123 + Y, 150 + Y), 'skyscraper') > share(kinds(5 + Y, 37 + Y), 'skyscraper') && share(kinds(5 + Y, 37 + Y), 'brownstone') > share(kinds(37 + Y, 93 + Y), 'brownstone') && g.cityStructures.some(s => s.kind === 'warehouse'); })();
     o['every structure has a label and no two overlap'] = g.cityStructures.every(s => s.label) && g.cityStructures.every((a, i) => g.cityStructures.every((b, j) => i === j || a.c >= b.c + b.w || b.c >= a.c + a.w || a.r >= b.r + b.h || b.r >= a.r + a.h));
     // objectives & districts
-    o['7 hives, 6 districts, every hive on land inside a district; the Apex hive sits in Central Park'] = g.entities.filter(e => e.category === 'hive').length === 7 && g.districts.length === 6 && g.entities.filter(e => e.category === 'hive').every(e => L.land(Math.floor(e.x / TILE_SIZE), Math.floor(e.y / TILE_SIZE)) && !!g.getDistrictAtWorld(e.x, e.y)) && (() => { const a = g.entities.find(e => e.type === 'hive_apex'); return tileAt(a.x, a.y) === 'park'; })();
-    o['depots, crates, shelters, camps and outposts stand on open island ground'] = g.entities.filter(e => ['depot', 'crate', 'shelter', 'fort', 'mercstruct'].includes(e.category)).every(e => L.land(Math.floor(e.x / TILE_SIZE), Math.floor(e.y / TILE_SIZE)));
+    o['7 New York hives (+1 on New Jersey), 6 districts, every New York hive on land inside a district; the Apex hive sits in Central Park'] = g.entities.filter(e => e.category === 'hive' && !e.njHive).length === 7 && g.entities.filter(e => e.njHive).length === 1 && g.districts.length === 6 && g.entities.filter(e => e.category === 'hive' && !e.njHive).every(e => L.land(Math.floor(e.x / TILE_SIZE), Math.floor(e.y / TILE_SIZE)) && !!g.getDistrictAtWorld(e.x, e.y)) && (() => { const a = g.entities.find(e => e.type === 'hive_apex'); return tileAt(a.x, a.y) === 'park'; })();
+    o['depots, crates, shelters, camps and outposts stand on open island ground (New York or New Jersey)'] = g.entities.filter(e => ['depot', 'crate', 'shelter', 'fort', 'mercstruct'].includes(e.category)).every(e => L.land(Math.floor(e.x / TILE_SIZE), Math.floor(e.y / TILE_SIZE)) || g.inNjSector(e.x, e.y));
     // V14 world update: 25% more ambient infected on the 2.25x-area island (thinner per tile); the 7 hives are unchanged
-    o['the starting infestation (10x population, +25% on the 1.5x island) stays on the island (or its bridges)'] = (() => { const z = g.entities.filter(e => e.category === 'zombie'); return z.length > 1850 && z.length < 2200 && z.every(e => L.land(Math.floor(e.x / TILE_SIZE), Math.floor(e.y / TILE_SIZE)) || tileAt(e.x, e.y) === 'bridge'); })();
+    o['the starting infestation (10x population, +25% on the 1.5x island) stays on the island (or its bridges)'] = (() => { const z = g.entities.filter(e => e.category === 'zombie' && !g.inNjSector(e.x, e.y, 1)); return z.length > 1850 && z.length < 2200 && z.every(e => L.land(Math.floor(e.x / TILE_SIZE), Math.floor(e.y / TILE_SIZE)) || tileAt(e.x, e.y) === 'bridge'); })();
     o['rubble never cuts a road'] = !g.terrain.some((row, r) => row.some((v, c) => v === 'rubble' && n4.some(([dc, dr]) => t(c + dc, r + dr) === 'road') && n4.filter(([dc, dr]) => t(c + dc, r + dr) === 'road').length >= 2 && false));
     return o;`);
 
@@ -119,8 +124,9 @@ await run('New York island: southern HQ, coordinate origin, navigation across br
     const gw = L.bridges.find(b => b.id === 'gwb');
     const z = g.createZombie('walker', (gw.entry.c + 2) * T + 16, gw.entry.r * T + 16); sync();
     const zr = drive(z, gw.exit.c * T + 24, gw.exit.r * T + 16, 120);
-    o['a zombie walks the George Washington Bridge toward New Jersey under normal pathfinding'] = zr.dist < 60 && zr.bad === 0;
-    o['the checkpoint itself is impassable: nothing can leave the map over a bridge'] = !g.navOpenAt(gw.checkpoint.c0 * T + 16, gw.checkpoint.r0 * T + 16) && !g.navOpenAt(bb.checkpoint.c0 * T + 16, bb.checkpoint.r0 * T + 16);
+    o['a zombie walks the George Washington Bridge onto New Jersey under normal pathfinding'] = zr.dist < 60 && zr.bad === 0;
+    const ln = L.bridges.find(b => b.id === 'lincoln');   // V14 (New Jersey Sector): the GWB has no checkpoint any more
+    o['the checkpoint itself is impassable: nothing can leave the map over a bridge'] = !g.navOpenAt(ln.checkpoint.c0 * T + 16, ln.checkpoint.r0 * T + 16) && !g.navOpenAt(bb.checkpoint.c0 * T + 16, bb.checkpoint.r0 * T + 16);
     o['open water is never walkable'] = !g.navOpenAt((bb.deck.c0 + 2) * T + 16, (bb.deck.r1 + 3) * T + 16) && !g.isSpotWalkable((bb.deck.c0 + 2) * T + 16, (bb.deck.r1 + 3) * T + 16, []);
     // a large vehicle fits a 3-lane bridge (one clear lane) and a 4-lane one (two)
     const lanes = (b) => { let n = 0; for (let r = b.deck.r0; r <= b.deck.r1; r++) if (g.navClear[r * MAP_COLS + (b.deck.c0 + 2)]) n++; return n; };
@@ -139,8 +145,8 @@ await run('Save compatibility: nyc saves, old island saves keep their world, oth
     const hq = g.getHqEntity(); const origin = Object.assign({}, g.tacOrigin);
     g.openHome('saves'); o['the game saves'] = g.saveToSlot('slot1', false) === true;
     const n = g.entities.length;
-    o['the save loads back onto the same designed island with the same origin and HQ'] = g.loadFromSlot('slot1') === true && g.layoutId === 'nyc3' && MAP_COLS === 240 && MAP_ROWS === 264 && Math.abs(g.tacOrigin.x - origin.x) < 1 && Math.abs(g.tacOrigin.y - origin.y) < 1 && Math.abs(g.entities.length - n) < 3 && g.layout.bridges.length === 10 && g.mapReport.ok;
-    o['the saved file records the layout'] = JSON.parse(JSON.parse(localStorage.getItem(g.saveKey('slot1'))).data).state.layoutId === 'nyc3';
+    o['the save loads back onto the same designed island with the same origin and HQ'] = g.loadFromSlot('slot1') === true && g.layoutId === 'nyc4' && MAP_COLS === 312 && MAP_ROWS === 316 && Math.abs(g.tacOrigin.x - origin.x) < 1 && Math.abs(g.tacOrigin.y - origin.y) < 1 && Math.abs(g.entities.length - n) < 3 && g.layout.bridges.length === 10 && g.mapReport.ok;
+    o['the saved file records the layout'] = JSON.parse(JSON.parse(localStorage.getItem(g.saveKey('slot1'))).data).state.layoutId === 'nyc4';
     g.closeHome();
     // a V11 save made on the old island keeps loading onto the old island (nothing is regenerated over it)
     g.openHome('saves'); g.saveToSlot('slot2', false);
@@ -156,18 +162,18 @@ await run('Save compatibility: nyc saves, old island saves keep their world, oth
     // other city maps are untouched by the New York revamp — V11.6: Brooklyn / Chicago are retired for NEW games (a
     // remembered choice starts New York) but stay in MAP_DEFS, so their island layout still exists for old saves
     g.settings.mapId = 'brooklyn'; g.startNewGame(); g.paused = true;
-    o['a retired map (Brooklyn) no longer starts: the new game is New York'] = g.mapId === 'manhattan' && g.layoutId === 'nyc3';
+    o['a retired map (Brooklyn) no longer starts: the new game is New York'] = g.mapId === 'manhattan' && g.layoutId === 'nyc4';
     MAP_DEFS.brooklyn.retired = false; g.settings.mapId = 'brooklyn'; g.startNewGame(); g.paused = true; MAP_DEFS.brooklyn.retired = true;
     o['Brooklyn (save compatibility) keeps the V11 island layout'] = g.layoutId === 'island' && MAP_ROWS === 160 && g.mapId === 'brooklyn';
     MAP_DEFS.chicago.retired = false; g.settings.mapId = 'chicago'; g.startNewGame(); g.paused = true; MAP_DEFS.chicago.retired = true;
     o['Chicago (save compatibility) keeps the V11 island layout'] = g.layoutId === 'island' && MAP_ROWS === 160;
     g.settings.mapId = 'manhattan'; g.startNewGame(); g.paused = true;
-    o['a new New York game is back on the designed island with its origin on the new HQ'] = g.layoutId === 'nyc3' && MAP_ROWS === 264 && Math.abs(g.tacOrigin.x - g.getHqEntity().x) < 1;
+    o['a new New York game is back on the designed island with its origin on the new HQ'] = g.layoutId === 'nyc4' && MAP_ROWS === 316 && Math.abs(g.tacOrigin.x - g.getHqEntity().x) < 1;
     // performance: a whole-map simulation step stays cheap on the larger map
     explore(); const t0 = performance.now(); for (let i = 0; i < 40; i++) g.updateSimulation(0.05); const ms = (performance.now() - t0) / 40;
     o['simulation step on the new map is under 60 ms (' + ms.toFixed(1) + ' ms)'] = ms < 60;
     g.renderMinimap(); g.openTacticalMap(); g.renderTacticalMap(); g.closeTacticalMap();
-    o['minimap letterboxes the 240 x 264 map and the tactical map renders'] = g.minimapFrame().cols === 264 && !!g._tacLayer;
+    o['minimap letterboxes the 312 x 316 map and the tactical map renders'] = g.minimapFrame().cols === 316 && !!g._tacLayer;
     return o;`);
 
 // V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).

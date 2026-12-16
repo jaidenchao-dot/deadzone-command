@@ -22,7 +22,8 @@ defineGameMethods({
         L.crates.forEach(([c, r]) => reserved.push({ c, r, rad: 1 }));
         const kc = L.lz.keepClear;
         const isReserved = (c, r) => (c >= kc.c1 && c <= kc.c2 && r >= kc.r1 && r <= kc.r2) || reserved.some(q => Math.max(Math.abs(q.c - c), Math.abs(q.r - r)) <= q.rad);
-        const free = (c, r) => !!(this.terrain[r] && this.terrain[r][c] === 'plaza') && !isReserved(c, r);
+        // V14 (New Jersey Sector): New York's blocks never pack onto the New Jersey island (it has its own buildings)
+        const free = (c, r) => !!(this.terrain[r] && this.terrain[r][c] === 'plaza') && !isReserved(c, r) && !(L.nj && L.nj.isLand(c, r));
         const KINDS = {
             fin:      { city: [['skyscraper', 0.45], ['office', 0.35], ['brownstone', 0.12], ['warehouse', 0.08]], shore: [['warehouse', 0.5], ['office', 0.3], ['skyscraper', 0.1], ['brownstone', 0.1]] },
             village:  { city: [['brownstone', 0.5], ['office', 0.25], ['skyscraper', 0.15], ['warehouse', 0.1]],  shore: [['warehouse', 0.55], ['brownstone', 0.25], ['office', 0.2]] },
@@ -132,7 +133,7 @@ defineGameMethods({
         if (roadReach !== roadCount) issues.push(`road network is split: ${roadCount - roadReach} of ${roadCount} road tiles are disconnected`);
         // 2. bridges (V11.2: exactly 10 — 1 north, 4 west, 5 east — every island end on a deck tile beside dry land)
         if (L.bridges.length !== 10) issues.push(`expected 10 bridges, found ${L.bridges.length}`);
-        if (L.id === 'nyc2' || L.id === 'nyc3') {
+        if (L.id === 'nyc2' || L.id === 'nyc3' || L.id === 'nyc4') {
             const n = (d) => L.bridges.filter(b => b.dir === d).length;
             if (n('N') !== 1 || n('W') !== 4 || n('E') !== 5) issues.push(`bridge distribution is ${n('N')} N / ${n('W')} W / ${n('E')} E (expected 1 / 4 / 5)`);
         }
@@ -141,12 +142,16 @@ defineGameMethods({
                 const ie = b.islandEnd;
                 const landBeside = n4.some(([dc, dr]) => L.land(ie.c + dc, ie.r + dr));
                 if (t(ie.c, ie.r) !== 'bridge' || !landBeside) issues.push(`${b.name}: island end ${ie.c},${ie.r} is not a deck tile touching the island`);
-                if (!this.bridgeBuildAllowed(ie.c, ie.r) || this.bridgeBuildAllowed(b.exit.c, b.exit.r)) issues.push(`${b.name}: construction boundary is inverted`);
+                // V14 fix: a New Jersey link bridge is buildable over its whole deck; every other bridge keeps the midpoint
+                if (b.njLink) { for (let r = b.deck.r0; r <= b.deck.r1; r++) for (let c = b.deck.c0; c <= b.deck.c1; c++) if (!this.bridgeBuildAllowed(c, r)) { issues.push(`${b.name}: link deck tile ${c},${r} is not buildable`); r = b.deck.r1 + 1; break; } }
+                else if (!this.bridgeBuildAllowed(ie.c, ie.r) || this.bridgeBuildAllowed(b.exit.c, b.exit.r)) issues.push(`${b.name}: construction boundary is inverted`);
             }
             for (let r = b.deck.r0; r <= b.deck.r1; r++) for (let c = b.deck.c0; c <= b.deck.c1; c++) if (t(c, r) !== 'bridge') { issues.push(`${b.name}: deck tile ${c},${r} is ${t(c, r)}`); r = b.deck.r1 + 1; break; }
             if (!isRoad(b.entry.c, b.entry.r) || !L.land(b.entry.c, b.entry.r)) issues.push(`${b.name}: island entry ${b.entry.c},${b.entry.r} is not an island road`);
             if (!isRoad(b.exit.c, b.exit.r)) issues.push(`${b.name}: far end ${b.exit.c},${b.exit.r} is not a road`);
-            for (let r = b.checkpoint.r0; r <= b.checkpoint.r1; r++) for (let c = b.checkpoint.c0; c <= b.checkpoint.c1; c++) if (t(c, r) !== 'checkpoint' || !this.blockedGrid[r][c]) issues.push(`${b.name}: checkpoint ${c},${r} is open`);
+            if (b.checkpoint) for (let r = b.checkpoint.r0; r <= b.checkpoint.r1; r++) for (let c = b.checkpoint.c0; c <= b.checkpoint.c1; c++) if (t(c, r) !== 'checkpoint' || !this.blockedGrid[r][c]) issues.push(`${b.name}: checkpoint ${c},${r} is open`);
+            // V14 (New Jersey Sector): a link bridge ends on the island's street network (no checkpoint)
+            if (b.njLink && !(L.nj && L.nj.isLand(b.exit.c, b.exit.r))) issues.push(`${b.name}: does not land on the New Jersey island`);
             seen.fill(0);
             const span = flood(b.entry.c, b.entry.r, isRoad);
             if (!seen[b.exit.r * cols + b.exit.c]) issues.push(`${b.name}: no road path from the island to its far end (${span} tiles reached)`);
@@ -177,7 +182,22 @@ defineGameMethods({
         let landTiles = 0, unreachableLand = 0;
         for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (open(c, r)) { landTiles++; if (!seen[r * cols + c]) unreachableLand++; }
         if (unreachableLand > landTiles * 0.004) issues.push(`${unreachableLand} open island tiles are cut off from the HQ`);
-        const report = { ok: issues.length === 0, issues, roadTiles: roadCount, bridges: L.bridges.length, structures: this.cityStructures.length, openTiles: landTiles, cutOff: unreachableLand };
+        // V14 (New Jersey Sector): the island is reached on foot over its bridges; every objective there too
+        let njTiles = 0, njCut = 0;
+        if (L.nj) {
+            const NJ = L.nj;
+            seen.fill(0);
+            flood(hq.c, hq.r, (c, r) => !this.blockedGrid[r][c]);
+            const reachNj = (c, r, what) => { const q = this.findOpenTileNear(c, r, 4); if (!q || !seen[q.r * cols + q.c]) issues.push(`New Jersey: ${what} at ${c},${r} is not reachable from the HQ`); };
+            reachNj(NJ.hive.c, NJ.hive.r, 'hive');
+            NJ.oil.forEach(([c, r]) => reachNj(c, r, 'oil deposit'));
+            NJ.depots.forEach(([c, r]) => reachNj(c, r, 'depot'));
+            NJ.sams.forEach(s => reachNj(s.c, s.r, s.name));
+            reachNj(NJ.lab.c + Math.floor(NJ.lab.w / 2), NJ.lab.r + NJ.lab.h + 1, 'laboratory forecourt');
+            for (let r = NJ.bbox.r0; r <= NJ.bbox.r1; r++) for (let c = NJ.bbox.c0; c <= NJ.bbox.c1; c++) if (NJ.isLand(c, r) && !this.blockedGrid[r][c]) { njTiles++; if (!seen[r * cols + c]) njCut++; }
+            if (njCut > njTiles * 0.01) issues.push(`New Jersey: ${njCut} open tiles are cut off from the HQ`);
+        }
+        const report = { ok: issues.length === 0, issues, roadTiles: roadCount, bridges: L.bridges.length, structures: this.cityStructures.length, openTiles: landTiles, cutOff: unreachableLand, njTiles, njCut };
         if (!report.ok) console.warn('[DEADZONE] map validation:', issues);
         this.mapReport = report;
         return report;
@@ -191,12 +211,29 @@ defineGameMethods({
     // The player may build on a bridge only from its island end up to and including the midpoint of the deck; the
     // far half of the deck and the toll plaza beyond it are off limits (this boundary carries a later game mechanic).
     // `k` = deck tiles from the island end (0 = first deck tile), `maxK` = the last tile that may be built on.
+    // V14 fix (owner): the two bridges that link New York to the New Jersey island (`b.njLink` — GW and Riverside)
+    // have NO midpoint limit: their whole deck is buildable (structures, walls and railway track). The other 8 keep it.
     bridgeBuildLimit(c, r) {
         const b = this.bridgeAtTile(c, r);
         if (!b) return null;
         const k = b.dir === 'E' ? c - b.deck.c0 : (b.dir === 'W' ? b.deck.c1 - c : b.deck.r1 - r);
+        if (b.njLink) return { bridge: b, k, maxK: Infinity, allowed: true, open: true };
         const maxK = Math.floor((b.length - 1) / 2);
         return { bridge: b, k, maxK, allowed: k >= 0 && k <= maxK };
+    },
+    // V14 fix: a deck tile of a New Jersey link bridge (railway track may go there)
+    // (its deck, plaza, and the ramp tiles beside the deck that are drawn as bridge where water touches them — up to 5 tiles
+    // past either end along the bridge's axis)
+    isOpenBridgeTile(c, r) {
+        const L = this.layout; if (!L || !L.bridges) return false;
+        for (const b of L.bridges) {
+            if (!b.njLink) continue;
+            const h = b.dir !== 'N', p = 5;
+            const c0 = Math.min(b.deck.c0, b.plaza.c0) - (h ? p : 0), c1 = Math.max(b.deck.c1, b.plaza.c1) + (h ? p : 0);
+            const r0 = Math.min(b.deck.r0, b.plaza.r0) - (h ? 0 : p), r1 = Math.max(b.deck.r1, b.plaza.r1) + (h ? 0 : p);
+            if (c >= c0 && c <= c1 && r >= r0 && r <= r1) return true;
+        }
+        return false;
     },
 
     bridgeBuildAllowed(c, r) { const q = this.bridgeBuildLimit(c, r); return !q || q.allowed; },
@@ -216,6 +253,7 @@ defineGameMethods({
         if (!L || !L.bridges) return;
         const T = TILE_SIZE, mc = Math.floor(this.mouseWorld.x / T), mr = Math.floor(this.mouseWorld.y / T);
         for (const b of L.bridges) {
+            if (b.njLink) continue;   // V14 fix: no limit on the New Jersey link bridges
             const c0 = Math.min(b.deck.c0, b.plaza.c0) - 6, c1 = Math.max(b.deck.c1, b.plaza.c1) + 6, r0 = Math.min(b.deck.r0, b.plaza.r0) - 6, r1 = Math.max(b.deck.r1, b.plaza.r1) + 6;
             if (mc < c0 || mc > c1 || mr < r0 || mr > r1) continue;
             const ln = this.bridgeBoundaryLine(b), horiz = b.dir !== 'N';
@@ -319,6 +357,18 @@ defineGameMethods({
             }
             // quarantine checkpoint sign at the far end (toll plaza / map boundary)
             const cp = b.checkpoint;
+            if (!cp) {   // V14 (New Jersey Sector): a link bridge lands on the island — a hazard sign at its far end instead
+                const lx = d.c0 * T + 6, ly = by - 8;
+                if ((this.fogRevealed() || (this.fog[d.r0] && this.fog[d.r0][d.c0] > 0)) && lx > x0 - 300 && lx < x1 + 300 && ly > y0 - 200 && ly < y1 + 200) {
+                    ctx.save();
+                    ctx.font = 'bold 13px VT323, monospace'; ctx.textAlign = 'left';
+                    ctx.fillStyle = 'rgba(255, 209, 102, 0.85)';
+                    ctx.fillText(b.name, lx, ly - 24); ctx.fillText(`${b.route} → ${b.dest}`, lx, ly - 12);
+                    ctx.fillStyle = 'rgba(190, 230, 90, 0.9)'; ctx.fillText('☢ RADIOACTIVE TERRITORY AHEAD', lx, ly);
+                    ctx.restore();
+                }
+                continue;
+            }
             const sx = cp.c0 * T, sy = cp.r0 * T;
             if ((this.fogRevealed() || (this.fog[cp.r0] && this.fog[cp.r0][cp.c0] > 0)) && sx > x0 - 300 && sx < x1 + 300 && sy > y0 - 200 && sy < y1 + 200) {
                 ctx.save();

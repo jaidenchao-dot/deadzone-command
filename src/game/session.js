@@ -40,6 +40,8 @@ defineGameMethods({
         this.closeTechTree(true);   // V11.4
         this.closeDataLogs(true);   // V13
         this.fireZones = []; this.atomicBlasts = []; this.radZones = []; this._nukeQ = null; this._bombUnitIds = null; this._carpetAngle = null;   // V13 bomber payloads
+        this._nukeArt = null; this.refreshRadWarning();   // V14 fix: no radiation warning on the menu
+        this._samTh = null; this.refreshSamWarning(null);   // V14 (New Jersey Sector): no SAM warning on the menu
         this.closePayloadManager(); this.closeConfirmDialog();
         this.corpses = []; this.wrecks = []; this.corpseActive = []; this.kbList = [];
         this.shake = { mag: 0, t: 0, dur: 0.35 };

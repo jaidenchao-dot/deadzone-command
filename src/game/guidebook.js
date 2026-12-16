@@ -66,10 +66,27 @@ const GUIDE_ARTICLES = [
         { tip: 'Panels fold with their arrow buttons; the game remembers which ones you folded.' }
       ] },
 
+    // V14 (New Jersey Sector)
+    { id: 'start_newjersey', cat: 'start', title: 'The New Jersey Sector', summary: 'The second stage: the radioactive island north-west of Manhattan.',
+      body: [
+        'North-west of Manhattan, across the Hudson, lies the New Jersey Sector: an island in the same world, reached on the ground over the George Washington and Riverside bridges (they land on its southern half). It is not needed to win the New York campaign, but it is the next stage of the war.',
+        { h: 'Three zones' },
+        { list: [
+            'South — an urban district. Buildings can be destroyed and climbed like Manhattan\'s; there is room for a forward base, but nothing is built for you.',
+            'Middle — the oil fields. Rich Oil deposits yield about two and a half times the Oil of a city deposit. A Resource Collector built on one becomes an Oil Rig; like every collector it only produces into a connected storage network, so build a Resource Storage Depot nearby.',
+            'North — Fort Meridian, an abandoned military base. Its buildings are ruins (they can be destroyed, not used). The island\'s only hive is inside the base, and a large laboratory complex stands at its centre.'
+        ] },
+        { h: 'Hazards' },
+        { list: [
+            'Radiation: the whole island is radioactive. Troops and vehicles on its land slowly lose health (☢ on the unit, RADIATION on its card). Medics and repairs keep up; HAVOC energy shields absorb it while charged. Aircraft in the air and New York are not affected.',
+            'SAM sites close the island\'s whole airspace: any aircraft that flies over it is shot down before it can land, drop troops or attack. Go in on the ground; aircraft can follow only once every site is destroyed (see Aircraft → SAM Defences).'
+        ] },
+        { tip: 'The Tactical Map outlines the sector and can show its radiation (RADIATION toggle). Landmarks and SAM sites appear once your troops have seen them.' }
+      ] },
     // ---------------------------------------------------------------- RESOURCES
     { id: 'res_physical', cat: 'res', title: 'Physical Scrap & Oil', summary: 'Resources live in storage and only nearby buildings can spend them.',
       body: [
-        'Scrap and Oil are physical. They are kept in the HQ\'s own store (1,500 Scrap / 600 Oil, range 16 tiles) and in Resource Storage Depots (engineer [F], 1,000 / 500, range 13 tiles; UPGRADE [U] to 2,000 / 1,000 and 4,000 / 2,000).',
+        'Scrap and Oil are physical. They are kept in the HQ\'s own store (3,000 Scrap / 1,200 Oil, range 16 tiles) and in Resource Storage Depots (engineer [F], 2,500 / 1,250, range 13 tiles; UPGRADE [U] to 5,000 / 2,500 and 10,000 / 5,000).',
         'Storage nodes within range of each other form ONE network. A building can only spend from a network that covers it: production, research, repairs, airbase service and rations all pay locally.',
         { h: 'Collectors' },
         'Resource Collectors produce only into a connected network with room. Their card says STORAGE FULL or NO STORAGE CONNECTION when they stop.',
@@ -145,6 +162,7 @@ const GUIDE_ARTICLES = [
     { id: 'tac_radio', cat: 'tac', title: 'Radios & the Tactical Map', summary: 'Observers, coordinates and fire missions.',
       body: [
         'Radios are special items stored at the HQ (DEPLOY ITEM [K]). A soldier with an EQUIPPED Radio is a radio operator: anything inside his vision can be targeted by long-range fire.',
+        'Every aircraft (helicopters, Chinooks, the Bomber) has a radio built in: while it flies or stands in the field it is a radio operator too — no item and no mechanic needed. Ground vehicles still need a Combat Mechanic to install one.',
         'The Tactical Map [Tab] shows HQ-relative coordinates, radio coverage, your fire-support assets and Operations Intelligence (sectors, survivors, mercenaries).',
         { h: 'Calling a fire mission' },
         { steps: [
@@ -166,7 +184,11 @@ const GUIDE_ARTICLES = [
       body: [
         'Helicopters take off by themselves when given a move order, hover, land [O], rappel troops and pick soldiers up by rope. Planes never hover — they orbit and make passes.',
         'Aircraft burn fuel; an empty helicopter cannot take off. The Airbase stores 3 helicopters and 3 planes and services stored and landed aircraft (fuel, ammunition, repairs) — paid from its storage network.',
-        'Bombers carry a payload chosen at the Airbase (PAYLOAD [M]): Default, Napalm, Carpet (only at 16,000 m) or Atomic (confirmation every time). Altitude (RAISE [E] / LOWER [C]) trades vision for safety.'
+        'Bombers carry a payload chosen at the Airbase (PAYLOAD [M]): Default, Napalm, Carpet (only at 16,000 m) or Atomic (confirmation every time). Altitude (RAISE [E] / LOWER [C]) trades vision for safety.',
+        'Every aircraft has a radio built in: it can observe targets for fire missions on the Tactical Map without carrying a Radio.',
+        'Ground troops and vehicles without anti-air weapons are poor at hitting aircraft in flight — most of their rounds miss — and they shoot at ground targets first. Landed aircraft are hit normally.',
+        { h: 'Radiation' },
+        'An atomic detonation leaves a radiation zone for exactly 5 minutes. Until it ends it is marked on the battlefield, the minimap and the Tactical Map, and a warning at the bottom of the screen shows its grid and the time left (click it to look). Your troops and vehicles inside slowly lose health (☢ marker, RADIATION −n HP/s on the card, radio warnings) — move them out. Infected inside are enhanced while the zone lasts.'
       ] },
     { id: 'air_chinook', cat: 'air', title: 'Track Layer Chinook', summary: 'The Supply Chinook can lay railroad from the air.',
       body: [
@@ -174,6 +196,21 @@ const GUIDE_ARTICLES = [
         'In Track mode the supply functions are off. See RAILROADS & TRAINS → Track Layer Chinook for laying track. SUPPLY MODE [Z] at an Airbase returns unused rails as Scrap.'
       ] },
 
+    { id: 'air_sam', cat: 'air', title: 'SAM Defences', summary: 'The New Jersey Sector is closed to aircraft.',
+      body: [
+        'The SAM network covers the WHOLE New Jersey island and the water around it (the dashed red line). Every player aircraft inside that airspace is tracked by radar at any altitude — flying, taking off, landing or even on the ground. A Bomber at 16,000 m is hidden from the infected but not from radar. Over New York nothing fires at you.',
+        { steps: [
+            'An aircraft that crosses into the airspace gets a radio warning, and every SAM site starts a lock (about 1.5 seconds). A red SAM WARNING: MISSILE LOCK line appears at the top of the screen and a warning tone beeps faster as it builds.',
+            'When the lock completes the sites launch guided missiles (smoke trails, up to two per aircraft). The warning changes to MISSILE INBOUND.',
+            'ONE hit shoots the aircraft down. Everybody aboard is lost — nobody bails out onto the island.'
+        ] },
+        { list: [
+            'Inside the airspace an aircraft can do nothing: no landing, fast-roping, rope pickups, unloading, resupply, weapons fire, bomb release or track laying. The A-10 will not fly a run into it, and no Airbase can be built there.',
+            'The only way onto the island is on the ground, over the GW and Riverside bridges.',
+            'Destroy the sites with ground forces or artillery — a destroyed site never comes back. The airspace opens only once EVERY site is destroyed.',
+            'Select a SAM site or an aircraft to see the airspace boundary; the Tactical Map shows it too.'
+        ] }
+      ] },
     // ---------------------------------------------------------------- HAVOC
     { id: 'havoc_overview', cat: 'havoc', title: 'HAVOC Marine Battalion', summary: 'Experimental super soldiers.',
       body: [
@@ -222,7 +259,7 @@ const GUIDE_ARTICLES = [
             ['RESOURCE / TROOP / AMMO CAR', 'Modules between the locomotives'],
             ['TRACK LAYER [K]', 'Self-propelled car that lays track by itself (no locomotives)']
         ] },
-        'Track never goes on water, bridge decks or the far shores, cannot cross structures, and is never a zombie target. It does not block ground movement.'
+        'Track never goes on water, bridge decks or the far shores — except the GW and Riverside bridges to the New Jersey Sector, which take track (and any structure) over their whole deck. It cannot cross structures, is never a zombie target and does not block ground movement.'
       ] },
     { id: 'rail_trains', cat: 'rail', title: 'Building a Train', summary: 'Locomotive + module(s) + locomotive.',
       body: [
@@ -312,7 +349,7 @@ const GUIDE_ARTICLES = [
             'STOP [X] ends the job at any time.'
         ] },
         { list: [
-            'One rail per NEW tile; existing tiles only gain the connection. The same rules as an engineer\'s drag apply — no water, bridges, structures, walls or unexplored ground. A blocked route stops the layer with the reason (RESUME LAY [H] after fixing it).',
+            'One rail per NEW tile; existing tiles only gain the connection. The same rules as an engineer\'s drag apply — no water, bridges (except the two to New Jersey), structures, walls or unexplored ground. A blocked route stops the layer with the reason (RESUME LAY [H] after fixing it).',
             'Rails are resupplied at an operational Station Manager connected to storage: 12 Scrap per rail, paid from that network (partial when short). RESUPPLY RAILS [J] goes now.',
             'AUTO RAILS [G] (ON by default): out of rails, the layer drives to the nearest such station, buys rails, returns and continues. It never loops — with no reachable station or no Scrap it stops with a warning.',
             'It is a train car: it can be attacked, wrecked and repaired like any other.'

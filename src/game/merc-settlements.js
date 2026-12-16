@@ -57,6 +57,7 @@ defineGameMethods({
     },
     settlementSiteFree(x, y, R, spacing) {
         const T = TILE_SIZE;
+        if (this.inNjSector(x, y, R + 4)) return false;   // V14 (New Jersey Sector): no mercenary settlement on the island
         const hq = this.getHqEntity();
         if (hq && Math.hypot(hq.x - x, hq.y - y) < MERC_V14.std.minHq) return false;
         for (const c of this.mercCamps) if (Math.hypot(c.x - x, c.y - y) < spacing) return false;

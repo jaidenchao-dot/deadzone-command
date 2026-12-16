@@ -47,6 +47,7 @@ defineGameMethods({
             return this.isMountableWall(mountWall) && this.validateWallOccupants(mountWall) === 0 && Math.hypot(mountWall.x - sx, mountWall.y - sy) < 4;
         }
 
+        if (type === 'airbase' && this.samDenied(sx, sy)) return false;   // V14 fix: no aircraft start inside SAM-defended New Jersey airspace
         if (def.requiresDepot) {
             const dep = this.findNearestFreeDepot(sx, sy, 20);
             return !!dep;
@@ -114,6 +115,7 @@ defineGameMethods({
         }
 
         if (!this.canPlaceBuildingAt(type, sx, sy, mountWall)) {
+            if (type === 'airbase' && this.samDenied(sx, sy)) { this.showRadio('AIRBASE REFUSED — NEW JERSEY AIRSPACE IS SAM-DEFENDED. DESTROY EVERY SAM SITE FIRST.'); sfx.playRadioAck('alert'); return; }   // V14 fix
             this.showRadio(mountWall ? 'THAT WALL SECTION IS OCCUPIED — TURRETS NEED AN EMPTY FINISHED SECTION.' : 'INVALID BUILD LOCATION — OBSTRUCTED BY CITY STRUCTURE OR UNEXPLORED.');
             sfx.playRadioAck('alert');
             return;
@@ -138,6 +140,7 @@ defineGameMethods({
             bld.scrapRate = targetDepot.scrapRate;
             bld.fuelRate = targetDepot.fuelRate;
             targetDepot.claimedBy = bld.id;
+            if (targetDepot.rich) bld.oilRig = true;   // V14 (New Jersey Sector): an Oil Rig on a rich deposit (same collector rules & storage networks)
         }
 
         this.spawnImpactParticles(sx, sy, '#8b949e', 14);

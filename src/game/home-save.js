@@ -354,12 +354,16 @@ defineGameMethods({
             // Airbase stores and Bomber payload state ARE saved)
             'payloadOpen', '_plSig', '_plBound', 'confirmOpen', '_confirmBound', '_nukeQ', '_bombUnitIds', '_carpetAngle', '_bomberManual',
             '_flameSprites', '_poolCache', '_mushCache', '_fzTick', '_radT',
+            '_nukeArt', '_radWarnEl', '_radWarnSig',   // V14 fix: atomic cloud art cache & the HUD radiation warning (radZones ARE saved)
             // V13 (resource storage): network / reservation caches, stash fields & screens (inventories live on the entities,
             // deliveries in resJobs, statistics in stats — all saved)
             '_resNet', '_resNetDirty', '_resResv', '_resVer', '_resJobVer', '_resNetVer', '_resLoose', '_resLegacy', '_resRestoring', '_resDispT',
             '_placeStat', '_resTot', 'statsOpen', '_statsSig', '_statsBound', '_playTs', '_exploreCache',
             // V14 (world update): caches / timers rebuilt at runtime (roofCamps, roamGroups, worldEnc, startBase ARE saved)
-            'wallVisF', '_hives', '_hivesAt', '_opIdx', '_encT', '_raidT', 'railBoardFx']);
+            'wallVisF', '_hives', '_hivesAt', '_opIdx', '_encT', '_raidT', 'railBoardFx',
+            // V14 (New Jersey Sector): radiation / warning / radar caches (njState, samMissiles and the SAM sites' lock ARE saved)
+            '_njT', '_njIn', '_njZ', '_njExposed', '_njFirst', '_njWarnAt', '_samAir', '_samAirAt', '_samTh', '_samBeepT', '_samWarnEl', '_samWarnSig', '_samLaunchMsgAt', '_samLive', '_samLiveAt', '_samAirPath',
+            '_miniImg', '_miniTileCv', '_miniRgb', '_tacImg', '_tacRgb', '_tacNjCv', '_tacRadCv', '_tacRadAt', '_tacAirCv']);
         const state = {};
         for (const key of Object.keys(this)) {
             if (skip.has(key)) continue;
@@ -587,6 +591,8 @@ defineGameMethods({
         this.buildNavGrid(true);
         this.rebuildWallIndex();
         this.validateRoofUnits();   // V14 (world update): rooftop units of a roof that no longer stands come down safely
+        // V14 fix: nobody lives on the New Jersey island — saves made before this fix drop the false leads that pointed there
+        if (this.njLayout() && this.survivorIntel) this.survivorIntel = this.survivorIntel.filter(s => s.refType || !(this.inNjSector(s.x, s.y, 6) || this.inNjSector(s.trueX, s.trueY, 6)));
         this.resizeCanvas();
         this.recalcPopulation();
         this.updateFogOfWar();

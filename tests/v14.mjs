@@ -148,7 +148,7 @@ await run('2. Track: blueprints, engineers, connections, placement rules', `
     let water = null;
     for (let r = 0; r < MAP_ROWS && !water; r++) for (let c = 0; c < MAP_COLS; c++) if (g.terrain[r] && g.terrain[r][c] === 'water') { water = { c, r }; break; }
     let bridge = null;
-    for (let r = 0; r < MAP_ROWS && !bridge; r++) for (let c = 0; c < MAP_COLS; c++) if (g.terrain[r] && g.terrain[r][c] === 'bridge') { bridge = { c, r }; break; }
+    for (let r = 0; r < MAP_ROWS && !bridge; r++) for (let c = 0; c < MAP_COLS; c++) if (g.terrain[r] && g.terrain[r][c] === 'bridge' && !(g.bridgeAtTile(c, r) || {}).njLink) { bridge = { c, r }; break; }   // (the two New Jersey link bridges take track since the V14 fix)
     ${C('water', "water && g.railTrackTileStatus(water.c, water.r) === 'bad'", 'no track on water')}
     ${C('bridge', "bridge && g.railTrackTileStatus(bridge.c, bridge.r) === 'bad'", 'no railway bridges (bridge decks refused)')}
     ${C('wall', "!g.canPlaceBuildingAt('wall', wx(s.c0 + 2), wy(s.r)) && !g.canPlaceBuildingAt('turret', wx(s.c0 + 2), wy(s.r))", 'walls / structures are refused on track tiles')}

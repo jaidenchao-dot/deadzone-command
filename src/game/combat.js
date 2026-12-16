@@ -1,6 +1,43 @@
 'use strict';
 // Projectiles, impacts, cruise missile, damage & death, hostility, target searches, impact effects
+
+// V14 fix: GROUND FIRE AT AIRCRAFT — a shooter on the ground whose weapon is not made for air targets is "spraying the
+// sky": only `hitChance` of its rounds aimed at an airborne aircraft connect, the rest fly past it (a `skyMiss` round
+// hurts nobody when it comes down). Such shooters also pick ground targets first and only shoot at aircraft when no
+// ground target is in range. Aircraft shooting at aircraft, the infected's Spitter acid (its own V6 accuracy model) and
+// shooters flagged `antiAir` (entity or def) / weapons listed in `aaWeapons` are not affected; landed aircraft neither.
+const AIR_FIRE = {
+    hitChance: 0.1,          // share of a non-AA ground shooter's rounds that hit an airborne target
+    spread: 0.5,             // rad — how far a miss strays from the line of fire
+    overshoot: 70,           // px — a miss passes this far (×0.4–1.4) beyond the aircraft
+    aaWeapons: new Set()     // weapons built for air targets (none in the current roster — a future AA gun goes here)
+};
+
 defineGameMethods({
+    // V14 fix: can this shooter engage aircraft properly (air-to-air, a dedicated AA weapon or an `antiAir` unit / def)?
+    antiAirCapable(shooter, weapon) {
+        if (!shooter) return false;
+        if (shooter.isAir || shooter.antiAir || AIR_FIRE.aaWeapons.has(weapon)) return true;
+        const def = (typeof UNIT_DEFS !== 'undefined' && UNIT_DEFS[shooter.type]) || VEHICLE_DEFS[shooter.type] || BUILDING_DEFS[shooter.type] || null;
+        return !!(def && def.antiAir);
+    },
+
+    // V14 fix: the airborne aircraft a ground shot is aimed at (or null when the rule does not apply)
+    groundFireAtAir(shooter, weapon, aimId, tx, ty) {
+        if (!shooter || shooter.isAir || shooter.faction === 'zombie' || weapon === 'acid' || weapon === 'bomb') return null;
+        if (this.antiAirCapable(shooter, weapon)) return null;
+        let t = aimId !== null && aimId !== undefined ? this.getEntityById(aimId) : null;
+        if (!t) {   // call sites without an aim id: whatever hostile sits at the aim point
+            let bd = Infinity;
+            this.forEachInRadius(tx, ty, 14 + MAX_ENTITY_RADIUS, (e) => {
+                if (!this.areHostile(shooter.faction, e.faction) || typeof e.hp !== 'number') return;
+                const d = Math.hypot(e.x - tx, e.y - ty);
+                if (d <= (e.radius || 10) + 14 && d < bd) { bd = d; t = e; }
+            });
+        }
+        return t && t.isAir && !t.landed && t.hp > 0 && this.areHostile(shooter.faction, t.faction) ? t : null;
+    },
+
     // V11.3: `opts.origin` = an explicit muzzle (the barrel of a twin howitzer that fired); `opts.targetId` = the entity
     // the shot was aimed at (defaults to the shooter's current aim, `_aimTid`, set by the engagement code) so an impact
     // can tell a wall from the turret mounted on it. Both optional — every existing call site is unchanged.
@@ -8,6 +45,17 @@ defineGameMethods({
         // Update 10: rounds leave the actual muzzle (turret barrel tip / elevated position) and travel from there
         const o = (opts && opts.origin) ? opts.origin : ((shooter.category === 'vehicle' || shooter.onWall || shooter.elevated) ? this.muzzlePoint(shooter) : { x: shooter.x, y: shooter.y });
         const aimId = (opts && opts.targetId !== undefined) ? opts.targetId : (shooter._aimTid !== undefined ? shooter._aimTid : null);
+        // V14 fix: a ground weapon not made for air targets mostly misses an aircraft aloft — the round flies past it
+        let skyMiss = false;
+        if (!(opts && opts.extra && opts.extra.payload)) {
+            const air = this.groundFireAtAir(shooter, weaponType, aimId, tx, ty);
+            if (air && Math.random() >= AIR_FIRE.hitChance) {
+                skyMiss = true;
+                const a = Math.atan2(air.y - o.y, air.x - o.x) + (Math.random() - 0.5) * AIR_FIRE.spread;
+                const over = (air.radius || 20) + AIR_FIRE.overshoot * (0.4 + Math.random());
+                tx = air.x + Math.cos(a) * over; ty = air.y + Math.sin(a) * over;
+            }
+        }
         const dx = tx - o.x;
         const dy = ty - o.y;
         const dist = Math.max(1, Math.hypot(dx, dy));
@@ -43,6 +91,7 @@ defineGameMethods({
             sx: o.x, sy: o.y, shooterId: shooter.id !== undefined ? shooter.id : null, targetId: aimId
         });
         if (opts && opts.extra) Object.assign(this.projectiles[this.projectiles.length - 1], opts.extra);   // V13: HAVOC burn / incendiary rounds
+        if (skyMiss) this.projectiles[this.projectiles.length - 1].skyMiss = true;   // V14 fix: sprayed into the sky — hits nothing
         // V13: the flame round stays the damage carrier (unchanged); what the player sees is the continuous stream
         if (weaponType === 'flame') this.noteFlameShot(shooter, tx, ty, o);
     },
@@ -72,6 +121,7 @@ defineGameMethods({
     },
 
     applyProjectileImpact(p) {
+        if (p.skyMiss) return;   // V14 fix: a round that missed an aircraft aloft comes down harmlessly
         if (p.missionId) this.onMissionImpact(p.missionId, p.x, p.y);   // V11: fire mission feedback (real impact point)
         if (p.incendiary || p.burn) this.havocImpactExtras(p);         // V13: HAVOC flamethrower / incendiary grenade set targets alight
         if (p.payload && this.onPayloadImpact(p)) return;              // V13: Bomber payloads (atomic handled there entirely)
@@ -209,6 +259,7 @@ defineGameMethods({
         const byPlayer = !srcFaction || srcFaction === 'player';
         // V14 fix: a soldier killed BY THE INFECTED (claws, acid, a bloater burst …) rises as one of them — infected or not
         const rises = srcFaction === 'zombie' && ent.faction === 'player' && ent.category === 'unit' && !ent.isAir;
+        if (ent.samSite) this.onSamSiteDestroyed(ent);   // V14 (New Jersey Sector): a destroyed SAM site stays destroyed
         if (ent.category === 'traincar') this.onTrainCarLost(ent);   // V14: cargo spills, passengers bail out, the train splits
         else if (ent.category === 'building' && (ent.railGate || ent.type === 'stationmgr')) this.onRailPieceRemoved(ent);
         // Update 10: nobody keeps a queued order that pointed at the dead entity
@@ -298,6 +349,7 @@ defineGameMethods({
             if (ent.category === 'unit') this.spawnImpactParticles(ent.x, ent.y, '#b84242', 6);
             // Update 3: crews & passengers bail out of a destroyed vehicle instead of dying with it
             if (ent.category === 'vehicle' && ent.passengers && ent.passengers.length > 0) {
+                if (this.samLoseAboard(ent)) {} else   // V14 fix: shot down over SAM-defended New Jersey — nobody bails out onto the island
                 this.ejectPassengers(ent);
             }
             if (rises) this.riseAsZombie(ent);   // V14 fix
@@ -336,6 +388,8 @@ defineGameMethods({
         if (a === 'neutral' || b === 'neutral') return false;
         // Player forces and civilian survivors are allies; every other pairing is hostile
         if ((a === 'player' && b === 'survivor') || (a === 'survivor' && b === 'player')) return false;
+        // V14 (New Jersey Sector): the abandoned base's automated defences (SAM sites) fight the player only
+        if (a === 'military' || b === 'military') return a === 'player' || b === 'player';
         return true;
     },
 
@@ -344,6 +398,10 @@ defineGameMethods({
     findNearestHostile(src, range, canHitAir = false) {
         let best = null;
         let bestDist = range;
+        // V14 fix: ground shooters without an anti-air weapon go for ground targets first; an aircraft aloft is only
+        // picked when nothing on the ground is in range (they would mostly miss it — AIR_FIRE)
+        const groundFirst = src.faction !== 'zombie' && !src.isAir && !this.antiAirCapable(src, src.weapon);
+        let bestAir = null, bestAirDist = range;
         this.forEachInRadius(src.x, src.y, range, (ent) => {
             if (ent === src) return;
             if (isRailInert(ent)) return;   // V14: trains and track are never picked as targets
@@ -360,12 +418,16 @@ defineGameMethods({
             if ((ent.roof || ent.roofClimb) && !this.roofTargetable(src, ent)) return;   // V14 (world update): rooftop concealment
             if (src.faction === 'merc' && src.category === 'merc' && !this.hasFireLine(src, ent)) return;
             const d = Math.hypot(ent.x - src.x, ent.y - src.y);
+            if (groundFirst && ent.isAir && !ent.landed) {
+                if (d <= bestAirDist) { bestAirDist = d; bestAir = ent; }
+                return;
+            }
             if (d <= bestDist) {
                 bestDist = d;
                 best = ent;
             }
         });
-        return best;
+        return best || bestAir;
     },
 
     findNearestPlayerMobile(x, y, range) {

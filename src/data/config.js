@@ -341,15 +341,15 @@ const HOUSING_UPGRADES = [
 // modest built-in store; Resource Storage Depots hold more and link into networks (resource-network.js). Capacities per
 // tier, the connection radii (px, measured from the building's centre) and the delivery / truck tuning live here.
 const RES_STORAGE = {
-    hq:    { scrap: 1500, fuel: 600 },        // built-in Command Center store (start resources always fit: 550 x 1.6 = 880 Scrap)
-    depot: { scrap: 1000, fuel: 500 },        // a base Resource Storage Depot
+    hq:    { scrap: 3000, fuel: 1200 },       // built-in Command Center store (start resources always fit: 550 x 1.6 = 880 Scrap) — V14 fix: was 1500 / 600
+    depot: { scrap: 2500, fuel: 1250 },       // a base Resource Storage Depot — V14 fix: was 1000 / 500
     hqRange: 512,                             // 16 tiles — covers the whole LZ compound
     depotRange: 416,                          // 13 tiles
     rescan: 1.0                               // s between full re-checks of the storage graph (events re-check at once)
 };
 const STORAGE_UPGRADES = [
-    { scrap: 300, fuel: 80,  name: 'Expanded Bays',          capScrap: 2000, capFuel: 1000 },
-    { scrap: 600, fuel: 180, name: 'Bulk Silos & Tank Farm', capScrap: 4000, capFuel: 2000 }
+    { scrap: 300, fuel: 80,  name: 'Expanded Bays',          capScrap: 5000, capFuel: 2500 },    // V14 fix: was 2000 / 1000
+    { scrap: 600, fuel: 180, name: 'Bulk Silos & Tank Farm', capScrap: 10000, capFuel: 5000 }    // V14 fix: was 4000 / 2000
 ];
 // Resource Mode cargo (Scrap + Oil together) per supply truck type — the trucks' original (pre-V10) cargo ratings, so the
 // three keep their relative sizes. It is a separate hold: supplies left aboard stay sealed (untouched, never converted) and

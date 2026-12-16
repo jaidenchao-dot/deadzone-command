@@ -7,7 +7,8 @@
 const TAC_STYLE = {
     bg: '#07110c', paper: '#0b1711', unexplored: '#07110c', explored: '#0f1b15', dim: 'rgba(4, 9, 7, 0.38)',
     tiles: { road: '#1d2b27', sidewalk: '#17221e', plaza: '#152019', park: '#11301d', rubble: '#2a2521', water: '#0b2236',
-             quay: '#1a2622', bridge: '#2b3a33', mainland: '#0c1a14', checkpoint: '#4a3020' },   // V11.1
+             quay: '#1a2622', bridge: '#2b3a33', mainland: '#0c1a14', checkpoint: '#4a3020',   // V11.1
+             oilfield: '#1e1b12', concrete: '#1f2522', tarmac: '#18201b', milgrass: '#1a2416' },   // V14 (New Jersey Sector)
     struct: '#2c3b37', structLine: '#4a6058',
     grid: 'rgba(120, 200, 140, 0.16)', gridMajor: 'rgba(140, 230, 160, 0.34)', axis: 'rgba(240, 230, 140, 0.55)',
     text: '#9fe0b0', textDim: '#4f7a5c', label: '#d7f5de',
@@ -77,6 +78,8 @@ defineGameMethods({
         if (cov) cov.addEventListener('change', () => { this.tacShowCoverage = cov.checked; });
         const rl = document.getElementById('tac-show-rail');   // V14 (railway network manager): Railroads: Show / Hide
         if (rl) rl.addEventListener('change', () => { this.tacShowRail = rl.checked; });
+        const rd = document.getElementById('tac-show-rad');   // V14 (New Jersey Sector): radiation overlay on / off
+        if (rd) rd.addEventListener('change', () => { this.tacShowRad = rd.checked; });
         this.bindOpsIntel();   // V11.5: Operations Intelligence tabs (sectors / survivors / mercenaries)
         // collapsible side-panel sections (state remembered like the HUD panels)
         try { this._tacCollapsed = JSON.parse(localStorage.getItem(TAC_PANEL_STORAGE) || '{}') || {}; } catch (e) { this._tacCollapsed = {}; }
@@ -148,6 +151,8 @@ defineGameMethods({
         const cov = document.getElementById('tac-show-coverage'); if (cov) cov.checked = this.tacShowCoverage !== false;
         if (this.tacShowRail === undefined) this.tacShowRail = true;
         const rl = document.getElementById('tac-show-rail'); if (rl) rl.checked = this.tacShowRail !== false;
+        if (this.tacShowRad === undefined) this.tacShowRad = true;
+        const rd = document.getElementById('tac-show-rad'); if (rd) { rd.checked = this.tacShowRad !== false; const lb = rd.closest('label'); if (lb) lb.style.display = this.njLayout() ? '' : 'none'; }
         this.tacOpen = true;
         this._tacPanelSig = null;
         modal.style.display = 'flex';
@@ -437,20 +442,27 @@ defineGameMethods({
         if (L && now - L.at < TAC_RULES.cacheRefresh) return L;
         const cv = (L && L.cv && L.cv.width === cols && L.cv.height === rows) ? L.cv : createPixelCanvas(cols, rows, () => {});
         const g = cv.getContext('2d');
-        g.fillStyle = TAC_STYLE.unexplored; g.fillRect(0, 0, cols, rows);
+        // V14 (New Jersey Sector): written as one ImageData (the nyc4 world has ~100k tiles); same colours — a
+        // remembered (not live) tile is the tile colour under the TAC_STYLE.dim veil, blended here
+        const hexRgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+        const TR = this._tacRgb || (this._tacRgb = (() => { const o = {}; for (const k of Object.keys(TAC_STYLE.tiles)) o[k] = hexRgb(TAC_STYLE.tiles[k]); o._explored = hexRgb(TAC_STYLE.explored); o._bg = hexRgb(TAC_STYLE.unexplored); return o; })());
+        const DIM = [4, 9, 7], DA = 0.38;
+        if (!this._tacImg || this._tacImg.width !== cols || this._tacImg.height !== rows) this._tacImg = new ImageData(cols, rows);
+        const px = this._tacImg.data, reveal = this.fogRevealed();
         for (let r = 0; r < rows; r++) {
             const wr = r0 + r, fRow = this.fog[wr], tRow = this.terrain[wr];
             for (let c = 0; c < cols; c++) {
-                const wc = c0 + c;
+                const wc = c0 + c, o = (r * cols + c) * 4;
                 let f = fRow ? fRow[wc] : undefined;
-                if (f !== undefined && this.fogRevealed()) f = 2;   // V11.2: Fog of War cheat shows every generated tile
-                if (!f) continue;
-                const t = tRow ? tRow[wc] : null;
-                g.fillStyle = (t && TAC_STYLE.tiles[t]) || TAC_STYLE.explored;
-                g.fillRect(c, r, 1, 1);
-                if (f === 1) { g.fillStyle = TAC_STYLE.dim; g.fillRect(c, r, 1, 1); }
+                if (f !== undefined && reveal) f = 2;   // V11.2: Fog of War cheat shows every generated tile
+                let rgb = TR._bg;
+                if (f) { const t = tRow ? tRow[wc] : null; rgb = (t && TR[t]) || TR._explored; }
+                if (f === 1) { px[o] = rgb[0] * (1 - DA) + DIM[0] * DA; px[o + 1] = rgb[1] * (1 - DA) + DIM[1] * DA; px[o + 2] = rgb[2] * (1 - DA) + DIM[2] * DA; }
+                else { px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2]; }
+                px[o + 3] = 255;
             }
         }
+        g.putImageData(this._tacImg, 0, 0);
         // city structures as solid blocks (only where at least one of their tiles has been explored)
         for (const b of this.cityStructures) {
             if (b.c + b.w < c0 || b.c > c0 + cols || b.r + b.h < r0 || b.r > r0 + rows) continue;
@@ -504,6 +516,10 @@ defineGameMethods({
         if (this.tacShowRail !== false) {
             this.drawRailSchematic(ctx, (x, y) => this.tacW2S(x, y), z, { tac: true, layers: { track: true, stations: true, trains: true }, W, H });
         }
+        // 3c. V14 fix: radiation zones (pulsing ring) until they expire
+        this.drawRadZoneMarkers(ctx, (x, y) => this.tacW2S(x, y), z / TILE_SIZE);
+        // 3d. V14 (New Jersey Sector): the sector's bounds, its radiation overlay (toggle) and the discovered landmark
+        this.renderTacNj(ctx, W, H, z);
         // 4. radio coverage (subtle fill + boundary) — only where operators actually stand
         const ops = this.radioOperators();
         if (this.tacShowCoverage !== false) {
@@ -709,6 +725,10 @@ defineGameMethods({
             else ctx.fillRect(x - 1, y - 1, 2, 2);
         } else if (e.category === 'merc') {
             ctx.fillStyle = TAC_STYLE.merc; ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x + 4, y + 3); ctx.lineTo(x - 4, y + 3); ctx.closePath(); ctx.fill();
+        } else if (e.category === 'mercstruct' && e.samSite) {   // V14 (New Jersey Sector): discovered SAM site (compact)
+            ctx.fillStyle = TAC_STYLE.enemy; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y + 5); ctx.lineTo(x - 6, y + 5); ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = '#07110c'; ctx.lineWidth = 1; ctx.stroke();
+            if (z >= 2.5) { ctx.font = 'bold 11px VT323, monospace'; ctx.fillStyle = TAC_STYLE.enemy; ctx.fillText(`SAM${ghost ? ' (LAST SEEN)' : ''}`, x + 8, y + 4); }
         } else if (e.category === 'mercstruct') {
             ctx.fillStyle = TAC_STYLE.merc; ctx.fillRect(x - 4, y - 4, 8, 8); ctx.strokeStyle = '#07110c'; ctx.lineWidth = 1; ctx.strokeRect(x - 3.5, y - 3.5, 7, 7);
             if (e.type === 'bunker' && z >= 3) { ctx.font = 'bold 11px VT323, monospace'; ctx.fillText('BANDIT STRONGHOLD', x + 7, y + 4); }

@@ -67,7 +67,7 @@ defineGameMethods({
         const T = TILE_SIZE;
         for (let dy = 0; dy <= 20; dy += 6) for (let dx = 0; dx <= 8; dx += 4) {
             const b = this.cityStructAtTile(Math.floor((wx + dx) / T), Math.floor((wy + dy) / T));
-            if (!b) continue;
+            if (!b || b.seg) continue;   // V14 (New Jersey Sector): a compound wall segment is not a roof
             const off = this.roofOffOf(b), lx = wx + off * 0.35, ly = wy + off;
             const i = this.roofCellAt(b, lx, ly);
             if (i >= 0) return { b, i, x: lx, y: ly };

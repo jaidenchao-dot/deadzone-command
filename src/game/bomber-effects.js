@@ -24,7 +24,12 @@ const NAPALM = {
     fade: 10                              // the last seconds burn down visibly
 };
 const ATOMIC = { front: 1.6, structDmg: 120000, buildingFrac: 1, edgeFrac: 0.55, cloudLife: 50, flash: 0.4, buildsPerFrame: 18 };
-const RADIATION = { dur: 300, radiusMult: 1.0, linger: 45, check: 0.5, speed: 1.15, dmg: 1.25, fire: 0.88, taken: 0.85 };
+const RADIATION = { dur: 300, radiusMult: 1.0, linger: 45, check: 0.5, speed: 1.15, dmg: 1.25, fire: 0.88, taken: 0.85,
+    // V14 fix: radiation sickness — the player's troops and vehicles inside a zone lose this share of their max HP per
+    // second (infantry ~70 s from full health, vehicles shield their crews: ~200 s); aircraft aloft and structures are
+    // not affected. Ticks every `check` s, once per entity whatever the number of overlapping zones. Radio warning at
+    // most every `warnEvery` s (sooner when a new unit walks in).
+    unitFrac: 0.014, vehicleFrac: 0.005, warnEvery: 15, markFor: 1.2 };
 // explosion kinds of the payloads (fx.js spawnExplosion / knockback) — napalm is fire-heavy with a soft shove, a carpet
 // stick is a lighter bomb; the atomic blast draws its own art (renderAtomicBlasts) on top of a global 'missile' burst
 FX.KINDS.napalm = { fire: 16, smoke: 9, debris: 3, spark: 6, flash: 0.6, ring: 0.4, sound: 1.1, shake: 0.6 };
@@ -297,7 +302,10 @@ defineGameMethods({
                 // city buildings the front reached (a budget per frame; the front is what limits them)
                 const w = this.nukeQueue(bl);
                 let n = 0;
-                while (w.i < w.list.length && w.list[w.i].d < fr && n < ATOMIC.buildsPerFrame) {
+                // (V14 fix: once the front has reached its full radius the rest of the list is worked off too — a building
+                // whose near edge lies just past the radius used to stay queued for ever, so the blast never finished,
+                // was never removed and kept scanning 1,600 px every frame)
+                while (w.i < w.list.length && (w.list[w.i].d < fr || bl.t >= ATOMIC.front) && n < ATOMIC.buildsPerFrame) {
                     this.blastStructure(w.list[w.i].s, bl.x, bl.y, bl.R, ATOMIC.structDmg);
                     bl.fb = w.list[w.i].d;
                     w.i++; n++;
@@ -329,114 +337,8 @@ defineGameMethods({
         }
     },
 
-    // the mushroom cloud: low-resolution pixel art painted once per blast (hot and cooled versions), drawn x6
-    mushroomCanvas(seed, hot) {
-        const cache = this._mushCache || (this._mushCache = new Map());
-        const key = seed * 2 + (hot ? 1 : 0);
-        if (cache.has(key)) return cache.get(key);
-        const W = 150, H = 170;
-        const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-        const g = cv.getContext('2d'), img = g.createImageData(W, H), d = img.data;
-        const cx = W / 2;
-        const palHot = ['#fff1b0', '#ffc152', '#ff8a2a', '#e0521c', '#9a2c12', '#5a2414', '#3a1d14'];
-        const palCool = ['#c9c2b6', '#a69d90', '#857d72', '#6b645b', '#524c45', '#3d3833', '#2a2724'];
-        const pal = (hot ? palHot : palCool).map(v13Rgb);
-        const s = seed & 4095;
-        for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
-            const x = px + 0.5, y = py + 0.5;
-            const n = v13Noise(px * 0.13, py * 0.13, s), n2 = v13Noise(px * 0.32, py * 0.32, s + 7);
-            const lump = (n - 0.5) * 0.34 + (n2 - 0.5) * 0.14;
-            // cap (a lumpy flattened dome), its rolled skirt, the stem, and the base surge
-            const capE = ((x - cx) / 66) ** 2 + ((y - 40) / (y < 40 ? 34 : 22)) ** 2;
-            const skirt = ((x - cx) / 50) ** 2 + ((y - 60) / 8) ** 2;
-            const stemW = 10 + Math.max(0, (y - 120)) * 0.35 + (n - 0.5) * 5;
-            const stem = y > 52 && y < 158 && Math.abs(x - cx + Math.sin(y * 0.07 + s) * 2) < stemW;
-            const base = ((x - cx) / 70) ** 2 + ((y - 156) / 11) ** 2;
-            let inside = 0, lit = 0;
-            if (capE < 1 + lump) { inside = 1; lit = 0.7 - (y - 10) / 70 - (x - cx) / 160; }
-            else if (skirt < 1 + lump * 1.4) { inside = 2; lit = 0.15 - (x - cx) / 150; }
-            else if (stem) { inside = 3; lit = 0.35 - Math.abs(x - cx) / (stemW * 2.2) - (x - cx) / 90; }
-            else if (base < 1 + lump * 1.6) { inside = 4; lit = 0.25 - (y - 150) / 30 - (x - cx) / 160; }
-            if (!inside) continue;
-            const dth = BAYER4[(py & 3) * 4 + (px & 3)];
-            // the hot version glows in the cap's underside and the stem's core
-            let heat = 0;
-            if (hot) heat = inside === 3 ? 1 - Math.abs(x - cx) / stemW : (inside === 1 ? Math.max(0, (y - 30) / 30) * (1 - Math.abs(x - cx) / 66) : (inside === 2 ? 0.6 : 0.25));
-            let v = 0.5 + 0.5 * lit + (n2 - 0.5) * 0.5;
-            if (hot) v = v * 0.5 + heat * 0.7;
-            let band = Math.round((1 - Math.max(0, Math.min(1, v))) * (pal.length - 1) + (dth - 0.5) * 1.1);
-            band = Math.max(0, Math.min(pal.length - 1, band));
-            const c = pal[band], o = (py * W + px) * 4;
-            d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
-        }
-        g.putImageData(img, 0, 0);
-        cache.set(key, cv);
-        if (cache.size > 6) cache.delete(cache.keys().next().value);
-        return cv;
-    },
-
-    renderAtomicBlasts(ctx) {
-        const list = this.atomicBlasts;
-        if (!list || !list.length) return;
-        const prevSm = ctx.imageSmoothingEnabled;
-        ctx.imageSmoothingEnabled = false;
-        for (const bl of list) {
-            if (!this.fxNearView(bl.x, bl.y, bl.R * 1.4)) continue;
-            const t = bl.t, R = bl.R;
-            // 1. flash (bright, short, never a full white-out)
-            if (t < ATOMIC.flash) {
-                const k = 1 - t / ATOMIC.flash;
-                ctx.globalAlpha = 0.5 * k; ctx.fillStyle = '#fffbe6';
-                ctx.beginPath(); ctx.arc(bl.x, bl.y, R * (0.35 + 0.65 * (1 - k)), 0, Math.PI * 2); ctx.fill();
-                ctx.globalAlpha = 0.9 * k;
-                const fs = Math.round(R * 0.22);
-                ctx.drawImage(fxFlashSprite(fxSizeIdx(160), (bl.seed & 3)), bl.x - fs, bl.y - fs, fs * 2, fs * 2);
-            }
-            // 2. shock front: a ring of dust lumps riding the expanding radius
-            if (t < ATOMIC.front + 1.2) {
-                const fr = R * Math.min(1, t / ATOMIC.front);
-                const k = t < ATOMIC.front ? 1 : 1 - (t - ATOMIC.front) / 1.2;
-                const N = 48;
-                for (let i = 0; i < N; i++) {
-                    const a = (i / N) * Math.PI * 2 + (bl.seed % 7) * 0.1;
-                    const px = bl.x + Math.cos(a) * fr, py = bl.y + Math.sin(a) * fr;
-                    if (!this.fxNearView(px, py, 80)) continue;
-                    const D = Math.round(26 + 34 * ((v13Hash(i, bl.seed) & 255) / 255));
-                    ctx.globalAlpha = 0.75 * k;
-                    ctx.drawImage(fxBlobSprite('dustConcrete', fxSizeIdx(D), i & 3), Math.round(px - D / 2), Math.round(py - D / 2), D, D);
-                }
-            }
-            // 3. fireball at ground zero (lumpy, cooling)
-            if (t < 9) {
-                const grow = Math.min(1, t / 1.2), cool = Math.max(0, (t - 1.5) / 7.5);
-                const fr = R * 0.2 * (0.4 + 0.6 * grow);
-                for (let i = 0; i < 14; i++) {
-                    const h = v13Hash(i, bl.seed, 5);
-                    const a = (h & 1023) / 1023 * Math.PI * 2, dd = ((h >> 10) & 255) / 255 * fr * 0.7;
-                    const D = Math.round(fr * (0.6 + ((h >> 18) & 63) / 63 * 0.6));
-                    const pal = cool < 0.25 ? 'fireHot' : (cool < 0.6 ? 'fireBurn' : 'fireCool');
-                    ctx.globalAlpha = Math.min(1, 1.4 - cool);
-                    const s = Math.min(160, D);
-                    ctx.drawImage(fxBlobSprite(pal, fxSizeIdx(s), i % 3), Math.round(bl.x + Math.cos(a) * dd - D / 2), Math.round(bl.y + Math.sin(a) * dd - D / 2 - grow * 20), D, D);
-                }
-            }
-            // 4. mushroom cloud: rises and widens, glows then cools, finally thins away
-            if (t > 0.8 && t < ATOMIC.cloudLife) {
-                const rise = Math.min(1, (t - 0.8) / 12);
-                const ease = 1 - (1 - rise) * (1 - rise);
-                const scale = (R / 1600) * 6 * (0.45 + 0.55 * ease);
-                const W = 150 * scale, H = 170 * scale;
-                const fade = t > ATOMIC.cloudLife - 18 ? (ATOMIC.cloudLife - t) / 18 : 1;
-                const baseA = Math.min(1, (t - 0.8) / 1.2) * fade * (t > 10 ? 0.62 : 0.85);
-                const dx = bl.x - W / 2 + (t * FX.WIND * 0.6), dy = bl.y - H * (0.55 + 0.4 * ease);
-                const hotA = Math.max(0, 1 - (t - 2) / 14);
-                if (hotA < 1) { ctx.globalAlpha = baseA; ctx.drawImage(this.mushroomCanvas(bl.seed, false), Math.round(dx), Math.round(dy), Math.round(W), Math.round(H)); }
-                if (hotA > 0) { ctx.globalAlpha = baseA * hotA; ctx.drawImage(this.mushroomCanvas(bl.seed, true), Math.round(dx), Math.round(dy), Math.round(W), Math.round(H)); }
-            }
-        }
-        ctx.globalAlpha = 1;
-        ctx.imageSmoothingEnabled = prevSm;
-    },
+    // V14 fix: the atomic detonation art (flash, thermal pulse, shock front, base surge and the animated pixel-art
+    // mushroom cloud) lives in atomic-art.js — renderAtomicBlasts / the old static mushroomCanvas sprite were replaced
 
     // ------------------------------------------------------------------ radiation ------------------------------
     updateRadZones(dt) {
@@ -447,18 +349,57 @@ defineGameMethods({
         this._radT = (this._radT || 0) - dt;
         if (this._radT > 0) return;
         this._radT = RADIATION.check;
-        const until = this.elapsedTime + RADIATION.linger;
+        const now = this.elapsedTime;
         let n = 0;
+        const sick = new Map();   // V14 fix: player troops / vehicles exposed this tick (id -> { e, z }), once each
         for (const z of zones) {
-            this.forEachInRadius(z.x, z.y, z.r, (e) => {
-                if (e.category !== 'zombie' || e._removed || !(e.hp > 0)) return;
+            // V14 fix: the status never outlasts the zone — when the 5 minutes are up the infected lose it too
+            const until = now + Math.min(RADIATION.linger, Math.max(0, z.t));
+            this.forEachInRadius(z.x, z.y, z.r + MAX_ENTITY_RADIUS, (e) => {
+                if (e._removed || !(e.hp > 0)) return;
                 if (Math.hypot(e.x - z.x, e.y - z.y) > z.r) return;
-                if (!(e.radUntil > this.elapsedTime)) n++;
-                e.radUntil = until;   // refreshed — a single status, never stacked
+                if (e.category === 'zombie') {
+                    if (!(e.radUntil > now)) n++;
+                    e.radUntil = Math.max(e.radUntil > now ? e.radUntil : 0, until);   // refreshed — a single status, never stacked
+                } else if (this.radiationVictim(e) && !sick.has(e.id)) sick.set(e.id, { e, z });
             });
         }
-        if (n > 0 && this.elapsedTime - (this._radMsgAt || -99) > 30) { this._radMsgAt = this.elapsedTime; this.showRadio(`☢ ${n} INFECTED ENHANCED BY RADIATION — FASTER, STRONGER, HARDER TO KILL.`); }
+        if (n > 0 && now - (this._radMsgAt || -99) > 30) { this._radMsgAt = now; this.showRadio(`☢ ${n} INFECTED ENHANCED BY RADIATION — FASTER, STRONGER, HARDER TO KILL.`); }
+        // V14 fix: radiation sickness — slow, visible damage (health bars drop, ☢ marker, card status, radio warning)
+        if (!sick.size) return;
+        let fresh = 0, first = null, lost = 0;
+        for (const { e, z } of sick.values()) {
+            if (!(e.radHitAt > now - RADIATION.check * 3)) fresh++;   // newly exposed (not hit in the last ticks)
+            if (!first) first = z;
+            e.radHitAt = now;
+            this.damageEntity(e, this.radiationDps(e) * RADIATION.check, 'radiation');
+            if (e._removed || !(e.hp > 0)) lost++;
+        }
+        const since = now - (this._radSickMsgAt || -99);
+        if (lost > 0 || since > RADIATION.warnEvery || (fresh > 0 && since > 4)) {
+            this._radSickMsgAt = now;
+            sfx.playRadioAck('alert');
+            const left = sick.size - lost;
+            this.showRadio(lost > 0
+                ? `☢ ${lost} UNIT${lost === 1 ? '' : 'S'} LOST TO RADIATION SICKNESS${left > 0 ? ` — ${left} MORE STILL INSIDE THE ZONE` : ''} (GRID ${this.formatGrid(first.x, first.y)}, ${this.formatClock(first.t)} LEFT).`
+                : `☢ RADIATION: ${sick.size} UNIT${sick.size === 1 ? ' IS' : 'S ARE'} TAKING DAMAGE INSIDE THE ZONE AT GRID ${this.formatGrid(first.x, first.y)} — MOVE THEM OUT (${this.formatClock(first.t)} LEFT).`);
+        }
     },
+
+    // V14 fix: who suffers from radiation — the player's troops and ground vehicles (landed aircraft too); never aircraft
+    // aloft, structures, train cars, passengers sheltered aboard (they are not in the world) or anything else
+    radiationVictim(e) {
+        if (!e || e.faction !== 'player' || !(e.hp > 0) || e._removed) return false;
+        if (e.category === 'unit') return true;
+        if (e.category === 'vehicle') return !(e.isAir && !e.landed);
+        return false;
+    },
+    radiationDps(e) {
+        if (e && !this.radZoneAt(e.x, e.y) && this.inNjSector(e.x, e.y)) return this.njRadDps(e);   // V14 (New Jersey Sector): the island's own, much slower profile
+        return (e.maxHp || e.hp || 100) * (e.category === 'vehicle' ? RADIATION.vehicleFrac : RADIATION.unitFrac);
+    },
+    // currently taking radiation damage (for the ☢ marker / the card)
+    radiationSick(e) { return !!e && e.radHitAt > this.elapsedTime - RADIATION.markFor && (!!this.radZoneAt(e.x, e.y) || this.inNjSector(e.x, e.y)); },
 
     zombieIrradiated(z) { return z.radUntil > this.elapsedTime; },
 
@@ -493,21 +434,129 @@ defineGameMethods({
                 if (((t * 2 + i) | 0) % 3 === 0) continue;
                 ctx.fillRect(Math.round(px), Math.round(py), 2, 2);
             }
-            // warning label where the player looks: hovering the zone, or a selected unit inside it
+        }
+        ctx.globalAlpha = 1;
+    },
+
+    // V14 fix: boundary markers and the zone label, drawn ABOVE the city (called with the unit markers) so a building
+    // never hides where the radiation is
+    renderRadZoneOverlay(ctx) {
+        const zones = this.radZones;
+        if (!zones || !zones.length) return;
+        const t = this.elapsedTime;
+        for (const z of zones) {
+            if (!this.fxNearView(z.x, z.y, z.r)) continue;
+            const k = Math.min(1, z.t / 20);
+            // V14 fix: hazard markers on the boundary (yellow / black chevrons every ~240 px, always visible)
+            const nMark = Math.max(8, Math.round(z.r * Math.PI * 2 / 240));
+            const blink = 0.7 + 0.3 * Math.sin(t * 4);
+            for (let i = 0; i < nMark; i++) {
+                const a = (i / nMark) * Math.PI * 2;
+                const px = z.x + Math.cos(a) * z.r, py = z.y + Math.sin(a) * z.r;
+                if (!this.fxNearView(px, py, 30)) continue;
+                ctx.globalAlpha = 0.9 * k * blink;
+                this.drawRadTrefoil(ctx, Math.round(px), Math.round(py), 2);
+            }
+            // V14 fix: the warning label is ALWAYS shown (top of the zone, and next to the cursor while hovering it) until
+            // the zone is gone — the player always knows where the radiation is and how long it lasts
             const m = this.mouseWorld;
             const hover = m && Math.hypot(m.x - z.x, m.y - z.y) <= z.r;
-            let selIn = false;
-            if (!hover) for (const id of this.selectedIds) { const e = this.getEntityById(id); if (e && Math.hypot(e.x - z.x, e.y - z.y) <= z.r) { selIn = true; break; } }
-            if (hover || selIn) {
-                const lx = hover ? m.x + 14 : z.x - 150, ly = hover ? m.y - 18 : z.y - z.r - 10;
-                ctx.globalAlpha = 0.95; ctx.font = 'bold 14px VT323, monospace';
-                const txt = `☢ RADIATION ZONE ${this.formatClock(z.t)} — INFECTED INSIDE ARE ENHANCED`;
-                const w = ctx.measureText(txt).width;
-                ctx.fillStyle = 'rgba(12, 16, 6, 0.85)'; ctx.fillRect(lx - 4, ly - 13, w + 8, 17);
-                ctx.fillStyle = '#d7ff6a'; ctx.fillText(txt, lx, ly);
+            const z0 = this.cam.zoom || 1;
+            ctx.font = `bold ${Math.round(Math.max(14, 15 / z0))}px VT323, monospace`;
+            const txt = `☢ RADIATION ZONE — ${this.formatClock(z.t)} LEFT — LETHAL TO TROOPS · INFECTED INSIDE ARE ENHANCED`;
+            const w = ctx.measureText(txt).width, fh = Math.round(Math.max(14, 15 / z0));
+            const spots = [{ x: z.x - w / 2, y: z.y - z.r - 12 / z0 }];
+            if (hover) spots.push({ x: m.x + 14 / z0, y: m.y - 18 / z0 });
+            for (const s of spots) {
+                if (!this.fxNearView(s.x + w / 2, s.y, w)) continue;
+                ctx.globalAlpha = 0.95 * Math.max(0.5, k);
+                ctx.fillStyle = 'rgba(12, 16, 6, 0.88)'; ctx.fillRect(s.x - 5, s.y - fh + 2, w + 10, fh + 4);
+                ctx.strokeStyle = '#c8f04a'; ctx.lineWidth = 1; ctx.strokeRect(s.x - 5, s.y - fh + 2, w + 10, fh + 4);
+                ctx.fillStyle = '#d7ff6a'; ctx.fillText(txt, s.x, s.y);
             }
         }
         ctx.globalAlpha = 1;
+    },
+
+    // V14 fix: a small pixel-art radiation trefoil (yellow disc, black blades) — zone boundary and sick-unit markers
+    drawRadTrefoil(ctx, x, y, s) {
+        const P = [
+            '..YYYYY..', '.YYKYKYY.', 'YYKKYKKYY', 'YKKKYKKKY', 'YYYYKYYYY', 'YYYKKKYYY', 'YYKKKKKYY', '.YYKKKYY.', '..YYYYY..'
+        ];
+        const ox = x - Math.floor(9 * s / 2), oy = y - Math.floor(9 * s / 2);
+        ctx.fillStyle = '#0d1117'; ctx.fillRect(ox - s, oy - s, 11 * s, 11 * s);
+        for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+            const ch = P[r][c];
+            if (ch === '.') continue;
+            ctx.fillStyle = ch === 'Y' ? '#ffd23c' : '#151515';
+            ctx.fillRect(ox + c * s, oy + r * s, s, s);
+        }
+    },
+
+    // V14 fix: radiation sickness markers above the player's units that are losing health to it (blinking trefoil +
+    // a faint green glow); the health bar itself is drawn by the entity renderer (it shows whenever hp < maxHp)
+    renderRadiationMarks(ctx) {
+        if ((!this.radZones || !this.radZones.length) && !(this._njExposed > 0)) return;   // V14 (New Jersey Sector): + the island's exposed troops
+        this.renderRadZoneOverlay(ctx);
+        const now = this.elapsedTime;
+        for (const e of this.entities) {
+            if (e.faction !== 'player' || !(e.radHitAt > now - RADIATION.markFor) || !this.fxNearView(e.x, e.y, 40)) continue;
+            const r = (e.radius || 10);
+            const pulse = 0.5 + 0.5 * Math.sin(now * 6 + e.id);
+            ctx.globalAlpha = 0.18 + 0.14 * pulse; ctx.fillStyle = '#b6ff3a';
+            ctx.beginPath(); ctx.arc(e.x, e.y, r + 5, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = 0.6 + 0.4 * pulse;
+            this.drawRadTrefoil(ctx, Math.round(e.x + r + 4), Math.round(e.y - r - 14), 1);
+        }
+        ctx.globalAlpha = 1;
+    },
+
+    // V14 fix: minimap / Tactical Map marker of every radiation zone (pulsing ring) — shown until the zone expires
+    drawRadZoneMarkers(ctx, w2s, scale) {
+        const zones = this.radZones;
+        if (!zones || !zones.length) return;
+        const pulse = 0.55 + 0.45 * Math.sin(this.elapsedTime * 4);
+        for (const z of zones) {
+            const p = w2s(z.x, z.y), R = Math.max(3, z.r * scale);
+            ctx.save();
+            ctx.globalAlpha = 0.18; ctx.fillStyle = '#b6ff3a';
+            ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = 0.55 + 0.4 * pulse; ctx.strokeStyle = '#d7ff6a'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 2]);
+            ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+        }
+    },
+
+    // V14 fix: the HUD's radiation warning (top centre) — one line per active zone with its grid and remaining time;
+    // a click centres the camera on the zone. Signature-gated (only touches the DOM when a second ticks over).
+    refreshRadWarning() {
+        const el = this._radWarnEl || (this._radWarnEl = document.getElementById('rad-warn'));
+        if (!el) return;
+        const zones = (this.radZones || []).filter(z => z.t > 0);
+        const njN = this.running && this.njLayout() ? (this._njExposed || 0) : 0;   // V14 (New Jersey Sector): troops on the radioactive island
+        const sig = zones.map(z => `${z.x | 0},${z.y | 0},${Math.ceil(z.t)}`).join(';') + '|' + njN + (this.running ? '' : 'x');
+        if (sig === this._radWarnSig) return;
+        this._radWarnSig = sig;
+        if (!this.running || (!zones.length && !njN)) { el.classList.add('off'); el.textContent = ''; return; }
+        el.classList.remove('off');
+        el.textContent = '';
+        if (njN) {
+            const b = document.createElement('div');
+            b.className = 'rad-line';
+            b.textContent = `☢ RADIOACTIVE TERRITORY · NEW JERSEY SECTOR · ${njN} UNIT${njN === 1 ? '' : 'S'} EXPOSED`;
+            b.title = 'Troops and vehicles on the island slowly lose health. Click to view.';
+            b.addEventListener('click', () => { const e = this.getEntityById(this._njFirst); if (e && this.panCameraToWorld) this.panCameraToWorld(e.x, e.y); });
+            el.appendChild(b);
+        }
+        zones.slice(0, 3).forEach((z, i) => {
+            const b = document.createElement('div');
+            b.className = 'rad-line';
+            b.textContent = `☢ RADIATION ZONE · GRID ${this.formatGrid(z.x, z.y)} · ${this.formatClock(z.t)} LEFT`;
+            b.title = 'Lethal to troops inside, enhances the infected. Click to view.';
+            b.addEventListener('click', () => { if (this.panCameraToWorld) this.panCameraToWorld(z.x, z.y); });
+            el.appendChild(b);
+        });
+        if (zones.length > 3) { const b = document.createElement('div'); b.className = 'rad-line'; b.textContent = `+${zones.length - 3} MORE`; el.appendChild(b); }
     },
 
     // ------------------------------------------------------------------ targeting previews ----------------------

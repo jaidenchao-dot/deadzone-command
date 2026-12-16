@@ -13,8 +13,8 @@ const SPECIAL_ITEM_DEFS = {
         name: 'Radio', category: 'Special Equipment', icon: '📻', size: 1, equippable: true,
         desc: 'Portable tactical radio set. EQUIP it to make the carrier a radio operator: every location inside the carrier\'s ' +
               'own view range can be designated as artillery / cruise-missile target coordinates on the Tactical Map [TAB]. ' +
-              'An unequipped radio is just cargo. Soldiers carry it; a COMBAT MECHANIC carrying one can INSTALL it on a vehicle or ' +
-              'aircraft (installed = always on). Store it at HQ to hand it to someone else.',
+              'An unequipped radio is just cargo. Soldiers carry it; a COMBAT MECHANIC carrying one can INSTALL it on a ground vehicle ' +
+              '(installed = always on; aircraft have a radio built in). Store it at HQ to hand it to someone else.',
         // who may pick it up and carry it: human infantry under the player's command
         compatible(game, ent) {
             return !!ent && ent.faction === 'player' && !ent.isAir && ent.category === 'unit';
@@ -132,6 +132,7 @@ defineGameMethods({
         if (!def || !def.installable) return { ok: false, why: 'THAT ITEM CANNOT BE INSTALLED' };
         if (!mech || mech.type !== (def.installer || 'mechanic')) return { ok: false, why: 'ONLY A COMBAT MECHANIC CAN INSTALL IT' };
         if (!rec || rec.state !== 'carried' || rec.holderId !== mech.id) return { ok: false, why: 'THE MECHANIC MUST CARRY THE ITEM' };
+        if (rec.type === 'radio' && this.hasBuiltinRadio(veh)) return { ok: false, why: 'AIRCRAFT HAVE A BUILT-IN RADIO — NO INSTALLATION NEEDED' };   // V14 fix
         if (!def.installable(this, veh)) return { ok: false, why: 'NOT A FRIENDLY VEHICLE OR AIRCRAFT' };
         if (this.itemLoad(veh) + (def.size || 1) > this.itemCapacity(veh)) return { ok: false, why: `${veh.name.toUpperCase()} HAS NO ROOM FOR MORE EQUIPMENT` };
         return { ok: true, why: '' };
@@ -584,6 +585,12 @@ defineGameMethods({
             seen.add(ent.id);
             ops.push({ ent, x, y, r: this.entityVision(ent), rec, embarked });
         }
+        // V14 fix: every aircraft under the player's command has a radio built in (always on, no item, nothing to install)
+        for (const e of this.entities) {
+            if (!this.hasBuiltinRadio(e) || seen.has(e.id)) continue;
+            seen.add(e.id);
+            ops.push({ ent: e, x: e.x, y: e.y, r: this.entityVision(e), rec: null, embarked: false, builtin: true });
+        }
         this._radioOps = ops;
         this._radioOpsFrame = this.frameStamp;
         return ops;
@@ -596,8 +603,14 @@ defineGameMethods({
 
     isRadioCovered(x, y) { return !!this.radioCoverageAt(x, y); },
 
+    // V14 fix: aircraft (helicopters, Chinooks, the Bomber) carry a pre-installed radio — a live player aircraft in the world
+    hasBuiltinRadio(ent) {
+        return !!ent && ent.isAir === true && ent.category === 'vehicle' && ent.faction === 'player' && !ent._removed && ent.hp > 0;
+    },
+
     hasRadioEquipped(ent) {
         if (!ent) return false;
+        if (this.hasBuiltinRadio(ent)) return true;
         if (ent.itemIds) for (const id of ent.itemIds) { const r = this.getItem(id); if (r && r.type === 'radio' && r.equipped) return true; }
         // V11: a vehicle carrying a radio operator in its passenger bay counts too
         if (ent.passengers) for (const p of ent.passengers) if (this.hasRadioEquipped(p)) return true;

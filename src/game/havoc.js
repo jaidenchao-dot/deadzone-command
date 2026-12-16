@@ -135,7 +135,7 @@ defineGameMethods({
         for (let h = 0; h < q.length; h++) {
             const i = q[h], c = i % C, r = (i - c) / C;
             const x = c * T + 16, y = r * T + 16;
-            if (Math.hypot(x - hq.x, y - hq.y) >= HAVOC_CORE.minHqDist && (!this.terrain || this.terrain[r][c] !== 'bridge')) {
+            if (Math.hypot(x - hq.x, y - hq.y) >= HAVOC_CORE.minHqDist && (!this.terrain || this.terrain[r][c] !== 'bridge') && !this.inNjTile(c, r)) {   // V14 (New Jersey Sector): New York only
                 if (this.fog[r] && this.fog[r][c] > 0) seenOnes.push(i); else hidden.push(i);
             }
             for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {

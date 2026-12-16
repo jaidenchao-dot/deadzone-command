@@ -237,11 +237,13 @@ defineGameMethods({
         this.renderRadZones(ctx);    // V13: radiation zones (faint tint + boundary) under everything
         this.renderFireZones(ctx);   // V13: napalm fire on the ground
         this.renderBaseDecor(ctx);   // V14 (world update): debris & abandoned equipment of the old base (ground layer)
+        this.renderNjGround(ctx, reveal, this.cam.x, this.cam.y, this.cam.x + viewW, this.cam.y + viewH);   // V14 (New Jersey Sector): haze, oil-field / base decor, SAM ruins
         this.renderRailGround(ctx);  // V14: track, platforms, module blueprints
         this.renderTrains(ctx);      // V14: trains on the track
 
         // 4. Urban Street Props (Wrecked Yellow Taxis, NYPD Cars, Buses, Subway Entrances)
         for (const prop of this.cityProps) {
+            if (prop.x < dx0 || prop.x > dx1 || prop.y < dy0 || prop.y > dy1) continue;   // V14 (New Jersey Sector): culled to the view
             const tc = Math.floor(prop.x / TILE_SIZE);
             const tr = Math.floor(prop.y / TILE_SIZE);
             if (!this.fog[tr] || (!this.fog[tr][tc] && !(reveal && this.fog[tr][tc] !== undefined))) continue;
@@ -539,6 +541,10 @@ defineGameMethods({
             this.renderParticle(ctx, pt);
         }
         ctx.globalAlpha = 1.0;
+        this.renderSamMissiles(ctx);      // V14 (New Jersey Sector): guided SAM missiles (smoke trails are particles)
+        this.renderRadiationMarks(ctx);   // V14 fix: ☢ markers on the player's units losing health to radiation
+        this.renderSamOverlays(ctx);      // V14 (New Jersey Sector): lock brackets on threatened aircraft, radar ring of a selected site
+        this.renderNjOverlay(ctx);        // V14 (New Jersey Sector): the discovered landmark's tag
         this.renderAtomicBlasts(ctx);   // V13: atomic flash, shock front & mushroom cloud (above everything on the ground)
 
         // 12. Pings

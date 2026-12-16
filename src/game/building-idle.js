@@ -65,6 +65,7 @@ defineGameMethods({
                 if (((t * 0.7 + s) % 5) < 0.25) { ctx.fillStyle = 'rgba(13,17,23,0.6)'; ctx.fillRect(40, 66, 4, 3); }   // a window light flickers
                 break;
             case 'collector':
+                if (ent.oilRig) { this.idleOilRig(ctx, t, s); break; }   // V14 (New Jersey Sector): the rig's pumpjack nods
                 this.idleFan(ctx, 46, 16, 2.4, t, 2.2, '#c9d1d9');                    // valve wheel
                 this.idlePuffs(ctx, 56, 14, t, s, '220,225,230');                     // steam from the exhaust stack
                 this.idleBlink(ctx, 17, 44, t, s, '#ffaba8', 1.0, 0.5, 3, 3);

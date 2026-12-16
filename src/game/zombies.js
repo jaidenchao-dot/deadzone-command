@@ -301,7 +301,8 @@ defineGameMethods({
             hive.spawnTimer = Math.max(9.5, hive.spawnInterval - this.surgeWave * 0.6);
             const activeZombies = this.zombieCount !== undefined ? this.zombieCount : this.entities.filter(e => e.category === 'zombie').length;
             // Update 4: hives birth a burst of up to 10 infected per cycle (10x), refilling the city up to a 10x cap
-            const burst = Math.max(0, Math.min(ZOMBIE_POP_MULT, HIVE_POP_CAP - activeZombies));
+            let burst = Math.max(0, Math.min(ZOMBIE_POP_MULT, HIVE_POP_CAP - activeZombies));
+            if (hive.njHive) burst = Math.min(burst, this.njHiveRoom());   // V14 (New Jersey Sector): the island hive fills its own island only
             for (let bi = 0; bi < burst; bi++) {
                 const ang = Math.random() * Math.PI * 2;
                 const sx = hive.x + Math.cos(ang) * (hive.radius + 16);

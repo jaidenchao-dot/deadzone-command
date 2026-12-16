@@ -154,7 +154,7 @@ await run('Section 4: terrain variation, transitions, building art (New York unc
     const uses = new Set(); for (let r = 0; r < 40; r++) for (let c = 0; c < 40; c++) uses.add(v13TileVariant(c, r, 9));
     o['all 9 variants are used across the map'] = uses.size === 9;
     o['edge overlays: grass, kerb, gutter, foam on 4 sides'] = ['grass', 'curb', 'gutter', 'foam'].every(k => ['n', 's', 'w', 'e'].every(s => SpriteBank.tileEdges[k][s] && SpriteBank.tileEdges[k][s].length >= 1));
-    o['New York layout: nyc3 (V14 world update: 1.5x), 10 bridges, validated road network'] = g.layoutId === 'nyc3' && g.layout.bridges.length === 10 && g.mapReport && g.mapReport.ok === true;
+    o['New York layout: nyc4 (V14 New Jersey Sector: the 1.5x New York + the island), 10 bridges, validated road network'] = g.layoutId === 'nyc4' && g.layout.bridges.length === 10 && g.mapReport && g.mapReport.ok === true;
     // building art
     g.cam.zoom = 1; let shown = 0;
     for (const b of g.cityStructures.slice(0, 60)) { g.cam.x = b.x - 300; g.cam.y = b.y - 300; for (let k = 0; k < 3; k++) g.render(); if (b._cv) shown++; }

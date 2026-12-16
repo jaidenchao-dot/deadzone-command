@@ -163,6 +163,9 @@ defineGameMethods({
             this.cityProps.push({ type: p.type, x: p.c * TILE_SIZE + (p.dx || 0), y: p.r * TILE_SIZE + (p.dy || 0), rot: p.rot || 0 });
         });
 
+        // V14 (New Jersey Sector): the island's buildings, blocking decor and street props (nj-sector.js)
+        if (L.nj) this.generateNjSector(L);
+
         // V11.1: structural validation before play (road network, bridges, HQ, reachability) — see nyc-map.js
         this.mapReport = L.tiles ? this.validateStandardMap() : null;
     },
@@ -302,9 +305,13 @@ defineGameMethods({
         // V14 (world update): the 1.5x New York (2.25x the area) carries 25% more ambient infected — thinner per tile,
         // so the larger city is not a crowd, and the per-frame zombie budget stays close to the old map
         const target = Math.round(162 * ZOMBIE_POP_MULT * (this.layout && this.layout.scale > 1 ? 1.25 : 1));
-        let count = this.entities.filter(e => e.category === 'zombie').length;
+        // V14 (New Jersey Sector): the island's own infected (populateNjSector) never count toward New York's target,
+        // and the sampling budget grows with the larger world (New York is a smaller share of the map)
+        const nj = !!(this.layout && this.layout.nj);
+        let count = this.entities.filter(e => e.category === 'zombie' && !(nj && this.inNjSector(e.x, e.y, 1))).length;
         let attempts = 0;
-        while (count < target && attempts++ < 6000) {
+        const maxAttempts = nj ? 12000 : 6000;
+        while (count < target && attempts++ < maxAttempts) {
             const c = 5 + Math.floor(Math.random() * (MAP_COLS - 10));
             const r = 3 + Math.floor(Math.random() * (MAP_ROWS - 8));
             if (!this.isTileOpen(c, r)) continue;
@@ -313,9 +320,11 @@ defineGameMethods({
             if (this.isInSpawnExclusion(cx, cy)) continue;
             const dist = this.getDistrictAtWorld(cx, cy);
             if (!dist || dist.id === 'battery') continue;
-            // Deeper (northern) districts hold nastier strains
-            const mix = r < MAP_ROWS * 0.23 ? { walker: 0.45, runner: 0.25, spitter: 0.15, brute: 0.15 }
-                      : (r < MAP_ROWS * 0.6 ? { walker: 0.55, runner: 0.25, spitter: 0.13, brute: 0.07 }
+            // Deeper (northern) districts hold nastier strains (V14 New Jersey Sector: measured in New York's own rows —
+            // nyc4 adds NJ_SECTOR.dy rows north of it, the bands stay exactly where they were)
+            const ny0 = this.layout && this.layout.nj ? NJ_SECTOR.dy : 0, nyR = MAP_ROWS - ny0, rr = r - ny0;
+            const mix = rr < nyR * 0.23 ? { walker: 0.45, runner: 0.25, spitter: 0.15, brute: 0.15 }
+                      : (rr < nyR * 0.6 ? { walker: 0.55, runner: 0.25, spitter: 0.13, brute: 0.07 }
                                 : { walker: 0.65, runner: 0.25, spitter: 0.08, brute: 0.02 });
             const size = Math.min(target - count, 6 + Math.floor(Math.random() * 7));
             for (let i = 0; i < size; i++) {

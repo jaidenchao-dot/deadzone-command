@@ -68,7 +68,7 @@ const C2 = (name, cond, msgExpr) => `out.c_${name} = [!!(${cond}), String(${msgE
 await run('1. Version & New York 1.5x', `
     ${C('ver', "GAME_VERSION === 'V14' && document.title.includes('V14')", 'still V14 (no V15)')}
     const L = g.layout;
-    ${C('layout', "g.layoutId === 'nyc3' && MAP_COLS === 240 && MAP_ROWS === 264 && L.scale === 1.5", 'new New York games use the 1.5x layout nyc3 (240 x 264 = 1.5 x 160 x 176)')}
+    ${C('layout', "g.layoutId === 'nyc4' && MAP_COLS === 312 && MAP_ROWS === 316 && L.scale === 1.5 && STD_LAYOUTS.nyc3.cols === 240 && STD_LAYOUTS.nyc3.rows === 264", 'new games use nyc4 = the 1.5x New York (nyc3, 240 x 264 = 1.5 x 160 x 176) inside the New Jersey world')}
     ${C('old', "STD_LAYOUTS.nyc2 && STD_LAYOUTS.nyc && STD_LAYOUTS.nyc2.cols === 160 && STD_LAYOUTS.nyc.cols === 128", 'the V11.1 / V11.2 layouts stay registered for their saves')}
     ${C('valid', "g.mapReport && g.mapReport.ok && g.mapReport.issues.length === 0", 'the structural validation (roads connected, bridges, structures, objectives reachable) passes')}
     const br = L.bridges;
@@ -77,7 +77,7 @@ await run('1. Version & New York 1.5x', `
     ${C('bcars', "cars > 0", 'abandoned cars stand on the bridge decks')}
     const b0 = br.find(b => b.dir === 'E'); const mid = Math.floor((b0.deck.c0 + b0.deck.c1) / 2);
     ${C('mid', "g.bridgeBuildAllowed(b0.deck.c0 + 1, b0.deck.r0) && !g.bridgeBuildAllowed(b0.deck.c1 - 1, b0.deck.r0)", 'the bridge midpoint construction rule still applies')}
-    ${C('hives', "g.entities.filter(e => e.category === 'hive').length === 7", 'the same 7 hives (not more)')}
+    ${C('hives', "g.entities.filter(e => e.category === 'hive' && !e.njHive).length === 7", 'the same 7 New York hives (not more; New Jersey adds its own one)')}
     const hr = Math.floor(hq.y / T);
     ${C('south', "hr > MAP_ROWS * 0.85", 'the HQ starts at the southern tip')}
     const hv = g.entities.filter(e => e.category === 'hive'); const spreadY = Math.max(...hv.map(h => h.y)) - Math.min(...hv.map(h => h.y));
@@ -205,7 +205,7 @@ await run('5. Stranded rooftop survivors', `
     ${C('contact', "rc.contacted && u.roof === rc.key", 'a soldier who climbs the stairwell onto the roof makes contact')}
     const joined = g.entities.filter(e => e.faction === 'player' && e.groupId === rc.groupId);
     ${C('joined', "joined.length === mem.length && joined.every(j => j.roof === rc.key)", 'the survivors join the player and are still on the roof')}
-    g.issueOrders(joined, { kind: 'move', x: acc.gx + 40, y: acc.gy + 60 }, false);
+    g.issueOrders(joined, { kind: 'move', x: acc.gx, y: acc.gy }, false);   // the open street tile outside the stairwell (an offset from it may be another building)
     stepUntil(() => joined.every(j => !j.roof && !j.roofClimb), 40);
     ${C('down', "joined.every(j => !j.roof && !j.roofClimb && g.isTileOpen(Math.floor(j.x / T), Math.floor(j.y / T)))", 'they are led down through the access point')}
     // collapse: a rooftop survivor falls

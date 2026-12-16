@@ -167,6 +167,7 @@ defineGameMethods({
     bomberReleaseBlock(b, opts = {}) {
         const P = this.bomberPayload(b);
         if (!this.bomberAirborne(b)) return 'NOT AIRBORNE';
+        if (this.samAirBlock(b)) return 'SAM-DEFENDED AIRSPACE';   // V14 fix: no release over New Jersey
         if (this.bomberAmmo(b) <= 0) return `NO ${P.short} LOADED — REARM AT AN AIRBASE`;
         if (P.altReq && b.altM < P.altReq - 0.5) return `${P.short} NEEDS ${this.fmtAlt(P.altReq)} (NOW ${this.fmtAlt(b.altM)})`;
         if (!opts.ignoreTiming) {
@@ -231,7 +232,7 @@ defineGameMethods({
         if (!v) return;
         v.t -= dt;
         while (v && v.t <= 0 && v.i < v.pts.length) {
-            if (v.payload !== b.payload || !this.bomberAirborne(b)) { b.volley = null; return; }
+            if (v.payload !== b.payload || !this.bomberAirborne(b) || this.samAirBlock(b)) { b.volley = null; return; }   // V14 fix: + SAM-defended airspace
             const pt = v.pts[v.i];
             if (!this.bomberSpendBomb(b)) { b.volley = null; this.onOutOfBombs(b); return; }   // never creates a bomb
             this.releaseBomb(b, pt.x, pt.y, v.i);

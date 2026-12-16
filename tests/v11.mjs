@@ -456,19 +456,21 @@ await run('Island map, fire patterns, items & radios inside transports', {}, `
     // V11.1: New York now uses the designed nyc island (tests/nyc-map.mjs covers it in depth); the V11 island
     // layout stays for the other city maps and for V11 saves
     // V14 world update: New York is 1.5x larger (nyc3, 240 x 264); nyc / nyc2 stay registered for their saves
-    o['new games use the designed 240 x 264 New York island (V14: nyc3)'] = g.layoutId === 'nyc3' && MAP_COLS === 240 && MAP_ROWS === 264 && L.id === 'nyc3';
+    // V14 (New Jersey Sector): new games are nyc4 = the same 240 x 264 New York design placed in a 312 x 316 world
+    // (72 columns west / 52 rows north for the New Jersey island)
+    o['new games use the designed New York island inside the New Jersey world (nyc4, 312 x 316)'] = g.layoutId === 'nyc4' && MAP_COLS === 312 && MAP_ROWS === 316 && L.id === 'nyc4';
     const tileAt = (x, y) => (g.terrain[Math.floor(y / TILE_SIZE)] || [])[Math.floor(x / TILE_SIZE)];
     const land = (e) => tileAt(e.x, e.y) !== undefined && tileAt(e.x, e.y) !== 'water' && tileAt(e.x, e.y) !== 'mainland';
     const water = g.terrain.reduce((a, row) => a + row.filter(t => t === 'water').length, 0), total = MAP_COLS * MAP_ROWS;
     const island = g.terrain.reduce((a, row, r) => a + row.filter((t, c) => L.land(c, r)).length, 0);
     o['the island is surrounded by water (20-60% of the map) and bigger than the old city (>12k land tiles)'] = water / total > 0.2 && water / total < 0.6 && island > 12000;
-    o['the outline is not a rectangle: the tip and the top are narrower than the middle'] = (() => { const w = (r) => g.terrain[r].filter((t, c) => L.land(c, r)).length; return w(248) < w(120) * 0.6 && w(12) < w(120) * 0.6 && w(90) > w(30); })();
+    o['the outline is not a rectangle: the tip and the top are narrower than the middle'] = (() => { const w = (r) => g.terrain[r].filter((t, c) => L.land(c, r)).length; return w(300) < w(172) * 0.6 && w(64) < w(172) * 0.6 && w(142) > w(82); })();
     o['HQ, hives, depots, crates and shelters all stand on land'] = land(hq) && g.entities.filter(e => e.category === 'hive' || e.category === 'depot' || e.category === 'crate' || e.category === 'shelter').every(land);
-    o['every hive lies inside a district; 7 hives, 6 districts'] = g.entities.filter(e => e.category === 'hive').length === 7 && g.districts.length === 6 && g.entities.filter(e => e.category === 'hive').every(e => !!g.getDistrictAtWorld(e.x, e.y));
+    o['every New York hive lies inside a district; 7 hives (+1 New Jersey), 6 districts'] = g.entities.filter(e => e.category === 'hive' && !e.njHive).length === 7 && g.entities.filter(e => e.njHive).length === 1 && g.districts.length === 6 && g.entities.filter(e => e.category === 'hive' && !e.njHive).every(e => !!g.getDistrictAtWorld(e.x, e.y));
     o['procedural city blocks fill the island'] = g.cityStructures.length > 60 && g.cityStructures.every(b => b.label);
     o['the LZ compound around the HQ is open ground'] = [[300, -300], [420, -60], [200, -400], [400, -200]].every(([dx, dy]) => g.isTileOpen(Math.floor((hq.x + dx) / TILE_SIZE), Math.floor((hq.y + dy) / TILE_SIZE)));
     const M = g.minimapFrame();
-    o['the radar letterboxes the non-square map'] = M.cols === M.rows && M.cols === 264;
+    o['the radar letterboxes the non-square map'] = M.cols === M.rows && M.cols === 316;
     g.renderMinimap(); g.renderMinimap();
     o['minimap base layer is cached'] = !!g._miniCache && g._miniCache.cv.width === 156;
     // ---- a save without a layout (pre-V11) loads onto the classic square city
@@ -484,7 +486,7 @@ await run('Island map, fire patterns, items & radios inside transports', {}, `
     // back to a fresh island game for the rest
     g.startNewGame(); g.paused = true; explore();
     const hq2 = g.getHqEntity();
-    o['a new game is back on the island'] = g.layoutId === 'nyc3' && MAP_COLS === 240;
+    o['a new game is back on the island'] = g.layoutId === 'nyc4' && MAP_COLS === 312;
     clearZone(hq2.x, hq2.y, 2000); noFlares();
     g.infiniteResources = true; g.applyInfiniteResources();
     // ---- fire patterns: CONVERGE vs AREA

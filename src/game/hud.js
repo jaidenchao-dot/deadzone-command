@@ -27,6 +27,7 @@ defineGameMethods({
         document.getElementById('ui-scrap-cap').textContent = this.infiniteResources ? '' : '/' + Math.floor(cap.scrap);
         document.getElementById('ui-fuel-cap').textContent = this.infiniteResources ? '' : '/' + Math.floor(cap.fuel);
         document.getElementById('ui-pop').textContent = `${this.popUsed}/${this.cheatOn('infinitePop') ? '∞' : this.popMax}`;
+        this.refreshRadWarning();   // V14 fix: radiation zone warning (location + time left) until every zone is gone
         document.getElementById('ui-survivors').textContent = this.survivorsRescued;
 
         const reclaimedCount = this.districts.filter(d => d.status === 'reclaimed').length;
@@ -118,6 +119,13 @@ defineGameMethods({
                 const st = this.getEntityById(ent.strictTargetId);
                 parts.push(`<span style="color:#ff7b72">🎯 STRICT TARGET: ${st ? st.name.toUpperCase() : '—'}</span>`);
             }
+        }
+        // V14 fix: radiation sickness (losing health inside a radiation zone)
+        if (this.radiationSick(ent)) {
+            const z = this.radZoneAt(ent.x, ent.y);
+            parts.push(`<span style="color:#d7ff6a">☢ RADIATION −${this.radiationDps(ent).toFixed(1)} HP/s</span>`);
+            if (z) parts.push(`<span class="xd" style="color:#d7ff6a">☢ INSIDE A RADIATION ZONE (${this.formatClock(z.t)} LEFT) — LOSING HEALTH, MOVE OUT OF THE ZONE</span>`);
+            else if (this.inNjSector(ent.x, ent.y)) parts.push(`<span class="xd" style="color:#d7ff6a">☢ RADIOACTIVE TERRITORY (NEW JERSEY SECTOR) — SLOW HEALTH LOSS WHILE ON THE ISLAND; MEDICS AND MEDIC TENTS HEAL IT</span>`);   // V14 (New Jersey Sector)
         }
         // V11: radio operator status & item errands
         if ((ent.category === 'unit' || ent.category === 'vehicle') && this.hasRadioEquipped(ent)) parts.push('<span class="cmp" style="color:#7ee787">📻 RADIO OPERATOR</span>', `<span class="xd" style="color:#7ee787">📻 RADIO OPERATOR — OBSERVES ${Math.round(this.entityVision(ent))} PX (${Math.round(this.entityVision(ent) / TILE_SIZE)} TILES) FOR FIRE MISSIONS</span>`);
@@ -557,6 +565,14 @@ defineGameMethods({
                     `<span>DMG: ${ent.damage}</span><span>RNG: ${ent.range}</span>` +
                     `<span style="color:#ffa657">GANG: ${camp ? camp.name.toUpperCase() : 'UNKNOWN'}</span>`;
                 document.getElementById('sel-desc').textContent = 'Hostile mercenary bandit. Defends its gang\'s territory and opens fire on your forces, the infected and civilian survivors alike.';
+            } else if (ent.category === 'mercstruct' && ent.samSite) {   // V14 (New Jersey Sector)
+                const tgt = ent.lockId ? this.getEntityById(ent.lockId) : null;
+                document.getElementById('sel-stats').innerHTML =
+                    `<span style="color:#ff7b72">SAM SITE HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
+                    `<span>COVERS: ALL NEW JERSEY AIRSPACE</span>` +
+                    `<span style="color:${tgt ? '#ff7b72' : '#8b949e'}">${tgt ? `TRACKING ${(tgt.name || tgt.type).toUpperCase()} · LOCK ${Math.round((ent.lockT / SAM.lockTime) * 100)}%` : 'SEARCHING'}</span>` +
+                    (ent.reloadT > 0 ? `<span>RELOADING ${Math.ceil(ent.reloadT)}s</span>` : '<span>LOADED</span>');
+                document.getElementById('sel-desc').textContent = 'Automated surface-to-air missile site of the abandoned base, still active. The network covers the WHOLE New Jersey island and the water around it: any aircraft there — at any altitude, flying or landed — is locked within seconds and shot down by one missile, and no aircraft can land, drop troops, resupply, fire or bomb inside that airspace. Only ground forces (over the GW and Riverside bridges) or artillery can destroy the sites; a destroyed site never comes back, and the airspace opens once every site is gone.';
             } else if (ent.category === 'mercstruct') {
                 const camp = this.mercCamps.find(c => c.id === ent.campId);
                 const lootTxt = (ent.type === 'bunker' && camp) ? `<span style="color:#f2cc60">STOCKPILE: +${camp.lootScrap} SCRAP, +${camp.lootFuel} FUEL</span>` : '';

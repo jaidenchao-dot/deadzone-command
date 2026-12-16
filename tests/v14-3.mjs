@@ -95,7 +95,7 @@ await run('1. Still V14, Infinite Map Mode removed', `
     ${C('nofn', "typeof g.startInfiniteGame !== 'function' && typeof g.infiniteTick !== 'function' && typeof g.genChunk !== 'function'", 'the infinite generation / streaming code is gone')}
     g.settings.worldMode = 'infinite'; g.applyGameSettings();
     ${C('forced', "g.infinite === false && g.settings.worldMode === 'standard'", 'a stored infinite world-mode setting falls back to the New York campaign')}
-    ${C('ny', "g.layoutId === 'nyc3' && g.mapReport && g.mapReport.ok", 'the New York map is unchanged (nyc3, validation passes)')}
+    ${C('ny', "g.layoutId === 'nyc4' && g.mapReport && g.mapReport.ok", 'the New York map is unchanged (nyc4 = nyc3 + New Jersey, validation passes)')}
     const meta = { name: 'x', mapName: '∞ Infinite', at: Date.now() };
     const data = Object.assign({}, g.serializeGame(), { infinite: true });
     const body = JSON.stringify(data);

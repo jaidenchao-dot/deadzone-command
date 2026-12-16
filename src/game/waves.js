@@ -5,7 +5,7 @@ defineGameMethods({
     // UPDATE 3: ORGANIZED ZOMBIE WAVE DIRECTOR
     // ========================================================================
     triggerZombieSurge() {
-        const hives = this.entities.filter(e => e.category === 'hive');
+        const hives = this.entities.filter(e => e.category === 'hive' && !e.njHive);   // V14 (New Jersey Sector): the island hive never sends New York's surges
         if (hives.length === 0) return;
 
         const w = this.surgeWave;

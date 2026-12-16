@@ -10,6 +10,7 @@ defineGameMethods({
 
     startLanding(h) {
         if (!h.canFly || !HELI_TYPES.has(h.type) || h.landed || h.flightTransition > 0) return false;
+        if (this.samAirBlock(h, true)) return false;   // V14 fix: no landing in SAM-defended New Jersey airspace
         if (!this.canLandAt(h.x, h.y)) {
             sfx.playRadioAck('alert');
             this.showRadio(`${h.name.toUpperCase()}: NO CLEAR LANDING ZONE (BUILDING/RUBBLE/WATER BELOW) — MOVE OVER OPEN GROUND.`);
@@ -154,6 +155,14 @@ defineGameMethods({
     // Helicopter side. Returns true while busy hovering for / flying to a pickup.
     updateHoist(h, dt) {
         if (!h.capacity || PLANE_TYPES.has(h.type)) return false;
+        // V14 fix: no rope pickups in SAM-defended New Jersey airspace (a running winch is cut, the queue dropped)
+        if (this.samAirBlock(h) && (h.hoisting || (h.pickupQueue && h.pickupQueue.length))) {
+            const ids = (h.pickupQueue || []).concat(h.hoisting ? [h.hoisting.id] : []);
+            ids.forEach(id => { const w = this.getEntityById(id); if (w && w.targetId === h.id) { w.state = 'idle'; w.targetId = null; w.hoistTimer = 0; } });
+            h.hoisting = null; h.pickupQueue = [];
+            this.samAirBlock(h, true);
+            return false;
+        }
         if (h.hoisting) {
             const u = this.getEntityById(h.hoisting.id);
             const lost = !u || u._removed || h.landed || h.flightTransition > 0 || Math.hypot(u.x - h.x, u.y - h.y) > 80;
@@ -258,6 +267,7 @@ defineGameMethods({
         }
         if (h.rappelAll) {
             if (h.landed || h.passengers.length === 0) { h.rappelAll = false; }
+            else if (this.samAirBlock(h, true)) { h.rappelAll = false; }   // V14 fix: no fast-roping over New Jersey
             else {
                 h.rappelCooldown = (h.rappelCooldown || 0) - dt;
                 if (h.rappelCooldown <= 0) {
@@ -273,6 +283,7 @@ defineGameMethods({
 
     rappelPassenger(h, idx) {
         if (!h.passengers || idx < 0 || idx >= h.passengers.length) return;
+        if (this.samAirBlock(h, true)) { h.rappelAll = false; return; }   // V14 fix
         // Update 10.1 fix: vehicles can't fast-rope — pick the next soldier instead, or stop if only vehicles are aboard
         if (h.passengers[idx].category === 'vehicle') {
             idx = h.passengers.findIndex(p => p.category !== 'vehicle');

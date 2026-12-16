@@ -73,6 +73,9 @@ defineGameMethods({
         // slip a strike in while this flare is cooling down (nothing is spent, no cooldown restarts)
         if (this.airstrikeCooldown(rec) > 0) { sfx.playRadioAck('alert'); this.showRadio(`✈ "HOG 1 IS REARMING" — A-10 COOLDOWN: ${this.formatClock(this.airstrikeCooldown(rec))}.`); return false; }
         const a = this.airstrikeHeading(up, wx, wy);   // V11.2: follows the rotated preview exactly
+        // V14 fix: the A-10 never flies a run through SAM-defended New Jersey airspace (nothing spent, no cooldown)
+        { const c = Math.cos(a), sn = Math.sin(a), h = AIRSTRIKE.length / 2;
+          for (let k = -2; k <= 2; k++) if (this.samDenied(wx + c * h * k / 2, wy + sn * h * k / 2)) { sfx.playRadioAck('alert'); this.showRadio('✈ "NEGATIVE, HOG 1 WILL NOT ENTER THAT AIRSPACE" — NEW JERSEY IS SAM-DEFENDED. DESTROY THE SAM SITES FIRST.'); return false; } }
         this._airstrikeAngle = null;
         const id = (this.nextMissionId = (this.nextMissionId || 1)) ; this.nextMissionId++;
         if (!this.airstrikes) this.airstrikes = [];

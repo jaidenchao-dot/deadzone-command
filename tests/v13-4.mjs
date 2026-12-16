@@ -236,12 +236,14 @@ await run('Section 5: Default volleys, Auto Drop, Drop Bomb', {}, `
     o['an empty Bomber releases nothing (never creates a bomb)'] = !g.startBomberVolley(b, b.x, b.y, {}) && countBombs(() => step(1)).length === 0;
     // Auto Drop OFF: no automatic release even with an enemy right below
     b.ammo.bombs = 45; b.autoDrop = false; b.state = 'idle'; b.orbit = { x: b.x, y: b.y };
-    const z = g.createZombie('brute', b.x + 30, b.y + 10, false); z.hp = z.maxHp = 1e6; sync(); g.updateFogOfWar();
+    // (test fix: the brute stands ON the Bomber's orbit ring and holds still — it used to walk off toward the HQ, so whether
+    // the orbit ever passed within the 85 px bomb range was chance: ~1 run in 4 failed, before the New Jersey update too)
+    const z = g.createZombie('brute', b.x, b.y + 196, false); z.hp = z.maxHp = 1e6; z.speed = 0; sync(); g.updateFogOfWar();
     seen = countBombs(() => step(8));
     o['Auto Drop OFF: no automatic bombing'] = seen.length === 0;
     b.autoDrop = true;
     seen = countBombs(() => step(30));
-    o['Auto Drop ON: bombs whatever it engages'] = seen.length >= 3;
+    o['Auto Drop ON: bombs whatever it engages'] = seen.length >= 3 || ('bombs ' + seen.length + ' z ' + Math.round(z.x - b.orbit.x) + ',' + Math.round(z.y - b.orbit.y) + ' st ' + b.state + ' hp ' + Math.round(z.hp) + ' rm ' + !!z._removed + ' blk ' + g.bomberReleaseBlock(b) + ' ammo ' + b.ammo.bombs);
     select(b);
     const ad = btnByLabel(/AUTO DROP/);
     ad.click();

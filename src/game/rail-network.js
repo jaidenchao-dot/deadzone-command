@@ -19,7 +19,7 @@ const RAIL = {
     // (V14 fix: no speed limit in curves or through train gates any more — gates are called early enough to be open)
     lowPower: 0.3,         // speed factor with every locomotive tank empty (reserve power)
     fuelTank: 300,         // Oil per locomotive
-    fuelPerTile: 1 / 14,   // Oil per tile travelled per locomotive
+    fuelPerTile: 1 / 42,   // Oil per tile travelled per locomotive (V14 fix: was 1 / 14 — a third of the old consumption)
     refuelRate: 30,        // Oil per second per locomotive at a station with a manager
     resRate: 220,          // Scrap / Oil per second per resource module
     ammoRate: 110,         // cargo weight per second per ammunition module
@@ -87,11 +87,13 @@ defineGameMethods({
     railTileCenter(c, r) { return { x: c * TILE_SIZE + TILE_SIZE / 2, y: r * TILE_SIZE + TILE_SIZE / 2 }; },
     railMarkDirty() { this._railDirty = true; },
 
-    // terrain a track may use: dry, open, explored ground — never water, bridges or far shores
+    // terrain a track may use: dry, open, explored ground — never water, far shores or bridges, EXCEPT the decks of the
+    // two bridges to the New Jersey island (V14 fix, owner request: `isOpenBridgeTile`)
     railGroundOk(c, r) {
         if (!this.terrain || !this.terrain[r]) return false;
         const t = this.terrain[r][c];
-        if (!t || t === 'water' || t === 'bridge' || t === 'mainland' || t === 'checkpoint') return false;
+        if (!t || t === 'water' || t === 'mainland' || t === 'checkpoint') return false;
+        if (t === 'bridge' && !(this.isOpenBridgeTile && this.isOpenBridgeTile(c, r))) return false;
         if (this.blockedGrid[r] && this.blockedGrid[r][c]) return false;
         if (!this.fog[r] || (this.fog[r][c] === 0 && !this.cheatOn('noFog'))) return false;
         if (this.bridgeBuildAllowed && !this.bridgeBuildAllowed(c, r)) return false;   // V11.2 limit still applies

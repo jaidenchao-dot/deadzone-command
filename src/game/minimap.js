@@ -28,27 +28,32 @@ defineGameMethods({
             if (!this._miniCache || this._miniCache.key !== key) { const cv = document.createElement('canvas'); cv.width = mw; cv.height = mh; this._miniCache = { key, cv }; }
             const bc = this._miniCache.cv.getContext('2d');
             bc.fillStyle = '#06090d'; bc.fillRect(0, 0, mw, mh);
-            for (let r = M.r0; r < M.r0 + M.rows; r++) {
+            // V14 (New Jersey Sector): one pixel per tile into an ImageData, then ONE scaled draw (the nyc4 world has
+            // ~100k tiles — per-tile fillRects every 350 ms cost several ms). Colours unchanged.
+            const cols = M.cols, rows = M.rows;
+            if (!this._miniImg || this._miniImg.width !== cols || this._miniImg.height !== rows) {
+                this._miniImg = new ImageData(cols, rows);
+                this._miniTileCv = createPixelCanvas(cols, rows, () => {});
+            }
+            const px = this._miniImg.data;
+            px.fill(0);
+            const MINI_RGB = this._miniRgb || (this._miniRgb = {
+                water: [14, 29, 43], mainland: [20, 26, 32], road: [54, 61, 71], park: [36, 54, 34], rubble: [79, 67, 60], bridge: [110, 118, 129],
+                quay: [58, 64, 72], checkpoint: [180, 85, 45], oilfield: [43, 36, 28], concrete: [58, 61, 63], tarmac: [42, 46, 43], milgrass: [44, 45, 28], other: [38, 44, 52] });
+            for (let r = M.r0; r < M.r0 + rows; r++) {
                 const tRow = this.terrain[r], fRow = this.fog[r];
                 if (!tRow || !fRow) continue;
-                for (let c = M.c0; c < M.c0 + M.cols; c++) {
+                for (let c = M.c0; c < M.c0 + cols; c++) {
                     const t = tRow[c];
                     if (t === undefined) continue;
-                    if (t === 'water' || t === 'mainland') {
-                        bc.fillStyle = t === 'water' ? '#0e1d2b' : '#141a20';   // V11.1: far shores
-                        bc.fillRect((c - M.c0) * sx, (r - M.r0) * sy, sx + 0.5, sy + 0.5);
-                        continue;
-                    }
-                    if (!fRow[c] && !(reveal && fRow[c] !== undefined)) continue;
-                    bc.fillStyle = t === 'road' ? '#363d47' :
-                                   (t === 'park' ? '#243622' :
-                                   (t === 'rubble' ? '#4f433c' :
-                                   (t === 'bridge' ? '#6e7681' :     // V11.1
-                                   (t === 'quay' ? '#3a4048' :
-                                   (t === 'checkpoint' ? '#b4552d' : '#262c34')))));
-                    bc.fillRect((c - M.c0) * sx, (r - M.r0) * sy, sx + 0.5, sy + 0.5);
+                    if (t !== 'water' && t !== 'mainland' && !fRow[c] && !(reveal && fRow[c] !== undefined)) continue;   // far shores & water always (V11.1)
+                    const rgb = MINI_RGB[t] || MINI_RGB.other, o = ((r - M.r0) * cols + (c - M.c0)) * 4;
+                    px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2]; px[o + 3] = 255;
                 }
             }
+            this._miniTileCv.getContext('2d').putImageData(this._miniImg, 0, 0);
+            bc.imageSmoothingEnabled = true;
+            bc.drawImage(this._miniTileCv, 0, 0, mw, mh);
             // City skyscrapers & buildings on radar
             for (const b of this.cityStructures) {
                 bc.fillStyle = '#57606a';
@@ -67,6 +72,7 @@ defineGameMethods({
         }
 
         this.renderRailMinimap(mctx, (x) => ((x - M.ox) / M.W) * mw, (y) => ((y - M.oy) / M.H) * mh, mw / M.W);   // V14: track & trains
+        this.drawRadZoneMarkers(mctx, (x, y) => ({ x: ((x - M.ox) / M.W) * mw, y: ((y - M.oy) / M.H) * mh }), mw / M.W);   // V14 fix: radiation zones until they expire
         for (const ent of this.entities) {
             if (ent.railFlat || ent.category === 'traincar') continue;   // V14: drawn above
             const mx = ((ent.x - M.ox) / M.W) * mw;
@@ -111,6 +117,9 @@ defineGameMethods({
                 mctx.beginPath();
                 mctx.arc(mx, my, 3.6, 0, Math.PI * 2);
                 mctx.fill();
+            } else if (snap.category === 'mercstruct' && snap.samSite) {   // V14 (New Jersey Sector): a discovered SAM site
+                mctx.fillStyle = '#ff5a5a';
+                mctx.beginPath(); mctx.moveTo(mx, my - 3); mctx.lineTo(mx + 3, my + 2.5); mctx.lineTo(mx - 3, my + 2.5); mctx.closePath(); mctx.fill();
             } else if (snap.category === 'mercstruct') {
                 mctx.fillStyle = '#ffa657';
                 mctx.fillRect(mx - 1.5, my - 1.5, 3, 3);
