@@ -1,5 +1,7 @@
 'use strict';
 // Main world renderer (terrain, structures, effects, overlays)
+// Perf: terrain chunk cache — tiles per chunk side, chunk paints per frame, cached canvases kept (at least / beyond the view)
+const TERRAIN_CHUNK = { tiles: 16, buildsPerFrame: 8, minCache: 48, spare: 24 };
 defineGameMethods({
     // ========================================================================
     // 11. PIXEL-ART CANVAS & RADAR MINIMAP RENDERING (NYC URBAN ENVIRONMENT)
@@ -39,114 +41,8 @@ defineGameMethods({
         if (shk) ctx.translate(shk.x, shk.y);
 
         // 1. Urban Terrain Layer + NYC Road Markings & Crosswalks
-        for (let r = startRow; r <= endRow; r++) {
-            const fRow = this.fog[r];
-            if (!fRow) continue;
-            for (let c = startCol; c <= endCol; c++) {
-                if (!fRow[c] && !(reveal && fRow[c] !== undefined)) continue;
-                const tile = this.terrain[r][c];
-                const px = c * TILE_SIZE;
-                const py = r * TILE_SIZE;
-                // V11.1: the designed island carries per-tile render metadata (lane markings, deck direction)
-                const meta = this.layout.meta ? this.layout.meta[r * MAP_COLS + c] : -1;
-                // V13: 9 variants per ground type (brightness tone from smooth noise × detail layout from a hash) so the
-                // city never shows one repeated tile; mainland / checkpoint keep their own art
-                const vkey = tile === 'bridge' ? (meta === NYC_META.deckV ? 'bridge_v' : 'bridge_h') : tile;
-                const vset = SpriteBank.tileVariants && SpriteBank.tileVariants[vkey];
-                const spr = vset ? vset[v13TileVariant(c, r, vset.length)]
-                          : (tile === 'bridge' ? (meta === NYC_META.deckV ? SpriteBank.tile_bridge_v : SpriteBank.tile_bridge_h)
-                          : (tile === 'mainland' ? SpriteBank.tile_mainland[(c * 7 + r * 13) % SpriteBank.tile_mainland.length] : SpriteBank['tile_' + tile]));
-                if (spr) ctx.drawImage(spr, px, py);
-                // V13: terrain transitions — grass spilling over paving, kerbs & gutters along the roads
-                if (SpriteBank.tileEdges && (tile === 'road' || tile === 'sidewalk' || tile === 'plaza' || tile === 'quay')) {
-                    const tRow = this.terrain[r], up = this.terrain[r - 1], dn = this.terrain[r + 1];
-                    const nN = up ? up[c] : undefined, nS = dn ? dn[c] : undefined, nW = tRow[c - 1], nE = tRow[c + 1];
-                    const E = SpriteBank.tileEdges, hv = (c * 3 + r * 5) & 1;
-                    if (nN === 'park') ctx.drawImage(E.grass.n[hv], px, py);
-                    if (nS === 'park') ctx.drawImage(E.grass.s[hv], px, py);
-                    if (nW === 'park') ctx.drawImage(E.grass.w[hv], px, py);
-                    if (nE === 'park') ctx.drawImage(E.grass.e[hv], px, py);
-                    if (tile === 'sidewalk' || tile === 'plaza') {
-                        if (nN === 'road') ctx.drawImage(E.curb.n[0], px, py);
-                        if (nS === 'road') ctx.drawImage(E.curb.s[0], px, py);
-                        if (nW === 'road') ctx.drawImage(E.curb.w[0], px, py);
-                        if (nE === 'road') ctx.drawImage(E.curb.e[0], px, py);
-                    } else if (tile === 'road') {
-                        const kerb = (v) => v === 'sidewalk' || v === 'plaza';
-                        if (kerb(nN)) ctx.drawImage(E.gutter.n[hv], px, py);
-                        if (kerb(nS)) ctx.drawImage(E.gutter.s[hv], px, py);
-                        if (kerb(nW)) ctx.drawImage(E.gutter.w[hv], px, py);
-                        if (kerb(nE)) ctx.drawImage(E.gutter.e[hv], px, py);
-                    }
-                }
-
-                if (tile === 'water' || tile === 'quay') {
-                    // V11.1: shoreline — a pale lapping edge on the water side of the island and far shores, a dark
-                    // seawall cap on the quay side (V13: the lapping edge is irregular pixel foam)
-                    const tRow = this.terrain[r], up = this.terrain[r - 1], dn = this.terrain[r + 1];
-                    const isW = (v) => v === 'water';
-                    if (tile === 'water') {
-                        const E = SpriteBank.tileEdges, hv = (c * 5 + r * 3) & 1;
-                        if (E) {
-                            if (up && !isW(up[c]) && up[c] !== undefined) ctx.drawImage(E.foam.n[hv], px, py);
-                            if (dn && !isW(dn[c]) && dn[c] !== undefined) ctx.drawImage(E.foam.s[hv], px, py);
-                            if (!isW(tRow[c - 1]) && tRow[c - 1] !== undefined) ctx.drawImage(E.foam.w[hv], px, py);
-                            if (!isW(tRow[c + 1]) && tRow[c + 1] !== undefined) ctx.drawImage(E.foam.e[hv], px, py);
-                        }
-                    } else {
-                        ctx.fillStyle = '#20262d';
-                        if (up && isW(up[c])) ctx.fillRect(px, py, TILE_SIZE, 3);
-                        if (dn && isW(dn[c])) ctx.fillRect(px, py + TILE_SIZE - 3, TILE_SIZE, 3);
-                        if (isW(tRow[c - 1])) ctx.fillRect(px, py, 3, TILE_SIZE);
-                        if (isW(tRow[c + 1])) ctx.fillRect(px + TILE_SIZE - 3, py, 3, TILE_SIZE);
-                    }
-                } else if (tile === 'road' && meta >= 0) {
-                    if (meta === NYC_META.avC && r % 2 === 0) {
-                        ctx.fillStyle = this.laneMarkColor(c, r, 0.45);
-                        ctx.fillRect(px + 14, py + 4, 2, 10); ctx.fillRect(px + 17, py + 4, 2, 10);
-                    } else if (meta === NYC_META.stC && c % 2 === 0) {
-                        ctx.fillStyle = this.laneMarkColor(c, r, 0.45);
-                        ctx.fillRect(px + 4, py + 14, 10, 2); ctx.fillRect(px + 4, py + 17, 10, 2);
-                    } else if (meta === NYC_META.avE && r % 2 === 0) {
-                        ctx.fillStyle = this.laneMarkColor(c, r, 0.4);
-                        ctx.fillRect(px + 30, py + 4, 2, 10);
-                    } else if (meta === NYC_META.stE && c % 2 === 0) {
-                        ctx.fillStyle = this.laneMarkColor(c, r, 0.4);
-                        ctx.fillRect(px + 4, py + 30, 10, 2);
-                    } else if (meta === NYC_META.cross) {
-                        // crosswalk bars at the intersection's edges
-                        ctx.fillStyle = 'rgba(230, 237, 243, 0.16)';
-                        const up = this.terrain[r - 1], dn = this.terrain[r + 1], tRow = this.terrain[r];
-                        if (up && up[c] !== 'road') ctx.fillRect(px + 3, py + 1, 26, 3);
-                        if (dn && dn[c] !== 'road') ctx.fillRect(px + 3, py + TILE_SIZE - 4, 26, 3);
-                        if (tRow[c - 1] !== 'road') ctx.fillRect(px + 1, py + 3, 3, 26);
-                        if (tRow[c + 1] !== 'road') ctx.fillRect(px + TILE_SIZE - 4, py + 3, 3, 26);
-                    } else if (meta === NYC_META.ring && (c + r) % 2 === 0) {
-                        // ring highway: faint lane edge studs
-                        ctx.fillStyle = 'rgba(230, 237, 243, 0.08)';
-                        ctx.fillRect(px + 15, py + 15, 2, 2);
-                    }
-                } else if (tile === 'road') {
-                    // Avenue centerlines & intersection crosswalk stripes
-                    const isAvCenter = this.layout.avenueCenters.includes(c);
-                    const isStCenter = this.layout.streetCenters.includes(r);
-                    if (isAvCenter && !isStCenter && r % 2 === 0) {
-                        ctx.fillStyle = this.laneMarkColor(c, r, 0.45);
-                        ctx.fillRect(px + 14, py + 4, 2, 10);
-                        ctx.fillRect(px + 17, py + 4, 2, 10);
-                    } else if (isStCenter && !isAvCenter && c % 2 === 0) {
-                        ctx.fillStyle = this.laneMarkColor(c, r, 0.45);
-                        ctx.fillRect(px + 4, py + 14, 10, 2);
-                        ctx.fillRect(px + 4, py + 17, 10, 2);
-                    } else if (isAvCenter && isStCenter) {
-                        // White crosswalk bars
-                        ctx.fillStyle = 'rgba(230, 237, 243, 0.22)';
-                        ctx.fillRect(px + 4, py + 2, 4, 28);
-                        ctx.fillRect(px + 24, py + 2, 4, 28);
-                    }
-                }
-            }
-        }
+        // Perf: fully explored (or cheat-revealed) 16x16-tile chunks are drawn from cached canvases; the rest tile by tile
+        this.renderTerrain(ctx, startCol, endCol, startRow, endRow, reveal);
 
         // V11.1: bridge structures (rails, piers, towers, cables, checkpoint signs) sit on the terrain
         this.renderBridges(ctx, this.cam.x, this.cam.y, this.cam.x + viewW, this.cam.y + viewH);
@@ -278,32 +174,33 @@ defineGameMethods({
         // 6. Y-Sorted Entities (Hives, Military Buildings, Vehicles, Infantry, Zombies)
         // Update 3 FOG FIX: non-player units are drawn ONLY while in live vision; structures outside live
         // vision are drawn from the player's last-known snapshot (never from their live state).
+        // Update 4: only draw what is on screen (big win with thousands of infected)
+        // Perf: the screen test now runs BEFORE the fog checks (same list, same order as before — it used to collect
+        // every visible entity of the map and splice the off-screen ones out one by one, which with the Fog of War
+        // cheat meant thousands of splices per frame)
+        const cullPad = 120;
+        const cx0 = this.cam.x - cullPad, cx1 = this.cam.x + viewW + cullPad;
+        const cy0 = this.cam.y - cullPad, cy1 = this.cam.y + viewH + cullPad;
+        const onScreen = (ve) => !(ve.x < cx0 || ve.x > cx1 || ve.y < cy0 || ve.y > cy1);
         const visibleEntities = [];
         const liveStructs = new Map();
         for (const e of this.entities) {
             if (e.faction === 'player' || e.category === 'depot') {
-                visibleEntities.push(e);
+                if (onScreen(e)) visibleEntities.push(e);
             } else if (this.isMemoryEntity(e)) {
                 liveStructs.set(e.id, e);
-            } else if (this.isEntityVisible(e)) {
+            } else if (onScreen(e) && this.isEntityVisible(e)) {
                 visibleEntities.push(e);
             }
         }
         for (const [id, live] of liveStructs) {
-            if (this.isEntityVisible(live)) visibleEntities.push(live);
+            if (onScreen(live) && this.isEntityVisible(live)) visibleEntities.push(live);
         }
         for (const [id, snap] of this.knownStructures) {
+            if (!onScreen(snap)) continue;
             const live = liveStructs.get(id);
             if (live && this.isEntityVisible(live)) continue;
             visibleEntities.push(snap);
-        }
-        // Update 4: only draw what is on screen (big win with thousands of infected)
-        const cullPad = 120;
-        const cx0 = this.cam.x - cullPad, cx1 = this.cam.x + viewW + cullPad;
-        const cy0 = this.cam.y - cullPad, cy1 = this.cam.y + viewH + cullPad;
-        for (let vi = visibleEntities.length - 1; vi >= 0; vi--) {
-            const ve = visibleEntities[vi];
-            if (ve.x < cx0 || ve.x > cx1 || ve.y < cy0 || ve.y > cy1) visibleEntities.splice(vi, 1);
         }
         // soldiers on (or climbing) a wall sort below the wall rows they stand on, so no section ever covers them
         const sortY = (e) => e.isAir ? 99999 : (e.category === 'item' ? 99998 : ((e.onWall || e.climbT > 0) ? e.y + 24 : (e.category === 'building' && e.mountedOn ? e.y + 0.5 : e.y)));   // V11: ground items draw above crowds, below aircraft
@@ -718,6 +615,188 @@ defineGameMethods({
             ctx.fillStyle = 'rgba(63, 185, 80, 0.14)';
             ctx.fillRect(bx, by, bw, bh);
         }
+    },
+
+    // One terrain tile (ground art, edge transitions, shoreline, lane paint) — the old per-tile body of render().
+    // Everything here is static (terrain never changes after generation), so it can be painted into a chunk cache.
+    drawTerrainTile(ctx, c, r) {
+        const tile = this.terrain[r][c];
+        const px = c * TILE_SIZE;
+        const py = r * TILE_SIZE;
+        // V11.1: the designed island carries per-tile render metadata (lane markings, deck direction)
+        const meta = this.layout.meta ? this.layout.meta[r * MAP_COLS + c] : -1;
+        // V13: 9 variants per ground type (brightness tone from smooth noise × detail layout from a hash) so the
+        // city never shows one repeated tile; mainland / checkpoint keep their own art
+        const vkey = tile === 'bridge' ? (meta === NYC_META.deckV ? 'bridge_v' : 'bridge_h') : tile;
+        const vset = SpriteBank.tileVariants && SpriteBank.tileVariants[vkey];
+        const spr = vset ? vset[v13TileVariant(c, r, vset.length)]
+                  : (tile === 'bridge' ? (meta === NYC_META.deckV ? SpriteBank.tile_bridge_v : SpriteBank.tile_bridge_h)
+                  : (tile === 'mainland' ? SpriteBank.tile_mainland[(c * 7 + r * 13) % SpriteBank.tile_mainland.length] : SpriteBank['tile_' + tile]));
+        if (spr) ctx.drawImage(spr, px, py);
+        // V13: terrain transitions — grass spilling over paving, kerbs & gutters along the roads
+        if (SpriteBank.tileEdges && (tile === 'road' || tile === 'sidewalk' || tile === 'plaza' || tile === 'quay')) {
+            const tRow = this.terrain[r], up = this.terrain[r - 1], dn = this.terrain[r + 1];
+            const nN = up ? up[c] : undefined, nS = dn ? dn[c] : undefined, nW = tRow[c - 1], nE = tRow[c + 1];
+            const E = SpriteBank.tileEdges, hv = (c * 3 + r * 5) & 1;
+            if (nN === 'park') ctx.drawImage(E.grass.n[hv], px, py);
+            if (nS === 'park') ctx.drawImage(E.grass.s[hv], px, py);
+            if (nW === 'park') ctx.drawImage(E.grass.w[hv], px, py);
+            if (nE === 'park') ctx.drawImage(E.grass.e[hv], px, py);
+            if (tile === 'sidewalk' || tile === 'plaza') {
+                if (nN === 'road') ctx.drawImage(E.curb.n[0], px, py);
+                if (nS === 'road') ctx.drawImage(E.curb.s[0], px, py);
+                if (nW === 'road') ctx.drawImage(E.curb.w[0], px, py);
+                if (nE === 'road') ctx.drawImage(E.curb.e[0], px, py);
+            } else if (tile === 'road') {
+                const kerb = (v) => v === 'sidewalk' || v === 'plaza';
+                if (kerb(nN)) ctx.drawImage(E.gutter.n[hv], px, py);
+                if (kerb(nS)) ctx.drawImage(E.gutter.s[hv], px, py);
+                if (kerb(nW)) ctx.drawImage(E.gutter.w[hv], px, py);
+                if (kerb(nE)) ctx.drawImage(E.gutter.e[hv], px, py);
+            }
+        }
+
+        if (tile === 'water' || tile === 'quay') {
+            // V11.1: shoreline — a pale lapping edge on the water side of the island and far shores, a dark
+            // seawall cap on the quay side (V13: the lapping edge is irregular pixel foam)
+            const tRow = this.terrain[r], up = this.terrain[r - 1], dn = this.terrain[r + 1];
+            const isW = (v) => v === 'water';
+            if (tile === 'water') {
+                const E = SpriteBank.tileEdges, hv = (c * 5 + r * 3) & 1;
+                if (E) {
+                    if (up && !isW(up[c]) && up[c] !== undefined) ctx.drawImage(E.foam.n[hv], px, py);
+                    if (dn && !isW(dn[c]) && dn[c] !== undefined) ctx.drawImage(E.foam.s[hv], px, py);
+                    if (!isW(tRow[c - 1]) && tRow[c - 1] !== undefined) ctx.drawImage(E.foam.w[hv], px, py);
+                    if (!isW(tRow[c + 1]) && tRow[c + 1] !== undefined) ctx.drawImage(E.foam.e[hv], px, py);
+                }
+            } else {
+                ctx.fillStyle = '#20262d';
+                if (up && isW(up[c])) ctx.fillRect(px, py, TILE_SIZE, 3);
+                if (dn && isW(dn[c])) ctx.fillRect(px, py + TILE_SIZE - 3, TILE_SIZE, 3);
+                if (isW(tRow[c - 1])) ctx.fillRect(px, py, 3, TILE_SIZE);
+                if (isW(tRow[c + 1])) ctx.fillRect(px + TILE_SIZE - 3, py, 3, TILE_SIZE);
+            }
+        } else if (tile === 'road' && meta >= 0) {
+            if (meta === NYC_META.avC && r % 2 === 0) {
+                ctx.fillStyle = this.laneMarkColor(c, r, 0.45);
+                ctx.fillRect(px + 14, py + 4, 2, 10); ctx.fillRect(px + 17, py + 4, 2, 10);
+            } else if (meta === NYC_META.stC && c % 2 === 0) {
+                ctx.fillStyle = this.laneMarkColor(c, r, 0.45);
+                ctx.fillRect(px + 4, py + 14, 10, 2); ctx.fillRect(px + 4, py + 17, 10, 2);
+            } else if (meta === NYC_META.avE && r % 2 === 0) {
+                ctx.fillStyle = this.laneMarkColor(c, r, 0.4);
+                ctx.fillRect(px + 30, py + 4, 2, 10);
+            } else if (meta === NYC_META.stE && c % 2 === 0) {
+                ctx.fillStyle = this.laneMarkColor(c, r, 0.4);
+                ctx.fillRect(px + 4, py + 30, 10, 2);
+            } else if (meta === NYC_META.cross) {
+                // crosswalk bars at the intersection's edges
+                ctx.fillStyle = 'rgba(230, 237, 243, 0.16)';
+                const up = this.terrain[r - 1], dn = this.terrain[r + 1], tRow = this.terrain[r];
+                if (up && up[c] !== 'road') ctx.fillRect(px + 3, py + 1, 26, 3);
+                if (dn && dn[c] !== 'road') ctx.fillRect(px + 3, py + TILE_SIZE - 4, 26, 3);
+                if (tRow[c - 1] !== 'road') ctx.fillRect(px + 1, py + 3, 3, 26);
+                if (tRow[c + 1] !== 'road') ctx.fillRect(px + TILE_SIZE - 4, py + 3, 3, 26);
+            } else if (meta === NYC_META.ring && (c + r) % 2 === 0) {
+                // ring highway: faint lane edge studs
+                ctx.fillStyle = 'rgba(230, 237, 243, 0.08)';
+                ctx.fillRect(px + 15, py + 15, 2, 2);
+            }
+        } else if (tile === 'road') {
+            // Avenue centerlines & intersection crosswalk stripes
+            const isAvCenter = this.layout.avenueCenters.includes(c);
+            const isStCenter = this.layout.streetCenters.includes(r);
+            if (isAvCenter && !isStCenter && r % 2 === 0) {
+                ctx.fillStyle = this.laneMarkColor(c, r, 0.45);
+                ctx.fillRect(px + 14, py + 4, 2, 10);
+                ctx.fillRect(px + 17, py + 4, 2, 10);
+            } else if (isStCenter && !isAvCenter && c % 2 === 0) {
+                ctx.fillStyle = this.laneMarkColor(c, r, 0.45);
+                ctx.fillRect(px + 4, py + 14, 10, 2);
+                ctx.fillRect(px + 4, py + 17, 10, 2);
+            } else if (isAvCenter && isStCenter) {
+                // White crosswalk bars
+                ctx.fillStyle = 'rgba(230, 237, 243, 0.22)';
+                ctx.fillRect(px + 4, py + 2, 4, 28);
+                ctx.fillRect(px + 24, py + 2, 4, 28);
+            }
+        }
+    },
+
+    // Perf: terrain layer. Static ground art is cached per TERRAIN_CHUNK.tiles² chunk once every tile of the chunk is
+    // drawn (all explored, or the Fog of War cheat on) — the same tiles, painted in the same order, so the picture is
+    // unchanged. Chunks touching unexplored ground keep the original per-tile path (the fog edge looks exactly as before).
+    renderTerrain(ctx, startCol, endCol, startRow, endRow, reveal) {
+        const N = TERRAIN_CHUNK.tiles, S = N * TILE_SIZE;
+        let tc = this._terrainChunks;
+        if (!tc || tc.terrain !== this.terrain || tc.fog !== this.fog || tc.layout !== this.layout || tc.cols !== MAP_COLS || tc.rows !== MAP_ROWS) {
+            tc = this._terrainChunks = { terrain: this.terrain, fog: this.fog, layout: this.layout, cols: MAP_COLS, rows: MAP_ROWS, map: new Map(), built: 0 };
+        }
+        const frame = this._rFrame || 0;
+        let builds = 0;
+        const k0 = Math.floor(startCol / N), k1 = Math.floor(endCol / N), q0 = Math.floor(startRow / N), q1 = Math.floor(endRow / N);
+        for (let q = q0; q <= q1; q++) {
+            for (let k = k0; k <= k1; k++) {
+                const key = q * 65536 + k;
+                let ch = tc.map.get(key);
+                if (!ch) { ch = { k, q, cv: null, full: false, used: 0 }; tc.map.set(key, ch); }
+                ch.used = frame;
+                if (!ch.cv && builds < TERRAIN_CHUNK.buildsPerFrame && (reveal || ch.full || (ch.full = this.terrainChunkExplored(k, q)))) {
+                    this.buildTerrainChunk(tc, ch);
+                    builds++;
+                }
+                if (ch.cv) { ctx.drawImage(ch.cv, k * S, q * S); continue; }
+                const c0 = Math.max(startCol, k * N), c1 = Math.min(endCol, k * N + N - 1);
+                const r0 = Math.max(startRow, q * N), r1 = Math.min(endRow, q * N + N - 1);
+                for (let r = r0; r <= r1; r++) {
+                    const fRow = this.fog[r];
+                    if (!fRow) continue;
+                    for (let c = c0; c <= c1; c++) {
+                        if (!fRow[c] && !(reveal && fRow[c] !== undefined)) continue;
+                        this.drawTerrainTile(ctx, c, r);
+                    }
+                }
+            }
+        }
+        const cap = Math.max(TERRAIN_CHUNK.minCache, (k1 - k0 + 1) * (q1 - q0 + 1) + TERRAIN_CHUNK.spare);
+        if (tc.built > cap) this.trimTerrainChunks(tc, cap, frame);
+    },
+
+    // every in-map tile of the chunk explored (fog only ever goes 0 → 2 → 1 during play, so this stays true;
+    // a new game / load replaces the fog array, which resets the cache)
+    terrainChunkExplored(k, q) {
+        const N = TERRAIN_CHUNK.tiles;
+        for (let r = q * N; r < Math.min(MAP_ROWS, q * N + N); r++) {
+            const fRow = this.fog[r];
+            if (!fRow) return false;
+            for (let c = k * N; c < Math.min(MAP_COLS, k * N + N); c++) if (!fRow[c]) return false;
+        }
+        return true;
+    },
+
+    buildTerrainChunk(tc, ch) {
+        const N = TERRAIN_CHUNK.tiles, T = TILE_SIZE;
+        const cols = Math.max(0, Math.min(N, MAP_COLS - ch.k * N)), rows = Math.max(0, Math.min(N, MAP_ROWS - ch.q * N));
+        if (!cols || !rows) return;
+        const cv = document.createElement('canvas');
+        cv.width = cols * T; cv.height = rows * T;
+        const cctx = cv.getContext('2d');
+        cctx.imageSmoothingEnabled = false;
+        cctx.translate(-ch.k * N * T, -ch.q * N * T);
+        for (let r = ch.q * N; r < ch.q * N + rows; r++) {
+            if (!this.terrain[r]) continue;
+            for (let c = ch.k * N; c < ch.k * N + cols; c++) this.drawTerrainTile(cctx, c, r);
+        }
+        ch.cv = cv;
+        tc.built++;
+    },
+
+    // drop the least recently drawn chunk canvases (never one drawn this frame)
+    trimTerrainChunks(tc, cap, frame) {
+        const old = [];
+        for (const ch of tc.map.values()) if (ch.cv && ch.used < frame) old.push(ch);
+        old.sort((a, b) => a.used - b.used);
+        for (let i = 0; i < old.length && tc.built > cap; i++) { old[i].cv = null; tc.built--; }
     },
 
     // V13: worn lane paint — each marked tile keeps its own fade (some dashes nearly gone), from a fixed hash

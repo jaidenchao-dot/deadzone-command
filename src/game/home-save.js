@@ -363,6 +363,7 @@ defineGameMethods({
             'wallVisF', '_hives', '_hivesAt', '_opIdx', '_encT', '_raidT', 'railBoardFx',
             // V14 (New Jersey Sector): radiation / warning / radar caches (njState, samMissiles and the SAM sites' lock ARE saved)
             '_njT', '_njIn', '_njZ', '_njExposed', '_njFirst', '_njWarnAt', '_samAir', '_samAirAt', '_samTh', '_samBeepT', '_samWarnEl', '_samWarnSig', '_samLaunchMsgAt', '_samLive', '_samLiveAt', '_samAirPath',
+            '_terrainChunks',   // render performance pass: terrain chunk canvases (rebuilt on demand)
             '_miniImg', '_miniTileCv', '_miniRgb', '_tacImg', '_tacRgb', '_tacNjCv', '_tacRadCv', '_tacRadAt', '_tacAirCv']);
         const state = {};
         for (const key of Object.keys(this)) {

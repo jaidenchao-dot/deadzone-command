@@ -73,17 +73,22 @@ defineGameMethods({
 
         this.renderRailMinimap(mctx, (x) => ((x - M.ox) / M.W) * mw, (y) => ((y - M.oy) / M.H) * mh, mw / M.W);   // V14: track & trains
         this.drawRadZoneMarkers(mctx, (x, y) => ({ x: ((x - M.ox) / M.W) * mw, y: ((y - M.oy) / M.H) * mh }), mw / M.W);   // V14 fix: radiation zones until they expire
+        // Perf: the infected colour is set once per run of infected dots instead of once per dot (thousands with the
+        // Fog of War cheat); every other dot sets its own colour as before and ends the run. Same fillRects, same order.
+        let zFill = false;
         for (const ent of this.entities) {
             if (ent.railFlat || ent.category === 'traincar') continue;   // V14: drawn above
             const mx = ((ent.x - M.ox) / M.W) * mw;
             const my = ((ent.y - M.oy) / M.H) * mh;
 
             if (ent.category === 'depot') {
+                zFill = false;
                 mctx.fillStyle = '#f2cc60';
                 mctx.fillRect(mx - 2, my - 2, 4, 4);
             } else if (this.isMemoryEntity(ent)) {
                 continue; // drawn from last-known memory below (Update 3 fog fix)
             } else if (ent.faction === 'player') {
+                zFill = false;
                 mctx.fillStyle = ent.category === 'building' ? '#58a6ff' : (ent.infected ? '#a6e22e' : '#3fb950');
                 const sz = ent.category === 'building' ? 3 : 2;
                 mctx.fillRect(mx - sz / 2, my - sz / 2, sz, sz);
@@ -91,7 +96,7 @@ defineGameMethods({
                 const tc = Math.floor(ent.x / TILE_SIZE);
                 const tr = Math.floor(ent.y / TILE_SIZE);
                 if (reveal ? this.isWorldPointVisible(ent.x, ent.y) : (this.fog[tr] && this.fog[tr][tc] === 2)) {
-                    mctx.fillStyle = '#f85149';
+                    if (!zFill) { mctx.fillStyle = '#f85149'; zFill = true; }
                     mctx.fillRect(mx - 1, my - 1, 2, 2);
                 }
             } else if (ent.faction === 'merc' || ent.faction === 'survivor' || ent.category === 'shelter') {
@@ -99,9 +104,11 @@ defineGameMethods({
                 const tr = Math.floor(ent.y / TILE_SIZE);
                 const f = reveal ? (this.isWorldPointVisible(ent.x, ent.y) ? 2 : 0) : (this.fog[tr] ? this.fog[tr][tc] : 0);
                 if (ent.category === 'merc' && f === 2) {
+                    zFill = false;
                     mctx.fillStyle = '#ffa657';
                     mctx.fillRect(mx - 1, my - 1, 2, 2);
                 } else if (ent.category === 'survivor' && f === 2) {
+                    zFill = false;
                     mctx.fillStyle = '#56d4dd';
                     mctx.fillRect(mx - 1, my - 1, 2, 2);
                 }
