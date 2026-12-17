@@ -343,6 +343,7 @@ defineGameMethods({
         this.renderAirstrikes(ctx);
         this.renderHavocOverlays(ctx);   // V13: Bulwark discharges, Obliteration targeting sheaf
         this.renderBomberTargeting(ctx); // V13: Bomber missions, TARGET LOCATION marker / carpet strip preview
+        this.renderArmsOverlay(ctx);     // rocket truck FIRE SALVO / towed mortar ranges & barrage / Strike Aircraft strips & zones
 
         // 10. Tactical Order Waypoint Lines (Update 10: + queued orders, strict targets, delivery zones)
         for (const ent of this.entities) {
@@ -525,7 +526,7 @@ defineGameMethods({
         }
 
         // 14. Targeting Reticle (Cruise Missile / Artillery / Update 10: strict target & delivery zone)
-        if (this.targetingMode && this.targetingMode !== 'zone' && this.targetingMode !== 'airstrike' && this.targetingMode !== 'obliterate' && this.targetingMode !== 'bomb_loc' && this.targetingMode !== 'bomb_carpet') {   // V13: Obliteration / Bomber targeting draw their own previews
+        if (this.targetingMode && this.targetingMode !== 'zone' && this.targetingMode !== 'airstrike' && this.targetingMode !== 'obliterate' && this.targetingMode !== 'bomb_loc' && this.targetingMode !== 'bomb_carpet' && !ARMS_OWN_PREVIEW.has(this.targetingMode)) {   // V13: Obliteration / Bomber targeting draw their own previews (+ the rocket truck / mortar / strike jet modes)
             const rad = this.targetingMode === 'missile' ? 155 : ((this.targetingMode === 'treat' || this.targetingMode === 'repair' || this.targetingMode === 'strict' || this.targetingMode === 'installitem' || this.targetingMode === 'supplyrun') ? 18 : (this.targetingMode === 'deployitem' ? 12 : 64));
             ctx.strokeStyle = this.targetingMode === 'missile' ? '#f85149' : (this.targetingMode === 'treat' ? '#7ee787' : (this.targetingMode === 'repair' || this.targetingMode === 'installitem' ? '#58a6ff' : (this.targetingMode === 'strict' ? '#ff7b72' : (this.targetingMode === 'deployitem' ? '#d2a8ff' : (this.targetingMode === 'supplyrun' ? '#f2cc60' : '#ffa657')))));
             ctx.lineWidth = 2;

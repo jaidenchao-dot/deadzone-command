@@ -60,6 +60,12 @@ defineGameMethods({
         if (!o || !u || u._removed) return false;
         const live = (id, pred) => { const e = this.getEntityById(id); return e && !e._removed && (!pred || pred(e)) ? e : null; };
         if (this.zoneRejectsOrder(u, o)) return false;   // V11.2: a zoned mechanic never takes an order outside its zone
+        // Towed mortar: no engine and no crew to push it — it only moves on a tow (HITCH from a Humvee / supply truck)
+        if (u.type === 'mortar' && u.category === 'vehicle' && o.kind !== 'hold') return false;
+        // ... and a vehicle towing one cannot drive aboard a transport or a train
+        if (u.towId && (o.kind === 'board' || o.kind === 'boardtrain')) return false;
+        // Strike Aircraft: an attack order on an enemy is flown as a gun run through it
+        if (u.type === 'strikejet' && u.category === 'vehicle' && o.kind === 'attack') return this.applyStrikeJetAttack(u, o);
         u._autoBlock = null;   // V11.3: a new order lifts the "do not resume what STOP cancelled" memory
         u._resStop = false;    // V13 (resource storage): ... and lets the logistics dispatcher use the engineer again
         // leaving an elevated wall position first climbs down (handled by the climb timer)
@@ -222,6 +228,13 @@ defineGameMethods({
             }
             case 'bombloc':   // V13: Bomber TARGET LOCATION mission (point or carpet strip; atomic only when confirmed)
                 return this.applyBombOrder(u, o);
+            case 'rsalvo':    // Rocket truck update: FIRE SALVO on a ground point
+                return this.applyRocketSalvoOrder(u, o);
+            case 'hitch':     // Towed mortar: a Humvee / supply truck hitches a mortar
+                return this.applyHitchOrder(u, o);
+            case 'gunrun':    // Strike Aircraft: GAU-8 gun run along a strip
+            case 'rocketzone':   // Strike Aircraft: 8-rocket volley on a zone
+                return this.applyStrikeJetOrder(u, o);
             default:
                 return false;
         }

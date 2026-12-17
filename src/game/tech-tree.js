@@ -28,6 +28,11 @@ const TECH_TREE = [
       effects: ['+25% weapon damage for all infantry, turrets and vehicles', 'Applies at once to every unit in the field and to everything produced afterwards'] },
     { key: 'armor', kind: 'upgrade', branch: 'protection', icon: 't_armor', requires: ['armory'],
       effects: ['+25% maximum HP for all infantry, vehicles and structures', 'Applies at once to everything in the field (current health scales with it) and to everything built afterwards'] },
+    // Fabrication update: unlocks the Rad Protection Equipment recipe (Center of Fabrication, fabrication.js)
+    { key: 'radprotect', kind: 'upgrade', branch: 'protection', icon: 'rad_protect', requires: ['armory'],
+      effects: ['Unlocks RAD PROTECTION EQUIPMENT at the Center of Fabrication (crafted from Scrap & Oil)',
+                'Installed by a Combat Mechanic — or from HQ storage at an Airbase — on an armored vehicle or an aircraft: complete radiation immunity',
+                'Nothing is delivered by the research itself — each kit is crafted and paid for at the Center of Fabrication'] },
     // V13: Project HAVOC — unlocks the HAVOC Marine Battalion (Battalion HQ) and starts the infestation's escalation clock
     { key: 'havoc', kind: 'upgrade', branch: 'experimental', icon: 't_havoc', requires: ['armory'],
       effects: ['Unlocks the HAVOC Marine Battalion at the Battalion HQ: 10 elite mechanized Marines, 20 Command Pop (2 each)',

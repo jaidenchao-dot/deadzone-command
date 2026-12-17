@@ -136,28 +136,9 @@ defineGameMethods({
     },
 
     // ------------------------------------------------------------------ rendering -------------------------------
-    jetSprite() {
-        if (SpriteBank.plane_a10) return SpriteBank.plane_a10;
-        // A-10 seen from above, nose to +X: straight wings, twin tail-mounted engines, twin fins, GAU-8 nose
-        SpriteBank.plane_a10 = createPixelCanvas(64, 44, (c) => {
-            const grey = '#6f7a7c', dark = '#4b5456', light = '#8e9a9b', line = '#2a3133';
-            c.fillStyle = dark; c.fillRect(10, 19, 44, 6);                       // fuselage
-            c.fillStyle = grey; c.fillRect(12, 18, 40, 5);
-            c.fillStyle = light; c.fillRect(14, 18, 36, 2);
-            c.fillStyle = grey; c.fillRect(22, 4, 12, 36);                       // main wing (straight)
-            c.fillStyle = light; c.fillRect(23, 4, 3, 36);
-            c.fillStyle = line; c.fillRect(22, 4, 12, 1); c.fillRect(22, 39, 12, 1);
-            c.fillStyle = dark; c.fillRect(36, 12, 9, 4); c.fillRect(36, 28, 9, 4);   // engine pods
-            c.fillStyle = light; c.fillRect(37, 12, 7, 1); c.fillRect(37, 28, 7, 1);
-            c.fillStyle = line; c.fillRect(45, 12, 2, 4); c.fillRect(45, 28, 2, 4);
-            c.fillStyle = grey; c.fillRect(46, 9, 8, 26);                        // tailplane
-            c.fillStyle = dark; c.fillRect(50, 7, 3, 7); c.fillRect(50, 30, 3, 7);   // twin fins
-            c.fillStyle = '#1c2128'; c.fillRect(6, 20, 6, 4);                    // GAU-8 muzzle
-            c.fillStyle = '#9fb3c8'; c.fillRect(16, 19, 6, 3);                   // canopy
-            c.fillStyle = '#d2a8ff'; c.fillRect(24, 2, 2, 2); c.fillRect(24, 40, 2, 2);   // wingtip lights
-        });
-        return SpriteBank.plane_a10;
-    },
+    // Strike Aircraft update: the flare's A-10 uses the Strike Aircraft art (nose to +X, the way the run flies — the
+    // old procedural plane_a10 had its nose drawn at -X, so the jet flew tail first)
+    jetSprite() { return SpriteBank.veh_strikejet; },
 
     renderAirstrikes(ctx) {
         // targeting preview: the strip from the carrier's side through the cursor
@@ -188,7 +169,7 @@ defineGameMethods({
                 const age = now - tr.t;
                 if (age > 0.12) continue;
                 ctx.strokeStyle = `rgba(255, 230, 140, ${0.9 * (1 - age / 0.12)})`; ctx.lineWidth = 1.5;
-                ctx.beginPath(); ctx.moveTo(jp.x + jp.g.c * 24, jp.y + jp.g.sn * 24 - AIRSTRIKE.altitude * 0.6); ctx.lineTo(tr.x, tr.y); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(jp.x + jp.g.c * 38, jp.y + jp.g.sn * 38); ctx.lineTo(tr.x, tr.y); ctx.stroke();
                 ctx.fillStyle = '#fff3c4'; ctx.fillRect(tr.x - 1.5, tr.y - 1.5, 3, 3);
             }
             const visible = this.isWorldPointVisible(jp.x, jp.y) || this.isWorldPointVisible(s.x, s.y) || firing;
@@ -197,8 +178,9 @@ defineGameMethods({
             ctx.save();
             ctx.translate(jp.x + 12, jp.y + AIRSTRIKE.altitude);
             ctx.rotate(s.a);
-            ctx.globalAlpha = 0.32; ctx.fillStyle = '#000';
-            ctx.beginPath(); ctx.ellipse(0, 0, 30, 16, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = 0.3;
+            const sh = this.strikeJetShadowSprite();
+            ctx.drawImage(sh, -sh.width * 0.6, -sh.height * 0.6, sh.width * 1.2, sh.height * 1.2);
             ctx.restore();
             ctx.save();
             ctx.translate(jp.x, jp.y);
@@ -206,8 +188,8 @@ defineGameMethods({
             ctx.scale(1.25, 1.25);
             ctx.drawImage(spr, -spr.width / 2, -spr.height / 2);
             // engine glow & muzzle flash
-            ctx.fillStyle = 'rgba(165, 214, 255, 0.7)'; ctx.fillRect(-spr.width / 2 + 44, -10, 3, 3); ctx.fillRect(-spr.width / 2 + 44, 7, 3, 3);
-            if (firing && (Math.floor(performance.now() / 40) % 2)) { ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.arc(-spr.width / 2 + 3, 0, 5, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ffa657'; ctx.beginPath(); ctx.arc(-spr.width / 2 - 2, 0, 3, 0, Math.PI * 2); ctx.fill(); }
+            this.drawJetExhaust(ctx, 1);
+            if (firing && (Math.floor(performance.now() / 40) % 2)) this.drawJetMuzzleFlash(ctx);
             ctx.restore();
         }
     },

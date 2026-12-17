@@ -285,6 +285,7 @@ defineGameMethods({
     // Update 10: `queue` (Shift held) appends the order to each unit's command queue instead of replacing it
     issueRightClickOrder(wx, wy, queue = false) {
         if (this.railRightClick(wx, wy, queue)) return;   // V14: send a train to a station / board a train
+        if (this.armsRightClick(wx, wy, queue)) return;   // towed mortar (barrage / hitch) and Strike Aircraft (gun run)
         const selectedProdBlds = this.entities.filter(e =>
             this.selectedIds.has(e.id) &&
             e.faction === 'player' &&
@@ -744,7 +745,13 @@ defineGameMethods({
         u.installItemId = null; u.storeItemId = null;
         u.roofGo = null; u._rpath = null;   // V14 (world update): a roof order ends (a climb in progress finishes, then the unit holds)
         if (u.layJob) { u.layJob = null; u.layP = null; }   // V14 (track layer): STOP ends an aerial track job
-        if (u.type === 'bomber' && u.category === 'vehicle') { u.bombRun = null; u.volley = null; }   // V13: aborts a bombing mission / the rest of a volley (unreleased bombs stay aboard)
+        if (u.type === 'bomber' && u.category === 'vehicle') { u.bombRun = null; u.volley = null; }
+        if (u.type === 'strikejet' && u.category === 'vehicle') { u.strike = null; }   // Strike Aircraft: abandons the gun run / rocket strike (unused ammunition stays aboard)
+        if (u.type === 'mortar' && u.category === 'vehicle') {   // towed mortar: STOP = cease fire and drop its fire mission
+            u.bombardTarget = null; u.bombardLoop = false;
+            const ms = this.activeMissionFor(u); if (ms) this.finishMission(ms, 'cancelled');
+        }
+        if (u.state === 'rsalvo') { u._rsFired = false; u._rsT = 0; }   // rocket truck: FIRE SALVO order dropped (a salvo already on the rails finishes)   // V13: aborts a bombing mission / the rest of a volley (unreleased bombs stay aboard)
         this.onResStop(u);   // V13 (resource storage): leaves a material delivery (keeps what it carries); truck loading ends with the state
         this.clearOrders(u);
         u.strictTargetId = null;
@@ -831,6 +838,13 @@ defineGameMethods({
             this.confirmBomberTarget(wx, wy, queue);
             return;
         }
+        // Rocket truck update: FIRE SALVO ground point
+        if (this.targetingMode === 'rocket_salvo') { this.confirmRocketSalvo(wx, wy, queue); return; }
+        // Towed mortar: barrage / single salvo point, or the piece a tow vehicle should hitch
+        if (this.targetingMode === 'mortar_loop' || this.targetingMode === 'mortar_once') { this.confirmMortarBombardment(wx, wy); return; }
+        if (this.targetingMode === 'hitch') { this.confirmHitchClick(wx, wy, queue); return; }
+        // Strike Aircraft: gun-run strip (hold-R rotates) / rocket zone
+        if (this.targetingMode === 'jet_gunrun' || this.targetingMode === 'jet_rockets') { this.confirmStrikeJetTarget(wx, wy, queue); return; }
         // V13: HAVOC Demolitionist — OBLITERATION on the (rotated) sheaf centre
         if (this.targetingMode === 'obliterate') {
             this.executeObliteration(wx, wy);

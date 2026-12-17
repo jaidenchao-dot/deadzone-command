@@ -334,7 +334,7 @@ defineGameMethods({
             if (!quiet) this.showRadio(`${sv.name.toUpperCase()} MUST BE WITHIN ${Math.round(this.hqResupplyRange() / TILE_SIZE)} TILES OF THE COMMAND CENTER TO REFILL.`);
             return null;
         }
-        const order = ['food', 'fuel', 'rifle', 'pistol', 'mg', 'shotgun', 'hmg', 'sniper', 'autocannon', 'flame', 'tankshell', 'rockets', 'missiles', 'bombs'];
+        const order = ['food', 'fuel', 'rifle', 'pistol', 'mg', 'shotgun', 'hmg', 'sniper', 'autocannon', 'flame', 'tankshell', 'mortar', 'rockets', 'missiles', 'bombs'];   // + towed-mortar bombs (heavy munitions)
         const added = {};
         // fractions of a point owed from earlier automatic transfers: whole points are charged as they add up, so many small
         // transfers cost the same as one big one (rounding every transfer up overcharged)

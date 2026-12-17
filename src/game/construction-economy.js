@@ -459,13 +459,21 @@ defineGameMethods({
         return true;
     },
 
+    // The definition behind one production-queue entry (unit / vehicle / battalion, or — Fabrication update — a crafted
+    // special item, `isCraft`, from FAB_RECIPES). Every place that reads a queue entry's cost / name / Pop uses this.
+    queueDefOf(q) {
+        if (!q) return null;
+        if (q.isCraft) return FAB_RECIPES[q.unitType] || null;
+        return q.isBattalion ? BATTALION_DEFS[q.unitType] : (q.isVehicle ? VEHICLE_DEFS[q.unitType] : UNIT_DEFS[q.unitType]);
+    },
+
     // V11.2: cancel ONE pending production order. Its price was paid when it was queued, so exactly that is refunded
     // (once — the item is gone from the queue afterwards); the rest of the queue is untouched and, if the item in
     // production was cancelled, the next order starts on the normal cycle.
     cancelQueuedProduction(bld, index) {
         if (!bld || !Array.isArray(bld.queue) || index < 0 || index >= bld.queue.length) return false;
         const [item] = bld.queue.splice(index, 1);
-        const def = item.isBattalion ? BATTALION_DEFS[item.unitType] : (item.isVehicle ? VEHICLE_DEFS[item.unitType] : UNIT_DEFS[item.unitType]);
+        const def = this.queueDefOf(item);
         if (def && !item.refunded) { item.refunded = true; this.refundAt(bld, def.scrap || 0, def.fuel || 0); if (item.coreUsed) this.returnHavocCore(); }   // V13: the HAVOC Core goes back to HQ storage
         sfx.playRadioAck('select');
         this.showRadio(`❎ PRODUCTION CANCELLED: ${def ? def.name.toUpperCase() : 'ORDER'}${def ? ` — +${def.scrap} SCRAP${def.fuel ? `, +${def.fuel} FUEL` : ''} REFUNDED` : ''}.`);
@@ -491,6 +499,7 @@ defineGameMethods({
 
     // Deploys one finished production item next to its building (`k` spreads simultaneous spawns apart)
     spawnQueuedItem(bld, item, k = 0) {
+        if (item.isCraft) { this.finishFabrication(bld, item); return; }   // Fabrication update: a crafted item goes into the workshop's storage
         this.statProduced(item.unitType);   // V13: statistics (one count per item that comes off the line)
         // V11.3 fix: simultaneous (instant) spawns take fixed 24 px lanes (k = 1 left, 2 right, 3 further left …) with only a
         // little jitter, so two troops produced in the same tick can no longer land on top of each other; k = 0 stays centred
@@ -509,6 +518,7 @@ defineGameMethods({
                     const ang = (idx / batDef.pop) * Math.PI * 2;
                     const rad = 22 + Math.floor(idx / 6) * 18 + k * 12;
                     const u = this.createUnit(group.type, bld.x + Math.cos(ang) * rad, bld.y + bld.radius + 24 + Math.sin(ang) * rad);
+                    if (batDef.hazmat) this.makeHazmat(u);   // Fabrication update: Hazmat Squad — same trooper, sealed suit (radiation immune)
                     spawnedTroops.push(u);
                     idx++;
                 }
@@ -729,7 +739,7 @@ defineGameMethods({
             if (ent.category === 'unit') {
                 used += UNIT_DEFS[ent.type].pop;
             } else if (ent.category === 'vehicle') {
-                used += VEHICLE_DEFS[ent.type].pop;
+                used += this.vehicleOwnPop(ent.type);   // Humvee crew update: a crewed vehicle's Pop cost includes its crew, who count as passengers
                 if (ent.passengers) used += this.popOfPassengers(ent.passengers);
             } else if (ent.category === 'traincar') {
                 if (ent.passengers) used += this.popOfPassengers(ent.passengers);   // V14: troops riding a train
@@ -741,8 +751,8 @@ defineGameMethods({
                 if (ent.type === 'airbase') ent.storedHelis.concat(ent.storedPlanes).forEach(a => { used += VEHICLE_DEFS[a.type].pop; });
                 if (ent.queue) {
                     ent.queue.forEach(q => {
-                        const qDef = q.isBattalion ? BATTALION_DEFS[q.unitType] : (q.isVehicle ? VEHICLE_DEFS[q.unitType] : UNIT_DEFS[q.unitType]);
-                        used += qDef.pop;
+                        const qDef = this.queueDefOf(q);
+                        used += (qDef && qDef.pop) || 0;
                     });
                 }
             }
@@ -760,7 +770,7 @@ defineGameMethods({
     popOfPassengers(list) {
         let n = 0;
         for (const p of list) {
-            if (p.category === 'vehicle') { n += (VEHICLE_DEFS[p.type] ? VEHICLE_DEFS[p.type].pop : 0) + (p.passengers ? this.popOfPassengers(p.passengers) : 0); }
+            if (p.category === 'vehicle') { n += this.vehicleOwnPop(p.type) + (p.passengers ? this.popOfPassengers(p.passengers) : 0); }
             else if (!p.isSurvivor && UNIT_DEFS[p.type]) n += UNIT_DEFS[p.type].pop;
         }
         return n;

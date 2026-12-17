@@ -5,7 +5,8 @@ const VEHICLE_DEFS = {
         scrap: 300, fuel: 95, pop: 2, buildTime: 8.5,
         hp: 620, speed: 155, range: 225, damage: 18, fireRate: 0.22,   // Update 10: 380 -> 620 (armored truck, ~4x a rifleman)
         vision: 320, capacity: 4, weapon: 'autocannon', radius: 18, turret: true, turretTurn: 3.4, muzzle: 16,
-        desc: 'Capacity: 4 Troops. High-speed street recon truck with roof-mounted .50 cal M2 Browning HMG.'
+        crew: 'rifleman',   // Humvee crew update: ships with one soldier aboard (Pop 2 = hull 1 + gunner 1), see humvee-crew.js
+        desc: 'Capacity: 4 Troops. High-speed street recon truck with roof-mounted .50 cal M2 Browning HMG. Comes with a gunner aboard — the .50 cal only fires while a soldier is inside (the first one aboard mans it). The next three soldiers fire from the top-right, bottom-left and bottom-right windows when COMBAT MODE [G] lowers the windows (windows down = 15% less armour; windows up = full armour, the default).'
     },
     mrap: {
         name: 'Cougar MRAP',
@@ -52,10 +53,29 @@ const VEHICLE_DEFS = {
         name: 'M142 Rocket Artillery Truck', shortLabel: 'ROCKETS',
         hotkey: 'R',
         scrap: 650, fuel: 280, pop: 3, buildTime: 16.0,
-        hp: 600, speed: 104, range: 430, damage: 52, fireRate: 4.2, splash: 54,   // Update 10: 520 -> 600 (still lightly armoured)
+        hp: 600, speed: 104, range: 860, damage: 52, fireRate: 4.2, splash: 54,   // Update 10: 520 -> 600 (still lightly armoured); Rocket truck update: range 430 -> 860 (x2)
         burst: 6, burstInterval: 0.13, burstSpread: 46,
-        vision: 360, capacity: 0, weapon: 'rockets', radius: 22, requiresArmory: true, turret: true, turretTurn: 1.2, muzzle: 10,
-        desc: 'Long-range rocket artillery. Fires a 6-rocket saturation salvo that shreds hordes and bandit forts, then needs a long reload. Lightly armored — keep it behind the front line.'
+        vision: 180, capacity: 0, weapon: 'rockets', radius: 22, requiresArmory: true, turret: true, turretTurn: 1.2, muzzle: 10,   // owner fix: vision 360 -> 180 (halved; attack range stays 860)
+        desc: 'Long-range rocket artillery (860 px, 72 rockets). Fires a 6-rocket saturation salvo that shreds hordes and bandit forts, then needs a long reload. AUTO ATTACK [N] switches automatic fire on / off; FIRE SALVO [F] puts one salvo on any ground point in range. Its own crew sees only 180 px — it relies on spotters (any friendly unit, watchtower, aircraft) to find targets out to its range. Lightly armored — keep it behind the front line.'
+    },
+    // Towed weapons update: a heavy 120mm mortar on a two-wheel carriage. It cannot move by itself — a Humvee or a supply
+    // truck tows it (HITCH [K]); unhitched it sets up and works like a small howitzer battery (towed-mortar.js)
+    mortar: {
+        name: 'M120 Heavy Towed Mortar', shortLabel: 'MORTAR',
+        hotkey: 'O',
+        scrap: 420, fuel: 90, pop: 2, buildTime: 14.0,
+        hp: 380, speed: 0, range: 680, damage: 70, fireRate: 3.6, splash: 50,
+        vision: 210, capacity: 0, weapon: 'artillery', radius: 15, requiresArmory: true, towed: true,
+        desc: 'Heavy 120mm mortar on a towed carriage — it has NO engine: a Humvee or a supply truck must tow it (select the tow vehicle, HITCH MORTAR [K], click the mortar; right-clicking it works too). Unhitched it needs a few seconds to set up, then fires like a light howitzer battery: automatic fire on visible enemies within 680 px (HOLD FIRE / FRIENDLY FIRE switches), SINGLE SALVO / BARRAGE LOOP on the map and radio-directed Tactical-Map fire missions up to 2800 px. The farther it shoots, the wider its rounds scatter (about 30 px at 680 px, 50 px at 1400 px, 90 px at 2800 px). Weaker than a Howitzer (70 damage, smaller blast, slower, wider spread) and every round comes from its own LIMITED stock (30 bombs) — supply vehicles restock it.'
+    },
+    // Strike aircraft update: an A-10-style close-air-support jet (strike-jet.js). Built and serviced at the Airbase
+    strikejet: {
+        name: 'A-10 Strike Aircraft', shortLabel: 'STRIKE JET',
+        hotkey: 'F',
+        scrap: 1100, fuel: 460, pop: 3, buildTime: 20.0,
+        hp: 900, speed: 250, range: 0, damage: 90, fireRate: 1, splash: 18,
+        vision: 420, capacity: 0, isAir: true, weapon: 'strafe', radius: 24, requiresArmory: true,
+        desc: 'Close-air-support jet modelled on the A-10 Warthog. GUN RUN [G]: it lines up and walks its nose-mounted 30mm rotary cannon along a strip you place (hold R to turn it) — no cooldown, it only needs ammunition (1200 rounds aboard, 10 per impact point — about three full runs). ROCKET STRIKE [T]: it fires 8 rockets into a designated zone per order (80 aboard). It never fires on its own. Rearmed, refuelled and repaired at an Airbase like the Bomber.'
     },
     flameapc: {
         name: 'M113 Flame APC', shortLabel: 'FLAME APC',
@@ -251,6 +271,12 @@ const BUILDING_DEFS = {
         name: 'Resource Storage Depot', hotkey: 'F',
         scrap: 180, fuel: 40, size: 2, hp: 900, vision: 240, buildTime: 18,
         desc: 'Industrial store for Scrap and Oil: 2,500 Scrap / 1,250 Oil (UPGRADE STORAGE [U]: 5,000 / 2,500, then 10,000 / 5,000). Collectors, production buildings and blueprints within its 13-tile connection range use its stock directly; depots within range of each other (or of the Command Center) link into one network. Engineers and Resource Mode supply trucks can collect from it.'
+    },
+    // Fabrication update: workshop that crafts special items from Scrap & Oil (fabrication.js — recipes in FAB_RECIPES)
+    fabrication: {
+        name: 'Center of Fabrication', hotkey: 'K',
+        scrap: 420, fuel: 140, size: 2, hp: 950, vision: 250, buildTime: 26,
+        desc: 'Workshop that crafts special items from Scrap & Oil (paid from its storage network). Crafted items wait in its own storage; DEPLOY ITEM [K] puts one on the ground nearby, like the Command Center\'s storage. Recipes: RAD PROTECTION EQUIPMENT (needs the Radiological Protection research in the Technology Tree).'
     }
 };
 const MEDIC_TENT_HEAL_SCAN = 0.5;
@@ -311,6 +337,23 @@ const BATTALION_DEFS = {
         ],
         desc: 'Composition: 4x Riflemen + 2x Heavy Gunners + 2x Snipers + 1x Combat Engineer. Combined-arms city liberation force.'
     },
+    // Fabrication update: counter-radiation squad — ordinary troop types (same weapons, stats and orders) in orange
+    // hazmat suits that make them completely immune to radiation (`ent.hazmat`, radiationVictim in bomber-effects.js)
+    hazmat_squad: {
+        name: 'Hazmat Squad (14x)',
+        shortLabel: 'HAZMAT SQD',
+        hotkey: 'Z',
+        scrap: 2150, fuel: 380, pop: 16, buildTime: 26.0,
+        requiresArmory: true, hazmat: true,
+        composition: [
+            { type: 'engineer', count: 2 },
+            { type: 'shotgunner', count: 2 },
+            { type: 'rifleman', count: 6 },
+            { type: 'heavy', count: 2 },
+            { type: 'sniper', count: 2 }
+        ],
+        desc: 'Composition: 2x Combat Engineers + 2x Breacher Shotgunners + 6x Assault Riflemen + 2x Heavy M249 Gunners + 2x Recon Snipers in sealed orange hazmat suits. Same weapons and abilities as the regular troops, but COMPLETELY IMMUNE TO RADIATION (atomic radiation zones and the New Jersey Sector). The suits do not stop blasts, bullets or claws.'
+    },
     // V13: HAVOC Marine Battalion — the ONLY way to produce HAVOC Marines (never individually). Needs the Project HAVOC
     // research (`requiresHavoc`); 10 Marines x 2 Command Pop = 20 Pop. Every battalion is independent.
     havoc_battalion: {
@@ -352,6 +395,13 @@ const UPGRADE_DEFS = {
         hotkey: 'J',
         scrap: 7500, fuel: 2000,
         desc: 'Unlocks production of the experimental HAVOC Marine Battalion at Battalion HQ. Each battalion contains ten elite mechanized Marines occupying twenty population capacity. WARNING: the infected will become more aggressive — 10 minutes after the program starts, every infected gains about +10% health and damage and hunts more aggressively.'
+    },
+    // Fabrication update: unlocks the Rad Protection Equipment recipe at the Center of Fabrication (fabrication.js)
+    radprotect: {
+        name: 'Radiological Protection Program',
+        hotkey: 'R',
+        scrap: 1400, fuel: 650,
+        desc: 'Unlocks crafting of RAD PROTECTION EQUIPMENT at the Center of Fabrication. Installed on an armored vehicle or an aircraft it makes it completely immune to radiation.'
     }
 };
 

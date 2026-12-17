@@ -104,7 +104,8 @@ const MOVE_PROFILES = {
     apache:       { accel: 170, brake: 190 },
     chinook:      { accel: 100, brake: 125 },
     chinook_transport: { accel: 95, brake: 120 },   // Update 10.1 fix
-    bomber:       { heading: true, plane: true, accel: 70, brake: 80, turn: 1.0 }
+    bomber:       { heading: true, plane: true, accel: 70, brake: 80, turn: 1.0 },
+    strikejet:    { heading: true, plane: true, accel: 90, brake: 95, turn: 1.25 }   // strike aircraft update: tighter turns than the Bomber
 };
 const DEFAULT_INFANTRY_PROFILE = { accel: 220, brake: 360 };
 const DEFAULT_VEHICLE_PROFILE = { heading: true, accel: 80, brake: 150, turn: 1.8 };
@@ -130,8 +131,8 @@ const AIRBASE_REFUEL_RATE = 4;    // fuel per second while stored
 // Airbase footprint a LANDED helicopter still counts as on its apron (helicopters cannot land on the structure itself)
 const AIRBASE_SERVICE = { tick: 0.5, fuelRate: AIRBASE_REFUEL_RATE, rearmTime: 30, repairTime: 45, padMargin: 64 };
 const HELI_TYPES = new Set(['blackhawk', 'apache', 'chinook', 'chinook_transport']);
-const PLANE_TYPES = new Set(['bomber']);
-const AIRCRAFT_TYPES = new Set(['blackhawk', 'apache', 'chinook', 'chinook_transport', 'bomber']);
+const PLANE_TYPES = new Set(['bomber', 'strikejet']);   // strike aircraft update: + the A-10 Strike Aircraft
+const AIRCRAFT_TYPES = new Set(['blackhawk', 'apache', 'chinook', 'chinook_transport', 'bomber', 'strikejet']);
 
 // Update 3: categories whose last-sighted state is remembered under grey fog of war (buildings / static objects)
 const FOG_MEMORY_CATEGORIES = new Set(['hive', 'mercstruct', 'fort', 'shelter', 'crate', 'item', 'resdrop']);   // V13: + dropped Scrap / Oil salvage   // V11: dropped special items are remembered too

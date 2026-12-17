@@ -364,6 +364,7 @@ defineGameMethods({
             // V14 (New Jersey Sector): radiation / warning / radar caches (njState, samMissiles and the SAM sites' lock ARE saved)
             '_njT', '_njIn', '_njZ', '_njExposed', '_njFirst', '_njWarnAt', '_samAir', '_samAirAt', '_samTh', '_samBeepT', '_samWarnEl', '_samWarnSig', '_samLaunchMsgAt', '_samLive', '_samLiveAt', '_samAirPath',
             '_terrainChunks',   // render performance pass: terrain chunk canvases (rebuilt on demand)
+            '_rsUnitIds', '_mortarIds', '_hitchIds', '_jetIds', '_jetAngle',   // rocket truck / towed mortar / Strike Aircraft targeting (orders and entity state ARE saved)
             '_miniImg', '_miniTileCv', '_miniRgb', '_tacImg', '_tacRgb', '_tacNjCv', '_tacRadCv', '_tacRadAt', '_tacAirCv']);
         const state = {};
         for (const key of Object.keys(this)) {
@@ -375,6 +376,7 @@ defineGameMethods({
             state[key] = DeadzoneRTSGame.roundForSave(v);
         }
         state.resV = 1;   // V13 (resource storage): Scrap / Fuel are stored in the storage nodes' inventories (no global totals)
+        state.armsV = 1;  // Strike Aircraft update: the A-10 flare exists only in the HAVOC Commander's kit
         const fogStr = this.fog.map(row => row.join('')).join('|');
         const alerts = [];
         if (this.alertStr) for (let i = 0; i < this.alertStr.length; i++) if (this.alertStr[i] > 0.05) alerts.push([i, Math.round(this.alertStr[i] * 100) / 100, Math.round(this.alertX[i]), Math.round(this.alertY[i]), this.alertRecruits[i]]);
@@ -546,6 +548,9 @@ defineGameMethods({
         this.atomicBlasts = Array.isArray(this.atomicBlasts) ? this.atomicBlasts.filter(b => b && typeof b.x === 'number' && b.R > 0) : [];
         this.radZones = Array.isArray(this.radZones) ? this.radZones.filter(z => z && z.t > 0 && typeof z.x === 'number') : [];
         if (this._flaresPlaced === undefined) this._flaresPlaced = this.specialItems.some(r => r.type === 'airstrike');
+        // Strike Aircraft update: the A-10 flare was removed from the game except in the HAVOC Commander's kit — an older
+        // save loses its loose flares (on the ground, carried, in HQ storage); kit flares (`pkgId`) stay
+        if (!data.state.armsV) this.specialItems.filter(r => r.type === 'airstrike' && !r.pkgId).forEach(r => this.consumeItem(r));
         // V13: a save from before the HAVOC Cores gets its three cores scattered now (infinite worlds: in chunks generated from now on)
         if (typeof this.havocCoresSpawned !== 'number') { this.havocCoresSpawned = this.specialItems.filter(r => r.type === 'havoc_core').length; this.placeHavocCores(); }
         this.ensureTacticalOrigin();

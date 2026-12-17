@@ -30,12 +30,15 @@ const FIRE_SUPPORT = {
 const FIRE_MISSION_KINDS = [
     { key: 'arty_salvo',   weapon: 'artillery', label: 'SINGLE SALVO',        rounds: 1, icon: 'salvo', desc: 'One 155mm shell on the designated coordinates.' },
     { key: 'arty_barrage', weapon: 'artillery', label: 'FIRE FOR EFFECT ×6',  rounds: 6, icon: 'barrage', desc: 'Six shells, one per reload, walking the dispersion pattern over the target.' },
-    { key: 'missile',      weapon: 'silo',      label: 'CRUISE MISSILE',      rounds: 1, icon: 'missile', desc: `Tactical Cruise Missile strike (${MISSILE_LAUNCH_FUEL} fuel, 155 px blast).` }
+    { key: 'missile',      weapon: 'silo',      label: 'CRUISE MISSILE',      rounds: 1, icon: 'missile', desc: `Tactical Cruise Missile strike (${MISSILE_LAUNCH_FUEL} fuel, 155 px blast).` },
+    // Towed mortar: radio-directed missions up to MORTAR.missionRange (towed-mortar.js)
+    { key: 'mortar_salvo',   weapon: 'mortar', label: 'MORTAR SALVO',            rounds: 1, icon: 'salvo',   desc: 'One 120mm mortar bomb on the designated coordinates (mortar mission range limit applies).' },
+    { key: 'mortar_barrage', weapon: 'mortar', label: 'MORTAR FIRE FOR EFFECT ×4', rounds: 4, icon: 'barrage', desc: 'Four 120mm mortar bombs, one per reload (each uses one bomb of the piece\'s limited ammunition).' }
 ];
 
 defineGameMethods({
     // ------------------------------------------------------------------ ranges & accuracy -----------------------
-    artilleryAutoRange(bld) { return BUILDING_DEFS.artillery.autoRange || 420; },
+    artilleryAutoRange(bld) { return bld && bld.type === 'mortar' ? this.mortarAutoRange() : (BUILDING_DEFS.artillery.autoRange || 420); },   // towed mortar: its own local range
     // radio-directed fire missions have no range limit — the only artillery range is the local automatic one
     artilleryMaxRange(bld) { return Infinity; },
     siloMaxRange(bld) { return BUILDING_DEFS.silo.range || FIRE_SUPPORT.missileRange; },
@@ -44,6 +47,7 @@ defineGameMethods({
     // fuel, cooldown and the world bounds still apply); the classic main-map / minimap missile click keeps siloMaxRange.
     weaponMaxRange(w, tactical = false) {
         if (w.type === 'silo') return tactical ? Infinity : this.siloMaxRange(w);
+        if (w.type === 'mortar') return MORTAR.missionRange;   // towed mortar: radio missions are range-limited
         return this.artilleryMaxRange(w);
     },
 
@@ -62,7 +66,11 @@ defineGameMethods({
 
     // dispersion radius for a shot over `dist` px (V11.3: a battery's fire-control upgrades tighten it)
     artilleryDispersion(dist, bld = null) {
-        const base = Math.min(FIRE_SUPPORT.accuracy.max, FIRE_SUPPORT.accuracy.base + FIRE_SUPPORT.accuracy.perPx * Math.max(0, dist));
+        const raw = FIRE_SUPPORT.accuracy.base + FIRE_SUPPORT.accuracy.perPx * Math.max(0, dist);
+        // towed mortar: less accurate than the howitzer, and its spread keeps growing over its whole (long) range —
+        // the howitzer's 46 px cap would make every shot past ~1700 px equally accurate
+        if (bld && bld.type === 'mortar') return Math.min(MORTAR.dispersionMax, raw * MORTAR.dispersionMult);
+        const base = Math.min(FIRE_SUPPORT.accuracy.max, raw);
         return bld && bld.type === 'artillery' ? base * this.artillerySpec(bld).dispersion : base;
     },
 
@@ -234,7 +242,7 @@ defineGameMethods({
 
     // ------------------------------------------------------------------ fire support assets ---------------------
     fireSupportAssets() {
-        return this.entities.filter(e => e.faction === 'player' && e.category === 'building' && (e.type === 'artillery' || e.type === 'silo') && !e.underConstruction);
+        return this.entities.filter(e => e.faction === 'player' && ((e.category === 'building' && (e.type === 'artillery' || e.type === 'silo') && !e.underConstruction) || (e.category === 'vehicle' && e.type === 'mortar' && !e._removed)));   // + towed mortars
     },
 
     weaponReadyState(w) {
@@ -244,8 +252,14 @@ defineGameMethods({
             if (!this.canAffordAt(w, 0, MISSILE_LAUNCH_FUEL)) return { ready: false, why: this.resConnected(w) || this.infiniteResources ? `NEEDS ${MISSILE_LAUNCH_FUEL} FUEL` : 'NO STORAGE CONNECTION' };   // V13: the silo's storage network
             return { ready: true, why: 'WARHEAD ARMED' };
         }
+        if (w.type === 'mortar') {   // towed mortar
+            const ph = this.mortarPhase(w);
+            if (ph === 'towed') return { ready: false, why: 'TOWED' };
+            if (ph === 'setup') return { ready: false, why: `SETTING UP ${Math.ceil(w.deployT)}s` };
+            if (!this.hasAmmo(w)) return { ready: false, why: 'OUT OF MORTAR BOMBS' };
+        }
         if (this.activeMissionFor(w)) return { ready: false, why: 'MISSION IN PROGRESS' };
-        return { ready: true, why: w.cooldown > 0 ? `RELOADING ${w.cooldown.toFixed(1)}s` : 'READY' };
+        return { ready: true, why: (w.cooldown > 0 ? `RELOADING ${w.cooldown.toFixed(1)}s` : 'READY') + (w.type === 'mortar' ? ` · ${Math.floor(w.ammo.mortar || 0)} BOMBS` : '') };
     },
 
     // Every condition a fire mission must meet, with reasons for the UI
@@ -255,7 +269,7 @@ defineGameMethods({
         const kind = FIRE_MISSION_KINDS.find(k => k.key === kindKey) || null;
         const out = { kind, ok: false, covered: null, inRange: false, ready: false, why: [], dist: 0, blastR: 0, friendly: { units: 0, buildings: 0 }, dispersion: 0 };
         if (!weapon || !kind) { out.why.push('SELECT A WEAPON AND MISSION TYPE'); return out; }
-        if (kind.weapon !== weapon.type) { out.why.push(`${kind.label} NEEDS A ${kind.weapon === 'silo' ? 'MISSILE SILO' : 'HOWITZER BATTERY'}`); return out; }
+        if (kind.weapon !== weapon.type) { out.why.push(`${kind.label} NEEDS A ${kind.weapon === 'silo' ? 'MISSILE SILO' : (kind.weapon === 'mortar' ? 'TOWED MORTAR' : 'HOWITZER BATTERY')}`); return out; }
         out.dist = Math.hypot(x - weapon.x, y - weapon.y);
         const cx = opts.coverAt ? opts.coverAt.x : x, cy = opts.coverAt ? opts.coverAt.y : y;
         out.covered = this.radioCoverageAt(cx, cy);
@@ -268,7 +282,7 @@ defineGameMethods({
         const rs = this.weaponReadyState(weapon);
         out.ready = rs.ready; out.readyText = rs.why;
         if (!rs.ready) out.why.push(rs.why);
-        out.dispersion = weapon.type === 'artillery' ? this.artilleryDispersion(out.dist, weapon) : 0;
+        out.dispersion = (weapon.type === 'artillery' || weapon.type === 'mortar') ? this.artilleryDispersion(out.dist, weapon) : 0;
         out.blastR = (weapon.type === 'silo' ? 155 : (weapon.splash || BUILDING_DEFS.artillery.splash)) + out.dispersion;
         out.friendly = this.friendliesInBlast(x, y, out.blastR);
         out.ok = out.why.length === 0;
@@ -460,7 +474,7 @@ defineGameMethods({
             }
         }
         if (this.targetingMode === 'deployitem') {
-            const hq = this.getHqEntity();
+            const hq = this.itemStoreSource(this.getItem(this._deployItemId)) || this.getHqEntity();   // Fabrication update: or the Center of Fabrication
             if (hq) {
                 ctx.strokeStyle = 'rgba(210, 168, 255, 0.7)'; ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
                 ctx.beginPath(); ctx.arc(hq.x, hq.y, ITEM_RULES.hqDeployRadius, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);

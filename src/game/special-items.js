@@ -55,7 +55,9 @@ const ITEM_RULES = {
     startingRadios: 5,        // Radios in HQ storage at the start of every operation (and for older saves)
     deathBeacon: 25,          // s a recovery beacon marks an item left behind by a destroyed carrier
     installReach: 18,         // px beyond the two radii a mechanic needs to mount a radio on a vehicle
-    hiveFlares: 3             // A-10 Airstrike Flares lying next to the hive nearest the starting HQ
+    hiveFlares: 0             // A-10 Airstrike Flares lying next to the hive nearest the starting HQ — Strike Aircraft update: 3 -> 0,
+                              // the flare is gone from the world (the Airbase's Strike Aircraft replaces it); only the HAVOC
+                              // Commander's kit still carries one (havoc.js)
 };
 
 defineGameMethods({
@@ -133,7 +135,8 @@ defineGameMethods({
         if (!mech || mech.type !== (def.installer || 'mechanic')) return { ok: false, why: 'ONLY A COMBAT MECHANIC CAN INSTALL IT' };
         if (!rec || rec.state !== 'carried' || rec.holderId !== mech.id) return { ok: false, why: 'THE MECHANIC MUST CARRY THE ITEM' };
         if (rec.type === 'radio' && this.hasBuiltinRadio(veh)) return { ok: false, why: 'AIRCRAFT HAVE A BUILT-IN RADIO — NO INSTALLATION NEEDED' };   // V14 fix
-        if (!def.installable(this, veh)) return { ok: false, why: 'NOT A FRIENDLY VEHICLE OR AIRCRAFT' };
+        if (!def.installable(this, veh)) return { ok: false, why: def.installReason ? def.installReason(this, veh) : 'NOT A FRIENDLY VEHICLE OR AIRCRAFT' };   // Fabrication update: item-specific reason
+        if (def.unique && (veh.itemIds || []).some(id => { const r = this.getItem(id); return r && r.type === rec.type && r.installed; })) return { ok: false, why: `${veh.name.toUpperCase()} ALREADY HAS ${def.name.toUpperCase()} INSTALLED` };
         if (this.itemLoad(veh) + (def.size || 1) > this.itemCapacity(veh)) return { ok: false, why: `${veh.name.toUpperCase()} HAS NO ROOM FOR MORE EQUIPMENT` };
         return { ok: true, why: '' };
     },
@@ -199,6 +202,7 @@ defineGameMethods({
         if (rec.state === 'carried') { const h = this.findItemHolder(rec.id); if (h && h.holder && h.holder.itemIds) h.holder.itemIds = h.holder.itemIds.filter(i => i !== rec.id); }
         if (rec.state === 'hq' && this.hqItems) this.hqItems = this.hqItems.filter(i => i !== rec.id);
         if (rec.state === 'ground' && rec.entId) { const old = this.getEntityById(rec.entId); if (old) this.removeEntityQuiet(old); }
+        if (rec.fabId) rec.fabId = null;   // Fabrication update: leaving the workshop's storage
         const ent = {
             id: this.nextEntityId++, category: 'item', faction: 'neutral', type: rec.type, itemId: rec.id,
             name: def ? def.name : rec.type, x: spot.x, y: spot.y, radius: 7
@@ -407,7 +411,8 @@ defineGameMethods({
         rec.holderId = veh.id; rec.state = 'carried'; rec.installed = true; rec.equipped = true; rec.x = veh.x; rec.y = veh.y;
         sfx.playRadioAck('build');
         this.spawnImpactParticles(veh.x, veh.y, '#58a6ff', 8);
-        this.showRadio(`🔧 ${this.itemDef(rec).name.toUpperCase()} INSTALLED ON ${veh.name.toUpperCase()} — IT IS NOW A RADIO OPERATOR (OBSERVES ${Math.round(this.entityVision(veh))} PX).`);
+        const idef = this.itemDef(rec);
+        this.showRadio(`🔧 ${idef.name.toUpperCase()} INSTALLED ON ${veh.name.toUpperCase()} — ${idef.installedMsg ? idef.installedMsg(this, veh) : `IT IS NOW A RADIO OPERATOR (OBSERVES ${Math.round(this.entityVision(veh))} PX)`}.`);   // Fabrication update: per item
         this.markItemsChanged();
         return true;
     },
@@ -419,7 +424,7 @@ defineGameMethods({
         this.buildPlacementType = null; this.updateRotateButtonUI();
         this._installItemId = rec.id; this._installMechId = mech.id;
         this.targetingMode = this.targetingMode === 'installitem' ? null : 'installitem';
-        if (this.targetingMode) this.showRadio(`🔧 CLICK THE FRIENDLY VEHICLE OR AIRCRAFT THAT SHOULD GET THE ${this.itemDef(rec).name.toUpperCase()} (RIGHT-CLICK TO CANCEL).`);
+        if (this.targetingMode) this.showRadio(`🔧 CLICK THE FRIENDLY ${this.itemDef(rec).installTargets || 'VEHICLE OR AIRCRAFT'} THAT SHOULD GET THE ${this.itemDef(rec).name.toUpperCase()} (RIGHT-CLICK TO CANCEL).`);
         this.updateCommandGrid();
         return true;
     },
@@ -441,23 +446,44 @@ defineGameMethods({
     },
 
     // HQ "DEPLOY ITEM": the item appears on valid ground within hqDeployRadius of the Command Center
+    // Fabrication update: the same DEPLOY ITEM works for the Center of Fabrication's own storage (record state 'fab',
+    // `rec.fabId` = the workshop) — the item appears within the same radius of THAT building
     deployItemFromHq(itemId, wx, wy) {
-        const hq = this.getHqEntity();
         const rec = this.getItem(itemId);
-        if (!hq || !rec || rec.state !== 'hq' || !this.hqItems || !this.hqItems.includes(itemId)) { sfx.playRadioAck('alert'); this.showRadio('❌ THAT ITEM IS NOT IN HQ STORAGE.'); return false; }
-        if (Math.hypot(wx - hq.x, wy - hq.y) > ITEM_RULES.hqDeployRadius) {
+        const src = this.itemStoreSource(rec);
+        const atHq = !!rec && rec.state === 'hq';
+        const where = atHq ? 'THE COMMAND CENTER' : 'THE CENTER OF FABRICATION';
+        if (!src || !rec || (atHq && (!this.hqItems || !this.hqItems.includes(itemId)))) { sfx.playRadioAck('alert'); this.showRadio(`❌ THAT ITEM IS NOT IN ${atHq || !rec ? 'HQ' : 'FABRICATION'} STORAGE.`); return false; }
+        if (Math.hypot(wx - src.x, wy - src.y) > ITEM_RULES.hqDeployRadius) {
             sfx.playRadioAck('alert');
-            this.showRadio(`❌ DEPLOY WITHIN ${Math.round(ITEM_RULES.hqDeployRadius / TILE_SIZE)} TILES OF THE COMMAND CENTER (INSIDE THE RING).`);
+            this.showRadio(`❌ DEPLOY WITHIN ${Math.round(ITEM_RULES.hqDeployRadius / TILE_SIZE)} TILES OF ${where} (INSIDE THE RING).`);
             return false;
         }
         const ent = this.spawnItemOnGround(rec, wx, wy);
-        if (!ent) { sfx.playRadioAck('alert'); this.showRadio('❌ NO VALID GROUND THERE — CHOOSE AN OPEN SPOT NEAR HQ.'); return false; }
-        this.hqItems = this.hqItems.filter(i => i !== itemId);
+        if (!ent) { sfx.playRadioAck('alert'); this.showRadio(`❌ NO VALID GROUND THERE — CHOOSE AN OPEN SPOT NEAR ${atHq ? 'HQ' : where}.`); return false; }
+        if (this.hqItems) this.hqItems = this.hqItems.filter(i => i !== itemId);
         this.pings.push({ x: ent.x, y: ent.y, color: '#d2a8ff', life: 0.8 });
         sfx.playRadioAck('confirm');
-        this.showRadio(`📦 ${ent.name.toUpperCase()} DEPLOYED NEXT TO HQ — RIGHT-CLICK IT WITH A UNIT TO PICK IT UP.`);
+        this.showRadio(`📦 ${ent.name.toUpperCase()} DEPLOYED NEXT TO ${atHq ? 'HQ' : where} — RIGHT-CLICK IT WITH A UNIT TO PICK IT UP.`);
         this.markItemsChanged();
         return true;
+    },
+
+    // the building a stored item is deployed from: the Command Center (state 'hq') or the Center of Fabrication that
+    // crafted it (state 'fab')
+    itemStoreSource(rec) {
+        if (!rec) return null;
+        if (rec.state === 'hq') return this.getHqEntity();
+        if (rec.state === 'fab') { const b = this.getEntityById(rec.fabId); return b && !b._removed && b.type === 'fabrication' && b.faction === 'player' ? b : null; }
+        return null;
+    },
+
+    // ids stored in a building: the HQ's Special Items Storage, or a Center of Fabrication's finished items
+    storedItemIds(bld) {
+        if (!bld) return [];
+        if (bld.type === 'hq') return (this.hqItems || []).slice();
+        if (bld.type === 'fabrication') return (this.specialItems || []).filter(r => r.state === 'fab' && r.fabId === bld.id).map(r => r.id);
+        return [];
     },
 
     // ------------------------------------------------------------------ ownership bookkeeping -------------------
@@ -513,6 +539,9 @@ defineGameMethods({
             } else if (rec.state === 'hq') {
                 if (!this.hqItems) this.hqItems = [];
                 if (!this.hqItems.includes(rec.id)) this.hqItems.push(rec.id);
+            } else if (rec.state === 'fab') {
+                // Fabrication update: a workshop that was destroyed / dismantled leaves its finished items on the ground
+                if (!this.itemStoreSource(rec)) { const g = this.spawnItemOnGround(rec, rec.x, rec.y, true); if (g) { rec.beaconUntil = this.elapsedTime + ITEM_RULES.deathBeacon; this.pings.push({ x: g.x, y: g.y, color: '#d2a8ff', life: 1.4, maxLife: 1.4 }); } }
             }
         }
     },
@@ -552,6 +581,7 @@ defineGameMethods({
                 rec.state = 'ground'; rec.entId = null;   // owner gone: back on the ground below
             }
             if (rec.state === 'hq') { hq.add(rec.id); rec.equipped = false; continue; }
+            if (rec.state === 'fab') { rec.equipped = false; if (this.entities.some(e => e.id === rec.fabId && e.category === 'building' && e.type === 'fabrication')) continue; rec.state = 'ground'; rec.entId = null; rec.fabId = null; }   // Fabrication update: workshop gone -> on the ground below
             rec.equipped = false;
             const e = groundEnts.get(rec.id);
             if (e) { rec.entId = e.id; rec.x = e.x; rec.y = e.y; groundEnts.delete(rec.id); }
@@ -728,8 +758,10 @@ defineGameMethods({
         box.innerHTML = '';
         box.style.display = 'none';
         if (!ent || !this.running) return;
-        const isHq = ent.category === 'building' && ent.type === 'hq' && ent.faction === 'player';
-        const own = isHq ? (this.hqItems || []) : ((ent.category === 'unit' || ent.category === 'vehicle') && ent.faction === 'player' ? (ent.itemIds || []) : null);
+        // Fabrication update: a Center of Fabrication lists its finished items exactly like the HQ storage (isHq = "a store")
+        const isFab = ent.category === 'building' && ent.type === 'fabrication' && ent.faction === 'player' && !ent.underConstruction;
+        const isHq = (ent.category === 'building' && ent.type === 'hq' && ent.faction === 'player') || isFab;
+        const own = isHq ? this.storedItemIds(ent) : ((ent.category === 'unit' || ent.category === 'vehicle') && ent.faction === 'player' ? (ent.itemIds || []) : null);
         if (!own) return;
         // V11: troops riding inside a transport keep their gear usable from the passenger bay
         const paxEntries = (!isHq && ent.category === 'vehicle') ? this.passengerItemEntries(ent) : [];
@@ -740,11 +772,11 @@ defineGameMethods({
         box.classList.toggle('hq', isHq);
         const head = document.createElement('span');
         head.className = 'item-head';
-        head.textContent = isHq ? `📦 HQ SPECIAL ITEMS STORAGE (${ids.length})` : `🎒 SPECIAL ITEMS ${this.itemLoad(ent)}/${this.itemCapacity(ent)}`;
+        head.textContent = isHq ? (isFab ? `🛠 FABRICATION STORAGE (${ids.length})` : `📦 HQ SPECIAL ITEMS STORAGE (${ids.length})`) : `🎒 SPECIAL ITEMS ${this.itemLoad(ent)}/${this.itemCapacity(ent)}`;
         box.appendChild(head);
         if (ids.length === 0) {
             const e = document.createElement('span'); e.className = 'item-empty';
-            e.textContent = isHq ? 'EMPTY — UNITS CAN STORE ITEMS HERE' : 'NONE — RIGHT-CLICK AN ITEM ON THE GROUND TO PICK IT UP';
+            e.textContent = isHq ? (isFab ? 'EMPTY — CRAFTED ITEMS APPEAR HERE (CRAFT WITH THE COMMANDS ON THE RIGHT)' : 'EMPTY — UNITS CAN STORE ITEMS HERE') : 'NONE — RIGHT-CLICK AN ITEM ON THE GROUND TO PICK IT UP';
             box.appendChild(e);
             return;
         }
@@ -780,7 +812,7 @@ defineGameMethods({
             // V11.6: pixel-art icon buttons (ui-icons.js) — the label text itself is unchanged
             const mk = (icon, label, title, fn, cls) => { const b = makePixelButton('item-btn' + (cls ? ' ' + cls : ''), icon, label, title); b.addEventListener('click', fn); row.appendChild(b); };
             if (isHq) {
-                mk('deploy_item', 'DEPLOY ITEM [K]', `Click a spot within ${Math.round(ITEM_RULES.hqDeployRadius / TILE_SIZE)} tiles of the Command Center to put this item on the ground there (right-click cancels)`, () => this.startItemDeploy(selRec.id), 'deploy' + (this.targetingMode === 'deployitem' ? ' active' : ''));
+                mk('deploy_item', 'DEPLOY ITEM [K]', `Click a spot within ${Math.round(ITEM_RULES.hqDeployRadius / TILE_SIZE)} tiles of the ${isFab ? 'Center of Fabrication' : 'Command Center'} to put this item on the ground there (right-click cancels)`, () => this.startItemDeploy(selRec.id, ent), 'deploy' + (this.targetingMode === 'deployitem' ? ' active' : ''));
             } else if (ownerOf(selRec.id) !== ent) {
                 // a passenger's item: equip / use from inside the vehicle; dropping or storing needs the troop outside
                 const owner = ownerOf(selRec.id);
@@ -792,9 +824,10 @@ defineGameMethods({
                 const s = document.createElement('span'); s.className = 'item-empty'; s.textContent = '(CARRIED BY A PASSENGER — UNLOAD TO DROP / STORE IT)'; row.appendChild(s);
             } else {
                 if (def.usable && def.use) mk(def.useIcon || 'generic', def.useLabel || 'USE', def.desc, () => def.use(this, ent, selRec), 'deploy use-btn' + (this.targetingMode === 'airstrike' ? ' active' : '') + (def.ready && !def.ready(this, selRec) ? ' disabled' : ''));
-                if (def.equippable && ent.category === 'vehicle') {
-                    // installed gear is always on; a mechanic put it there and the crew can only remove it (drop / store)
-                    const s = document.createElement('span'); s.className = 'item-empty'; s.textContent = selRec.installed ? '(INSTALLED BY A MECHANIC — ALWAYS ON)' : '(NEEDS A MECHANIC TO INSTALL)'; row.appendChild(s);
+                if ((def.equippable || def.installable) && ent.category === 'vehicle') {
+                    // installed gear is always on; a mechanic (or, for aircraft, the Airbase) put it there and the crew can
+                    // only remove it (drop / store)
+                    const s = document.createElement('span'); s.className = 'item-empty'; s.textContent = selRec.installed ? '(INSTALLED — ALWAYS ON)' : '(NEEDS A MECHANIC TO INSTALL)'; row.appendChild(s);
                 } else if (def.equippable && selRec.type === 'havoc_box') {
                     // V13: the HAVOC suit — EQUIP turns the soldier into the stored role, REMOVE leaves the box on the ground
                     if (selRec.equipped) mk('havoc_remove', 'REMOVE HAVOC', 'Take the HAVOC suit off: ordinary soldier again, the box is left on the ground', () => this.havocRemove(ent));
@@ -841,15 +874,17 @@ defineGameMethods({
     },
 
     // HQ: enter the deploy-targeting mode for a stored item (panel button or the DEPLOY ITEM [K] command)
-    startItemDeploy(itemId) {
-        const id = itemId || this._selItemId || (this.hqItems && this.hqItems[0]);
+    // Fabrication update: `src` = the store to deploy from (the HQ by default, or a Center of Fabrication)
+    startItemDeploy(itemId, src = null) {
+        const stored = src ? this.storedItemIds(src) : (this.hqItems || []);
+        const id = (itemId && (!src || stored.includes(itemId))) ? itemId : ((this._selItemId && stored.includes(this._selItemId)) ? this._selItemId : stored[0]);
         const rec = this.getItem(id);
-        if (!rec || rec.state !== 'hq') { sfx.playRadioAck('alert'); this.showRadio('📦 HQ STORAGE IS EMPTY — NOTHING TO DEPLOY.'); return false; }
+        if (!rec || (rec.state !== 'hq' && rec.state !== 'fab')) { sfx.playRadioAck('alert'); this.showRadio(src && src.type === 'fabrication' ? '🛠 FABRICATION STORAGE IS EMPTY — NOTHING TO DEPLOY.' : '📦 HQ STORAGE IS EMPTY — NOTHING TO DEPLOY.'); return false; }
         this.buildPlacementType = null; this.updateRotateButtonUI();
         this._selItemId = rec.id;
         this._deployItemId = rec.id;
         this.targetingMode = (this.targetingMode === 'deployitem' && this._deployItemId === rec.id) ? null : 'deployitem';
-        if (this.targetingMode) this.showRadio(`📍 CLICK OPEN GROUND NEAR THE COMMAND CENTER TO DEPLOY THE ${this.itemDef(rec).name.toUpperCase()} (RIGHT-CLICK TO CANCEL).`);
+        if (this.targetingMode) this.showRadio(`📍 CLICK OPEN GROUND NEAR THE ${rec.state === 'fab' ? 'CENTER OF FABRICATION' : 'COMMAND CENTER'} TO DEPLOY THE ${this.itemDef(rec).name.toUpperCase()} (RIGHT-CLICK TO CANCEL).`);
         this.updateSelectionUI();
         return true;
     }

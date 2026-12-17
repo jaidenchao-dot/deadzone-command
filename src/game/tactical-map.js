@@ -568,7 +568,7 @@ defineGameMethods({
         for (const a of TAC_COMMANDS[this.tacCommand || 'fire'].assets(this)) {
             const p = this.tacW2S(a.x, a.y);
             const sel = (this._tacSel || []).includes(a.id);
-            if (a.type === 'artillery') {
+            if (a.type === 'artillery' || a.type === 'mortar') {
                 const ar = this.artilleryAutoRange(a) / TILE_SIZE * z;
                 ctx.strokeStyle = sel ? 'rgba(255, 181, 71, 0.75)' : 'rgba(255, 181, 71, 0.22)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
                 ctx.beginPath(); ctx.arc(p.x, p.y, ar, 0, Math.PI * 2); ctx.stroke();
@@ -576,7 +576,11 @@ defineGameMethods({
             if (sel) {
                 // (V13: Tactical Map missions have no range limit for batteries OR silos — no maximum range ring here)
                 ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 2; ctx.strokeRect(p.x - 9, p.y - 9, 18, 18);
-                if (z >= 3) { ctx.font = '12px VT323, monospace'; ctx.fillStyle = TAC_STYLE.fire; ctx.fillText(a.type === 'silo' ? 'MISSIONS: ANY RADIO-OBSERVED POINT' :`LOCAL ${Math.round(this.artilleryAutoRange(a) / TILE_SIZE)} · MISSIONS: ANY RADIO-OBSERVED POINT`, p.x + 12, p.y - 10); }
+                if (a.type === 'mortar') {   // towed mortar: its mission range IS limited — draw it
+                    ctx.strokeStyle = 'rgba(255, 181, 71, 0.5)'; ctx.lineWidth = 1; ctx.setLineDash([8, 6]);
+                    ctx.beginPath(); ctx.arc(p.x, p.y, MORTAR.missionRange / TILE_SIZE * z, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+                }
+                if (z >= 3) { ctx.font = '12px VT323, monospace'; ctx.fillStyle = TAC_STYLE.fire; ctx.fillText(a.type === 'silo' ? 'MISSIONS: ANY RADIO-OBSERVED POINT' : (a.type === 'mortar' ? `LOCAL ${Math.round(this.artilleryAutoRange(a) / TILE_SIZE)} · MISSIONS ${Math.round(MORTAR.missionRange / TILE_SIZE)} TILES` : `LOCAL ${Math.round(this.artilleryAutoRange(a) / TILE_SIZE)} · MISSIONS: ANY RADIO-OBSERVED POINT`), p.x + 12, p.y - 10); }
             }
             ctx.setLineDash([]);
         }
@@ -795,8 +799,8 @@ defineGameMethods({
         this._tacPanelSig = sig;
         // assets, grouped by type in fold-out lists (click the header to fold; ALL selects / deselects the group)
         assetsEl.innerHTML = '';
-        if (!assets.length) assetsEl.innerHTML = '<div class="tac-empty">NO HOWITZER BATTERY OR MISSILE SILO BUILT</div>';
-        const groups = [{ type: 'artillery', label: 'HOWITZER BATTERIES', icon: 'b_artillery' }, { type: 'silo', label: 'MISSILE SILOS', icon: 'b_silo' }];
+        if (!assets.length) assetsEl.innerHTML = '<div class="tac-empty">NO HOWITZER BATTERY, MISSILE SILO OR TOWED MORTAR</div>';
+        const groups = [{ type: 'artillery', label: 'HOWITZER BATTERIES', icon: 'b_artillery' }, { type: 'silo', label: 'MISSILE SILOS', icon: 'b_silo' }, { type: 'mortar', label: 'TOWED MORTARS', icon: 'v_mortar' }];
         for (const grp of groups) {
             const list = assets.filter(a => a.type === grp.type);
             if (!list.length) continue;
@@ -819,8 +823,8 @@ defineGameMethods({
                 const isSel = (this._tacSel || []).includes(a.id);
                 const b = document.createElement('button');
                 b.className = 'tac-asset' + (isSel ? ' selected' : '') + (rs.ready ? '' : ' busy');
-                b.innerHTML = `<span class="ta-name">${isSel ? '☑' : '☐'} ${a.name.toUpperCase()}</span><span class="ta-meta">${this.formatGrid(a.x, a.y)} · ${rs.why}${a.type === 'artillery' ? (a.holdFire ? ' · HOLD FIRE' : ' · AUTO') : ''}</span>`;
-                b.title = (a.type === 'silo' ? `Tactical Map missions: no range limit (any radio-observed point; a longer flight takes longer) · ${MISSILE_LAUNCH_FUEL} fuel per launch` : `Local automatic range ${Math.round(this.artilleryAutoRange(a) / TILE_SIZE)} tiles · fire missions at any radio-observed distance (dispersion grows slightly)`) + ' · click = select only, Shift-click = add / remove, double-click = centre';
+                b.innerHTML = `<span class="ta-name">${isSel ? '☑' : '☐'} ${a.name.toUpperCase()}</span><span class="ta-meta">${this.formatGrid(a.x, a.y)} · ${rs.why}${a.type === 'artillery' || a.type === 'mortar' ? (a.holdFire ? ' · HOLD FIRE' : ' · AUTO') : ''}</span>`;
+                b.title = (a.type === 'silo' ? `Tactical Map missions: no range limit (any radio-observed point; a longer flight takes longer) · ${MISSILE_LAUNCH_FUEL} fuel per launch` : a.type === 'mortar' ? `Towed mortar · local automatic range ${Math.round(this.artilleryAutoRange(a) / TILE_SIZE)} tiles · fire missions up to ${Math.round(MORTAR.missionRange / TILE_SIZE)} tiles · limited bombs` : `Local automatic range ${Math.round(this.artilleryAutoRange(a) / TILE_SIZE)} tiles · fire missions at any radio-observed distance (dispersion grows slightly)`) + ' · click = select only, Shift-click = add / remove, double-click = centre';
                 b.addEventListener('click', (ev) => this.tacSelectWeapon(a.id, !!(ev.shiftKey || ev.ctrlKey || ev.metaKey)));
                 b.addEventListener('dblclick', () => this.tacCenterOn(a.x, a.y));
                 assetsEl.appendChild(b);
@@ -864,7 +868,7 @@ defineGameMethods({
                 const w = this.getEntityById(it.weaponId), c = it.chk;
                 if (!w) continue;
                 html += `<div class="tac-wep ${c.ok ? 'ok' : 'bad'}"><div class="tac-sub">${c.ok ? '🔥' : '✖'} ${w.name.toUpperCase()} · ${(c.kind || {}).label || ''} · ${Math.round(c.dist / TILE_SIZE)} TILES</div>` +
-                    (c.ok ? (w.type === 'artillery' ? `<div class="tac-sub">DISPERSION ±${Math.round(c.dispersion)} PX AT THIS RANGE</div>` : '') :
+                    (c.ok ? (w.type === 'artillery' || w.type === 'mortar' ? `<div class="tac-sub">DISPERSION ±${Math.round(c.dispersion)} PX AT THIS RANGE</div>` : '') :
                         row(!!c.covered, c.covered ? `RADIO COVERAGE: ${c.covered.ent.name.toUpperCase()}` : 'NO RADIO COVERAGE') +
                         row(c.inRange, c.inRange ? 'WITHIN WEAPON RANGE' : 'OUT OF WEAPON RANGE') +
                         row(c.ready, c.ready ? `WEAPON ${c.readyText}` : `WEAPON NOT READY: ${c.readyText}`)) + '</div>';

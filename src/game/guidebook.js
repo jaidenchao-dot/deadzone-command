@@ -46,7 +46,7 @@ const GUIDE_ARTICLES = [
             ['Space', 'Pause / resume'],
             ['Tab', 'Tactical Map'],
             ['Shift + order', 'Queue the order after the current ones'],
-            ['Hold R', 'Rotate a formation, fire pattern, A-10 strip or carpet strip'],
+            ['Hold R', 'Rotate a formation, fire pattern, gun-run strip (Strike Aircraft / A-10) or carpet strip'],
             ['X', 'Stop (cancels every action of the selection)'],
             ['H', 'Hold position'],
             ['P', 'Auto Pursue on / off (off by default)'],
@@ -136,10 +136,26 @@ const GUIDE_ARTICLES = [
         'Vehicle turrets rotate independently of the hull. Vehicles carry passengers (passengers bail out when the vehicle is destroyed).',
         { tip: 'A soldier killed by the infected rises as a zombie — keep wounded troops away from the claws.' }
       ] },
+    { id: 'mil_rockets', cat: 'mil', title: 'Rocket Artillery Truck', summary: 'Long-range salvos, AUTO ATTACK and FIRE SALVO.',
+      body: [
+        'The M142 rocket truck fires salvos of 6 rockets out to about 27 tiles and carries 72 rockets (both doubled by the rocket truck update). Its own crew only sees about 6 tiles, so it needs spotters: it engages whatever ANY friendly unit, watchtower or aircraft can see inside its range.',
+        { list: [
+            'AUTO ATTACK [N]: ON (default) = the truck picks visible targets inside its range by itself. OFF = it never chooses a target on its own (no automatic fire, no pursuit) — your attack orders, Strict Target and FIRE SALVO still fire.',
+            'FIRE SALVO [F]: like the howitzer\'s SINGLE SALVO — click any ground point; the truck drives until the point is in range, turns the launcher and fires ONE salvo there. The target does not have to be visible. Shift queues several; STOP cancels.'
+        ] },
+        { tip: 'Turn AUTO ATTACK off to keep a truck quiet until you want its rockets on one exact spot.' }
+      ] },
     { id: 'mil_medical', cat: 'mil', title: 'Medics, Infection & Repairs', summary: 'Keeping troops and machines alive.',
       body: [
         'Infected soldiers turn after a timer unless a Medic or a Medic Tent cures them. The Medic Tent heals several patients at once (beds by tier) and holds 10 cures that recharge.',
         'Mechanics repair vehicles; SET REPAIR ZONE [Z] keeps a mechanic working inside a zone.'
+      ] },
+    { id: 'mil_humvee', cat: 'mil', title: 'Humvee Crew & Combat Mode', summary: 'The roof gunner, window gunners and windows up / down.',
+      body: [
+        'Every Humvee comes with one soldier aboard. The first armed soldier aboard stands in the roof ring and mans the .50 cal — with nobody aboard the .50 cal does not fire. Its Pop cost (2) is the Humvee plus that gunner; unload him and he is an ordinary rifleman.',
+        'The next three soldiers to board take the TOP RIGHT, BOTTOM LEFT and BOTTOM RIGHT windows (seen with the Humvee facing right). Their seats are shown on the passenger chips: [MG], [TR], [BL], [BR].',
+        'COMBAT MODE [G] lowers or raises the windows. Windows UP (default): full armour, the window gunners hold fire. Windows DOWN: each window gunner sticks its weapon out and fires at enemies on its side, with its own weapon and ammunition — but the Humvee has 15% less max HP (the damage proportion is kept, so toggling never heals or hurts).',
+        { tip: 'Keep the windows up while driving through a horde and lower them when you stop to fight.' }
       ] },
 
     // ---------------------------------------------------------------- DEFENCE
@@ -158,6 +174,20 @@ const GUIDE_ARTICLES = [
         'Manual salvos [F] / barrages [G] and radio-directed fire missions are not affected by either switch. UPGRADE [U] improves shells, reload and accuracy; tier 2 adds a second barrel firing alternately.'
       ] },
 
+    { id: 'def_mortar', cat: 'def', title: 'Towed Mortar', summary: 'A light field gun that has to be towed.',
+      body: [
+        'The M120 Heavy Towed Mortar (Motor Pool [O], needs the Armory) has no engine: it only moves when a Humvee or a supply truck tows it.',
+        { steps: [
+            'Select a Humvee or supply truck and press HITCH MORTAR [K], then click the mortar (or just right-click the mortar with the vehicle selected).',
+            'Drive anywhere — the mortar follows behind the vehicle. A vehicle towing a mortar cannot board a transport or a train.',
+            'UNHITCH [K] leaves the mortar where it stands. The crew needs 4 seconds to set it up before it can fire.'
+        ] },
+        'It has the howitzer\'s actions: BARRAGE LOOP [G] (or right-click the map), SINGLE SALVO [F], CEASE FIRE [C], HOLD FIRE, FRIENDLY FIRE [Y] and TACTICAL MAP [T]. It is weaker than a howitzer: lighter shells, a slower cycle and less accuracy. It reaches farther, though: about 21 tiles on its own, and radio-directed fire missions (MORTAR SALVO, MORTAR FIRE FOR EFFECT ×4) reach about 88 tiles.',
+        { tip: 'The farther it shoots, the less accurate it is: close in its bombs land within about a tile of the aim point, at the edge of its mission range they scatter almost three tiles. Use FIRE FOR EFFECT at long range.' },
+        'It carries only 30 bombs. Every round uses one; supply vehicles and the HQ refill them like any other ammunition. A towed mortar never fires.',
+        { tip: 'If the tow vehicle is destroyed, the mortar stays where it was and sets itself up.' }
+      ] },
+
     // ---------------------------------------------------------------- TACTICAL
     { id: 'tac_radio', cat: 'tac', title: 'Radios & the Tactical Map', summary: 'Observers, coordinates and fire missions.',
       body: [
@@ -166,7 +196,7 @@ const GUIDE_ARTICLES = [
         'The Tactical Map [Tab] shows HQ-relative coordinates, radio coverage, your fire-support assets and Operations Intelligence (sectors, survivors, mercenaries).',
         { h: 'Calling a fire mission' },
         { steps: [
-            'Open the Tactical Map [Tab] and select one or more batteries (or a Missile Silo).',
+            'Open the Tactical Map [Tab] and select one or more batteries (or a Missile Silo, or a towed mortar — its missions are limited to about 88 tiles).',
             'Choose the mission: SINGLE SALVO, FIRE FOR EFFECT or CRUISE MISSILE, and a pattern (CONVERGE, SATURATE, LINE, COLUMN, RING — hold R to rotate the shaped ones).',
             'Click coordinates inside radio coverage. The panel warns about friendly fire.',
             'Confirm. The marker shows the impacts as they land.'
@@ -176,7 +206,7 @@ const GUIDE_ARTICLES = [
     { id: 'tac_items', cat: 'tac', title: 'Special Items & the A-10 Flare', summary: 'Pick up, equip, store, deploy.',
       body: [
         'Special items are unique: right-click one with a unit to pick it up, then EQUIP / UNEQUIP / DROP / STORE IN HQ from the selection card. Infantry carry two size points.',
-        'A-10 Airstrike Flares call a gun run along a strip (hold R to rotate it). Each flare is reusable with its own 60-second cooldown.'
+        'The A-10 Airstrike Flare is now carried only by the HAVOC Commander (part of his kit): it calls a gun run along a strip (hold R to rotate it), reusable with a 60-second cooldown. For your own close air support build a Strike Aircraft at the Airbase.'
       ] },
 
     // ---------------------------------------------------------------- AIRCRAFT
@@ -189,6 +219,15 @@ const GUIDE_ARTICLES = [
         'Ground troops and vehicles without anti-air weapons are poor at hitting aircraft in flight — most of their rounds miss — and they shoot at ground targets first. Landed aircraft are hit normally.',
         { h: 'Radiation' },
         'An atomic detonation leaves a radiation zone for exactly 5 minutes. Until it ends it is marked on the battlefield, the minimap and the Tactical Map, and a warning at the bottom of the screen shows its grid and the time left (click it to look). Your troops and vehicles inside slowly lose health (☢ marker, RADIATION −n HP/s on the card, radio warnings) — move them out. Infected inside are enhanced while the zone lasts.'
+      ] },
+    { id: 'air_strikejet', cat: 'air', title: 'Strike Aircraft', summary: 'An A-10-style jet: gun runs and rocket strikes.',
+      body: [
+        'The Strike Aircraft (Airbase [F], needs the Armory) is a close-support jet modelled on the A-10 Warthog. It flies like the Bomber (never hovers, orbits when idle, lands at an Airbase) and NEVER fires on its own.',
+        { list: [
+            'GUN RUN [G]: click the centre of a strip (hold R to turn it). The jet lines up behind the strip and walks its nose cannon along it — everything inside is hit, your own troops included. No cooldown: it only needs ammunition (1200 rounds, 10 per impact point, about three full runs). Right-clicking an enemy flies a gun run through it.',
+            'ROCKET STRIKE [T]: click a zone; the jet turns onto it and fires 8 rockets into it. 80 rockets aboard = 10 strikes.'
+        ] },
+        'Shift queues attacks, STOP abandons the current one. An Airbase refuels, rearms and repairs it (paid). It cannot attack inside the SAM-defended New Jersey airspace.'
       ] },
     { id: 'air_chinook', cat: 'air', title: 'Track Layer Chinook', summary: 'The Supply Chinook can lay railroad from the air.',
       body: [

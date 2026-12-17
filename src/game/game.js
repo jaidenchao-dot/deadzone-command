@@ -116,6 +116,8 @@ class DeadzoneRTSGame {
         initSpritesRail();        // V14: track pieces, platforms, trains, signals, train gates & railway icons     // V13 (resource storage): Resource Storage Depot tiers, salvage drops, logistics & statistics icons
         initSpritesWorld();       // V14 (world update): broken walls, ruin overlays, base decor, survivor / merc fortifications, rooftop props
         initSpritesNJ();          // V14 (New Jersey Sector): oil-field / military terrain & decor, SAM sites & missiles, the Oil Rig
+        initSpritesArms();        // strike aircraft / towed mortar / rocket truck update: the A-10 Strike Aircraft, the towed mortar, wrecks & icons
+        initSpritesFab();         // Fabrication update: Center of Fabrication, Rad Protection Equipment item & icons (Hazmat suits: sprites-hd.js)
         this.bindEvents();
         this.applyVersionLabels();
         this.initPanelToggles();
@@ -574,6 +576,8 @@ class DeadzoneRTSGame {
         for (const e of this.entities) {
             if ((e.vx || e.vy) && e._physFrame !== this.frameStamp) this.coastEntity(e, dt);
         }
+        // Towed mortar: trailers follow their tow vehicles' final positions of this frame
+        this.updateTowing(dt);
 
         // Update 3: organized zombie wave groups (muster -> march -> assault)
         this.updateWaveGroups(dt);

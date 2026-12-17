@@ -89,6 +89,9 @@ defineGameMethods({
         parts.push(...this.resStatusParts(ent));
         parts.push(...this.trackLayerStatusParts(ent));   // V14 (track layer): rails aboard / job
         parts.push(...this.prisonerStatusParts(ent));     // V14 (prisoners): captives / pens
+        parts.push(...this.rocketTruckStatusParts(ent));   // rocket truck update: AUTO ATTACK state, FIRE SALVO progress
+        parts.push(...this.mortarStatusParts(ent));        // towed mortar: towed / setting up / mission / barrage (and the tow vehicle)
+        parts.push(...this.strikeJetStatusParts(ent));     // Strike Aircraft: gun run / rocket strike progress
         parts.push(...this.railStatusParts(ent));   // V14: train mode / destination / transfers / waiting reasons   // V13 (resource storage): storage / network / delivery / carry / truck cargo
         if (ent.infected) {
             parts.push(`<span style="color:#a6e22e">☣ INFECTED — TURNS IN ${Math.ceil(ent.infectionTimer)}s (MEDIC CAN CURE)</span>`);
@@ -127,11 +130,12 @@ defineGameMethods({
             if (z) parts.push(`<span class="xd" style="color:#d7ff6a">☢ INSIDE A RADIATION ZONE (${this.formatClock(z.t)} LEFT) — LOSING HEALTH, MOVE OUT OF THE ZONE</span>`);
             else if (this.inNjSector(ent.x, ent.y)) parts.push(`<span class="xd" style="color:#d7ff6a">☢ RADIOACTIVE TERRITORY (NEW JERSEY SECTOR) — SLOW HEALTH LOSS WHILE ON THE ISLAND; MEDICS AND MEDIC TENTS HEAL IT</span>`);   // V14 (New Jersey Sector)
         }
+        parts.push(...this.radProtectStatusParts(ent));   // Fabrication update: hazmat suit / installed Rad Protection Equipment
         // V11: radio operator status & item errands
         if ((ent.category === 'unit' || ent.category === 'vehicle') && this.hasRadioEquipped(ent)) parts.push('<span class="cmp" style="color:#7ee787">📻 RADIO OPERATOR</span>', `<span class="xd" style="color:#7ee787">📻 RADIO OPERATOR — OBSERVES ${Math.round(this.entityVision(ent))} PX (${Math.round(this.entityVision(ent) / TILE_SIZE)} TILES) FOR FIRE MISSIONS</span>`);
         if (ent.state === 'pickup') parts.push('<span style="color:#d2a8ff">🎒 MOVING TO PICK UP AN ITEM</span>');
         if (ent.state === 'storeitem') parts.push('<span style="color:#d2a8ff">🏭 DELIVERING AN ITEM TO HQ</span>');
-        if (ent.state === 'install') { const v = this.getEntityById(ent.targetId); parts.push(`<span style="color:#79c0ff">🔧 INSTALLING A RADIO ON ${v ? v.name.toUpperCase() : 'A VEHICLE'}</span>`); }
+        if (ent.state === 'install') { const v = this.getEntityById(ent.targetId), ir = this.getItem(ent.installItemId), idf = this.itemDef(ir); parts.push(`<span style="color:#79c0ff">🔧 INSTALLING ${idf ? 'THE ' + idf.name.toUpperCase() : 'A RADIO'} ON ${v ? v.name.toUpperCase() : 'A VEHICLE'}</span>`); }
         if (ent.orders && ent.orders.length) parts.push(`<span style="color:#56d4dd">⏭ ${ent.orders.length} QUEUED ORDER${ent.orders.length > 1 ? 'S' : ''}</span>`);
         if (ent.onWall) parts.push('<span class="cmp" style="color:#d4bc90">🧱 ON WALL</span>', '<span class="xd" style="color:#d4bc90">🧱 ON WALL — ELEVATED (+15% RANGE, FIRES OVER WALLS)</span>');
         if (ent.state === 'build' && ent.targetId) {
@@ -154,7 +158,7 @@ defineGameMethods({
             const occ = this.validateWallOccupants(ent);
             parts.push(`<span class="xd" style="color:#d4bc90">🧱 POSITIONS ON TOP: ${occ}/${WALL_SLOTS}${ent.mountedTurret ? ' · TURRET MOUNTED' : ''} — RIGHT-CLICK WITH INFANTRY TO MAN IT</span>`);
         }
-        if (ent.canFly && PLANE_TYPES.has(ent.type)) parts.push(`<span style="color:#a5d6ff">✈ ${ent.state === 'attack' ? (ent.run === 'out' ? 'EGRESS — TURNING FOR ANOTHER PASS' : 'BOMBING RUN INBOUND') : (ent.state === 'move' ? 'EN ROUTE' : 'HOLDING PATTERN')} · ${Math.round(ent._fs || 0)} px/s</span>`);
+        if (ent.canFly && PLANE_TYPES.has(ent.type)) parts.push(`<span style="color:#a5d6ff">✈ ${ent.strike ? 'ATTACK RUN' : ent.state === 'attack' ? (ent.run === 'out' ? 'EGRESS — TURNING FOR ANOTHER PASS' : 'BOMBING RUN INBOUND') : (ent.state === 'move' ? 'EN ROUTE' : 'HOLDING PATTERN')} · ${Math.round(ent._fs || 0)} px/s</span>`);
         if (ent.fuelMax) {
             const fp = ent.fuel / ent.fuelMax;
             parts.push(`<span style="color:${fp <= 0 ? '#f85149' : (fp < 0.25 ? '#ffa657' : '#79c0ff')}">⛽ FUEL: ${Math.ceil(ent.fuel)}/${ent.fuelMax}${ent.fuel <= 0 ? (ent.isAir ? '' : ' — IMMOBILIZED') : ''}</span>`);
@@ -210,7 +214,8 @@ defineGameMethods({
         const inv = document.getElementById('supply-inv');
         if (inv) {
             if (ent.supply) {
-                const ih = AMMO_ORDER.map(t => `<span class="inv-chip${ent.inventory[t] > 0 ? '' : ' empty'}" title="${AMMO_DEFS[t].name}">${AMMO_DEFS[t].short} ${Math.floor(ent.inventory[t])}</span>`).join('');
+                // (aircraft-only munitions that supply vehicles never carry — 30mm / Hydra — are left out unless some are aboard)
+                const ih = AMMO_ORDER.filter(t => (SUPPLY_PLAN[t] || 0) > 0 || (ent.inventory[t] || 0) > 0).map(t => `<span class="inv-chip${ent.inventory[t] > 0 ? '' : ' empty'}" title="${AMMO_DEFS[t].name}">${AMMO_DEFS[t].short} ${Math.floor(ent.inventory[t] || 0)}</span>`).join('');
                 if (inv.innerHTML !== ih) inv.innerHTML = ih;
                 inv.style.display = 'flex';
             } else if (inv.style.display !== 'none') {
@@ -414,7 +419,8 @@ defineGameMethods({
                 document.getElementById('sel-stats').innerHTML =
                     `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
                     (ent.unarmed || ent.supply ? '' : `<span class="xd">DMG: ${ent.damage}</span>`) +
-                    (ent.capacity > 0 || !ent.supply ? `<span style="color:#f2cc60">${capText}</span>` : '') +
+                    ((ent.capacity > 0 || !ent.supply) && !(ent.capacity <= 0 && (ent.type === 'mortar' || ent.type === 'strikejet')) ? `<span style="color:#f2cc60">${capText}</span>` : '') +   // towed mortar / Strike Aircraft: no crew line
+                    (this.isPlayerHumvee(ent) ? this.humveeCardHtml(ent) : '') +   // Humvee crew update: gunner & combat mode
                     `<span id="sel-live"></span>`;
                 document.getElementById('sel-desc').textContent = VEHICLE_DEFS[ent.type].desc + (ent.abandoned ? '' : '');
                 this.refreshLiveStatus();
@@ -425,10 +431,11 @@ defineGameMethods({
                     ent.passengers.forEach((p, idx) => {
                         const chip = document.createElement('span');
                         chip.className = 'pax-chip';
-                        chip.textContent = p.category === 'vehicle'
+                        const seat = this.humveeSeatTag(ent, p);   // Humvee crew update: MG = roof gunner, TR / BL / BR = window
+                        chip.textContent = (seat ? `[${seat}] ` : '') + (p.category === 'vehicle'
                             ? `🚙 ${(VEHICLE_DEFS[p.type] && VEHICLE_DEFS[p.type].shortLabel) || p.type.toUpperCase()} (${this.passengerSlots(p)}) ×`
-                            : `${p.infected ? '☣' : ''}${(UNIT_DEFS[p.type] && UNIT_DEFS[p.type].shortLabel) || p.type.toUpperCase()} ×`;
-                        chip.title = `Click to disembark ${p.name}`;
+                            : `${p.infected ? '☣' : ''}${(UNIT_DEFS[p.type] && UNIT_DEFS[p.type].shortLabel) || p.type.toUpperCase()} ×`);
+                        chip.title = `Click to disembark ${p.name}` + (seat === 'MG' ? ' (roof .50 cal gunner)' : (seat ? ' (window gunner)' : ''));
                         chip.addEventListener('click', () => this.unloadSinglePassenger(ent, idx));
                         paxBay.appendChild(chip);
                     });
@@ -493,6 +500,7 @@ defineGameMethods({
                         (ent.type === 'watchtower' ? `<span class="xd" style="color:#79c0ff">👁 SIGHT RANGE: ${ent.vision} px</span>` : '') +
                         (ent.type === 'wall' ? this.tierChip(ent.tier || 0, WALL_UPGRADES.length) + `<span class="xd" style="color:#d4bc90">🧱 TIER ${ent.tier || 0}/${WALL_UPGRADES.length}${(ent.tier || 0) >= WALL_UPGRADES.length ? ' — ARMOURED PLATING' : ` — UPGRADE [U]: ${WALL_UPGRADES[ent.tier || 0].name.toUpperCase()} (MAX HP x2)`}</span>` : '') +   // V11.2
                         (ent.type === 'armory' ? `<span style="color:#7ee787">🔬 TECHNOLOGY: ${this.techProgress().done}/${this.techProgress().total} RESEARCHED — OPEN THE TECHNOLOGY TREE [T]</span>` : '') +   // V11.4
+                        (ent.type === 'fabrication' ? this.fabCardHtml(ent) : '') +   // Fabrication update
                         (ms ? this.tierChip(ms.tier, MEDIC_TENT_UPGRADES.length, `${ms.slots} BEDS · TREATING ${(ent.healTargetIds || []).length}`) + `<span class="xd" style="color:#ff7b72">✚ TIER ${ms.tier}/${MEDIC_TENT_UPGRADES.length} · ${ms.slots} BEDS AT ${ms.rate} HP/s · TREATING ${(ent.healTargetIds || []).length}${ms.tier < MEDIC_TENT_UPGRADES.length ? ` · UPGRADE [U]: ${MEDIC_TENT_UPGRADES[ms.tier].name.toUpperCase()} (${MEDIC_TENT_UPGRADES[ms.tier].slots} BEDS, ${MEDIC_TENT_UPGRADES[ms.tier].rate} HP/s)` : ''}</span>` : '') +   // V11.3
                         (ent.type === 'housing' ? this.tierChip(ent.tier || 0, HOUSING_UPGRADES.length, `+${this.housingPopBonus(ent)} POP`) + `<span class="xd" style="color:#7ee787">👥 +${this.housingPopBonus(ent)} COMMAND POP · TIER ${ent.tier || 0}/${HOUSING_UPGRADES.length}${(ent.tier || 0) < HOUSING_UPGRADES.length ? ` · UPGRADE [U]: ${HOUSING_UPGRADES[ent.tier || 0].name.toUpperCase()} (+${HOUSING_UPGRADES[ent.tier || 0].pop})` : ''}</span>` : '') +   // V11.3
                         (ent.type === 'turret' ? (() => {   // V11.7: specialization (or the choice still open)
@@ -503,22 +511,21 @@ defineGameMethods({
                         `<span id="sel-live"></span>`;
                     document.getElementById('sel-desc').textContent = (this.turretSpec(ent) || BUILDING_DEFS[ent.type]).desc;
                     this.refreshLiveStatus();
-                    if (ent.type === 'hq') this.renderItemPanel(ent);   // V11: Special Items Storage
+                    if (ent.type === 'hq' || ent.type === 'fabrication') this.renderItemPanel(ent);   // V11: Special Items Storage (Fabrication update: + the workshop's own storage)
                 }
 
                 if (ent.queue && ent.queue.length > 0) {
                     qCont.style.display = 'flex';
                     const item = ent.queue[0];
-                    const itemName = item.isBattalion ? BATTALION_DEFS[item.unitType].name :
-                                     (item.isVehicle ? VEHICLE_DEFS[item.unitType].name : UNIT_DEFS[item.unitType].name);
-                    document.getElementById('queue-label').textContent = `BUILDING ${itemName.toUpperCase()}`;
+                    const itemDef = this.queueDefOf(item), itemName = itemDef ? itemDef.name : item.unitType;
+                    document.getElementById('queue-label').textContent = `${item.isCraft ? 'FABRICATING' : 'BUILDING'} ${itemName.toUpperCase()}`;   // Fabrication update
                     document.getElementById('queue-progress-fill').style.width = `${(item.progress / item.totalTime) * 100}%`;
                     document.getElementById('queue-count').textContent = `x${ent.queue.length}`;
                     // V11.2: one chip per pending order, each with a cancel button (refunds that order's cost)
                     if (qList) {
                         qList.style.display = 'flex';
                         ent.queue.forEach((q, i) => {
-                            const d = q.isBattalion ? BATTALION_DEFS[q.unitType] : (q.isVehicle ? VEHICLE_DEFS[q.unitType] : UNIT_DEFS[q.unitType]);
+                            const d = this.queueDefOf(q);
                             const chip = document.createElement('span');
                             chip.className = 'q-chip' + (i === 0 ? ' first' : '');
                             chip.title = `${d ? d.name : q.unitType}${i === 0 ? ' — in production' : ' — waiting'} · cancel refunds ${d ? d.scrap : 0} Scrap${d && d.fuel ? ` + ${d.fuel} Fuel` : ''}`;

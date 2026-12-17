@@ -150,7 +150,8 @@ defineGameMethods({
                     if (def) {
                         // Update 10 health rebalance — scale the stored HP to the new maximum
                         const hpMult = this.upgrades && this.upgrades.armor && e.faction === 'player' ? 1.25 : 1.0;
-                        const newMax = Math.round(def.hp * hpMult);
+                        const winMult = e.type === 'humvee' && e.windowsDown ? HUMVEE_CREW.downHpMult : 1;   // Humvee crew update: windows down = less armour
+                        const newMax = Math.round(def.hp * hpMult * winMult);
                         if (e.maxHp && e.maxHp !== newMax && e.maxHp > 0) { e.hp = Math.round(Math.max(1, e.hp) * newMax / e.maxHp); e.maxHp = newMax; }
                         if (def.turret && (e.turretAngle === undefined || e.turretAngle === null)) e.turretAngle = e.angle || 0;
                         if (e.supply) {
@@ -168,6 +169,19 @@ defineGameMethods({
                             if (!Array.isArray(e.pending)) e.pending = [];
                         }
                         if (e.canFly && PLANE_TYPES.has(e.type) && e.bank === undefined) e.bank = 0;
+                        if (e.supply && e.inventory) for (const t of AMMO_ORDER) if (typeof e.inventory[t] !== 'number') e.inventory[t] = 0;   // new munition types (mortar bombs, 30mm, Hydra) start empty
+                        // Rocket truck update: range x2 and racks x2 — an older truck gets the new range and rack size; the
+                        // extra racks start EMPTY (rockets are never handed out for free)
+                        if (e.type === 'rockettruck' && e.faction === 'player') {
+                            e.range = def.range;
+                            e.vision = def.vision;   // vision halved (360 -> 180) in the follow-up fix; the attack range is unchanged
+                            const mx = Math.round(LOADOUTS.rockettruck.ammo.rockets * (this.diffMult ? this.diffMult('ammo') : 1));
+                            if (e.ammoMax && typeof e.ammoMax.rockets === 'number' && e.ammoMax.rockets < mx) e.ammoMax.rockets = mx;
+                        }
+                        // towed mortar: a tow link to something that is gone is dropped (it sets up where it stands)
+                        if (e.type === 'mortar' && e.towedBy && !byId.has(e.towedBy)) { e.towedBy = null; e.deployT = 0; }
+                        if (e.type === 'mortar' && e.category === 'vehicle') e.range = VEHICLE_DEFS.mortar.range;   // mortar range fix: saves from before the doubling
+                        if (e.towId && !byId.has(e.towId)) e.towId = null;
                     }
                 }
                 if (e.faction === 'player') this.initMagazine(e);

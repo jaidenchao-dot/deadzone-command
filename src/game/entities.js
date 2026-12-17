@@ -55,7 +55,8 @@ defineGameMethods({
         return u;
     },
 
-    createVehicle(type, x, y) {
+    // Humvee crew update: `opts.noCrew` = without the built-in crew member (abandoned / wrecked hulls)
+    createVehicle(type, x, y, opts = null) {
         const def = VEHICLE_DEFS[type];
         const hpMult = this.upgrades.armor ? 1.25 : 1.0;
         const dmgMult = this.upgrades.ballistics ? 1.25 : 1.0;
@@ -108,7 +109,9 @@ defineGameMethods({
         this.initLogistics(v);
         this.initMagazine(v);
         if (type === 'bomber') this.initBomber(v, true);   // V13: payload (Default, factory load), altitude 5,000m, Auto Drop
+        if (type === 'humvee') v.windowsDown = false;      // Humvee crew update: COMBAT MODE off (windows up = full armour)
         this.entities.push(v);
+        if (def.crew && !(opts && opts.noCrew)) this.crewNewVehicle(v);   // Humvee crew update: one soldier aboard (the roof gunner)
         return v;
     },
 
@@ -245,7 +248,7 @@ defineGameMethods({
     },
 
     createAbandonedVehicle(type, x, y, angle) {
-        const v = this.createVehicle(type, x, y);
+        const v = this.createVehicle(type, x, y, { noCrew: true });
         v.faction = 'neutral';
         v.abandoned = true;
         v.angle = angle;

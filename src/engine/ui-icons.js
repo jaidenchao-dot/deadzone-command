@@ -174,6 +174,9 @@ const UI_ICON_DEFS = {
     // V14: Allow Friendly Fire (artillery) — OFF = friendlies protected (helmet + check), ON = risk accepted (helmet + red X, blast)
     guidebook: { cat: 'system', draw: P => { P.r(1, 2, 14, 12, 'T'); P.r(2, 1, 6, 12, 'w'); P.r(8, 1, 6, 12, 'w'); P.r(7, 1, 2, 13, 's'); P.r(3, 3, 3, 1, 's'); P.r(3, 5, 4, 1, 's'); P.r(3, 7, 3, 1, 's'); P.r(10, 3, 3, 1, 's'); P.r(9, 5, 4, 1, 's'); P.r(10, 7, 3, 1, 's'); P.r(11, 9, 2, 6, 'r'); P.r(11, 14, 1, 1, 'R'); } },   // V14 (guidebook)
     ff_off: { cat: 'support', draw: P => { P.g(UIP.shell, 1, 1); P.g(UIP.helmet, 8, 2); P.badge('check', 8, 10); } },
+    // Humvee crew update: COMBAT MODE — a side window, glazed (up) / lowered with a rifle out (down)
+    win_up: { cat: 'vehicle', draw: P => { P.r(0, 2, 14, 11, 'O'); P.r(1, 3, 12, 9, 'S'); P.r(2, 4, 10, 7, 'C'); P.r(2, 4, 10, 3, 'c'); P.r(3, 5, 1, 3, 'w'); P.r(5, 5, 1, 1, 'w'); P.badge('up', 9, 9); } },
+    win_down: { cat: 'combat', draw: P => { P.r(0, 2, 14, 11, 'O'); P.r(1, 3, 12, 9, 'S'); P.r(2, 4, 10, 7, 'k'); P.r(2, 9, 10, 2, 'c'); P.g(UIP.helmet.slice(0, 4), 3, 5); P.r(6, 6, 10, 2, 'x'); P.r(7, 6, 9, 1, 's'); P.p(15, 5, 'f'); P.badge('down', 0, 9); } },
     ff_on: { cat: 'danger', draw: P => { P.g(UIP.shell, 1, 1); P.g(UIP.helmet, 8, 2); P.r(6, 0, 1, 1, 'f'); P.r(7, 1, 1, 1, 'f'); P.r(13, 0, 1, 1, 'f'); P.badge('x', 9, 10); } },
     converge: { cat: 'tactical', draw: P => { P.ring(7.5, 7.5, 7, 'f'); P.ring(7.5, 7.5, 4, 'f'); P.r(7, 7, 2, 2, 'r'); } },
     saturate: { cat: 'tactical', draw: P => { [[7, 7], [7, 1], [7, 13], [2, 4], [12, 4], [2, 10], [12, 10]].forEach(([x, y]) => { P.r(x, y, 2, 2, 'f'); P.p(x, y, 'y'); }); } },

@@ -223,12 +223,20 @@ const AMMO_DEFS = {
     bombs:      { name: '500lb Bombs',            short: 'BOMBS',   weight: 25,   scrap: 30,    fuel: 14 },
     flame:      { name: 'Napalm Fuel Gel',        short: 'NAPALM',  weight: 0.5,  scrap: 0.15,  fuel: 0.3 },
     food:       { name: 'Field Rations',          short: 'RATIONS', weight: 0.5,  scrap: 0.3,   fuel: 0 },
-    fuel:       { name: 'Vehicle Fuel (JP-8)',    short: 'FUEL',    weight: 0.2,  scrap: 0,     fuel: 0.25 }
+    fuel:       { name: 'Vehicle Fuel (JP-8)',    short: 'FUEL',    weight: 0.2,  scrap: 0,     fuel: 0.25 },
+    // Towed weapons / strike aircraft update: the towed mortar's bombs (carried by supply vehicles) and the strike jet's
+    // 30mm belt and 70mm rockets (Airbase only — their supply-plan share is 0, like the Bomber's bombs at an Airbase)
+    mortar:     { name: '120mm Mortar Bombs',     short: '120MORT', weight: 1.2,  scrap: 3,     fuel: 0.8 },
+    gau8:       { name: '30mm GAU-8 Rounds',      short: '30MM',    weight: 0.2,  scrap: 0.12,  fuel: 0.02 },
+    hydra:      { name: '70mm Hydra Rockets',     short: 'HYDRA',   weight: 1.5,  scrap: 6,     fuel: 2 }
 };
 const AMMO_ORDER = Object.keys(AMMO_DEFS);
 // Standard supply-vehicle loadout: share of cargo capacity (by weight) used when refilling at the Command Center
 const SUPPLY_PLAN = { pistol: 0.02, rifle: 0.08, shotgun: 0.04, sniper: 0.03, mg: 0.06, hmg: 0.06, autocannon: 0.07,
-                      tankshell: 0.08, rockets: 0.08, missiles: 0.07, bombs: 0.07, flame: 0.06, food: 0.14, fuel: 0.14 };
+                      tankshell: 0.08, rockets: 0.08, missiles: 0.07, bombs: 0.02, flame: 0.06, food: 0.14, fuel: 0.14,
+                      // towed weapons update: 0.05 of the old bombs share (a truck could never hand bombs to anyone) now
+                      // carries mortar bombs (~31 on a standard truck); the strike jet's ammunition comes from Airbases only
+                      mortar: 0.05, gau8: 0, hydra: 0 };
 const RATION_FOOD = 20;           // food points restored per ration
 const HUNGER_DRAIN = 100 / 420;   // full -> empty in ~7 minutes (standard)
 const STARVE_DEATH_TIME = 60;     // seconds at zero food before death
@@ -256,7 +264,9 @@ const LOADOUTS = {
     blackhawk:    { primary: 'mg',         ammo: { mg: 2400 } },
     abrams:       { primary: 'tankshell',  ammo: { tankshell: 40, mg: 1000 },
                     secondary: { weapon: 'lmg', ammoType: 'mg', name: 'Coaxial M240 MG', range: 210, damage: 9, fireRate: 0.12, splash: 0 } },
-    rockettruck:  { primary: 'rockets',    ammo: { rockets: 36 } },
+    rockettruck:  { primary: 'rockets',    ammo: { rockets: 72 } },   // rocket truck update: 36 -> 72 (x2)
+    mortar:       { primary: 'mortar',     ammo: { mortar: 30 } },    // towed weapons update: 30 bombs, one per shot
+    strikejet:    { primary: 'gau8',       ammo: { gau8: 1200, hydra: 80 } },   // strike aircraft update: 30mm belt + 80 rockets
     flameapc:     { primary: 'flame',      ammo: { flame: 260 } },
     apache:       { primary: 'missiles',   ammo: { missiles: 16, autocannon: 600 },
                     secondary: { weapon: 'autocannon', ammoType: 'autocannon', name: 'M230 30mm Chain Gun', range: 250, damage: 14, fireRate: 0.2, splash: 10 } },
@@ -395,6 +405,7 @@ const FUEL_SPECS = {
     bradley: { max: 320, burn: 1.0 }, abrams: { max: 450, burn: 1.6 }, rockettruck: { max: 280, burn: 0.9 },
     flameapc: { max: 260, burn: 1.0 },
     blackhawk: { max: 240, burn: 0.8, air: true }, apache: { max: 220, burn: 0.9, air: true }, bomber: { max: 300, burn: 1.1, air: true },
+    strikejet: { max: 280, burn: 1.0, air: true },   // strike aircraft update
     chinook_transport: { max: 280, burn: 0.95, air: true }   // Update 10.1 fix: the transport is NOT fuel-exempt
 };
 const GROUND_IDLE_BURN = 0.01;

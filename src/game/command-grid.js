@@ -43,7 +43,8 @@ defineGameMethods({
         }
 
         // Update 10: Auto Pursue toggle & Strict Targeting for every armed mobile selection
-        const armedMobile = selected.filter(e => e.faction === 'player' && (e.category === 'unit' || e.category === 'vehicle') && !e.unarmed);
+        // (the towed mortar and the Strike Aircraft never pursue or hold a strict target: they fire on orders / fire missions)
+        const armedMobile = selected.filter(e => e.faction === 'player' && (e.category === 'unit' || e.category === 'vehicle') && !e.unarmed && e.type !== 'mortar' && e.type !== 'strikejet');
         if (armedMobile.length > 0) {
             const allOn = armedMobile.every(u => u.autoPursue);
             const mixed = !allOn && armedMobile.some(u => u.autoPursue);
@@ -201,10 +202,12 @@ defineGameMethods({
             const installer = selected.find(e => e.faction === 'player' && e.type === 'mechanic' && (e.itemIds || []).some(id => { const r = this.getItem(id); return r && this.itemDef(r).installable; }));
             if (installer) {
                 const rid = installer.itemIds.find(id => { const r = this.getItem(id); return r && this.itemDef(r).installable; });
+                const idf = this.itemDef(this.getItem(rid));   // Fabrication update: the label / text follow the item (Radio, Rad Protection …)
+                const isRadio = !idf || !idf.installLabel;
                 place(7, {
-                    icon: 'install_radio', label: 'INSTALL RADIO', hotkey: 'B',
-                    title: 'Install the Radio on a vehicle or aircraft', cost: 'Then click a friendly vehicle / aircraft',
-                    desc: 'The mechanic walks to the chosen vehicle or aircraft and mounts the radio it carries. An installed radio is always on: the vehicle becomes a radio operator with its own (larger) view range. Shift-click queues it.',
+                    icon: isRadio ? 'install_radio' : (idf.installIcon || 'install_radio'), label: isRadio ? 'INSTALL RADIO' : idf.installLabel, hotkey: 'B',
+                    title: isRadio ? 'Install the Radio on a vehicle or aircraft' : `Install the ${idf.name}`, cost: isRadio ? 'Then click a friendly vehicle / aircraft' : `Then click a friendly ${(idf.installTargets || 'vehicle or aircraft').toLowerCase()}`,
+                    desc: isRadio ? 'The mechanic walks to the chosen vehicle or aircraft and mounts the radio it carries. An installed radio is always on: the vehicle becomes a radio operator with its own (larger) view range. Shift-click queues it.' : idf.installDesc,
                     active: this.targetingMode === 'installitem',
                     action: () => this.startInstallTargeting(installer, rid)
                 });
@@ -322,6 +325,25 @@ defineGameMethods({
                 };
             }
 
+            // Humvee crew update: COMBAT MODE — windows up (full armour, default) / down (window gunners fire)
+            const selHumvees = selected.filter(e => this.isPlayerHumvee(e));
+            if (selHumvees.length > 0) {
+                const allDown = selHumvees.every(v => v.windowsDown);
+                const mixedW = !allDown && selHumvees.some(v => v.windowsDown);
+                place(10, {
+                    icon: allDown ? 'win_down' : 'win_up', cat: allDown ? 'combat' : 'vehicle',
+                    label: allDown ? 'WINDOWS DOWN' : (mixedW ? 'WINDOWS MIXED' : 'WINDOWS UP'), hotkey: 'G',
+                    title: allDown ? 'Combat Mode ON — raise the windows' : 'Combat Mode OFF — lower the windows',
+                    cost: () => {
+                        const n = selHumvees.reduce((a, v) => a + this.humveeCrew(v).windows.filter(Boolean).length, 0);
+                        return allDown ? `Window gunners firing: ${n} · armour −${Math.round((1 - HUMVEE_CREW.downHpMult) * 100)}%` : `Full armour · ${n} window gunner(s) holding fire`;
+                    },
+                    desc: `WINDOWS UP (default): full armour, the soldiers inside cannot shoot out. WINDOWS DOWN (combat mode): soldiers 2–4 aboard fire from the top-right, bottom-left and bottom-right windows — each with its own weapon and ammunition, at enemies on its side of the Humvee — but the Humvee has ${Math.round((1 - HUMVEE_CREW.downHpMult) * 100)}% less max HP (damage proportion kept). The first soldier aboard always mans the roof .50 cal; with nobody aboard the .50 cal is silent.`,
+                    active: allDown,
+                    action: () => this.toggleHumveeWindows(selHumvees)
+                });
+            }
+
             // Update 4: damaged vehicles selected -> call a mechanic to them
             const selDamagedVeh = selected.filter(e => this.isRepairable(e) && e.category === 'vehicle');
             if (selDamagedVeh.length > 0) {
@@ -371,14 +393,14 @@ defineGameMethods({
             });
             // Update 10: + Watchtower; every building is placed as a blueprint the engineer walks to and builds (Shift = queue sites)
             // V11.3: + Barracks Housing (the 16th command — the grid grows a sixth column for it)
-            const bldTypes = ['collector', 'barracks', 'battalionhq', 'motorpool', 'armory', 'artillery', 'silo', 'turret', 'wall', 'gate', 'watchtower', 'housing', 'storage'];
-            const slotOrder = [4, 5, 6, 7, 8, 9, 10, 11, 2, 3, 12, 15, 16];   // V13 (resource storage): + Resource Storage Depot
+            const bldTypes = ['collector', 'barracks', 'battalionhq', 'motorpool', 'armory', 'artillery', 'silo', 'turret', 'wall', 'gate', 'watchtower', 'housing', 'storage', 'fabrication'];
+            const slotOrder = [4, 5, 6, 7, 8, 9, 10, 11, 2, 3, 12, 15, 16, 18];   // V13 (resource storage): + Resource Storage Depot; Fabrication update: + Center of Fabrication
             bldTypes.forEach((bType, idx) => {
                 const def = BUILDING_DEFS[bType];
                 const locked = (def.requiresArmory && !hasArmory) || (def.requiresBarracks && !hasBarracks);
                 const labels = {
                     collector: 'COLLECTOR', barracks: 'BARRACKS', battalionhq: 'BATTALION HQ', motorpool: 'MOTORPOOL', armory: 'ARMORY',
-                    artillery: 'ARTILLERY', silo: 'MISSILE SILO', turret: 'TURRET', wall: 'WALL (DRAG)', gate: 'GATE (DRAG)', watchtower: 'WATCHTOWER', housing: 'HOUSING (+14 POP)', storage: 'STORAGE DEPOT'
+                    artillery: 'ARTILLERY', silo: 'MISSILE SILO', turret: 'TURRET', wall: 'WALL (DRAG)', gate: 'GATE (DRAG)', watchtower: 'WATCHTOWER', housing: 'HOUSING (+14 POP)', storage: 'STORAGE DEPOT', fabrication: 'FABRICATION'
                 };
                 place(slotOrder[idx], {
                     icon: 'b_' + bType,   // V11.6: pixel-art icon key (ui-icons.js)
@@ -482,7 +504,7 @@ defineGameMethods({
                     };
                 }
             } else if (sharedBldType === 'battalionhq') {
-                const batKeys = ['platoon_rifle', 'platoon_breacher', 'platoon_recon', 'platoon_company', 'havoc_battalion'];   // V13: + HAVOC
+                const batKeys = ['platoon_rifle', 'platoon_breacher', 'platoon_recon', 'platoon_company', 'havoc_battalion', 'hazmat_squad'];   // V13: + HAVOC; Fabrication update: + Hazmat Squad
                 batKeys.forEach((bKey, idx) => {
                     const def = BATTALION_DEFS[bKey];
                     const havocLocked = !!def.requiresHavoc && this.havocLocked();   // V13: Project HAVOC research
@@ -519,13 +541,13 @@ defineGameMethods({
                 });
             } else if (sharedBldType === 'motorpool') {
                 // Update 5: aircraft are now built at the Airbase; supply trucks join the Motor Pool line-up
-                const vehKeys = ['humvee', 'mrap', 'stryker', 'bradley', 'abrams', 'rockettruck', 'flameapc', 'supplytruck', 'heavysupply', 'trackedsupply'];
+                const vehKeys = ['humvee', 'mrap', 'stryker', 'bradley', 'abrams', 'rockettruck', 'flameapc', 'supplytruck', 'heavysupply', 'trackedsupply', 'mortar'];
                 vehKeys.forEach((vKey, idx) => {
                     const def = VEHICLE_DEFS[vKey];
                     const locked = def.requiresArmory && !hasArmory;
                     slots[idx] = {
                         icon: 'v_' + vKey,
-                        label: `${def.shortLabel || vKey.toUpperCase()} [${def.capacity}]`,
+                        label: def.towed ? (def.shortLabel || vKey.toUpperCase()) : `${def.shortLabel || vKey.toUpperCase()} [${def.capacity}]`,
                         hotkey: def.hotkey,
                         title: `Build ${def.name} (Cap: ${def.capacity})${countBadge}` + (locked ? ' [LOCKED]' : ''),
                         cost: `${def.scrap} Scrap, ${def.fuel} Fuel | ${def.pop} Pop`,
@@ -570,7 +592,20 @@ defineGameMethods({
                         action: () => this.deployStoredAircraft(ab, true, i)
                     } : { icon: 'runway_empty', label: `RUNWAY ${i + 1}`, title: `Runway bay ${i + 1} (empty)`, cost: 'Empty', desc: 'Right-click this Airbase with a plane selected to land & park it here. Planes can only land at an Airbase runway.', disabled: true };
                 }
+                // Strike Aircraft (A-10 type): built here like the other aircraft
+                {
+                    const def = VEHICLE_DEFS.strikejet, locked = def.requiresArmory && !hasArmory;
+                    place(12, {
+                        icon: 'v_strikejet', label: def.shortLabel, hotkey: def.hotkey,
+                        title: `Build ${def.name}${countBadge}` + (locked ? ' [LOCKED]' : ''),
+                        cost: `${def.scrap} Scrap, ${def.fuel} Fuel | ${def.pop} Pop · ${def.buildTime}s`,
+                        desc: locked ? 'Requires Armory & Tech Lab [Y].' : this.popLimitNote(def.pop) + def.desc,
+                        disabled: locked || !this.canAffordAny(selectedPlayerBlds, def.scrap, def.fuel) || this.popUsed + def.pop > this.popMax,
+                        action: () => this.queueAcrossSelectedBuildings(selectedPlayerBlds, 'strikejet', 'vehicle')
+                    });
+                }
                 this.airbasePayloadSlots(ab, place);   // V13: MANAGE BOMBER PAYLOAD per parked Bomber
+                this.airbaseInstallSlot(ab, place);    // Fabrication update: install a special item from HQ storage on an aircraft here
                 this.bindPayloadModal();
             } else if (sharedBldType === 'artillery') {
                 const autoTiles = Math.round(this.artilleryAutoRange() / TILE_SIZE);
@@ -735,6 +770,8 @@ defineGameMethods({
                     disabled: maxed || !!singleBld.matJob || !this.canPayAnywhere(upgScrap, upgFuel),
                     action: () => this.upgradeCollector(singleBld)
                 };
+            } else if (sharedBldType === 'fabrication') {
+                this.fabCommandSlots(selectedPlayerBlds, place);   // Fabrication update: recipes + DEPLOY ITEM
             } else if (sharedBldType === 'armory') {
                 // V11.4: the Armory's research moved into the Technology Tree screen (tech-tree.js) — every upgrade that
                 // used to be a button here is a node there, with the same cost, effect and completion state
@@ -818,6 +855,9 @@ defineGameMethods({
 
         // V13: HAVOC Marines (stimulant, remove equipment, Obliteration) and soldiers carrying a HAVOC box (equip) —
         // placed last so they always take free slots and never displace an existing command
+        if (hasMobile) this.rocketTruckCommandSlots(selected, place);   // Rocket truck update: AUTO ATTACK [N] / FIRE SALVO [F]
+        if (hasMobile) this.mortarCommandSlots(selected, place, slots);         // Towed mortar: fire control on the piece, HITCH / UNHITCH on tow vehicles
+        if (hasMobile) this.strikeJetCommandSlots(selected, place);      // Strike Aircraft: GUN RUN [G] / ROCKET STRIKE [T]
         if (hasMobile) this.bomberCommandSlots(selected, place);   // V13: altitude / Auto Drop / Drop Bomb / Target Location
         if (hasMobile) this.havocCommandSlots(selected, place);
         this.railCommandSlots(selected, place);   // V14: trains, stations, signals

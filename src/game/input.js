@@ -178,6 +178,7 @@ defineGameMethods({
                     this.zoneDrag = null;
                     this._airstrikeAngle = null; if (this.rot) this.rot.held = false;   // V11.2
                     this._bombUnitIds = null; this._carpetAngle = null;                 // V13
+                    this._rsUnitIds = null; this._mortarIds = null; this._hitchIds = null; this._jetIds = null; this._jetAngle = null;   // rocket truck / mortar / Strike Aircraft
                     this.showRadio('TARGETING CANCELLED.');
                     this.updateCommandGrid();
                     return;
@@ -381,6 +382,7 @@ defineGameMethods({
                 this.zoneDrag = null;
                 this.formPreview = null; this._formCache = null; this._airstrikeAngle = null; if (this.rot) this.rot.held = false;   // V11.2
                 this._bombUnitIds = null; this._carpetAngle = null;   // V13: Bomber targeting
+                this._rsUnitIds = null; this._mortarIds = null; this._hitchIds = null; this._jetIds = null; this._jetAngle = null;
                 this.updateRotateButtonUI();
                 this.updateCommandGrid();
             } else if (e.code === 'KeyJ' && !e.ctrlKey && !e.metaKey && !e.altKey) {

@@ -388,8 +388,11 @@ defineGameMethods({
 
     // V14 fix: who suffers from radiation — the player's troops and ground vehicles (landed aircraft too); never aircraft
     // aloft, structures, train cars, passengers sheltered aboard (they are not in the world) or anything else
+    // Fabrication update: hazmat-suited troops and vehicles / aircraft with Rad Protection Equipment installed are immune
+    // (radImmune in fabrication.js) — this is the ONE check both the atomic zones and the New Jersey Sector use
     radiationVictim(e) {
         if (!e || e.faction !== 'player' || !(e.hp > 0) || e._removed) return false;
+        if (this.radImmune(e)) return false;
         if (e.category === 'unit') return true;
         if (e.category === 'vehicle') return !(e.isAir && !e.landed);
         return false;

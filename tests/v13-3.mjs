@@ -341,7 +341,7 @@ await run('Transport seats', {}, `
     const { bhq } = setupHavoc(); produce(bhq); clearAll();
     const ms = g.havocMarines();
     o['a Marine takes 2 transport seats'] = g.passengerSlots(ms[0]) === 2 && g.passengerSlots(g.createUnit('rifleman', hq.x, hq.y + 200)) === 1;
-    const veh = g.createVehicle('humvee', hq.x - 120, hq.y + 220); sync();
+    const veh = g.createVehicle('humvee', hq.x - 120, hq.y + 220, { noCrew: true }); sync();   // Humvee crew update: an empty hull (seat arithmetic only)
     const cap = veh.capacity;
     let n = 0; for (const m of ms) { if (g.passengerLoad(veh) + g.passengerSlots(m) > cap) break; g.removeEntityQuiet(m); veh.passengers.push(m); n++; }
     o['a vehicle holds only capacity / 2 Marines (' + cap + ' seats)'] = n === Math.floor(cap / 2) && g.passengerLoad(veh) === n * 2;

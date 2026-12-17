@@ -53,7 +53,7 @@ async function run(name, settings, body) {
 await run('Special items: HQ storage, deploy, pickup, capacity, equip, drop, store, death, uniqueness', {}, `
     const hq = g.getHqEntity();
     clearZone(hq.x, hq.y, 1600);
-    o['HQ starts with 5 Radios in Special Items Storage (plus the 3 A-10 flares on the ground)'] = g.specialItems.filter(r => r.type === 'radio').length === 5 && g.hqItems.length === 5 && g.specialItems.filter(r => r.type === 'radio').every(r => r.state === 'hq' && r.equipped === false) && g.specialItems.filter(r => r.type === 'airstrike').length === 3;
+    o['HQ starts with 5 Radios in Special Items Storage (no A-10 flares since the Strike Aircraft update)'] = g.specialItems.filter(r => r.type === 'radio').length === 5 && g.hqItems.length === 5 && g.specialItems.filter(r => r.type === 'radio').every(r => r.state === 'hq' && r.equipped === false) && g.specialItems.filter(r => r.type === 'airstrike').length === 0;
     noFlares();
     o['item records are consistent'] = consistent();
     const eng = g.entities.find(e => e.type === 'engineer');
@@ -395,11 +395,13 @@ await run('Save compatibility: items, missions, hold fire, origin; older saves',
 // V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).
 await run('A-10 airstrike flares, ALL CHEATS button, drag placement of every structure', {}, `
     const hq = g.getHqEntity();
-    const flares = g.specialItems.filter(r => r.type === 'airstrike');
     const hive = g.entities.filter(e => e.category === 'hive').sort((p, q) => Math.hypot(p.x - hq.x, p.y - hq.y) - Math.hypot(q.x - hq.x, q.y - hq.y))[0];
-    o['three single-use A-10 flares lie next to the hive nearest the HQ'] = flares.length === 3 && flares.every(r => r.state === 'ground' && Math.hypot(r.x - hive.x, r.y - hive.y) < 220) && consistent();
+    // Strike Aircraft update: no flares lie in the world any more (the HAVOC Commander's kit is the only source) — the
+    // item mechanics below are still exercised with one flare placed where the old ones lay
+    o['no A-10 flares lie in the world (Strike Aircraft update)'] = g.specialItems.filter(r => r.type === 'airstrike').length === 0 && consistent();
+    { const rf = g.createSpecialItem('airstrike'); g.spawnItemOnGround(rf, hive.x + Math.cos(0.6) * (hive.radius + 40), hive.y + Math.sin(0.6) * (hive.radius + 40), true); }
     clearZone(hq.x, hq.y, 2500);
-    o['the flares survive the hive and its guards being cleared'] = g.entities.filter(e => e.category === 'item' && e.type === 'airstrike').length === 3;
+    o['a flare on the ground survives the hive and its guards being cleared'] = g.entities.filter(e => e.category === 'item' && e.type === 'airstrike').length === 1;
     const fe = g.entities.find(e => e.category === 'item' && e.type === 'airstrike');
     const sol = g.createUnit('rifleman', fe.x + 20, fe.y); sync();
     const hv = g.entities.find(e => e.type === 'humvee');

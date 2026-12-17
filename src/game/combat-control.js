@@ -116,6 +116,7 @@ defineGameMethods({
         if (ent.isAir && ent.faction === 'player' && this.samAirBlock(ent)) return false;   // V14 fix: no attacks from SAM-defended New Jersey airspace
         if (ent.type === 'bomber' && ent.category === 'vehicle' && ent.isAir) return this.bomberTryFire(ent, tx, ty);   // V13: payload volleys, Auto Drop, altitude rules
         if (ent.roof && !ent.atEdge) return false;   // V14 (world update): away from the roof's edge nobody fires
+        if (ent.type === 'humvee' && this.humveeGunUnmanned(ent)) return false;   // Humvee crew update: nobody in the gun ring
         if (!this.weaponReady(ent)) return false;
         if (ent.roof) ent._roofShotAt = this.elapsedTime;   // firing from a roof reveals the position for a while
         ent.cooldown = ent.fireRate;
@@ -133,6 +134,7 @@ defineGameMethods({
     selectCombatTarget(ent, range = this.effectiveRange(ent)) {
         if (ent.unarmed || !(range > 0)) return null;
         if (ent.roofClimb || (ent.roof && !ent.atEdge)) return null;   // V14 (world update): on a ladder / away from the roof edge
+        if (ent.type === 'humvee' && this.humveeGunUnmanned(ent)) return null;   // Humvee crew update: an unmanned .50 cal never searches / traverses
         // 1. strict target — nothing else is ever fired on while it lives
         if (ent.strictTargetId) {
             const t = this.getEntityById(ent.strictTargetId);
@@ -144,6 +146,9 @@ defineGameMethods({
                 return this.hasFireLine(ent, t) ? t : null;
             }
         }
+        // Rocket truck update: AUTO ATTACK OFF = no target of its own choosing (explicit attack / strict / salvo orders still fire)
+        // Strike aircraft update: the strike jet never fires on its own (gun runs / rocket strikes are always ordered)
+        if (ent.autoAttackOff || ent.type === 'strikejet') { ent._autoTid = null; return null; }
         // 2./3. cached automatic target: keep it while it stays valid, re-scan on a short staggered timer
         let t = ent._autoTid ? this.getEntityById(ent._autoTid) : null;
         if (t && (t.hp <= 0 || !this.areHostile('player', t.faction) || Math.hypot(t.x - ent.x, t.y - ent.y) > range ||
@@ -325,6 +330,7 @@ defineGameMethods({
             // the explicit attack order moves us here, but the strict target is the only thing we may shoot
             return this.autoEngage(ent, dt, true);
         }
+        if (ent.type === 'humvee' && this.humveeGunUnmanned(ent)) { this.relaxTurret(ent, dt); return target; }   // Humvee crew update
         const aligned = this.aimAt(ent, target.x, target.y, dt, true);
         ent._aimTid = target.id;   // V11.3
         if (aligned && this.hasFireLine(ent, target)) this.tryFire(ent, target.x, target.y);
@@ -333,7 +339,9 @@ defineGameMethods({
 
     // Priority 4: may this idle unit walk toward enemies it has detected?
     canAutoPursue(ent) {
-        return !!ent.autoPursue && !ent.holdPosition && !ent.onWall && !ent.roof && !ent.roofClimb && !ent.landed && !ent.unarmed && this.hasAmmo(ent);
+        return !!ent.autoPursue && !ent.holdPosition && !ent.onWall && !ent.roof && !ent.roofClimb && !ent.landed && !ent.unarmed && this.hasAmmo(ent) &&
+            !(ent.type === 'humvee' && this.humveeGunUnmanned(ent)) &&   // Humvee crew update: an unmanned Humvee does not chase
+            !ent.autoAttackOff && ent.type !== 'strikejet' && ent.type !== 'mortar';   // rocket truck AUTO ATTACK OFF / strike jet / towed mortar never chase
     }
 });
 

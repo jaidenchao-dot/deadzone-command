@@ -608,7 +608,8 @@ defineGameMethods({
             ctx.translate(ent.x, ent.y);
             // Update 5: altitude (landing/takeoff) drives shadow offset & sprite scale
             const alt = ent.canFly ? (ent.altitude !== undefined ? ent.altitude : 1) : 0;
-            if (alt > 0.02) {
+            if (alt > 0.02 && ent.type === 'strikejet') this.drawStrikeJetShadow(ctx, ent, alt);   // Strike Aircraft: aircraft-shaped ground shadow
+            else if (alt > 0.02) {
                 ctx.fillStyle = 'rgba(0,0,0,0.35)';
                 ctx.beginPath();
                 ctx.ellipse(6 * alt, 18 * alt, 22, 12, 0, 0, Math.PI * 2);
@@ -625,9 +626,12 @@ defineGameMethods({
                 ctx.scale(plane ? 1 : 1 - 0.07 * pitch, plane ? 1 - 0.3 * Math.abs(bank) : 1 - 0.14 * Math.abs(bank));
                 ctx.translate(0, (plane ? 5 : 3) * bank);
             }
-            const spr = SpriteBank['veh_' + ent.type];
+            const spr = ent.type === 'mortar' ? this.mortarSprite(ent) : SpriteBank['veh_' + ent.type];   // towed mortar: travel / deployed art
             ctx.drawImage(spr, -spr.width / 2, -spr.height / 2);
             this.drawVehicleMotion(ctx, ent, spr);   // Update 10.1: tracks / tyres roll while driving
+            if (ent.type === 'mortar') this.drawMortarDetail(ctx, ent);   // towed mortar: the tube (points at the target, recoils)
+            if (ent.type === 'strikejet') this.drawStrikeJetDetail(ctx, ent, alt);   // Strike Aircraft: engine heat, gun smoke
+            if (ent.type === 'humvee') this.drawHumveeWindows(ctx, ent);   // Humvee crew update: side windows (up / down) & window gunners
             // Update 10: independent turret layer (tanks, IFV, roof guns, flame turret, rocket launcher)
             const tSpr = SpriteBank['veh_' + ent.type + '_turret'];
             if (tSpr && ent.turretAngle !== undefined && ent.turretAngle !== null) {
@@ -648,6 +652,7 @@ defineGameMethods({
                 } else {
                     ctx.drawImage(tSpr, -tSpr.width / 2, -tSpr.height / 2);
                 }
+                if (ent.type === 'humvee') this.drawHumveeGunner(ctx, ent);   // Humvee crew update: the soldier manning the .50 cal
                 if (ent.muzzleFlash > 0) {
                     const ml = (VEHICLE_DEFS[ent.type] && VEHICLE_DEFS[ent.type].muzzle) || 14;
                     ctx.fillStyle = '#ffd166';
@@ -745,6 +750,7 @@ defineGameMethods({
 
     getUnitSpriteKey(ent) {
         if (ent.type === 'surv_civilian') return 'unit_surv_civilian' + (ent.variant || 0);
+        if (ent.hazmat && SpriteBank['unit_hz_' + ent.type]) return 'unit_hz_' + ent.type;   // Fabrication update: Hazmat Squad suit
         return 'unit_' + ent.type;
     },
 

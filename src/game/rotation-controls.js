@@ -44,6 +44,7 @@ const CANCEL_STEPS = [
     { name: 'targeting', level: 1, active: g => !!g.targetingMode || !!g.zoneDrag, cancel: g => {
         g.targetingMode = null; g.zoneDrag = null; g._airstrikeAngle = null; g._oblitUnitId = null;   // V13: Obliteration targeting
         g._bombUnitIds = null; g._carpetAngle = null;   // V13: Bomber TARGET LOCATION / carpet strip
+        g._rsUnitIds = null; g._mortarIds = null; g._hitchIds = null; g._jetIds = null; g._jetAngle = null;   // rocket truck / mortar / Strike Aircraft targeting
         if (g.cancelTrackLayTargeting) g.cancelTrackLayTargeting();   // V14 (track layer): LAY RAILROAD preview
         g._useItemId = null; g._useUnitId = null; g._deployItemId = null; g._installItemId = null; g._installMechId = null;
         g.showRadio('TARGETING CANCELLED.');
@@ -69,6 +70,7 @@ defineGameMethods({
         if (this.targetingMode === 'airstrike') return 'airstrike';
         if (this.targetingMode === 'obliterate') return 'obliterate';   // V13: the Demolitionist's SATURATE sheaf
         if (this.targetingMode === 'bomb_carpet') return 'carpet';      // V13: the carpet-bombing strip
+        if (this.targetingMode === 'jet_gunrun') return 'gunrun';       // Strike Aircraft: the gun-run strip
         if (this.targetingMode || this.buildPlacementType || this.isDragBuilding) return null;
         if (this.formPreview) return 'formation';
         if (this.getSelectedMobileForces().filter(u => !u.landed).length >= 2) return 'formation';
@@ -81,7 +83,7 @@ defineGameMethods({
         if (!kind || (this.rot && this.rot.held)) return false;
         let anchor;
         if (kind === 'tac') anchor = { x: this._tacPending.x, y: this._tacPending.y };
-        else if (kind === 'airstrike' || kind === 'obliterate' || kind === 'carpet') anchor = { x: this.mouseWorld.x, y: this.mouseWorld.y };
+        else if (kind === 'airstrike' || kind === 'obliterate' || kind === 'carpet' || kind === 'gunrun') anchor = { x: this.mouseWorld.x, y: this.mouseWorld.y };
         else {
             if (!this.formPreview) this.formPreview = { x: this.mouseWorld.x, y: this.mouseWorld.y, facing: null, fresh: true };
             anchor = { x: this.formPreview.x, y: this.formPreview.y };
@@ -111,6 +113,8 @@ defineGameMethods({
             this._airstrikeAngle = a;
         } else if (kind === 'carpet') {
             this._carpetAngle = a;   // V13: the run direction along the strip
+        } else if (kind === 'gunrun') {
+            this._jetAngle = a;      // Strike Aircraft: the run direction along the gun strip
         } else if (kind === 'obliterate') {
             this._oblitAngle = a;   // V13: the sheaf's orientation (first ring point toward the mouse)
         } else if (this.formPreview) {

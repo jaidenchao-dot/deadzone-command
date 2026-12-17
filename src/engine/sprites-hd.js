@@ -120,6 +120,29 @@ function initSpritesHD() {
         SpriteBank['unit_' + type + '_body'] = createPixelCanvas(24, 24, (ctx) => drawSoldier(ctx, cfg, false));
     }
 
+    // Fabrication update: HAZMAT SQUAD reskins (`unit_hz_<type>` + `_body`, same 24x24 frame, facing, boots and weapon
+    // art as the trooper they are based on): orange sealed suit, hood with a dark face shield and respirator filter,
+    // black gloves, grey air tank on the back, duct-taped wrists, yellow radiation badge. Drawn for `ent.hazmat` units.
+    const HZ = { suit: '#e2731c', apron: '#c45f17', hood: '#ee8a2c', glove: '#1f2328', tank: '#8b949e', shield: '#1b2731', glint: '#7fb6d6', filt: '#30363d', tape: '#b7b1a2' };
+    const hazmatExtra = (base) => (ctx) => {
+        if (base) base(ctx);
+        r(ctx, 9, 8, 1, 8, dk(HZ.hood, 0.28));                         // hood seam
+        r(ctx, 14, 9, 2, 6, HZ.shield); r(ctx, 15, 10, 1, 2, HZ.glint); // wide face shield
+        r(ctx, 16, 11, 2, 2, HZ.filt); r(ctx, 17, 11, 1, 1, '#6e7681'); // respirator filter
+        r(ctx, 14, 9, 1, 1, HZ.tape); r(ctx, 11, 17, 1, 1, HZ.tape);    // taped cuffs
+        r(ctx, 3, 9, 2, 6, lt(HZ.tank, 0.2));                           // air-tank highlight
+    };
+    for (const type of ['engineer', 'rifleman', 'shotgunner', 'sniper', 'heavy']) {
+        const base = soldierCfgs[type];
+        const cfg = Object.assign({}, base, {
+            uniform: HZ.suit, vest: HZ.apron, helmet: HZ.hood, skin: HZ.glove, pack: HZ.tank, patch: '#f2cc60',
+            cap: false, visor: false, goggles: false,
+            extra: hazmatExtra(type === 'sniper' ? null : base.extra)   // (no ghillie flecks over a hazmat suit)
+        });
+        SpriteBank['unit_hz_' + type] = createPixelCanvas(24, 24, (ctx) => drawSoldier(ctx, cfg, true));
+        SpriteBank['unit_hz_' + type + '_body'] = createPixelCanvas(24, 24, (ctx) => drawSoldier(ctx, cfg, false));
+    }
+
     // ---- civilians, survivor specialists & militia (24x24) ----
     const drawCivilian = (ctx, cv, withFeet) => {
         if (withFeet) { r(ctx, SOLDIER_BOOT.x, SOLDIER_BOOT.y1, 3, 3, cv.shoes || '#2b2b2b'); r(ctx, SOLDIER_BOOT.x, SOLDIER_BOOT.y2, 3, 3, cv.shoes || '#2b2b2b'); }
@@ -904,6 +927,7 @@ function initSpritesHD() {
     };
     SpriteBank.corpses = {};
     const corpseKeys = ['unit_engineer', 'unit_rifleman', 'unit_shotgunner', 'unit_sniper', 'unit_heavy', 'unit_medic', 'unit_mechanic', 'unit_fooddelivery',
+        'unit_hz_engineer', 'unit_hz_rifleman', 'unit_hz_shotgunner', 'unit_hz_sniper', 'unit_hz_heavy',   // Fabrication update: Hazmat Squad
         'surv_civilian0', 'surv_civilian1', 'surv_civilian2', 'surv_medic', 'surv_mechanic', 'surv_militia', 'merc_raider', 'merc_gunner', 'merc_marksman',
         'zombie_walker', 'zombie_runner', 'zombie_spitter', 'zombie_brute', 'zombie_bloater', 'zombie_stalker', 'zombie_screamer', 'zombie_abomination'];
     for (const k of corpseKeys) {

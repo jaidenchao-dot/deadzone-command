@@ -37,6 +37,8 @@ defineGameMethods({
         // V13: HAVOC Marines — weapon slots, melee, shield discharge, Medical Pack, stimulant effects (and the
         // exhaustion of a soldier who took the suit off while the stimulant was running)
         if (ent.havoc || ent.exhaustUntil) this.updateHavocUnit(ent, dt);
+        // Towed mortar: a piece has no engine — towing, setting up and its fire control live in towed-mortar.js
+        if (ent.type === 'mortar' && ent.category === 'vehicle') { this.updateMortar(ent, dt); return; }
 
         // Update 10: climbing onto / down from a wall carries the soldier between the two points
         if (ent.climbT > 0) { this.updateClimb(ent, dt); return; }
@@ -183,6 +185,12 @@ defineGameMethods({
                 }
             }
         }
+        // Humvee crew update: soldiers at the top-right / bottom-left / bottom-right windows (windows down only)
+        if (ent.type === 'humvee' && ent.category === 'vehicle' && (ent.windowsDown || ent._win)) this.updateHumveeCrew(ent, dt);
+        // Rocket truck update: FIRE SALVO order (drive into range, lay the launcher, one salvo)
+        if (ent.state === 'rsalvo' && this.updateRocketSalvo(ent, dt)) return;
+        // Towed mortar: a tow vehicle driving to the piece it was ordered to hitch
+        if (ent.state === 'hitch' && this.updateHitchRun(ent, dt)) return;
 
         if (ent.state === 'board' && ent.targetId) {
             const veh = this.entities.find(e => e.id === ent.targetId && e.category === 'vehicle');
@@ -360,6 +368,8 @@ defineGameMethods({
         // Update 10: fixed-wing aircraft never hover — their own flight model handles move / attack / holding patterns
         // V13 (bomber payloads): altitude, volleys in progress and confirmed bombing missions (Target Location / carpet runs)
         if (ent.type === 'bomber' && ent.category === 'vehicle' && !ent.landed && this.updateBomberSystems(ent, dt)) return;
+        // Strike Aircraft: gun runs and rocket strikes (its own racetrack line-up), otherwise ordinary plane flight
+        if (ent.type === 'strikejet' && ent.category === 'vehicle' && !ent.landed && this.updateStrikeJet(ent, dt)) return;
         if (ent.canFly && PLANE_TYPES.has(ent.type) && !ent.landed) { this.updatePlaneFlight(ent, dt); return; }
         // Update 10: helicopter attitude (cosmetic tilt / bank)
         if (ent.canFly && ent.hasRotor) this.updateHeliTilt(ent, dt);

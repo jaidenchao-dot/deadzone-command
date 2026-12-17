@@ -146,7 +146,7 @@ await run('Section 5: universal Stop — Rappel All interrupt, construction, sup
     step(6);
     const down = g.entities.filter(e => troops.includes(e));
     o['after STOP: the three deployed soldiers stay on the ground, the other five stay aboard, nobody is duplicated or lost'] = down.length === 3 && h.passengers.length === 5 && new Set(down.map(e => e.id)).size === 3 && h.passengers.every(p => !down.includes(p)) && down.every(u => !(u.rappelTimer > 0) && u._removed === false);
-    o['population accounting is intact (8 troops + the helicopter)'] = (g.recalcPopulation(), g.popUsed === 8 + VEHICLE_DEFS.blackhawk.pop + g.entities.filter(e => e.faction === 'player' && e !== h && !troops.includes(e) && (e.category === 'unit' || e.category === 'vehicle')).reduce((a, e) => a + (e.category === 'unit' ? UNIT_DEFS[e.type].pop : VEHICLE_DEFS[e.type].pop + g.popOfPassengers(e.passengers || [])), 0));
+    o['population accounting is intact (8 troops + the helicopter)'] = (g.recalcPopulation(), g.popUsed === 8 + VEHICLE_DEFS.blackhawk.pop + g.entities.filter(e => e.faction === 'player' && e !== h && !troops.includes(e) && (e.category === 'unit' || e.category === 'vehicle')).reduce((a, e) => a + (e.category === 'unit' ? UNIT_DEFS[e.type].pop : g.vehicleOwnPop(e.type) + g.popOfPassengers(e.passengers || [])), 0));
     g.issueRightClickOrder(hq.x + 200, hq.y - 220, false);
     o['the helicopter stays controllable: a move order right after STOP works'] = h.state === 'move' && !!h.targetPos;
     g.commandStop(); g.unloadVehiclePassengers(h);
@@ -236,7 +236,7 @@ await run('Section 6: command grid never overlaps — helicopter with a flare ke
     const live = all.filter(b => !b.classList.contains('empty'));
     // V11.5: the action panel lists commands in exactly two columns (no filler buttons) and scrolls when needed
     const nCols = (el) => getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length;
-    o['engineer: 18 commands (13 structures incl. HOUSING and, since V13, STORAGE DEPOT, since V14 RAILROADS + stop / hold / pursue / strict) in the two-column action panel'] = live.length === 18 && all.length === 18 && nCols(grid) === 2;
+    o['engineer: 19 commands (14 structures incl. HOUSING and, since V13, STORAGE DEPOT, since V14 RAILROADS, FABRICATION + stop / hold / pursue / strict) in the two-column action panel'] = live.length === 19 && all.length === 19 && nCols(grid) === 2;
     o['HOUSING [C] is among them with its population bonus in the label'] = !!document.querySelector('.cmd-btn[data-hotkey="C"]') && document.querySelector('.cmd-btn[data-hotkey="C"]').textContent.includes('HOUSING');
     o['every engineer command of V11.2 is still there (collector, barracks, battalion HQ, motor pool, armory, artillery, silo, turret, wall, gate, watchtower)'] = ['R', 'B', 'N', 'M', 'Y', 'Z', 'I', 'T', 'L', 'G', 'O'].every(k => !!document.querySelector('.cmd-btn[data-hotkey="' + k + '"]'));
     const r2 = live.map(b => b.getBoundingClientRect());
@@ -569,7 +569,7 @@ await run('Sections 13-14: heavy ammunition capacity & automatic HQ resupply', {
     g.scrap = 0; g.fuel = 0;   // (no HQ restock — the truck is far from the HQ anyway)
     const r = g.startSupplyJob(sv, rt, false, true);
     for (let i = 0; i < 400 && sv.jobs.length; i++) g.updateSupplyJobs(sv, 0.05);
-    o['a rocket truck receives 24 of its 36 rockets (67%) from one fully stocked supply truck — considerably more than 25%'] = r.why === 'started' && rt.ammo.rockets === 24 && rt.ammo.rockets / rt.ammoMax.rockets > 0.6 && sv.inventory.rockets === 0;
+    o['a rocket truck receives 24 rockets from one fully stocked supply truck (a third of its 72 since the rocket truck update doubled the racks; 67% of the old 36)'] = r.why === 'started' && rt.ammo.rockets === 24 && rt.ammoMax.rockets === 72 && sv.inventory.rockets === 0;
     o['the unit ammunition limit still caps the transfer and nothing is duplicated'] = rt.ammo.rockets <= rt.ammoMax.rockets && (rt.ammo.rockets + sv.inventory.rockets) === 24;
     // --- 14. HQ resupply radius & automatic restock
     o['the HQ resupply radius is four Rifleman weapon ranges (4 x 185 = 740 px)'] = g.hqResupplyRange() === UNIT_DEFS.rifleman.range * 4 && HQ_REFILL_RANGE === 740;

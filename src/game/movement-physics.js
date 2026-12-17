@@ -109,6 +109,7 @@ defineGameMethods({
         if (separate) {
             this.forEachInRadius(ent.x, ent.y, ent.radius + MAX_ENTITY_RADIUS, (other) => {
                 if (other.id === ent.id || other.category === 'item' || other.railFlat) return;   // V11: items on the ground are walked over (V14: so is track)
+                if ((ent.towId && other.id === ent.towId) || (other.towId && other.id === ent.towedBy) || other.towedBy) return;   // towed mortar: the trailer never pushes (it follows the hitch)
                 if (ent.isAir && !other.isAir) return;
                 if ((ent.roof || null) !== (other.roof || null) || other.roofClimb) return;   // V14 (world update): roof and street never push each other
                 if (ent.faction === 'player' && other.category === 'building' && other.type === 'gate' && other.isOpen) return;
