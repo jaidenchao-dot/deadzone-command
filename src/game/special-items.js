@@ -503,9 +503,9 @@ defineGameMethods({
 
     // Items inside a freshly completed structure's footprint are moved to the nearest open ground
     evictItemsFromFootprint(bld) {
-        const half = (bld.size || 1) * TILE_SIZE / 2;
+        const ext = this.bldHalfExt(bld), half = Math.max(ext.hx, ext.hy);   // (2x1 Station Manager: its own extents)
         for (const e of this.entities.slice()) {
-            if (e.category !== 'item' || Math.abs(e.x - bld.x) > half || Math.abs(e.y - bld.y) > half) continue;
+            if (e.category !== 'item' || Math.abs(e.x - bld.x) > ext.hx || Math.abs(e.y - bld.y) > ext.hy) continue;
             const rec = this.getItem(e.itemId);
             const dx = e.x - bld.x, dy = e.y - bld.y, d = Math.max(1, Math.hypot(dx, dy));
             if (rec) this.spawnItemOnGround(rec, bld.x + dx / d * (half + 20), bld.y + dy / d * (half + 20), true);

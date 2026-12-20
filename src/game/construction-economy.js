@@ -47,6 +47,7 @@ defineGameMethods({
             return this.isMountableWall(mountWall) && this.validateWallOccupants(mountWall) === 0 && Math.hypot(mountWall.x - sx, mountWall.y - sy) < 4;
         }
 
+        if (def.requiresTech && !(this.upgrades && this.upgrades[def.requiresTech])) return false;   // Army Command Center: Organized Army I first
         if (type === 'airbase' && this.samDenied(sx, sy)) return false;   // V14 fix: no aircraft start inside SAM-defended New Jersey airspace
         if (def.requiresDepot) {
             const dep = this.findNearestFreeDepot(sx, sy, 20);
@@ -464,6 +465,7 @@ defineGameMethods({
     queueDefOf(q) {
         if (!q) return null;
         if (q.isCraft) return FAB_RECIPES[q.unitType] || null;
+        if (q.isArmy) return this.armyUnitDef(q.unitType, q.isVehicle, q.hz);   // Army Command Center: the reduced price (also what a cancel refunds)
         return q.isBattalion ? BATTALION_DEFS[q.unitType] : (q.isVehicle ? VEHICLE_DEFS[q.unitType] : UNIT_DEFS[q.unitType]);
     },
 
@@ -474,9 +476,10 @@ defineGameMethods({
         if (!bld || !Array.isArray(bld.queue) || index < 0 || index >= bld.queue.length) return false;
         const [item] = bld.queue.splice(index, 1);
         const def = this.queueDefOf(item);
+        const army = item.isArmy ? this.armyItemCancelled(item) : null;   // Army Command Center: its order is paused, not restarted at once
         if (def && !item.refunded) { item.refunded = true; this.refundAt(bld, def.scrap || 0, def.fuel || 0); if (item.coreUsed) this.returnHavocCore(); }   // V13: the HAVOC Core goes back to HQ storage
         sfx.playRadioAck('select');
-        this.showRadio(`❎ PRODUCTION CANCELLED: ${def ? def.name.toUpperCase() : 'ORDER'}${def ? ` — +${def.scrap} SCRAP${def.fuel ? `, +${def.fuel} FUEL` : ''} REFUNDED` : ''}.`);
+        this.showRadio(`❎ PRODUCTION CANCELLED: ${def ? def.name.toUpperCase() : 'ORDER'}${def ? ` — +${def.scrap} SCRAP${def.fuel ? `, +${def.fuel} FUEL` : ''} REFUNDED` : ''}.${army ? ` ARMY "${army.name}" IS PAUSED.` : ''}`);
         this.recalcPopulation();
         this.updateHUDReadouts();
         this.updateSelectionUI();
@@ -501,6 +504,7 @@ defineGameMethods({
     spawnQueuedItem(bld, item, k = 0) {
         if (item.isCraft) { this.finishFabrication(bld, item); return; }   // Fabrication update: a crafted item goes into the workshop's storage
         this.statProduced(item.unitType);   // V13: statistics (one count per item that comes off the line)
+        if (item.isArmy) { this.spawnArmyUnit(bld, item, k); return; }   // Army Command Center: into its slot of the army
         // V11.3 fix: simultaneous (instant) spawns take fixed 24 px lanes (k = 1 left, 2 right, 3 further left …) with only a
         // little jitter, so two troops produced in the same tick can no longer land on top of each other; k = 0 stays centred
         const lane = k ? (k % 2 ? -1 : 1) * Math.ceil(k / 2) : 0;

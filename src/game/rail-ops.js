@@ -311,7 +311,7 @@ defineGameMethods({
     railStationUnder(wx, wy) {
         const t = this.railTile(Math.floor(wx / TILE_SIZE), Math.floor(wy / TILE_SIZE));
         if (t && t.st) return this.railStationAt(t.st);
-        const m = this.entities.find(e => e.type === 'stationmgr' && Math.abs(e.x - wx) < 32 && Math.abs(e.y - wy) < 32);
+        const m = this.entities.find(e => { if (e.type !== 'stationmgr') return false; const x = this.bldHalfExt(e); return Math.abs(e.x - wx) < x.hx && Math.abs(e.y - wy) < x.hy; });   // (2x1 / old 2x2 footprint)
         return m ? this.railStationAt(m) : null;
     },
 

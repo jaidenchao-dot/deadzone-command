@@ -82,6 +82,17 @@ defineGameMethods({
                 this.idleBlink(ctx, 60, 17, t + 0.6, s, '#ff7b72', 1.2, 0.4);
                 this.idleFlag(ctx, 13, 86, 6, 3, t, s); this.idleFlag(ctx, 84, 86, 6, 3, t, s + 3);
                 break;
+            case 'armycmd': {                                                         // Army Command Center
+                const d = SpriteBank.armycmd_dish;                                     // the radar dish turns on its pedestal
+                if (d) { drawArmyRadarPad(ctx); ctx.save(); ctx.translate(ARMYCMD_PAD.x, ARMYCMD_PAD.y); ctx.rotate(t * 0.8 + s); ctx.drawImage(d, -d.width / 2, -d.height / 2); ctx.restore(); }
+                const w = (t * 0.6 + s * 0.17) % 1;                                    // radio waves leave the mast
+                ctx.strokeStyle = `rgba(126,231,135,${(0.5 * (1 - w)).toFixed(3)})`; ctx.lineWidth = 1;
+                ctx.beginPath(); ctx.arc(75, 11, 3 + w * 9, -0.9, 0.9); ctx.stroke(); ctx.beginPath(); ctx.arc(75, 11, 3 + w * 9, Math.PI - 0.9, Math.PI + 0.9); ctx.stroke();
+                this.idleBlink(ctx, 74, 7, t, s, '#ff7b72', 1.2, 0.45, 2, 2);
+                this.idleFlag(ctx, 11, 80, 7, 4, t, s);
+                this.idleFan(ctx, 52, 52, 2.2, t, 5, '#c9d1d9');
+                break;
+            }
             case 'motorpool':
                 this.idleFan(ctx, 26, 34, 2.6, t, 6, '#c9d1d9');                      // workshop extractor fan
                 this.idlePuffs(ctx, 83, 27, t, s, '120,124,130');                     // engine-test exhaust

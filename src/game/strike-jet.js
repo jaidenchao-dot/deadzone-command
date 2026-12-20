@@ -19,17 +19,21 @@ const STRIKE_JET = {
     width: 48,           // px — impacts land anywhere across this width
     step: 10,            // px between impact points along the strip (42 per full run)
     perImpact: 10,       // 30mm rounds per impact point (a full run = 420 rounds; 1200 aboard ≈ 2.9 runs)
-    damage: 90, splash: 18,   // per impact point (the A-10 flare: 116 / 20 every 8 px)
+    damage: 140, splash: 22,  // per impact point (A-10 buff: was 90 / 18; the A-10 flare: 116 / 20 every 8 px)
     leadFire: 230,       // px ahead of the jet where its rounds land
     rockets: 8,          // per ROCKET STRIKE order
-    rocketDamage: 58, rocketSplash: 46,
+    rocketDamage: 95, rocketSplash: 52,   // A-10 buff: was 58 / 46
+    // A-10 line-up fix: the jet no longer flies a fixed racetrack to a lead-in point (it circled that point for a long
+    // time). It steers onto the run axis directly and only goes round when it is too close / past the strip.
+    lineupTol: 0.45,     // rad — heading error accepted when the run starts (the run itself straightens the nose)
+    lineupLat: 120,      // px — lateral offset from the axis accepted when the run starts
     zoneR: 70,           // px — the rocket zone
     launchRange: 560,    // px — the jet ripples its rockets off inside this distance, pointing at the zone
     minLaunch: 140,      // px — closer than this it overflies and comes round again
     rippleGap: 0.09,     // s between rockets
     timeout: 240         // s — an attack that cannot be lined up is abandoned
 };
-const ARMS_OWN_PREVIEW = new Set(['rocket_salvo', 'mortar_loop', 'mortar_once', 'hitch', 'jet_gunrun', 'jet_rockets']);   // render.js: these draw their own previews
+const ARMS_OWN_PREVIEW = new Set(['rocket_salvo', 'mortar_loop', 'mortar_once', 'hitch', 'jet_gunrun', 'jet_rockets', 'army_rally']);   // render.js: these draw their own previews
 
 defineGameMethods({
     isStrikeJet(e) { return !!e && e.type === 'strikejet' && e.category === 'vehicle' && e.faction === 'player' && !e._removed; },
@@ -43,7 +47,10 @@ defineGameMethods({
         if (o.kind === 'rocketzone' && this.jetRockets(u) < 1) { this.jetOutOf(u, 'ROCKETS'); return false; }
         const ang = typeof o.ang === 'number' ? o.ang : Math.atan2(o.y - u.y, o.x - u.x);
         u.state = o.kind; u.targetId = null; u.targetPos = null; u.run = null;
-        u.strike = { kind: o.kind, x: o.x, y: o.y, ang, phase: 'approach', t: 0, swept: 0, fired: 0, next: 0 };
+        // A-10 line-up fix: `free` = the player did not turn the strip (hold R) — the run then follows the jet's own line
+        // of approach, chosen when it commits, instead of an axis fixed at the moment of the click
+        const free = o.kind === 'gunrun' && (!!o.free || typeof o.ang !== 'number');
+        u.strike = { kind: o.kind, x: o.x, y: o.y, ang, free, phase: 'approach', t: 0, swept: 0, fired: 0, next: 0 };
         return true;
     },
 
@@ -51,7 +58,7 @@ defineGameMethods({
     applyStrikeJetAttack(u, o) {
         const t = this.getEntityById(o.targetId);
         if (!t || t._removed || !this.areHostile('player', t.faction)) return false;
-        if (this.jetGunRounds(u) >= STRIKE_JET.perImpact) return this.applyStrikeJetOrder(u, { kind: 'gunrun', x: t.x, y: t.y, ang: Math.atan2(t.y - u.y, t.x - u.x) });
+        if (this.jetGunRounds(u) >= STRIKE_JET.perImpact) return this.applyStrikeJetOrder(u, { kind: 'gunrun', x: t.x, y: t.y, ang: Math.atan2(t.y - u.y, t.x - u.x), free: true });
         if (this.jetRockets(u) > 0) return this.applyStrikeJetOrder(u, { kind: 'rocketzone', x: t.x, y: t.y });
         this.jetOutOf(u, 'AMMUNITION');
         return false;
@@ -93,26 +100,14 @@ defineGameMethods({
         return { x0: s.x - c * h, y0: s.y - sn * h, c, sn, h };
     },
 
-    // racetrack like the carpet run: lead-in point behind the strip → turn onto the axis → the run
+    // A-10 line-up fix: the jet steers straight onto the run axis (no fixed lead-in point to circle) — see jetLineUp
     updateJetGunRun(p, s, prof, dt) {
-        const g = this.jetStrip(s), ca = g.c, sa = g.sn, half = g.h;
-        if (s.phase === 'approach' || s.phase === 'line') {
-            const leadD = half + STRIKE_JET.leadFire + Math.max(380, this.planeOrbitRadius(p, prof) * 2.2);
-            const lx = s.x - ca * leadD, ly = s.y - sa * leadD;
-            if (s.phase === 'approach') {
-                this.steerPlane(p, prof, lx, ly, dt, 'direct');
-                if (Math.hypot(lx - p.x, ly - p.y) < 170 && this.angleDiff(p.angle, s.ang) < 1.3) s.phase = 'line';
-                return;
-            }
-            this.steerPlane(p, prof, s.x, s.y, dt, 'direct');
-            const s0 = (p.x - s.x) * ca + (p.y - s.y) * sa;
-            if (this.angleDiff(p.angle, s.ang) < 0.25 && s0 + STRIKE_JET.leadFire < -half + 20) {
-                const block = this.samAirBlock(p);
-                if (block) { this.endStrike(p, `✈ ${p.name.toUpperCase()}: GUN RUN ABORTED — ${block}.`); return; }
-                s.phase = 'run'; s.swept = 0;
-            } else if (s0 + STRIKE_JET.leadFire > -half + 20) s.phase = 'approach';   // overshot: go round again
+        if (s.phase === 'line') s.phase = 'approach';   // a strike saved by the old racetrack line-up
+        if (s.phase !== 'run') {
+            this.jetLineUp(p, s, prof, dt);
             return;
         }
+        const g = this.jetStrip(s), ca = g.c, sa = g.sn, half = g.h;
         // the run: fly straight down the axis; the rounds walk along the strip ahead of the nose
         this.steerPlane(p, prof, s.x + ca * (half + 600), s.y + sa * (half + 600), dt, 'direct');
         const along = (p.x - s.x) * ca + (p.y - s.y) * sa;
@@ -151,6 +146,59 @@ defineGameMethods({
         if (s.swept >= STRIKE_JET.len) {
             this.endStrike(p, `✈ ${p.name.toUpperCase()}: GUN RUN COMPLETE — ${this.jetGunRounds(p)} ROUNDS LEFT.`);
         }
+    },
+
+    // A-10 line-up fix. `entry` = the position along the run axis (relative to the strip centre, negative = before it)
+    // where the jet's rounds reach the strip start. The run starts when the jet gets there pointing down the axis.
+    //  • free strip (not turned with hold R): the axis is the jet's own line of approach — it flies at the strip centre
+    //    and commits the axis as soon as its nose points at it from at least `entry` out; closer than that it extends
+    //    straight ahead first and turns back in.
+    //  • turned strip: it steers at a point on the axis a little ahead of its own projection (converges onto the line
+    //    without orbiting anything); if it reaches the entry badly lined up, or starts past it, it flies to a turn-in
+    //    point behind the strip on its own side and comes in again.
+    jetLineUp(p, s, prof, dt) {
+        const half = STRIKE_JET.len / 2, entry = -(half + STRIKE_JET.leadFire);
+        const R = Math.max(120, (p.speed || 250) / Math.max(0.3, prof.turn || 1));   // turn radius at full speed
+        const startRun = (ang) => {
+            const block = this.samAirBlock(p);
+            if (block) { this.endStrike(p, `✈ ${p.name.toUpperCase()}: GUN RUN ABORTED — ${block}.`); return; }
+            s.ang = ang; s.free = false; s.phase = 'run'; s.swept = 0;
+        };
+        if (s.free) {
+            const d = Math.hypot(s.x - p.x, s.y - p.y), brg = Math.atan2(s.y - p.y, s.x - p.x);
+            if (s.phase === 'out') {
+                // open the distance: straight out, away from the strip (a jet still pointing at it overflies first)
+                const ox = d > 1 ? (p.x - s.x) / d : Math.cos(p.angle), oy = d > 1 ? (p.y - s.y) / d : Math.sin(p.angle);
+                const away = this.angleDiff(p.angle, Math.atan2(oy, ox)) < Math.PI / 2;
+                if (away) this.steerPlane(p, prof, s.x + ox * (-entry + 2 * R), s.y + oy * (-entry + 2 * R), dt, 'direct');
+                else this.steerPlane(p, prof, p.x + Math.cos(p.angle) * 400, p.y + Math.sin(p.angle) * 400, dt, 'direct');
+                if (away && d >= -entry + 60) s.phase = 'approach';
+                return;
+            }
+            this.steerPlane(p, prof, s.x, s.y, dt, 'direct');
+            if (d < -entry - 10) { s.phase = 'out'; return; }   // too close to sweep the whole strip: extend, come back
+            if (this.angleDiff(p.angle, brg) < 0.3) startRun(brg);
+            return;
+        }
+        const ca = Math.cos(s.ang), sa = Math.sin(s.ang);
+        const rx = p.x - s.x, ry = p.y - s.y;
+        const along = rx * ca + ry * sa, lat = -rx * sa + ry * ca;
+        const hdg = this.angleDiff(p.angle, s.ang);
+        if (s.phase === 'out') {
+            const side = lat >= 0 ? 1 : -1, back = entry - (R * 2 + 250), off = side * R * 1.2;
+            this.steerPlane(p, prof, s.x + ca * back - sa * off, s.y + sa * back + ca * off, dt, 'direct');
+            const room = 160 + R * Math.sin(Math.min(hdg, Math.PI / 2)) + Math.abs(lat) * 0.7;
+            if (along <= entry - room) s.phase = 'approach';
+            return;
+        }
+        if (along >= entry - 10) {
+            if (along <= entry + 40 && hdg < STRIKE_JET.lineupTol && Math.abs(lat) < STRIKE_JET.lineupLat) startRun(s.ang);
+            else s.phase = 'out';   // past the strip start or badly lined up: go round
+            return;
+        }
+        const look = Math.max(160, Math.min(340, Math.abs(lat) + 140));
+        const aim = Math.min(along + look, entry + 400);
+        this.steerPlane(p, prof, s.x + ca * aim, s.y + sa * aim, dt, 'direct');
     },
 
     // rockets: turn onto the zone, ripple the 8 off once inside launch range and pointing at it
@@ -218,7 +266,7 @@ defineGameMethods({
         if (!jets.length) { this.targetingMode = null; this._jetIds = null; this._jetAngle = null; this.updateCommandGrid(); return; }
         if (!this.worldPointValid(wx, wy)) { sfx.playRadioAck('alert'); this.showRadio('✈ OUTSIDE THE OPERATIONAL AREA.'); return; }
         const fixed = typeof this._jetAngle === 'number' ? this._jetAngle : null;
-        const n = this.issueOrders(jets, j => ({ kind, x: wx, y: wy, ang: fixed !== null ? fixed : Math.atan2(wy - j.y, wx - j.x) }), queue);
+        const n = this.issueOrders(jets, j => ({ kind, x: wx, y: wy, ang: fixed !== null ? fixed : Math.atan2(wy - j.y, wx - j.x), free: fixed === null }), queue);
         this.pings.push({ x: wx, y: wy, color: '#ffd166', life: 0.9, maxLife: 0.9 });
         sfx.playRadioAck(n || queue ? 'confirm' : 'alert');
         this.showRadio(n || queue ? `✈ ${jets.length} STRIKE AIRCRAFT: ${kind === 'gunrun' ? 'GUN RUN' : 'ROCKET STRIKE'} ${queue ? 'QUEUED' : 'INBOUND'} — ${this.formatGrid(wx, wy)}.`

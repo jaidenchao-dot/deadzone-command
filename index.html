@@ -69,6 +69,12 @@
                     <button class="form-btn active" data-formation="line" data-px-icon="form_line" title="Line Abreast [F1] — hold R over the destination to rotate it (a rotated line replaces the old Column)"><span class="px-txt">LINE</span><i>F1</i></button>
                     <button class="form-btn" data-formation="wedge" data-px-icon="form_wedge" title="Armored Assault Wedge [F2]"><span class="px-txt">WEDGE</span><i>F2</i></button>
                     <button class="form-btn" data-formation="perimeter" data-px-icon="form_box" title="360° Intersection Perimeter Box [F4]"><span class="px-txt">BOX</span><i>F4</i></button>
+                    <!-- Formation System Revamp: the player's own formations (menu) and the Formation Editor -->
+                    <div class="form-custom-row">
+                        <button id="btn-form-custom" class="form-btn form-custom" data-px-icon="form_custom" title="Your own formations"><span class="px-txt">CUSTOM ▾</span><i>F3</i></button>
+                        <button id="btn-form-edit" class="form-btn form-edit" data-px-icon="form_edit" title="Formation Editor — draw your own formations: where each troop type stands and how it behaves"><span class="px-txt">EDIT</span></button>
+                    </div>
+                    <div id="form-menu" style="display:none;"></div>
                 </div>
                 <div class="dock-section" id="squad-groups-bar">
                     <span class="dock-label">SQUADS</span>
@@ -153,7 +159,7 @@
         <div class="home-panel" data-panel="manual" style="display:none">
         <div class="briefing-box">
             <strong>MISSION OBJECTIVE:</strong> Retake <strong id="brief-city-2">New York City</strong> from the zombie infestation! Advance through avenues, intersections, and city blocks to destroy all <strong>7 Mutated Hives</strong> and clear zombie forces across all <strong>6 City Districts</strong> while defending your <span id="brief-hq-2">Battery Park</span> HQ.<br><br>
-            <strong>INTERFACE:</strong> Minimap, formations, squads and the Intel / Cheat / Save buttons sit on the left; the selected unit's compact card is bottom-left (<strong>DETAILS</strong> shows the full information and inventory); its actions are listed in two columns on the right (scroll for more). Sector, survivor and mercenary status reports are on the <strong>🗺 TACTICAL MAP [Tab]</strong> under <em>OPERATIONS INTELLIGENCE</em>.<br><br>
+            <strong>INTERFACE:</strong> Minimap, formations (incl. your own CUSTOM formations — drawn in the formation EDITOR; the <strong>Army Command Center</strong>, unlocked by <em>Organized Army I</em>, raises and restocks whole armies from them), squads and the Intel / Cheat / Save buttons sit on the left; the selected unit's compact card is bottom-left (<strong>DETAILS</strong> shows the full information and inventory); its actions are listed in two columns on the right (scroll for more). Sector, survivor and mercenary status reports are on the <strong>🗺 TACTICAL MAP [Tab]</strong> under <em>OPERATIONS INTELLIGENCE</em>.<br><br>
             <strong>URBAN WARFARE &amp; HIVE INTEL:</strong><br>
             • <strong>6 <span id="brief-city-short">NYC</span> Districts:</strong> Reclaim <span id="brief-districts"><em>Battery Park LZ</em>, <em>Financial District</em>, <em>SoHo &amp; Village</em>, <em>Lower East Side</em>, <em>Midtown &amp; Times Sq</em>, and <em>Central Park North</em></span> for Scrap &amp; Fuel liberation bonuses.<br>
             • <strong>4 Mutated Hive Classes:</strong> <em>Subway Breach Hives</em> (Runners), <em>Spore Spire Hives</em> (Acid Spitters), <em>Flesh-Foundry Hives</em> (Juggernauts), and the <em>Apex Overmind Hive</em> (Elite Waves).<br>
@@ -172,7 +178,7 @@
             • <strong>V11.4 — Repairs, Turrets, Cancel, A-10 &amp; Research:</strong> Paid wall / gate <strong>REPAIR [Y]</strong> now has a <em>3-minute cooldown per section</em> and is refused while an enemy is within 5 tiles of it. <em>Wall-mounted turrets</em> can no longer be hurt by melee — claws, smashes and bursts hit the wall; only ranged fire such as <em>Spitter acid</em> (and explosions) reaches them. <strong>Q</strong> is a universal cancel: first the pending placement / targeting / preview, then the command selection, then the unit or building selection — one step per press. The <strong>A-10 Airstrike Flare</strong> is <em>reusable</em>: double damage, and each flare needs 60 seconds between strikes (the cooldown stays with the flare). The <strong>Armory</strong> now opens the <strong>Technology Tree [T]</strong>, where its upgrades are researched.<br>
             • <strong>V11.6 — Helicopters, Control Panel &amp; Pixel-Art Commands:</strong> A <em>landed</em> helicopter now takes off by itself when you give it a normal right-click move (also from a Shift queue) and flies on to the destination; STOP before it is airborne sets it back down, a helicopter without fuel stays on the ground. The top-right <strong>CONTROL PANEL</strong> menu opens the <em>Tactical Map</em> [Tab] and the <em>Tech Tree</em> from anywhere (the Armory's TECH TREE [T] still works). New games are always fought in <em>New York</em> (saves from the retired maps still load). Every command button got custom pixel-art icons — the accent colour tells the kind of action (control, combat, air, build, train, support, upgrade, tactical).<br>
             • <strong>V13 — Explosions, City &amp; Destruction:</strong> Explosions are now animated pixel-art events — a flash, a lumpy fireball that cools into smoke, debris and a rolling dust ring — that react to what they hit (soil, asphalt, concrete, brick, metal, glass or water) and scale with the weapon. The city has detailed, weathered streets, parks, waterfronts and buildings. <em>City buildings can be partly destroyed</em>: shells, rockets, bombs, artillery and cruise missiles break the sections they hit (cracks, holes, then rubble), unsupported sections collapse, and units can move through the gaps while the standing walls still block. Weapon damage and ranges are unchanged.<br>
-            • <strong>Controls:</strong> <strong>W A S D / Arrow Keys</strong> Move camera (also pans the Tactical Map) &bull; <strong>Hold R</strong> Rotate strike / sheaf / formation &bull; <strong>Q</strong> Cancel: pending action → command selection → selection &bull; <strong>Shift</strong> Queue orders &bull; <strong>X</strong> Stop &bull; <strong>H</strong> Hold &bull; <strong>U</strong> Unload / Upgrade &bull; <strong>Y</strong> Repair wall / gate &bull; <strong>P</strong> Auto Pursue &bull; <strong>V</strong> Strict Target &bull; <strong>Tab</strong> Tactical Map &bull; <strong>Mouse Wheel / +/-</strong> Zoom &bull; <strong>Space</strong> Tactical Pause &bull; <strong>F1 / F2 / F4</strong> Formations &bull; <strong>[1]–[6]</strong> Squads &bull; <strong>💾</strong> Save / Load &bull; <strong>⏏</strong> Return to Main Menu (in the menu).
+            • <strong>Controls:</strong> <strong>W A S D / Arrow Keys</strong> Move camera (also pans the Tactical Map) &bull; <strong>Hold R</strong> Rotate strike / sheaf / formation &bull; <strong>Q</strong> Cancel: pending action → command selection → selection &bull; <strong>Shift</strong> Queue orders &bull; <strong>X</strong> Stop &bull; <strong>H</strong> Hold &bull; <strong>U</strong> Unload / Upgrade &bull; <strong>Y</strong> Repair wall / gate &bull; <strong>P</strong> Auto Pursue &bull; <strong>V</strong> Strict Target &bull; <strong>Tab</strong> Tactical Map &bull; <strong>Mouse Wheel / +/-</strong> Zoom &bull; <strong>Space</strong> Tactical Pause &bull; <strong>F1 / F2 / F4</strong> Formations &bull; <strong>F3</strong> Next custom formation (EDIT = Formation Editor) &bull; <strong>[1]–[6]</strong> Squads &bull; <strong>💾</strong> Save / Load &bull; <strong>⏏</strong> Return to Main Menu (in the menu).
         </div>
         </div>
         <div class="home-panel" data-panel="map" style="display:none">
@@ -351,6 +357,79 @@
         </div>
     </div>
 </div>
+<!-- Formation System Revamp: FORMATION EDITOR — custom formations (slots, roles, stances, spacing, movement). Built by
+     custom-formations.js; the library is kept in this browser (localStorage). -->
+<div id="formation-modal" style="display:none;">
+    <div id="fe-frame">
+        <div id="fe-head">
+            <span class="fe-title" data-px-icon="form_custom">FORMATION EDITOR</span>
+            <span id="fe-status"></span>
+            <span class="logs-spacer"></span>
+            <button id="btn-fe-use" class="tactical-btn" data-px-icon="form_custom"><span class="px-txt">USE THIS FORMATION</span></button>
+            <button id="btn-fe-close" class="tactical-btn" data-px-icon="close" title="Close the editor [Q / Esc] — every change is saved automatically"><span class="px-txt">CLOSE [Q]</span></button>
+        </div>
+        <div id="fe-body">
+            <div id="fe-side">
+                <div class="fe-side-head">MY FORMATIONS</div>
+                <div id="fe-list"></div>
+                <div class="fe-side-btns">
+                    <button id="btn-fe-new" class="tactical-btn" title="A new, empty formation">NEW</button>
+                    <button id="btn-fe-copy" class="tactical-btn" title="Copy this formation">COPY</button>
+                    <button id="btn-fe-del" class="tactical-btn" title="Delete this formation">DELETE</button>
+                </div>
+                <div class="fe-side-head">START FROM A SHAPE</div>
+                <div id="fe-templates"></div>
+                <div class="fe-note" id="fe-tpl-note"></div>
+                <button id="btn-fe-capture" class="tactical-btn" title="The troops you have selected on the map, as they stand now (north = front): every one becomes a slot with its own troop type as the role">CAPTURE SELECTED TROOPS</button>
+            </div>
+            <div id="fe-main">
+                <div id="fe-toolbar">
+                    <label for="fe-name">NAME</label><input id="fe-name" type="text" maxlength="18" spellcheck="false" autocomplete="off">
+                    <button id="btn-fe-mirror" class="tactical-btn" title="Mirror: placing / removing a slot also does it on the other side of the centre line [M]">MIRROR: ON [M]</button>
+                    <button id="btn-fe-undo" class="tactical-btn" title="Undo the last change [Ctrl+Z]">UNDO</button>
+                    <button id="btn-fe-clear" class="tactical-btn" title="Remove every slot">CLEAR</button>
+                </div>
+                <div id="fe-canvas-wrap"><canvas id="fe-canvas" width="476" height="364"></canvas></div>
+                <div id="fe-help">LEFT-CLICK an empty cell: place a slot (drag to paint) · click a slot: edit it (drag to move) · RIGHT-CLICK: remove · ⊕ = the point you click on the map · numbers = fill order (with fewer troops the lowest numbers fill first)</div>
+                <div id="fe-fill"></div>
+            </div>
+            <div id="fe-props"></div>
+        </div>
+    </div>
+</div>
+<!-- Formation System Additions: ARMY COMMAND — raise, restock and manage armies from the Formation Editor's blueprints (army-command.js) -->
+<div id="army-modal" style="display:none;">
+    <div id="am-frame">
+        <div id="am-head">
+            <span class="am-title" data-px-icon="army_cmd">ARMY COMMAND</span>
+            <span id="am-status"></span>
+            <span class="logs-spacer"></span>
+            <button id="btn-am-close" class="tactical-btn" data-px-icon="close" title="Close Army Command [Q / Esc]"><span class="px-txt">CLOSE [Q]</span></button>
+        </div>
+        <div id="am-body">
+            <div id="am-side">
+                <div class="fe-side-head">1. CHOOSE A BLUEPRINT</div>
+                <div id="am-forms"></div>
+                <div class="fe-side-btns">
+                    <button id="btn-am-edit" class="tactical-btn" title="Open this blueprint in the Formation Editor">EDIT</button>
+                    <button id="btn-am-new" class="tactical-btn" title="Draw a new blueprint in the Formation Editor">NEW</button>
+                    <button id="btn-am-example" class="tactical-btn" title="Adds a ready-made strike team to your formations">EXAMPLE</button>
+                </div>
+            </div>
+            <div id="am-main">
+                <div id="am-name"></div>
+                <canvas id="am-canvas" width="460" height="300"></canvas>
+                <div id="am-comp" class="am-comp"></div>
+                <div id="am-info"></div>
+                <button id="btn-am-deploy" class="tactical-btn" data-px-icon="army_deploy"><span class="px-txt">2. DEPLOY ARMY — CHOOSE WHERE IT GATHERS</span></button>
+            </div>
+            <div id="am-right">
+                <div class="fe-side-head">YOUR ARMIES</div>
+                <div id="am-armies"></div>
+            </div>
+        </div>
+    </div>
+</div>
 <div id="stats-modal" style="display:none;">
     <div id="stats-frame">
         <div id="stats-head">
@@ -435,6 +514,7 @@
     <script src="src/engine/sprites-nj.js"></script>
     <script src="src/engine/sprites-arms.js"></script>
     <script src="src/engine/sprites-fab.js"></script>
+<script src="src/engine/sprites-army.js"></script>
     <script src="src/game/game.js"></script>
     <!-- Update 10 systems -->
     <!-- Update 10.1 systems -->
@@ -454,6 +534,7 @@
     <script src="src/game/structure-upgrades.js"></script>
     <script src="src/game/tech-tree.js"></script>
     <script src="src/game/control-panel.js"></script>
+    <script src="src/game/custom-formations.js"></script>
     <script src="src/game/flight-model.js"></script>
     <script src="src/game/food-delivery.js"></script>
     <script src="src/game/session.js"></script>
@@ -519,6 +600,7 @@
     <script src="src/game/towed-mortar.js"></script>
     <script src="src/game/strike-jet.js"></script>
     <script src="src/game/fabrication.js"></script>
+<script src="src/game/army-command.js"></script>
     <script src="src/main.js"></script>
 </body>
 </html>

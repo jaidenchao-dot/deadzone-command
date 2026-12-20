@@ -105,9 +105,10 @@ defineGameMethods({
             this.assignControlGroup(1, true);
         });
 
-        document.querySelectorAll('.form-btn').forEach(btn => {
+        document.querySelectorAll('.form-btn[data-formation]').forEach(btn => {
             btn.addEventListener('click', () => this.setFormation(btn.dataset.formation));
         });
+        this.bindFormationUI();   // Formation System Revamp: CUSTOM ▾ menu, ✎ editor button, Formation Editor
 
         c.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -179,6 +180,7 @@ defineGameMethods({
                     this._airstrikeAngle = null; if (this.rot) this.rot.held = false;   // V11.2
                     this._bombUnitIds = null; this._carpetAngle = null;                 // V13
                     this._rsUnitIds = null; this._mortarIds = null; this._hitchIds = null; this._jetIds = null; this._jetAngle = null;   // rocket truck / mortar / Strike Aircraft
+                    this._armyPlace = null; this._armyAngle = null;   // Army Command Center
                     this.showRadio('TARGETING CANCELLED.');
                     this.updateCommandGrid();
                     return;
@@ -330,7 +332,15 @@ defineGameMethods({
             }
             // V13: the Data Logs archive (and the Statistics screen) are screens of their own too — Esc / Q close them,
             // Space pauses, nothing else reaches the game
-            if (this.logsOpen || this.statsOpen || this.railOpen || this.guideOpen) {   // V14: + the railway screen (+ the Guidebook)
+            // Formation System Revamp: the Formation Editor — Esc / Q close, Space pauses, its own keys (Del, M, Ctrl+Z)
+            if (this.formEdOpen) {
+                if (e.code === 'Escape' || e.code === 'KeyQ') { e.preventDefault(); this.cancelActiveAction(); }
+                else if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
+                else this.formEdKey(e);
+                return;
+            }
+            if (this.formMenuOpen && (e.code === 'Escape' || e.code === 'KeyQ')) { e.preventDefault(); this.closeFormationMenu(); return; }
+            if (this.logsOpen || this.statsOpen || this.railOpen || this.guideOpen || this.armyOpen) {   // V14: + the railway screen (+ the Guidebook)
                 if (e.code === 'Escape' || e.code === 'KeyQ') { e.preventDefault(); this.cancelActiveAction(); }
                 else if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
                 return;
@@ -383,6 +393,7 @@ defineGameMethods({
                 this.formPreview = null; this._formCache = null; this._airstrikeAngle = null; if (this.rot) this.rot.held = false;   // V11.2
                 this._bombUnitIds = null; this._carpetAngle = null;   // V13: Bomber targeting
                 this._rsUnitIds = null; this._mortarIds = null; this._hitchIds = null; this._jetIds = null; this._jetAngle = null;
+                this._armyPlace = null; this._armyAngle = null;   // Army Command Center
                 this.updateRotateButtonUI();
                 this.updateCommandGrid();
             } else if (e.code === 'KeyJ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -410,7 +421,8 @@ defineGameMethods({
                 e.preventDefault();
                 this.setFormation('wedge');
             } else if (e.code === 'F3') {
-                e.preventDefault();   // V11.3: the Column formation was removed (rotate a LINE with hold-R instead); F3 is free
+                e.preventDefault();   // V11.3: the Column formation was removed; Formation System Revamp: F3 = next custom formation
+                this.cycleCustomFormation();
             } else if (e.code === 'F4') {
                 e.preventDefault();
                 this.setFormation('perimeter');

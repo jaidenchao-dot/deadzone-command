@@ -63,8 +63,10 @@ Object.assign(BUILDING_DEFS, {
         desc: 'A 3-tile station platform with its own track (rotate with [R]). It can be placed over straight track. Extend it with Station Extenders; a train can only serve a station whose platform is at least as long as the train. Needs a Station Manager beside it to load or unload.' },
     station_ext: { name: 'Station Extender', hotkey: 'E', scrap: 80, fuel: 10, size: 1, hp: 500, vision: 0, buildTime: 5, rail: true,
         desc: 'Adds one tile of platform to an end of a station (same direction). Longer platforms serve longer trains.' },
+    // size = the LONG side: a 2x1 building since the owner request after the Formation System Revamp (entity fw x fh;
+    // managers from older saves stay 2x2)
     stationmgr: { name: 'Station Manager', hotkey: 'M', scrap: 260, fuel: 60, size: 2, hp: 1100, vision: 200, buildTime: 14, rail: true,
-        desc: 'Operations building of a station; must touch the long side of a platform (one per station). Loads and unloads trains through the storage network covering it, refuels locomotives, stores unloaded ammunition and resupplies troops around it. Configure what the station may load / unload [M].' },
+        desc: 'Operations building of a station (2x1); must lie along the long side of a platform (one per station). Loads and unloads trains through the storage network covering it, refuels locomotives, stores unloaded ammunition and resupplies troops around it. Configure what the station may load / unload [M].' },
     traingate: { name: 'Train Gate', hotkey: 'G', scrap: 60, fuel: 10, size: 1, hp: 3200, vision: 170, buildTime: 4, rail: true,
         desc: 'Blast gate on a straight track tile: part of your wall line, opens automatically for trains (and friendly troops) and stays open until the whole train has passed. Same health and UPGRADE GATE [U] tiers as a Reinforced Blast Gate; the infected attack it like one.' },
     rail_signal: { name: 'Rail Signal', hotkey: 'I', scrap: 25, fuel: 5, size: 1, hp: 300, vision: 0, buildTime: 2, rail: true,
@@ -107,8 +109,8 @@ defineGameMethods({
         for (const e of this.entities) {
             if (e.railFlat || e.railGate || e._removed) continue;
             if (!(e.category === 'building' || e.category === 'hive' || e.category === 'depot' || e.category === 'mercstruct' || e.category === 'fort' || e.category === 'shelter')) continue;
-            const half = e.category === 'building' ? (e.size || 1) * TILE_SIZE / 2 : (e.radius || 16);
-            if (Math.abs(e.x - x) < half + 12 && Math.abs(e.y - y) < half + 12) return true;
+            const ext = e.category === 'building' ? this.bldHalfExt(e) : { hx: e.radius || 16, hy: e.radius || 16 };   // (2x1 Station Manager: its own extents)
+            if (Math.abs(e.x - x) < ext.hx + 12 && Math.abs(e.y - y) < ext.hy + 12) return true;
         }
         return false;
     },
@@ -431,25 +433,20 @@ defineGameMethods({
             return { ok: false, why: 'EXTENDERS GO AT AN END OF A STATION PLATFORM, IN LINE WITH IT', tiles: [{ c, r }], c, r };
         }
         if (type === 'stationmgr') {
-            const X = Math.round(wx / TILE_SIZE) * TILE_SIZE, Y = Math.round(wy / TILE_SIZE) * TILE_SIZE;
-            const c0 = X / TILE_SIZE - 1, r0 = Y / TILE_SIZE - 1;
-            const foot = [{ c: c0, r: r0 }, { c: c0 + 1, r: r0 }, { c: c0, r: r0 + 1 }, { c: c0 + 1, r: r0 + 1 }];
-            const res = { ok: false, foot, x: X, y: Y };
-            for (const p of foot) { const t = this.railTile(p.c, p.r); if (t && (t.rail || t.st || t.gate)) return Object.assign(res, { why: 'NOT ON TRACK — PLACE IT BESIDE THE PLATFORM' }); }
-            if (!this.canPlaceBuildingAt('stationmgr', X, Y)) return Object.assign(res, { why: 'OBSTRUCTED OR UNEXPLORED' });
-            for (const p of foot) {
-                for (let s = 0; s < 4; s++) {
-                    const n = this.railTile(p.c + RAIL_DC[s], p.r + RAIL_DR[s]);
-                    if (!n || !n.st) continue;
-                    if (railAxisBits(n.st.axis) & (1 << s)) continue;   // must touch the LONG side
-                    const owner = n.st.type === 'station' ? n.st : this.getEntityById(n.st.stationId);
-                    if (!owner || owner._removed) continue;
-                    const taken = this.entities.some(e => e.type === 'stationmgr' && !e._removed && e.stationId === owner.id);
-                    if (taken) return Object.assign(res, { why: 'THAT STATION ALREADY HAS A MANAGER' });
-                    return Object.assign(res, { ok: true, stationId: owner.id });
-                }
-            }
-            return Object.assign(res, { why: 'MUST TOUCH THE SIDE OF A STATION PLATFORM' });
+            // owner request (after the Formation System Revamp): a 2x1 building lying along the platform's long side —
+            // beside an east-west platform it is 2 wide x 1 high (north or south of it), beside a north-south one 1 x 2.
+            // The two candidate footprints around the cursor are tried (the one matching R first); any one that
+            // touches the long side of a platform running the same way is valid.
+            // (the row / column under the cursor first, then the two either side of the nearest tile edge, so a click
+            // at the corner — where the old 2x2 manager was placed — still finds the row touching the platform)
+            const T = TILE_SIZE;
+            const cf = Math.floor(wx / T), rf = Math.floor(wy / T), X = Math.round(wx / T), Y = Math.round(wy / T);
+            const uniq = (a) => a.filter((v, i) => a.indexOf(v) === i);
+            const hz = uniq([rf, Y - 1, Y]).map(rr => ({ axis: 'h', foot: [{ c: X - 1, r: rr }, { c: X, r: rr }], x: X * T, y: rr * T + 16, fw: 2, fh: 1 }));
+            const vt = uniq([cf, X - 1, X]).map(cc => ({ axis: 'v', foot: [{ c: cc, r: Y - 1 }, { c: cc, r: Y }], x: cc * T + 16, y: Y * T, fw: 1, fh: 2 }));
+            const cands = (this.placementRotation % 2 === 1) ? vt.concat(hz) : hz.concat(vt);
+            const tries = cands.map(k => this.railMgrCheck(k));
+            return tries.find(t => t.ok) || tries.find(t => t.touch) || tries[0];
         }
         // pieces that sit on one existing straight track tile
         const t = this.railTile(c, r);
@@ -475,6 +472,54 @@ defineGameMethods({
             return Object.assign(base, { ok: true });
         }
         return Object.assign(base, { why: 'INVALID' });
+    },
+
+    // one candidate footprint of a 2x1 Station Manager -> { ok, why, foot, x, y, fw, fh, axis, side, stationId, touch }
+    railMgrCheck(k) {
+        const T = TILE_SIZE, res = Object.assign({ ok: false }, k);
+        for (const p of k.foot) { const t = this.railTile(p.c, p.r); if (t && (t.rail || t.st || t.gate)) return Object.assign(res, { why: 'NOT ON TRACK — PLACE IT BESIDE THE PLATFORM' }); }
+        if (!this.railMgrGroundOk(k)) return Object.assign(res, { why: 'OBSTRUCTED OR UNEXPLORED' });
+        let wrongWay = false;
+        for (const p of k.foot) {
+            for (let s = 0; s < 4; s++) {
+                const n = this.railTile(p.c + RAIL_DC[s], p.r + RAIL_DR[s]);
+                if (!n || !n.st) continue;
+                if (railAxisBits(n.st.axis) & (1 << s)) continue;   // must touch the LONG side
+                if (n.st.axis !== k.axis) { wrongWay = true; continue; }   // and lie along it
+                const owner = n.st.type === 'station' ? n.st : this.getEntityById(n.st.stationId);
+                if (!owner || owner._removed) continue;
+                res.touch = true;
+                const taken = this.entities.some(e => e.type === 'stationmgr' && !e._removed && e.stationId === owner.id);
+                if (taken) return Object.assign(res, { why: 'THAT STATION ALREADY HAS A MANAGER' });
+                return Object.assign(res, { ok: true, stationId: owner.id, side: s });
+            }
+        }
+        return Object.assign(res, { why: wrongWay ? 'TURN IT ALONG THE PLATFORM [R]' : 'MUST TOUCH THE SIDE OF A STATION PLATFORM' });
+    },
+    // the ground rules of canPlaceBuildingAt for a 2x1 footprint (explored, open, inside the map, bridge limit, no structure)
+    railMgrGroundOk(k) {
+        const T = TILE_SIZE, hx = k.fw * T / 2, hy = k.fh * T / 2;
+        if (k.x - hx < 128 || k.x + hx > MAP_WIDTH - 128 || k.y - hy < 64 || k.y + hy > MAP_HEIGHT - 128) return false;
+        for (const p of k.foot) {
+            if (!this.fog[p.r] || (this.fog[p.r][p.c] === 0 && !this.cheatOn('noFog'))) return false;
+            if (this.blockedGrid[p.r] && this.blockedGrid[p.r][p.c]) return false;
+            if (!this.bridgeBuildAllowed(p.c, p.r)) return false;
+        }
+        for (const e of this.entities) {
+            if (e.railFlat || e._removed) continue;
+            if (!(e.category === 'building' || e.category === 'hive' || e.category === 'depot' || e.category === 'mercstruct' || e.category === 'fort' || e.category === 'shelter')) continue;
+            // circle (the other structure, like canPlaceBuildingAt) against the rectangle (this footprint)
+            const qx = Math.max(k.x - hx, Math.min(k.x + hx, e.x)), qy = Math.max(k.y - hy, Math.min(k.y + hy, e.y));
+            if (Math.hypot(e.x - qx, e.y - qy) < (e.radius || 16) - 4) return false;
+        }
+        return true;
+    },
+    // the entity fields of a 2x1 manager (footprint in tiles, side facing the platform, a circle radius that fits the short side)
+    stationMgrShape(fw, fh, side) { return { fw, fh, mgrSide: side, radius: 18 }; },
+    // rotation of the 64x32 manager art (drawn with its loading edge at the bottom = facing south)
+    stationMgrArtAngle(e) {
+        const side = typeof e.mgrSide === 'number' ? e.mgrSide : ((e.fw || 2) >= (e.fh || 2) ? 2 : 1);
+        return side === 0 ? Math.PI : (side === 1 ? -Math.PI / 2 : (side === 3 ? Math.PI / 2 : 0));
     },
 
     // ---- placing blueprints (normal construction: payment / delivery, engineers, Shift queue, Instant Build) ----
@@ -560,7 +605,7 @@ defineGameMethods({
         let x = chk.x, y = chk.y, rotation = 0;
         if (type === 'station') { fields.axis = chk.axis; fields.tilesOcc = chk.tiles; fields.len = 3; fields.stationName = this.railNextStationName(); }
         else if (type === 'station_ext') { fields.axis = chk.axis; fields.tilesOcc = chk.tiles; fields.stationId = chk.stationId; }
-        else if (type === 'stationmgr') { fields.stationId = chk.stationId; fields.rcfg = this.railDefaultCfg(); fields.inventory = {}; fields.cargoCapacity = RAIL.mgrAmmoCap; }
+        else if (type === 'stationmgr') { fields.stationId = chk.stationId; fields.rcfg = this.railDefaultCfg(); fields.inventory = {}; fields.cargoCapacity = RAIL.mgrAmmoCap; Object.assign(fields, this.stationMgrShape(chk.fw, chk.fh, chk.side)); }
         else if (type === 'traingate') { fields.axis = chk.axis; rotation = chk.axis === 'h' ? 1 : 0; }
         else if (type === 'rail_signal' || type === 'chain_signal') { fields.axis = chk.axis; fields.oneway = null; }
         else if (RAIL_MODULES.includes(type)) { fields.axis = chk.axis; }

@@ -236,7 +236,7 @@ await run('Section 6: command grid never overlaps — helicopter with a flare ke
     const live = all.filter(b => !b.classList.contains('empty'));
     // V11.5: the action panel lists commands in exactly two columns (no filler buttons) and scrolls when needed
     const nCols = (el) => getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length;
-    o['engineer: 19 commands (14 structures incl. HOUSING and, since V13, STORAGE DEPOT, since V14 RAILROADS, FABRICATION + stop / hold / pursue / strict) in the two-column action panel'] = live.length === 19 && all.length === 19 && nCols(grid) === 2;
+    o['engineer: 23 commands (17 structures incl. ARMY COMMAND, HOUSING and, since V13, STORAGE DEPOT, since V14 RAILROADS, FABRICATION, since the small-additions checklist AIRBASE / MEDIC TENT + REPAIR + stop / hold / pursue / strict) in the two-column action panel'] = live.length === 23 && all.length === 23 && nCols(grid) === 2;
     o['HOUSING [C] is among them with its population bonus in the label'] = !!document.querySelector('.cmd-btn[data-hotkey="C"]') && document.querySelector('.cmd-btn[data-hotkey="C"]').textContent.includes('HOUSING');
     o['every engineer command of V11.2 is still there (collector, barracks, battalion HQ, motor pool, armory, artillery, silo, turret, wall, gate, watchtower)'] = ['R', 'B', 'N', 'M', 'Y', 'Z', 'I', 'T', 'L', 'G', 'O'].every(k => !!document.querySelector('.cmd-btn[data-hotkey="' + k + '"]'));
     const r2 = live.map(b => b.getBoundingClientRect());

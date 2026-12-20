@@ -15,6 +15,14 @@ defineGameMethods({
         return (bld.radius || 14) + (eng.radius || 10) + BUILD_REACH;
     },
 
+    // Half extents (px) of a structure's footprint. Every structure is square (`size` tiles) except the 2x1 Station
+    // Manager (owner request after the Formation System Revamp), which carries its footprint in tiles as fw x fh.
+    bldHalfExt(e) {
+        if (e && e.fw && e.fh) return { hx: e.fw * TILE_SIZE / 2, hy: e.fh * TILE_SIZE / 2 };
+        const h = ((e && e.size) || 1) * TILE_SIZE / 2;
+        return { hx: h, hy: h };
+    },
+
     // Validate the worker list of a site and return how many engineers are actively working on it
     countActiveWorkers(bld) {
         if (!bld.workers) bld.workers = [];
@@ -85,19 +93,19 @@ defineGameMethods({
         if (!this.navBlocked) this.buildNavGrid(true);
         const W = ENGINEER_SPOT, cols = MAP_COLS, rows = MAP_ROWS;
         const reach = this.buildReach(ent, bld) - W.margin;
-        const half = (bld.size || 1) * TILE_SIZE / 2;
+        const ext = this.bldHalfExt(bld);
         const sc = Math.floor(ent.x / TILE_SIZE), sr = Math.floor(ent.y / TILE_SIZE);
         if (sc < 0 || sr < 0 || sc >= cols || sr >= rows) return null;
         // tiles other engineers of this site already work from
         const claimed = new Set();
         for (const e of this.entities) {
-            if (e === ent || e.type !== 'engineer' || e.faction !== 'player' || (e.state !== 'build' && e.state !== 'dismantle') || e.targetId !== bld.id) continue;   // V13 fix: + dismantling crews
+            if (e === ent || e.type !== 'engineer' || e.faction !== 'player' || (e.state !== 'build' && e.state !== 'dismantle' && e.state !== 'repair') || e.targetId !== bld.id) continue;   // V13 fix: + dismantling crews (+ repair crews)
             if (e._bspot && e._bspot.bid === bld.id && !e._bspot.none) claimed.add(e._bspot.i);
             else claimed.add(Math.floor(e.y / TILE_SIZE) * cols + Math.floor(e.x / TILE_SIZE));
         }
         const isSpot = (c, r) => {
             const x = c * TILE_SIZE + 16, y = r * TILE_SIZE + 16;
-            if (Math.abs(x - bld.x) < half && Math.abs(y - bld.y) < half) return false;   // not inside the footprint
+            if (Math.abs(x - bld.x) < ext.hx && Math.abs(y - bld.y) < ext.hy) return false;   // not inside the footprint
             return Math.hypot(x - bld.x, y - bld.y) <= reach;
         };
         const pass = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && this.navPassable(r * cols + c, ent, false);
@@ -188,11 +196,11 @@ defineGameMethods({
     // When a site completes, anything standing inside its footprint steps out to the nearest open ground
     evictFromFootprint(bld) {
         this.buildNavGrid(true);   // the finished footprint must already count as solid when we look for open ground
-        const half = (bld.size || 1) * TILE_SIZE / 2 - 2;
+        const ext = this.bldHalfExt(bld), hx = ext.hx - 2, hy = ext.hy - 2;
         const list = [];
-        this.forEachInRadius(bld.x, bld.y, half + MAX_ENTITY_RADIUS, (e) => {
+        this.forEachInRadius(bld.x, bld.y, Math.max(hx, hy) + MAX_ENTITY_RADIUS, (e) => {
             if (e.isAir || e.onWall || (e.category !== 'unit' && e.category !== 'vehicle' && e.category !== 'zombie' && e.category !== 'merc' && e.category !== 'survivor')) return;
-            if (Math.abs(e.x - bld.x) <= half && Math.abs(e.y - bld.y) <= half) list.push(e);
+            if (Math.abs(e.x - bld.x) <= hx && Math.abs(e.y - bld.y) <= hy) list.push(e);
         });
         for (const e of list) {
             const c = Math.floor(e.x / TILE_SIZE), r = Math.floor(e.y / TILE_SIZE);

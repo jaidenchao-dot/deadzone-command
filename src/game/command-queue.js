@@ -73,12 +73,14 @@ defineGameMethods({
             this.dismountFromWall(u, o.x !== undefined ? o : null);
         }
         u.holdPosition = false;
+        this.clearFormationBehaviour(u);   // Formation System Revamp: a new order takes the unit out of its formation slot
         switch (o.kind) {
             case 'move':
                 // V11.6: a landed (or landing) helicopter takes off by itself and then flies the move; anything else that is
                 // on the ground (or a helicopter without fuel) still refuses the order
                 if ((u.landed || (u.flightTransition > 0 && u.flightDir < 0)) && !this.ensureAirborneForMove(u)) return false;
                 u.state = 'move'; u.targetId = null; u.targetPos = { x: o.x, y: o.y };
+                if (o.form) u.formMove = o.form;   // custom formation: stance / facing / pace, applied on arrival (formationArrive)
                 return true;
             case 'hold':
                 u.state = 'idle'; u.targetId = null; u.targetPos = null; u.holdPosition = true;

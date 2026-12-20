@@ -393,14 +393,17 @@ defineGameMethods({
             });
             // Update 10: + Watchtower; every building is placed as a blueprint the engineer walks to and builds (Shift = queue sites)
             // V11.3: + Barracks Housing (the 16th command — the grid grows a sixth column for it)
-            const bldTypes = ['collector', 'barracks', 'battalionhq', 'motorpool', 'armory', 'artillery', 'silo', 'turret', 'wall', 'gate', 'watchtower', 'housing', 'storage', 'fabrication'];
-            const slotOrder = [4, 5, 6, 7, 8, 9, 10, 11, 2, 3, 12, 15, 16, 18];   // V13 (resource storage): + Resource Storage Depot; Fabrication update: + Center of Fabrication
+            // owner request (after the Formation System Revamp): + Airbase and Medic Tent (they used to be HQ commands)
+            const bldTypes = ['collector', 'barracks', 'battalionhq', 'motorpool', 'armory', 'artillery', 'silo', 'turret', 'wall', 'gate', 'watchtower', 'housing', 'storage', 'fabrication', 'airbase', 'medictent', 'armycmd'];   // + Army Command Center
+            const slotOrder = [4, 5, 6, 7, 8, 9, 10, 11, 2, 3, 12, 15, 16, 18, 19, 20, 22];   // V13 (resource storage): + Resource Storage Depot; Fabrication update: + Center of Fabrication
             bldTypes.forEach((bType, idx) => {
                 const def = BUILDING_DEFS[bType];
-                const locked = (def.requiresArmory && !hasArmory) || (def.requiresBarracks && !hasBarracks);
+                const techLocked = !!def.requiresTech && !this.upgrades[def.requiresTech];   // Army Command Center: Technology-Tree research first
+                const locked = techLocked || (def.requiresArmory && !hasArmory) || (def.requiresBarracks && !hasBarracks);
                 const labels = {
                     collector: 'COLLECTOR', barracks: 'BARRACKS', battalionhq: 'BATTALION HQ', motorpool: 'MOTORPOOL', armory: 'ARMORY',
-                    artillery: 'ARTILLERY', silo: 'MISSILE SILO', turret: 'TURRET', wall: 'WALL (DRAG)', gate: 'GATE (DRAG)', watchtower: 'WATCHTOWER', housing: 'HOUSING (+14 POP)', storage: 'STORAGE DEPOT', fabrication: 'FABRICATION'
+                    artillery: 'ARTILLERY', silo: 'MISSILE SILO', turret: 'TURRET', wall: 'WALL (DRAG)', gate: 'GATE (DRAG)', watchtower: 'WATCHTOWER', housing: 'HOUSING (+14 POP)', storage: 'STORAGE DEPOT', fabrication: 'FABRICATION',
+                    airbase: 'AIRBASE', medictent: 'MEDIC TENT', armycmd: 'ARMY COMMAND'
                 };
                 place(slotOrder[idx], {
                     icon: 'b_' + bType,   // V11.6: pixel-art icon key (ui-icons.js)
@@ -408,7 +411,7 @@ defineGameMethods({
                     hotkey: def.hotkey,
                     title: `Build ${def.name}` + (locked ? ' [LOCKED]' : ''),
                     cost: `${def.scrap} Scrap` + (def.fuel ? `, ${def.fuel} Fuel` : '') + ` · ${def.buildTime}s of engineer work`,
-                    desc: (locked ? (def.requiresBarracks ? 'Build Infantry Barracks [B] first. ' : 'Build Armory & Tech Lab [Y] first. ') : def.desc + ' ') +
+                    desc: (techLocked ? `Research "${UPGRADE_DEFS[def.requiresTech].name}" first (Armory → Technology Tree [T]). ` + def.desc + ' ' : locked ? (def.requiresBarracks ? 'Build Infantry Barracks [B] first. ' : 'Build Armory & Tech Lab [Y] first. ') : def.desc + ' ') +
                           'Places a blueprint; the selected engineer(s) walk over and build it. Click-and-drag places a whole row of them; hold Shift to keep placing.' +
                           ' Paid from the storage network covering the site — outside it an engineer fetches the materials first (shown while placing).',
                     active: this.buildPlacementType === bType,
@@ -421,26 +424,29 @@ defineGameMethods({
                     }
                 });
             });
+            // owner request (after the Formation System Revamp): engineers repair damaged structures (and vehicles) like
+            // mechanics — free, over time, several engineers together; they work from anywhere within their build reach
+            const engDef = UNIT_DEFS.engineer;
+            place(21, {
+                icon: 'repair', label: 'REPAIR', hotkey: 'U',
+                title: 'Repair Building / Vehicle',
+                cost: `${engDef.repairBuilding} HP/s per engineer · free · Shift queues`,
+                desc: 'Click a damaged friendly structure (any building, wall, gate or turret) or vehicle: the selected engineers walk within reach and restore its health over time — several engineers repair together. Right-clicking a damaged structure does the same. Ruins of the old base are restored this way too (paid once). Unlike the paid wall / gate REPAIR [Y], this takes time but costs nothing and has no cooldown.',
+                active: this.targetingMode === 'repair',
+                action: () => {
+                    this.buildPlacementType = null;
+                    this.updateRotateButtonUI();
+                    this.targetingMode = (this.targetingMode === 'repair') ? null : 'repair';
+                    if (this.targetingMode) this.showRadio('🔧 CLICK A DAMAGED FRIENDLY BUILDING OR VEHICLE TO REPAIR.');
+                    this.updateCommandGrid();
+                }
+            });
         } else if (sharedBldType) {
             const countBadge = selectedPlayerBlds.length > 1 ? ` (x${selectedPlayerBlds.length})` : '';
 
             if (sharedBldType === 'hq') {
-                // Update 5: Airbase construction & supply-vehicle refilling from the Command Center
-                const abDef = BUILDING_DEFS.airbase;
-                slots[1] = {
-                    icon: 'b_airbase', label: 'AIRBASE', hotkey: 'P',
-                    title: `Build ${abDef.name}`,
-                    cost: `${abDef.scrap} Scrap, ${abDef.fuel} Fuel · ${abDef.buildTime}s`,
-                    desc: abDef.desc + ' Click a clear 4x4 area to place a blueprint — the nearest free Combat Engineer is sent to build it (or select an engineer and right-click the site).',
-                    active: this.buildPlacementType === 'airbase',
-                    disabled: !this.canPayAnywhere(abDef.scrap, abDef.fuel),
-                    action: () => {
-                        this.targetingMode = null;
-                        this.buildPlacementType = (this.buildPlacementType === 'airbase') ? null : 'airbase';
-                        this.updateRotateButtonUI();
-                        this.updateCommandGrid();
-                    }
-                };
+                // Update 5: supply-vehicle refilling from the Command Center (owner request after the Formation System Revamp:
+                // the AIRBASE and MEDIC TENT buttons moved from here to the engineer build menu)
                 const nearSup = this.entities.filter(e => e.faction === 'player' && e.supply && Math.hypot(e.x - selectedPlayerBlds[0].x, e.y - selectedPlayerBlds[0].y) <= this.hqResupplyRange()).length;
                 slots[2] = {
                     icon: 'refill_supply', label: 'REFILL SUPPLY', hotkey: 'M',   // V11.3: was Q (Q only cancels now)
@@ -449,22 +455,6 @@ defineGameMethods({
                     desc: `Restock every supply vehicle within ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles (4 rifle ranges) of the Command Center at once. Costs Scrap & Fuel per item: bullets are cheap, rockets/missiles/bombs are expensive. (V11.3: vehicles inside that radius also restock automatically, a bit at a time.)`,
                     disabled: nearSup === 0,
                     action: () => this.refillAllSupplyNearHQ()
-                };
-                // Update 6: Medic Tent placement (field hospital)
-                const mtDef = BUILDING_DEFS.medictent;
-                slots[4] = {
-                    icon: 'b_medictent', label: 'MEDIC TENT', hotkey: mtDef.hotkey,
-                    title: `Build ${mtDef.name}`,
-                    cost: `${mtDef.scrap} Scrap, ${mtDef.fuel} Fuel · ${mtDef.buildTime}s`,
-                    desc: mtDef.desc + ' Click a clear 2x2 area to place a blueprint — the nearest free Combat Engineer is sent to build it.',
-                    active: this.buildPlacementType === 'medictent',
-                    disabled: !this.canPayAnywhere(mtDef.scrap, mtDef.fuel),
-                    action: () => {
-                        this.targetingMode = null;
-                        this.buildPlacementType = (this.buildPlacementType === 'medictent') ? null : 'medictent';
-                        this.updateRotateButtonUI();
-                        this.updateCommandGrid();
-                    }
                 };
                 const def = UNIT_DEFS.engineer;
                 slots[0] = {
@@ -772,6 +762,8 @@ defineGameMethods({
                 };
             } else if (sharedBldType === 'fabrication') {
                 this.fabCommandSlots(selectedPlayerBlds, place);   // Fabrication update: recipes + DEPLOY ITEM
+            } else if (sharedBldType === 'armycmd') {
+                this.armyBuildingSlots(selectedPlayerBlds, place);   // Army Command Center
             } else if (sharedBldType === 'armory') {
                 // V11.4: the Armory's research moved into the Technology Tree screen (tech-tree.js) — every upgrade that
                 // used to be a button here is a node there, with the same cost, effect and completion state
@@ -860,6 +852,7 @@ defineGameMethods({
         if (hasMobile) this.strikeJetCommandSlots(selected, place);      // Strike Aircraft: GUN RUN [G] / ROCKET STRIKE [T]
         if (hasMobile) this.bomberCommandSlots(selected, place);   // V13: altitude / Auto Drop / Drop Bomb / Target Location
         if (hasMobile) this.havocCommandSlots(selected, place);
+        if (hasMobile) this.armyCommandSlots(selected, place);   // Army Command Center: RESTOCK [0]
         this.railCommandSlots(selected, place);   // V14: trains, stations, signals
         { const ch = selected.filter(e => e.category === 'vehicle' && e.faction === 'player' && e.type === 'chinook' && !e._removed); if (ch.length && ch.length === selected.length) this.heliRailSlots(ch, place); }   // V14 (track layer): Supply Chinook TRACK / SUPPLY MODE
 
@@ -871,7 +864,7 @@ defineGameMethods({
         for (const s of slots) {
             if (!s || !s.hotkey) continue;
             if (seenKeys.has(s.hotkey)) {
-                const free = [...'EFCVXZRTGBYHNUMKLOPI'].find(k => !taken.has(k)) || null;
+                const free = [...'EFCVXZRTGBYHNUMKLOPI7890'].find(k => !taken.has(k)) || null;   // (7-0 once every letter is taken — 1-6 are control groups)
                 if (typeof s.cost === 'string') s.cost = s.cost.replace('Hotkey: ' + s.hotkey, free ? 'Hotkey: ' + free : 'No hotkey');
                 s.hotkey = free;
                 if (free) taken.add(free);

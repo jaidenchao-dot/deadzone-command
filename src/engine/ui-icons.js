@@ -134,6 +134,9 @@ const UI_ICON_DEFS = {
     form_line: { cat: 'control', draw: P => { [1, 6, 11].forEach(x => P.r(x, 6, 4, 4, 'o')); [1, 6, 11].forEach(x => P.r(x, 9, 4, 1, 'O')); P.r(0, 13, 16, 1, 'y'); } },
     form_wedge: { cat: 'control', draw: P => { P.r(6, 1, 4, 4, 'o'); P.r(2, 6, 4, 4, 'o'); P.r(10, 6, 4, 4, 'o'); P.r(0, 11, 3, 4, 'o'); P.r(13, 11, 3, 4, 'o'); } },
     form_box: { cat: 'control', draw: P => { P.dash(1, 1, 14, 14, 'y'); [[2, 2], [10, 2], [2, 10], [10, 10]].forEach(([x, y]) => P.r(x, y, 4, 4, 'o')); } },
+    // Formation System Revamp: custom formations (free dot pattern + star) and the Formation Editor (slots + pencil)
+    form_custom: { cat: 'control', draw: P => { P.r(1, 2, 4, 4, 'o'); P.r(9, 0, 4, 4, 'o'); P.r(4, 8, 4, 4, 'o'); P.r(0, 12, 3, 3, 'O'); P.badge('star', 9, 9); } },
+    form_edit: { cat: 'control', draw: P => { [[0, 0], [5, 0], [0, 5]].forEach(([x, y]) => P.r(x, y, 3, 3, 'o')); P.line(14, 3, 6, 11, 'y'); P.line(13, 2, 5, 10, 'y'); P.line(15, 4, 7, 12, 'O'); P.p(4, 12, 'W'); P.p(5, 12, 'W'); P.p(4, 11, 'W'); } },
 
     // ---------------- aircraft actions
     takeoff: { cat: 'air', draw: P => { P.g(UIP.heli, 0, 7); P.badge('up', 9, 0); } },

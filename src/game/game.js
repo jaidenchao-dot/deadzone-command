@@ -49,6 +49,7 @@ class DeadzoneRTSGame {
         this.selectedIds = new Set();
         this.controlGroups = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
         this.activeFormation = 'line';
+        this.armies = []; this.nextArmyId = 1;   // Army Command Center (army-command.js)
 
         this.cam = { x: 0, y: 0, zoom: 1.0 };
         this.keys = {};
@@ -117,6 +118,7 @@ class DeadzoneRTSGame {
         initSpritesWorld();       // V14 (world update): broken walls, ruin overlays, base decor, survivor / merc fortifications, rooftop props
         initSpritesNJ();          // V14 (New Jersey Sector): oil-field / military terrain & decor, SAM sites & missiles, the Oil Rig
         initSpritesArms();        // strike aircraft / towed mortar / rocket truck update: the A-10 Strike Aircraft, the towed mortar, wrecks & icons
+        initSpritesArmy();       // Army Command Center: building art & icons
         initSpritesFab();         // Fabrication update: Center of Fabrication, Rad Protection Equipment item & icons (Hazmat suits: sprites-hd.js)
         this.bindEvents();
         this.applyVersionLabels();
@@ -239,6 +241,7 @@ class DeadzoneRTSGame {
         this.closeTechTree(true);   // V11.4
         this.selectedIds.clear();
         this.controlGroups = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
+        this.resetArmies();   // Army Command Center
 
         // V13 (resource storage): the starting stock goes into the new Command Center's built-in store when it is created
         this._resLoose = { scrap: Math.round(550 * this.diffMult('startRes')), fuel: Math.round(200 * this.diffMult('startRes')) };
@@ -466,7 +469,7 @@ class DeadzoneRTSGame {
         // V11.2: edge scrolling removed — the cursor touching a screen edge (or a UI panel beside it) never moves the
         // camera; keyboard, minimap, middle-drag panning and zoom are the camera controls. While the Tactical Map is
         // open its own WASD camera takes the keys.
-        if (!this.tacOpen && !this.techOpen && !this.logsOpen && !this.statsOpen && !this.railnetOpen && !this.guideOpen && !this.railOpen) {
+        if (!this.tacOpen && !this.techOpen && !this.logsOpen && !this.statsOpen && !this.railnetOpen && !this.guideOpen && !this.railOpen && !this.formEdOpen && !this.armyOpen) {
             if (this.keys['ArrowUp'] || this.keys['KeyW']) this.cam.y -= camSpeed;
             if (this.keys['ArrowDown'] || this.keys['KeyS']) this.cam.y += camSpeed;
             if (this.keys['ArrowLeft'] || this.keys['KeyA']) this.cam.x -= camSpeed;
@@ -684,6 +687,7 @@ class DeadzoneRTSGame {
         this.updateSamWarnings(dt);
         // V13 (resource storage): engineer material deliveries (dispatcher) & statistics
         this.updateResLogistics(dt);
+        this.updateArmies(dt);   // Army Command Center: production orders, strength, squads
         this.tickPopPeak();
         // V11.7: Laser Turret burning (DoT + limited contact spread) and fading beams
         this.updateBurning(dt);

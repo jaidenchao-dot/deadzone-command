@@ -73,9 +73,9 @@ const VEHICLE_DEFS = {
         name: 'A-10 Strike Aircraft', shortLabel: 'STRIKE JET',
         hotkey: 'F',
         scrap: 1100, fuel: 460, pop: 3, buildTime: 20.0,
-        hp: 900, speed: 250, range: 0, damage: 90, fireRate: 1, splash: 18,
+        hp: 900, speed: 250, range: 0, damage: 140, fireRate: 1, splash: 22,   // A-10 buff: was 90 / 18
         vision: 420, capacity: 0, isAir: true, weapon: 'strafe', radius: 24, requiresArmory: true,
-        desc: 'Close-air-support jet modelled on the A-10 Warthog. GUN RUN [G]: it lines up and walks its nose-mounted 30mm rotary cannon along a strip you place (hold R to turn it) — no cooldown, it only needs ammunition (1200 rounds aboard, 10 per impact point — about three full runs). ROCKET STRIKE [T]: it fires 8 rockets into a designated zone per order (80 aboard). It never fires on its own. Rearmed, refuelled and repaired at an Airbase like the Bomber.'
+        desc: 'Close-air-support jet modelled on the A-10 Warthog. GUN RUN [G]: it lines up and walks its nose-mounted 30mm rotary cannon along a strip you place (hold R to turn it) — no cooldown, it only needs ammunition (1200 rounds aboard, 10 per impact point — about three full runs; 140 damage per impact point). ROCKET STRIKE [T]: it fires 8 rockets into a designated zone per order (80 aboard). It never fires on its own. Rearmed, refuelled and repaired at an Airbase like the Bomber.'
     },
     flameapc: {
         name: 'M113 Flame APC', shortLabel: 'FLAME APC',
@@ -243,13 +243,13 @@ const BUILDING_DEFS = {
     },
     // Update 5: Airbase — aircraft construction, storage (3 helicopters + 3 planes) and refuelling
     airbase: {
-        name: 'Airbase', hotkey: 'P',
+        name: 'Airbase', hotkey: '7',   // owner request: built from the engineer menu now (P = PURSUE there, every letter is taken)
         scrap: 600, fuel: 220, size: 4, hp: 1500, vision: 340, popBonus: 6, buildTime: 35,
         desc: 'Builds helicopters & planes. Stores up to 3 helicopters (helipads) and 3 planes (runway): right-click it with aircraft selected to land & store them. Stored aircraft stop burning fuel and are SERVICED: refuelled, rearmed and repaired to 100% over time (helicopters LANDED on its apron, right beside it, too — up to the free helipads), paid in Scrap & Fuel at the usual refill / repair prices.'   // V13: full servicing
     },
     // Update 6: field hospital — automatically treats wounded friendly troops inside its radius, one patient at a time
     medictent: {
-        name: 'Medic Tent', hotkey: 'C',
+        name: 'Medic Tent', hotkey: '8',   // owner request: built from the engineer menu now (C = HOUSING there)
         scrap: 240, fuel: 40, size: 2, hp: 520, vision: 260, buildTime: 16,
         healRadius: 190, healRate: 14, healSlots: 3,   // V11.3: 3 patients at once at 14 HP/s (was 1 at 11); two upgrades (MEDIC_TENT_UPGRADES)
         desc: 'Field hospital. Automatically treats the most injured friendly troops inside its radius (190) — three patients at a time at 14 HP/s (a Combat Medic treats one at 7 HP/s). UPGRADE TENT [U] twice for more beds and faster treatment. Does not heal vehicles, buildings or enemies. Also cures INFECTION inside its radius: 10 anti-viral treatments (one per cure), all 10 reloaded after the same ' + UNIT_DEFS.medic.treatCooldown + 's as a Combat Medic once spent.'   // V13: + infection cures
@@ -271,6 +271,13 @@ const BUILDING_DEFS = {
         name: 'Resource Storage Depot', hotkey: 'F',
         scrap: 180, fuel: 40, size: 2, hp: 900, vision: 240, buildTime: 18,
         desc: 'Industrial store for Scrap and Oil: 2,500 Scrap / 1,250 Oil (UPGRADE STORAGE [U]: 5,000 / 2,500, then 10,000 / 5,000). Collectors, production buildings and blueprints within its 13-tile connection range use its stock directly; depots within range of each other (or of the Command Center) link into one network. Engineers and Resource Mode supply trucks can collect from it.'
+    },
+    // Formation System Additions: raises whole armies in the player's own formations (army-command.js); locked until the
+    // Technology-Tree research 'army1' (Organized Army I)
+    armycmd: {
+        name: 'Army Command Center', hotkey: '9', requiresTech: 'army1',
+        scrap: 900, fuel: 350, size: 3, hp: 1500, vision: 340, buildTime: 36,
+        desc: 'Raises whole armies from your own formations: pick a blueprint drawn in the Formation Editor, click where the army should gather, and its troops are produced one by one at 10% less than their normal price, walk to their own slot and become a squad. RESTOCK replaces the losses of an army and puts it back in formation.'
     },
     // Fabrication update: workshop that crafts special items from Scrap & Oil (fabrication.js — recipes in FAB_RECIPES)
     fabrication: {
@@ -402,6 +409,13 @@ const UPGRADE_DEFS = {
         hotkey: 'R',
         scrap: 1400, fuel: 650,
         desc: 'Unlocks crafting of RAD PROTECTION EQUIPMENT at the Center of Fabrication. Installed on an armored vehicle or an aircraft it makes it completely immune to radiation.'
+    },
+    // Formation System Additions: unlocks the Army Command Center (army-command.js)
+    army1: {
+        name: 'Organized Army I',
+        hotkey: 'O',
+        scrap: 1200, fuel: 450,
+        desc: 'Unlocks the ARMY COMMAND CENTER: raises whole armies in your own custom formations, 10% cheaper than training the troops one by one, and restocks them after a battle.'
     }
 };
 

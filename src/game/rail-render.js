@@ -211,6 +211,8 @@ defineGameMethods({
         }
         if (chk.ok && (type === 'station' || type === 'station_ext')) {
             for (const p of cells) { ctx.save(); ctx.globalAlpha = 0.55; ctx.translate(p.c * TILE_SIZE + 16, p.r * TILE_SIZE + 16); if (chk.axis === 'v') ctx.rotate(Math.PI / 2); ctx.drawImage(type === 'station' ? RAIL_SPR.plat_h : RAIL_SPR.plat_ext_h, -16, -16); ctx.restore(); }
+        } else if (chk.ok && type === 'stationmgr') {   // the 2x1 manager, turned toward its platform
+            ctx.save(); ctx.globalAlpha = 0.55; ctx.translate(chk.x, chk.y); ctx.rotate(this.stationMgrArtAngle({ fw: chk.fw, fh: chk.fh, mgrSide: chk.side })); ctx.drawImage(SpriteBank.bld_stationmgr_h, -32, -16); ctx.restore();
         } else if (chk.ok && RAIL_MODULES.includes(type)) {
             ctx.save(); ctx.globalAlpha = 0.6; ctx.translate(chk.x, chk.y); if (chk.axis === 'v') ctx.rotate(Math.PI / 2); ctx.drawImage(RAIL_SPR[type], -16, -11); ctx.restore();
         }

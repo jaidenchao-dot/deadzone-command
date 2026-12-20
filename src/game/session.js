@@ -8,6 +8,9 @@ defineGameMethods({
     // running but updateSimulation / render return early while nothing is loaded)
     endSession() {
         this.running = false;
+        if (this.formEdOpen) this.closeFormationEditor(true);   // Formation System Revamp
+        this.closeFormationMenu();
+        this.resetArmies();   // Army Command Center
         this.gameOver = false;
         this.paused = false;
         this.endModalPending = false;
@@ -182,6 +185,8 @@ defineGameMethods({
                         if (e.type === 'mortar' && e.towedBy && !byId.has(e.towedBy)) { e.towedBy = null; e.deployT = 0; }
                         if (e.type === 'mortar' && e.category === 'vehicle') e.range = VEHICLE_DEFS.mortar.range;   // mortar range fix: saves from before the doubling
                         if (e.towId && !byId.has(e.towId)) e.towId = null;
+                        // A-10 buff: a Strike Aircraft saved before the damage buff gets the new gun damage (Ballistics kept)
+                        if (e.type === 'strikejet' && e.faction === 'player') { const want = Math.round(def.damage * (this.upgrades && this.upgrades.ballistics ? 1.25 : 1)); if ((e.damage || 0) < want) e.damage = want; e.splash = def.splash; }
                     }
                 }
                 if (e.faction === 'player') this.initMagazine(e);

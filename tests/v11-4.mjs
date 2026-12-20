@@ -375,13 +375,13 @@ await run('Section 5: Armory -> Technology Tree', {}, `
     const rif = g.createUnit('rifleman', hq.x - 100, hq.y - 300); const veh = g.entities.find(e => e.faction === 'player' && e.category === 'vehicle'); sync(); g.updateFogOfWar();
     const dmg0 = rif.damage, hp0 = rif.maxHp, vhp0 = veh.maxHp, armHp0 = arm.maxHp;
     o['the Armory itself is unchanged (cost, health, size, sprite)'] = BUILDING_DEFS.armory.scrap === 340 && BUILDING_DEFS.armory.fuel === 120 && BUILDING_DEFS.armory.hp === 680 && BUILDING_DEFS.armory.size === 2 && !!SpriteBank.bld_armory;
-    o['the upgrade definitions are unchanged (names, costs)'] = UPGRADE_DEFS.ballistics.scrap === 450 && UPGRADE_DEFS.ballistics.fuel === 180 && UPGRADE_DEFS.armor.scrap === 480 && UPGRADE_DEFS.armor.fuel === 200 && Object.keys(UPGRADE_DEFS).length === 4;   // V13: + Project HAVOC (tests/v13-3.mjs); Fabrication update: + Radiological Protection (tests/fabrication.mjs)
+    o['the upgrade definitions are unchanged (names, costs)'] = UPGRADE_DEFS.ballistics.scrap === 450 && UPGRADE_DEFS.ballistics.fuel === 180 && UPGRADE_DEFS.armor.scrap === 480 && UPGRADE_DEFS.armor.fuel === 200 && Object.keys(UPGRADE_DEFS).length === 5;   // + Organized Army I (tests/army-command.mjs); V13: + Project HAVOC (tests/v13-3.mjs); Fabrication update: + Radiological Protection (tests/fabrication.mjs)
     select(arm);
     const labels = () => Array.from(document.querySelectorAll('.cmd-btn:not(.empty) .cmd-label')).map(e => e.textContent);
     o['selecting the Armory shows a Technology Tree button [T]'] = !!btn('T') && /TECH TREE/.test(btn('T').textContent);
     o['the old individual upgrade buttons are gone from the Armory panel'] = !btn('U') && !btn('P') && !labels().some(l => /BALLISTICS|ARMOR|DONE/.test(l));
     o['the standard building control (Dismantle) is still there and nothing overlaps'] = !!btn('X') && labels().length === new Set(labels()).size && labels().length === 2;
-    o['the Armory can still be selected and inspected'] = document.getElementById('sel-title').textContent.toUpperCase().includes('ARMORY') && /TECHNOLOGY: 0\\/4/.test(document.getElementById('sel-stats').textContent);
+    o['the Armory can still be selected and inspected'] = document.getElementById('sel-title').textContent.toUpperCase().includes('ARMORY') && /TECHNOLOGY: 0\\/5/.test(document.getElementById('sel-stats').textContent);
     const modal = document.getElementById('tech-modal');
     o['the Technology Tree is not rendered while closed'] = modal.style.display === 'none' && document.querySelectorAll('.tech-node').length === 0 && !g.techOpen;
     btn('T').click();
@@ -389,7 +389,7 @@ await run('Section 5: Armory -> Technology Tree', {}, `
     const node = (k) => document.querySelector('.tech-node[data-key="' + k + '"]');
     o['every existing Armory upgrade is a node in the tree'] = Object.keys(UPGRADE_DEFS).every(k => !!node(k) && !!g.techNode(k)) && document.querySelectorAll('.tech-node').length === TECH_TREE.length;
     o['nodes show the upgrade names and the original costs'] = /DEPLETED URANIUM ROUNDS/.test(node('ballistics').textContent) && /450 SCRAP · 180 FUEL/.test(node('ballistics').textContent) && /COMPOSITE REACTIVE PLATING/.test(node('armor').textContent) && /480 SCRAP · 200 FUEL/.test(node('armor').textContent);
-    o['dependencies are drawn as connections (Armory -> each upgrade)'] = document.querySelectorAll('.tech-link').length === 4 && Array.from(document.querySelectorAll('.tech-link')).every(p => p.dataset.from === 'armory' && p.classList.contains('open'));
+    o['dependencies are drawn as connections (Armory -> each upgrade)'] = document.querySelectorAll('.tech-link').length === 5 && Array.from(document.querySelectorAll('.tech-link')).every(p => p.dataset.from === 'armory' && p.classList.contains('open'));
     o['available, completed and locked states are distinguished'] = node('armory').classList.contains('done') && node('ballistics').classList.contains('available') && node('armor').classList.contains('available');
     // inspect before buying
     node('armor').click();
@@ -434,7 +434,7 @@ await run('Section 5: Armory -> Technology Tree', {}, `
     // a save from before the tree: both flags already set by the old Armory buttons
     g.upgrades = { ballistics: true, armor: true };
     select(byId(arm.id)); btn('T').click();
-    o['a save with upgrades bought from the old Armory buttons shows them as completed (no reset, no second charge)'] = node('ballistics').classList.contains('done') && node('armor').classList.contains('done') && g.buyTech('armor') === false && g.scrap === sS && /2\\/4 RESEARCHED/.test(document.getElementById('tech-progress').textContent);
+    o['a save with upgrades bought from the old Armory buttons shows them as completed (no reset, no second charge)'] = node('ballistics').classList.contains('done') && node('armor').classList.contains('done') && g.buyTech('armor') === false && g.scrap === sS && /2\\/5 RESEARCHED/.test(document.getElementById('tech-progress').textContent);
     g.upgrades = { ballistics: true, armor: false }; g._techSig = null; g.refreshTechTree();
     g.buyTech('armor');
     o['the second upgrade works through the tree as well (+25% max HP, existing units scaled)'] = g.upgrades.armor === true && rifL.maxHp === Math.round(hp0 * 1.25) && byId(veh.id).maxHp === Math.round(vhp0 * 1.25) && byId(arm.id).maxHp === Math.round(armHp0 * 1.25) && g.scrap === sS - 480;
@@ -445,10 +445,10 @@ await run('Section 5: Armory -> Technology Tree', {}, `
     TECH_TREE.push({ key: '__test', kind: 'upgrade', branch: '__lane', icon: '?', requires: ['ballistics', 'armor'], effects: [] });
     const L = g.techLayout();
     g._techBuilt = false; g.upgrades.armor = false; g.openTechTree();
-    o['the tree is data driven: a new node with two prerequisites and a new branch appear in a further column with their connections'] = !!node('__test') && L.pos.get('__test').x > L.pos.get('armor').x && L.lanes.length === 4 && document.querySelectorAll('.tech-link').length === 6 && document.getElementById('tech-stage').offsetWidth >= L.width;
+    o['the tree is data driven: a new node with two prerequisites and a new branch appear in a further column with their connections'] = !!node('__test') && L.pos.get('__test').x > L.pos.get('armor').x && L.lanes.length === 5 && document.querySelectorAll('.tech-link').length === 7 && document.getElementById('tech-stage').offsetWidth >= L.width;
     o['it stays locked until every prerequisite is researched, then becomes available'] = node('__test').classList.contains('locked') && g.buyTech('__test') === false && (g.upgrades.armor = true, g._techSig = null, g.refreshTechTree(), node('__test').classList.contains('available')) && g.buyTech('__test') === true && g.upgrades.__test === true;
     g.closeTechTree(); TECH_TREE.pop(); TECH_BRANCHES.pop(); delete UPGRADE_DEFS.__test; delete g.upgrades.__test; g._techBuilt = false;
-    o['no new technology, research timer or resource was introduced'] = TECH_TREE.filter(n => n.kind === 'upgrade').length === 4 && TECH_TREE.every(n => n.time === undefined);
+    o['no new technology, research timer or resource was introduced'] = TECH_TREE.filter(n => n.kind === 'upgrade').length === 5 && TECH_TREE.every(n => n.time === undefined);
     o['the version label reads the central constant (V14 since the railway update)'] = GAME_VERSION === 'V14' && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V14';
     step(3);
     o['the game keeps running'] = g.running === true;

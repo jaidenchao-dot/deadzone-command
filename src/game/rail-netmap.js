@@ -196,11 +196,11 @@ defineGameMethods({
                 ctx.strokeStyle = sel ? '#ffffff' : edge; ctx.lineWidth = sel ? 2 : 1;
                 ctx.strokeRect(a.x + 0.5, a.y + 0.5, w - 1, hh - 1);
                 if (!tac && ok && S.mgr && z >= 3) {   // the Station Manager
-                    const m = S.mgr, sz = (m.size || 2) * z;
+                    const m = S.mgr, sw = (m.fw || m.size || 2) * z, sh = (m.fh || m.size || 2) * z;   // (2x1 manager / old 2x2)
                     const mp = w2s(m.x, m.y);
                     ctx.fillStyle = conn ? 'rgba(126, 231, 135, 0.35)' : 'rgba(242, 204, 96, 0.35)';
-                    ctx.fillRect(mp.x - sz / 2, mp.y - sz / 2, sz, sz);
-                    ctx.strokeStyle = conn ? '#7ee787' : '#f2cc60'; ctx.strokeRect(mp.x - sz / 2 + 0.5, mp.y - sz / 2 + 0.5, sz - 1, sz - 1);
+                    ctx.fillRect(mp.x - sw / 2, mp.y - sh / 2, sw, sh);
+                    ctx.strokeStyle = conn ? '#7ee787' : '#f2cc60'; ctx.strokeRect(mp.x - sw / 2 + 0.5, mp.y - sh / 2 + 0.5, sw - 1, sh - 1);
                     if (z >= 7) { ctx.fillStyle = '#0d1117'; ctx.fillText('M', mp.x - 3, mp.y + 4); }
                 }
                 if (z >= (tac ? 6 : 3.5) || sel) {

@@ -317,12 +317,16 @@ defineGameMethods({
             }
             if (target.ruined && this.ruinRepairStep(ent, target, dt)) return;   // V14 (world update): paid restoration of the old base
             if (target.category === 'traincar' && this.trainRepairStep(ent, target, dt)) return;   // V14 (train damage): paid, train stopped
-            if (Math.hypot(target.x - ent.x, target.y - ent.y) <= ent.radius + target.radius + 18) {
+            // owner request (after the Formation System Revamp): an engineer repairs a STRUCTURE from anywhere within its
+            // build reach and walks to a reachable work spot (the same search as construction — e.g. a wall from behind
+            // it); vehicles and mechanics keep the close-contact rule
+            const engBld = ent.type === 'engineer' && target.category === 'building';
+            const near = engBld ? Math.hypot(target.x - ent.x, target.y - ent.y) <= this.buildReach(ent, target)
+                                : Math.hypot(target.x - ent.x, target.y - ent.y) <= ent.radius + target.radius + 18;
+            if (near) {
                 const udef = UNIT_DEFS[ent.type];
-                // Update 4: mechanics are the specialists; engineers keep their original 38 HP/s
-                const rate = ent.type === 'mechanic'
-                    ? (target.category === 'vehicle' ? udef.repairVehicle : udef.repairBuilding)
-                    : 38;
+                // Update 4: mechanics are the specialists; engineers keep their original 38 HP/s (UNIT_DEFS.engineer)
+                const rate = target.category === 'vehicle' ? (udef.repairVehicle || 38) : (udef.repairBuilding || 38);
                 const before = target.hp;
                 target.hp = Math.min(target.maxHp, target.hp + rate * dt);
                 ent.repairing = true;
@@ -337,7 +341,9 @@ defineGameMethods({
                 return;
             }
             ent.repairing = false;
-            this.moveEntityToward(ent, target.x, target.y, dt);
+            const spot = engBld ? this.engineerWorkSpot(ent, target) : null;
+            if (spot) this.moveEntityToward(ent, spot.x, spot.y, dt);
+            else this.moveEntityToward(ent, target.x, target.y, dt);
             return;
         }
 
@@ -483,13 +489,16 @@ defineGameMethods({
             const nextMove = ent.orders && ent.orders.length && ent.orders[0].kind === 'move' ? ent.orders[0] : null;
             const arrive = (ent.category === 'vehicle' ? Math.max(8, (ent.radius || 16) * 0.6) : 8) + (nextMove ? 16 : 0);
             if (dist <= arrive) {
+                const tp = ent.targetPos;
                 ent.state = 'idle';
                 ent.targetPos = null;
                 if (nextMove) this.advanceOrderQueue(ent);
+                else if (ent.formMove) this.formationArrive(ent, tp);   // Formation System Revamp: the slot's stance / facing
             } else {
                 if (nextMove) ent._goalExtra = Math.hypot(nextMove.x - ent.targetPos.x, nextMove.y - ent.targetPos.y);
+                ent._paceCap = ent.formMove && ent.formMove.pace > 0 ? ent.formMove.pace : 0;   // custom formation: STAY TOGETHER
                 this.moveEntityToward(ent, ent.targetPos.x, ent.targetPos.y, dt);
-                ent._goalExtra = 0;
+                ent._goalExtra = 0; ent._paceCap = 0;
                 // fire on the move at whatever is in range (hip fire / turret tracking)
                 if (!ent.unarmed) this.autoEngage(ent, dt, false);
                 return;
@@ -509,7 +518,10 @@ defineGameMethods({
             // Priority 4: Auto Pursue (OFF by default) — only then may an idle unit leave its position for enemies it spots
             const agroTarget = this.findNearestEnemy(ent.x, ent.y, ent.agroRange || (ent.range + 65));
             if (agroTarget) {
+                ent._formRet = false;
                 this.moveEntityToward(ent, agroTarget.x, agroTarget.y, dt);
+            } else if (ent.formEngage) {
+                this.formationReturnHome(ent, dt);   // Formation System Revamp: an ENGAGE slot walks back once nothing is in sight
             }
         }
     }

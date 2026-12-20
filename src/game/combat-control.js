@@ -281,7 +281,8 @@ defineGameMethods({
     relaxTurret(ent, dt) {
         if (!this.hasTurret(ent) || ent.turretAngle === undefined || ent.turretAngle === null) return;
         ent._turretIdle = (ent._turretIdle || 0) + dt;
-        if (ent._turretIdle > 1.5) ent.turretAngle = this.rotateToward(ent.turretAngle, ent.angle, this.turretTurnRate(ent) * 0.4 * dt);
+        // (custom formation FACE THE FRONT: the idle turret rests toward the formation's front instead of the hull)
+        if (ent._turretIdle > 1.5) ent.turretAngle = this.rotateToward(ent.turretAngle, typeof ent.formFace === 'number' ? ent.formFace : ent.angle, this.turretTurnRate(ent) * 0.4 * dt);
     },
 
     // World position the primary weapon fires from (turret muzzle / elevated position / unit centre)
@@ -339,7 +340,7 @@ defineGameMethods({
 
     // Priority 4: may this idle unit walk toward enemies it has detected?
     canAutoPursue(ent) {
-        return !!ent.autoPursue && !ent.holdPosition && !ent.onWall && !ent.roof && !ent.roofClimb && !ent.landed && !ent.unarmed && this.hasAmmo(ent) &&
+        return !!(ent.autoPursue || ent.formEngage) && !ent.holdPosition && !ent.onWall && !ent.roof && !ent.roofClimb && !ent.landed && !ent.unarmed && this.hasAmmo(ent) &&
             !(ent.type === 'humvee' && this.humveeGunUnmanned(ent)) &&   // Humvee crew update: an unmanned Humvee does not chase
             !ent.autoAttackOff && ent.type !== 'strikejet' && ent.type !== 'mortar';   // rocket truck AUTO ATTACK OFF / strike jet / towed mortar never chase
     }

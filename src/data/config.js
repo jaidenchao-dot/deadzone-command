@@ -22,6 +22,7 @@ const UNIT_DEFS = {
         scrap: 75, fuel: 0, pop: 1, buildTime: 5.5,
         hp: 110, speed: 92, range: 115, damage: 9, fireRate: 0.65,
         vision: 240, weapon: 'pistol', frontRank: false,
+        repairBuilding: 38, repairVehicle: 38,   // engineers repair (REPAIR [U] / right-click) — the original engineer rate, kept
         desc: 'Constructs bases, claims city Supply Depots with Resource Collectors [R], repairs structures/vehicles, and salvages crates.'
     },
     rifleman: {
@@ -364,7 +365,8 @@ const STORAGE_UPGRADES = [
 // Resource Mode cargo (Scrap + Oil together) per supply truck type — the trucks' original (pre-V10) cargo ratings, so the
 // three keep their relative sizes. It is a separate hold: supplies left aboard stay sealed (untouched, never converted) and
 // do not reduce it — trucks leave the factory fully stocked, so a shared hold would leave a new truck almost no room
-const TRUCK_RES_CAP = { supplytruck: 1000, heavysupply: 2400, trackedsupply: 1600 };
+// Owner request (after the Formation System Revamp): x10 — was 1000 / 2400 / 1600
+const TRUCK_RES_CAP = { supplytruck: 10000, heavysupply: 24000, trackedsupply: 16000 };
 // engineer material deliveries, resource trucks & salvage drops
 const RES_LOGI = {
     farTiles: 70,          // a delivery route longer than this (tiles) gets the long-distance warning

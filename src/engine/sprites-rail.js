@@ -174,7 +174,8 @@ function initSpritesRail() {
     SpriteBank.bld_station = createPixelCanvas(96, 32, (ctx) => { ctx.drawImage(RAIL_SPR.plat_h, 0, 0); ctx.drawImage(RAIL_SPR.plat_h, 32, 0); ctx.drawImage(RAIL_SPR.plat_h, 64, 0); });
     SpriteBank.bld_station_ext = RAIL_SPR.plat_ext_h;
     for (const k of ['locomotive', 'car_res', 'car_unit', 'car_ammo', 'tracklayer']) { SpriteBank['bld_' + k] = wrap(RAIL_SPR[k], 32, 32); SpriteBank[k] = SpriteBank['bld_' + k]; }   // V14 (track layer): + tracklayer
-    SpriteBank.bld_stationmgr = createPixelCanvas(64, 64, (ctx) => {
+    // the original 2x2 Station Manager — still drawn for managers built before it became 2x1 (old saves)
+    SpriteBank.bld_stationmgr_2x2 = createPixelCanvas(64, 64, (ctx) => {
         r(ctx, 2, 2, 60, 60, '#14191f'); r(ctx, 4, 4, 56, 56, '#3b3f44');
         plate(ctx, 8, 8, 34, 28, '#5b6470', 0.2);                             // operations block
         r(ctx, 11, 12, 28, 6, '#1c2530'); ctx.fillStyle = '#62d6e6'; for (let x = 12; x < 38; x += 5) ctx.fillRect(x, 13, 3, 2);
@@ -185,6 +186,21 @@ function initSpritesRail() {
         ctx.fillStyle = '#d29922'; for (let x = 8; x < 58; x += 4) ctx.fillRect(x, 57, 2, 2);
         r(ctx, 44, 24, 14, 12, '#3d2f22'); r(ctx, 45, 25, 12, 10, '#5a4632'); r(ctx, 45, 29, 12, 1, '#3d2f22');   // crates
     });
+    // owner request (after the Formation System Revamp): the Station Manager is a 2x1 building — 64x32, its long side
+    // along the platform (drawn turned 90 degrees beside a north-south platform). Same parts as the 2x2 art, packed.
+    SpriteBank.bld_stationmgr_h = createPixelCanvas(64, 32, (ctx) => {
+        r(ctx, 1, 1, 62, 30, '#14191f'); r(ctx, 2, 2, 60, 28, '#3b3f44');
+        plate(ctx, 4, 4, 26, 15, '#5b6470', 0.2);                             // operations block
+        r(ctx, 6, 6, 22, 4, '#1c2530'); ctx.fillStyle = '#62d6e6'; for (let x = 7; x < 27; x += 5) ctx.fillRect(x, 7, 3, 2);
+        r(ctx, 6, 12, 9, 6, '#2d333b'); r(ctx, 7, 14, 7, 1, '#f4bb35');
+        r(ctx, 18, 12, 10, 6, '#2d333b'); r(ctx, 19, 14, 8, 2, '#3fb950');
+        plate(ctx, 33, 4, 10, 10, '#6e7681', 0.2); c(ctx, 38, 9, 3, '#30363d'); r(ctx, 37, 2, 2, 3, '#8b949e');   // radio mast base
+        r(ctx, 46, 4, 13, 10, '#3d2f22'); r(ctx, 47, 5, 11, 8, '#5a4632'); r(ctx, 47, 8, 11, 1, '#3d2f22');       // crates
+        r(ctx, 4, 21, 55, 7, '#2a2e33'); ctx.fillStyle = '#4b545e'; for (let x = 33; x < 58; x += 5) ctx.fillRect(x, 16, 3, 11);   // loading dock bays
+        ctx.fillStyle = '#4b545e'; for (let x = 6; x < 30; x += 5) ctx.fillRect(x, 22, 3, 5);
+        ctx.fillStyle = '#d29922'; for (let x = 2; x < 62; x += 4) ctx.fillRect(x, 28, 2, 2);                     // hazard edge (platform side)
+    });
+    SpriteBank.bld_stationmgr = wrap(SpriteBank.bld_stationmgr_h, 64, 64);   // portrait / card
     // train gate (rotation 0 = track N-S; leaves slide apart) — drawn live by drawTrainGate, this is the portrait
     SpriteBank.bld_traingate = createPixelCanvas(32, 32, (ctx) => { ctx.save(); ctx.translate(16, 16); ctx.rotate(Math.PI / 2); ctx.drawImage(railTrackSprite(10), -16, -16); ctx.restore(); r(ctx, 0, 2, 7, 28, '#484f58'); r(ctx, 25, 2, 7, 28, '#484f58'); r(ctx, 7, 12, 18, 8, '#2d333b'); r(ctx, 7, 14, 18, 3, '#d29922'); });
     const sigPortrait = (chain) => createPixelCanvas(32, 32, (ctx) => { ctx.drawImage(railTrackSprite(10), 0, 0); r(ctx, 13, 2, 6, 12, '#1c1f24'); c(ctx, 16, 5, 2, chain ? '#62d6e6' : '#3fb950'); c(ctx, 16, 10, 2, '#e44a30'); r(ctx, 15, 14, 2, 4, '#30363d'); });

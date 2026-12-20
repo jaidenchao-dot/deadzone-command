@@ -214,6 +214,9 @@ defineGameMethods({
 
         if (ent.category === 'building') {
             const pxSize = ent.size * TILE_SIZE;
+            // the 2x1 Station Manager (owner request after the Formation System Revamp) is the one non-square structure:
+            // pxW x pxH is its real footprint (= pxSize x pxSize for everything else)
+            const pxExt = this.bldHalfExt(ent), pxW = pxExt.hx * 2, pxH = pxExt.hy * 2;
             const mounted = ent.type === 'turret' && ent.mountedOn;   // Update 10: wall-mounted turret sits above its wall
             // V11.3: a mounted turret is centred on its wall section's mount point (the same geometry for horizontal,
             // vertical and upgraded sections — no fixed 9 px offset that only suited one orientation); its elevation is
@@ -248,9 +251,16 @@ defineGameMethods({
                 } else if (ent.type === 'watchtower') {
                     const spr = SpriteBank.bld_watchtower;
                     ctx.drawImage(spr, ent.x - 16, ent.y - 32);
+                } else if (ent.type === 'stationmgr' && ent.fw) {
+                    // 2x1 Station Manager: the 64x32 art turned so its loading edge faces the platform
+                    ctx.save();
+                    ctx.translate(ent.x, ent.y);
+                    ctx.rotate(this.stationMgrArtAngle(ent));
+                    ctx.drawImage(SpriteBank.bld_stationmgr_h, -32, -16);
+                    ctx.restore();
                 } else {
                     // V11.7: a specialized turret stands on its own mount art (same 32x32 footprint)
-                    const spr = (ent.type === 'turret' && ent.spec && SpriteBank['bld_turret_' + ent.spec]) || (ent.type === 'storage' && SpriteBank[this.storageSpriteKey(ent)]) || (ent.type === 'collector' && ent.oilRig && SpriteBank.bld_oilrig) || SpriteBank['bld_' + ent.type];   // V13 (resource storage): depot tier art   // V14 (New Jersey Sector): Oil Rig
+                    const spr = (ent.type === 'turret' && ent.spec && SpriteBank['bld_turret_' + ent.spec]) || (ent.type === 'storage' && SpriteBank[this.storageSpriteKey(ent)]) || (ent.type === 'collector' && ent.oilRig && SpriteBank.bld_oilrig) || (ent.type === 'stationmgr' && SpriteBank.bld_stationmgr_2x2) || SpriteBank['bld_' + ent.type];   // (a 2x2 manager from an older save)   // V13 (resource storage): depot tier art   // V14 (New Jersey Sector): Oil Rig
                     if (spr) {
                         ctx.save();
                         ctx.translate(mounted ? mp.x : ent.x, (mounted ? mp.y : ent.y) - lift);
@@ -269,8 +279,8 @@ defineGameMethods({
                     }
                 }
             };
-            if (ent.underConstruction) this.drawBlueprint(ctx, ent, pxSize, drawBody);
-            else if (ent.ruined) { drawBody(); if (ent.type !== 'wall') this.drawRuinOverlay(ctx, ent, pxSize, pxSize); }   // V14 (world update): ruins of the old base (no idle animation)
+            if (ent.underConstruction) this.drawBlueprint(ctx, ent, pxW, drawBody, pxH);
+            else if (ent.ruined) { drawBody(); if (ent.type !== 'wall') this.drawRuinOverlay(ctx, ent, pxW, pxH); }   // V14 (world update): ruins of the old base (no idle animation)
             else { drawBody(); this.renderBuildingIdle(ctx, ent, pxSize, mounted, mp, lift); }   // V11.7: ambient idle animation
             // Update 10.1: the launcher shows an empty tube while the next cruise missile is being armed
             if (ent.type === 'silo' && !ent.underConstruction && ent.missileCooldown > 0) {
@@ -405,19 +415,19 @@ defineGameMethods({
             // Update 4: scaffolding frame + construction progress bar
             // Update 10: blueprints — foundation outline in cyan while untouched, worker count, "awaiting engineer"
             if (ent.underConstruction) {
-                const half = pxSize / 2;
+                const half = pxH / 2, hw = pxW / 2;
                 const pct = ent.buildProgress / ent.buildTime;
                 const workers = ent.workerCount || 0;
                 ctx.strokeStyle = workers > 0 ? '#d29922' : (pct > 0 ? '#a08a4a' : '#56d4dd');
                 ctx.lineWidth = 2;
                 ctx.setLineDash([5, 4]);
-                ctx.strokeRect(ent.x - half + 1, ent.y - half + 1, pxSize - 2, pxSize - 2);
+                ctx.strokeRect(ent.x - hw + 1, ent.y - half + 1, pxW - 2, pxH - 2);
                 ctx.setLineDash([]);
                 ctx.strokeStyle = workers > 0 ? 'rgba(210, 153, 34, 0.55)' : 'rgba(86, 212, 221, 0.35)';
                 ctx.lineWidth = 1;
                 ctx.beginPath();
-                ctx.moveTo(ent.x - half, ent.y - half); ctx.lineTo(ent.x + half, ent.y + half);
-                ctx.moveTo(ent.x + half, ent.y - half); ctx.lineTo(ent.x - half, ent.y + half);
+                ctx.moveTo(ent.x - hw, ent.y - half); ctx.lineTo(ent.x + hw, ent.y + half);
+                ctx.moveTo(ent.x + hw, ent.y - half); ctx.lineTo(ent.x - hw, ent.y + half);
                 ctx.stroke();
                 if (pct === 0 && pxSize >= 64) {
                     // surveyed foundation pegs
@@ -439,13 +449,13 @@ defineGameMethods({
 
             // V13 fix: structure marked for dismantling — orange outline, take-down progress, crew size
             if (ent.dismantle && !ent.underConstruction) {
-                const half = pxSize / 2;
+                const half = pxH / 2;
                 const pct = ent.dismantle.t > 0 ? Math.min(1, (ent.dismantle.p || 0) / ent.dismantle.t) : 0;
                 const workers = ent.dWorkerCount || 0;
                 ctx.strokeStyle = workers > 0 ? '#ffa657' : '#b0703a';
                 ctx.lineWidth = 2;
                 ctx.setLineDash([3, 4]);
-                ctx.strokeRect(ent.x - half + 1, ent.y - half + 1, pxSize - 2, pxSize - 2);
+                ctx.strokeRect(ent.x - pxW / 2 + 1, ent.y - half + 1, pxW - 2, pxH - 2);
                 ctx.setLineDash([]);
                 const bw = Math.max(28, pxSize * 0.8);
                 ctx.fillStyle = '#0d1117';
@@ -461,7 +471,7 @@ defineGameMethods({
             }
 
             if (ent.hp < ent.maxHp || isSelected) {
-                this.renderHealthBar(ctx, ent.x, ent.y - pxSize / 2 - 6, Math.max(26, pxSize * 0.75), ent.hp, ent.maxHp, '#3fb950');
+                this.renderHealthBar(ctx, ent.x, ent.y - pxH / 2 - 6, Math.max(26, pxW * 0.75), ent.hp, ent.maxHp, '#3fb950');
             }
             return;
         }
@@ -884,14 +894,15 @@ defineGameMethods({
 
     // Blueprint stages: a cyan-tinted ghost of the finished structure that fills in from the ground up as
     // construction progresses, with scaffold poles & braces while work is under way.
-    drawBlueprint(ctx, ent, pxSize, drawBody) {
+    // (pxH: the footprint height when it differs from the width — the 2x1 Station Manager)
+    drawBlueprint(ctx, ent, pxSize, drawBody, pxH = pxSize) {
         const pct = Math.max(0, Math.min(1, ent.buildTime ? ent.buildProgress / ent.buildTime : 1));
         const half = pxSize / 2;
         const tall = ent.type === 'watchtower';
-        const top = tall ? ent.y - 32 : ent.y - half, hgt = tall ? 48 : pxSize;
+        const top = tall ? ent.y - 32 : ent.y - pxH / 2, hgt = tall ? 48 : pxH;
         ctx.save(); ctx.globalAlpha = 0.3; drawBody(); ctx.restore();
         ctx.fillStyle = 'rgba(86, 212, 221, 0.10)';
-        ctx.fillRect(ent.x - half, ent.y - half, pxSize, pxSize);
+        ctx.fillRect(ent.x - half, ent.y - pxH / 2, pxSize, pxH);
         if (pct > 0) {
             ctx.save();
             ctx.beginPath(); ctx.rect(ent.x - half - 6, top + hgt * (1 - pct), pxSize + 12, hgt * pct + 2); ctx.clip();

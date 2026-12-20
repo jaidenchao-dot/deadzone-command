@@ -17,6 +17,7 @@ const TECH_BRANCHES = [
     { key: 'core',       name: 'FACILITIES', color: '#f2cc60' },
     { key: 'weapons',    name: 'WEAPONS',    color: '#ff7b72' },
     { key: 'protection', name: 'PROTECTION', color: '#79c0ff' },
+    { key: 'command',    name: 'COMMAND',    color: '#7ee787' },   // Formation System Additions: Organized Army I
     { key: 'experimental', name: 'EXPERIMENTAL', color: '#ff7b72' }   // V13: Project HAVOC
 ];
 // kind 'building': completed by owning a finished structure of that type (the tree's root — research needs the lab)
@@ -33,6 +34,11 @@ const TECH_TREE = [
       effects: ['Unlocks RAD PROTECTION EQUIPMENT at the Center of Fabrication (crafted from Scrap & Oil)',
                 'Installed by a Combat Mechanic — or from HQ storage at an Airbase — on an armored vehicle or an aircraft: complete radiation immunity',
                 'Nothing is delivered by the research itself — each kit is crafted and paid for at the Center of Fabrication'] },
+    // Formation System Additions: unlocks the Army Command Center (army-command.js)
+    { key: 'army1', kind: 'upgrade', branch: 'command', icon: 't_army1', requires: ['armory'],
+      effects: ['Unlocks the ARMY COMMAND CENTER (Combat Engineer build menu [9])',
+                'Raises whole armies from the blueprints you draw in the Formation Editor, at 10% off every unit\'s normal price',
+                'Armies become a squad by themselves, keep their own formation and can be restocked after losses'] },
     // V13: Project HAVOC — unlocks the HAVOC Marine Battalion (Battalion HQ) and starts the infestation's escalation clock
     { key: 'havoc', kind: 'upgrade', branch: 'experimental', icon: 't_havoc', requires: ['armory'],
       effects: ['Unlocks the HAVOC Marine Battalion at the Battalion HQ: 10 elite mechanized Marines, 20 Command Pop (2 each)',

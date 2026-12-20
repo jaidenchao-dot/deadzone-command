@@ -62,8 +62,8 @@ defineGameMethods({
         for (const e of this.entities) {
             if (e._removed) continue;
             if (!(e.category === 'building' || e.category === 'hive' || e.category === 'depot' || e.category === 'mercstruct' || e.category === 'fort' || e.category === 'shelter' || e.category === 'traincar')) continue;
-            const eh = e.category === 'building' ? (e.size || 1) * TILE_SIZE / 2 : (e.radius || 16);
-            if (Math.abs(e.x - x) < half + eh - 2 && Math.abs(e.y - y) < half + eh - 2) return false;
+            const ext = e.category === 'building' ? this.bldHalfExt(e) : { hx: e.radius || 16, hy: e.radius || 16 };
+            if (Math.abs(e.x - x) < half + ext.hx - 2 && Math.abs(e.y - y) < half + ext.hy - 2) return false;
         }
         return true;
     },
@@ -123,8 +123,10 @@ defineGameMethods({
             const S = this.sbPlace('station', st * T + 16, r * T + 16, { axis: 'h', tilesOcc: [{ c: st - 1, r }, { c: st, r }, { c: st + 1, r }], len: 3, stationName: 'Liberty Yard' });
             S.radius = 40;
             this.sbRuin(S, RUIN.railHp);
-            const my = R.mgrUp ? r * T - T : (r + 2) * T;   // the 2x2 footprint touching the platform's long side
-            const M = this.sbPlace('stationmgr', st * T, my, { stationId: S.id, rcfg: this.railDefaultCfg(), inventory: {}, cargoCapacity: RAIL.mgrAmmoCap });
+            // the 2x1 manager on the row touching the platform's long side (owner request after the Formation System
+            // Revamp; the ground check above still reserves the old 2x2 area, so the yard is placed exactly as before)
+            const my = R.mgrUp ? (r - 1) * T + 16 : (r + 1) * T + 16;
+            const M = this.sbPlace('stationmgr', st * T, my, Object.assign({ stationId: S.id, rcfg: this.railDefaultCfg(), inventory: {}, cargoCapacity: RAIL.mgrAmmoCap }, this.stationMgrShape(2, 1, R.mgrUp ? 2 : 0)));
             this.sbRuin(M, RUIN.railHp);
             ['locomotive', 'car_res', 'locomotive'].forEach((type, i) => {
                 const c = hc + P.trainAt[i];

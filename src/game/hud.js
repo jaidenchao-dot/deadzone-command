@@ -87,6 +87,7 @@ defineGameMethods({
         }
         parts.push(...this.worldStatusParts(ent));   // V14 (world update): ruins of the old base, rooftop position, survivor groups
         parts.push(...this.resStatusParts(ent));
+        parts.push(...this.armyStatusParts(ent));   // Army Command Center: the army this unit belongs to / every army
         parts.push(...this.trackLayerStatusParts(ent));   // V14 (track layer): rails aboard / job
         parts.push(...this.prisonerStatusParts(ent));     // V14 (prisoners): captives / pens
         parts.push(...this.rocketTruckStatusParts(ent));   // rocket truck update: AUTO ATTACK state, FIRE SALVO progress
@@ -123,6 +124,8 @@ defineGameMethods({
                 parts.push(`<span style="color:#ff7b72">🎯 STRICT TARGET: ${st ? st.name.toUpperCase() : '—'}</span>`);
             }
         }
+        // Formation System Revamp: forming up in a custom formation / the slot's stance once there
+        if ((ent.category === 'unit' || ent.category === 'vehicle') && ent.faction === 'player') parts.push(...this.formationStatusParts(ent));
         // V14 fix: radiation sickness (losing health inside a radiation zone)
         if (this.radiationSick(ent)) {
             const z = this.radZoneAt(ent.x, ent.y);
@@ -241,6 +244,7 @@ defineGameMethods({
             // Update 10
             if (e.autoPursue) sig += 'P';
             if (e.strictTargetId) sig += 'S';
+            if (e.formMove) sig += 'f'; else if (e.formEngage) sig += 'e'; else if (e.holdPosition) sig += 'h';   // Formation System Revamp
             if (e.zone) sig += 'Z';
             if (e.landed) sig += 'L';
             if (e.mountedTurret) sig += 'T';
@@ -259,6 +263,7 @@ defineGameMethods({
             if (e.supply) sig += 'c' + (e.cargoMode === 'resource' ? 'r' + (this.truckResLoad(e) >= 0.5 ? 1 : 0) + (this.truckResRoom(e) >= 0.5 ? 1 : 0) + (e.resMix || 'b')[0] : 's');
             sig += this.havocGridSig(e);   // V13: HAVOC stimulant / Obliteration / equip state
         }
+        sig += this.armyGridSig() + !!(this.upgrades && this.upgrades.army1);   // Army Command Center
         sig += '|' + !!(this.upgrades && this.upgrades.havoc) + ':' + this.havocCoresInHq().length;   // V13: HAVOC battalion unlock & cores in HQ
         sig += '|' + this.entities.some(e => e.faction === 'player' && e.type === 'mechanic');
         sig += '|' + this.entities.some(e => e.faction === 'player' && this.isMedicUnit(e) && e.treatCharges > 0);
@@ -317,7 +322,8 @@ defineGameMethods({
             if (u.fuelMax && u.fuel <= 0) noFuel++;
             if (u.passengers) pax += u.passengers.length;
         }
-        document.getElementById('sel-title').textContent = `${selected.length} SELECTED`;
+        const army = this.armyOfUnits(selected), ac = army ? this.armyCount(army) : null;   // Army Command Center
+        document.getElementById('sel-title').textContent = army ? `⚑ ${army.name}` : `${selected.length} SELECTED`;
         const comp = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([n, c]) => `${n} ×${c}`).join(' · ');
         const warn = [];
         if (infected) warn.push(`<span style="color:#a6e22e">☣ ${infected} INFECTED</span>`);
@@ -325,6 +331,7 @@ defineGameMethods({
         if (hungry) warn.push(`<span style="color:#f85149">🍖 ${hungry} STARVING</span>`);
         if (noFuel) warn.push(`<span style="color:#f85149">⛽ ${noFuel} NO FUEL</span>`);
         document.getElementById('sel-stats').innerHTML =
+            (army ? `<span style="color:${ac.n < ac.total ? '#ffa657' : '#7ee787'}">STRENGTH ${ac.n}/${ac.total}${ac.n < ac.total ? (army.fill ? ' · RAISING' : ' · RESTOCK [0]') : ''}</span>` : '') +
             (hpMax ? `<span>HP ${Math.round(hp / hpMax * 100)}%</span>` : '') +
             (pax ? `<span style="color:#f2cc60">${pax} EMBARKED</span>` : '') +
             warn.join('') +
@@ -344,6 +351,7 @@ defineGameMethods({
     // ========================================================================
     updateSelectionUI() {
         this.renderControlGroupsBar();
+        if (this.armies && this.armies.length) this.syncFormationButtons();   // Army Command Center: the bar shows the selected army's formation
         const selected = this.entities.filter(e => this.selectedIds.has(e.id));
         const portraitBox = document.getElementById('portrait-box');
         const detailsBox = document.getElementById('details-box');
@@ -518,7 +526,7 @@ defineGameMethods({
                     qCont.style.display = 'flex';
                     const item = ent.queue[0];
                     const itemDef = this.queueDefOf(item), itemName = itemDef ? itemDef.name : item.unitType;
-                    document.getElementById('queue-label').textContent = `${item.isCraft ? 'FABRICATING' : 'BUILDING'} ${itemName.toUpperCase()}`;   // Fabrication update
+                    document.getElementById('queue-label').textContent = `${item.isCraft ? 'FABRICATING' : (item.isArmy ? 'RAISING' : 'BUILDING')} ${itemName.toUpperCase()}`;   // Fabrication update
                     document.getElementById('queue-progress-fill').style.width = `${(item.progress / item.totalTime) * 100}%`;
                     document.getElementById('queue-count').textContent = `x${ent.queue.length}`;
                     // V11.2: one chip per pending order, each with a cancel button (refunds that order's cost)

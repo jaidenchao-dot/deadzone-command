@@ -13,6 +13,7 @@ defineGameMethods({
         const mobile = this.getSelectedMobileForces();
         if (mobile.length === 0) return;
         this.controlGroups[slot] = mobile.map(m => m.id);
+        this.armyGroupAssigned(slot, mobile);   // Army Command Center: an army moved to another slot takes it along
         this.renderControlGroupsBar();
         if (announce) {
             sfx.playRadioAck('confirm');
@@ -44,6 +45,7 @@ defineGameMethods({
 
     clearControlGroup(slot) {
         this.controlGroups[slot] = [];
+        const army = this.armyOfGroup(slot); if (army) army.group = null;   // Army Command Center: the squad slot is released, the army stays
         this.renderControlGroupsBar();
     },
 
@@ -58,12 +60,13 @@ defineGameMethods({
             const chip = document.createElement('div');
             const hasUnits = validIds.length > 0;
             const isActive = hasUnits && validIds.some(id => this.selectedIds.has(id));
+            const army = hasUnits ? this.armyOfGroup(g) : null, ac = army ? this.armyCount(army) : null;   // Army Command Center
             chip.className = 'grp-chip' + (hasUnits ? ' has-units' : '') + (isActive ? ' active-grp' : '');
             chip.title = hasUnits
                 ? `Click to select Squad [${g}] (${validIds.length} units) | Click again to center camera | Ctrl+${g} to overwrite`
                 : `Empty Squad Slot [${g}] — Select units and press Ctrl+${g} or '+ CREATE GROUP'`;
 
-            chip.innerHTML = `<span>[${g}] ${hasUnits ? `GRP ${g} (${validIds.length})` : 'EMPTY'}</span>` +
+            chip.innerHTML = `<span>[${g}] ${army ? `⚑ ${army.name} ${ac.n}/${ac.total}` : (hasUnits ? `GRP ${g} (${validIds.length})` : 'EMPTY')}</span>` +
                 (hasUnits ? `<span class="grp-clear" title="Clear Group ${g}">×</span>` : '');
 
             chip.addEventListener('click', (e) => {
@@ -84,16 +87,36 @@ defineGameMethods({
 
     setFormation(formName) {
         if (formName === 'column') formName = 'line';   // V11.3: the Column formation is gone — a LINE rotated with hold-R replaces it
+        // Army Command Center: with exactly one army selected only THAT army changes formation ('army:<id>' = its own one)
+        const army = this.armyOfUnits(this.getSelectedMobileForces());
+        if (isArmyFormKey(formName) && !army) return false;
+        if (army) {
+            const own = isArmyFormKey(formName);
+            if (!own && isCustomFormKey(formName) && !this.customFormDef(formName)) { sfx.playRadioAck('alert'); this.showRadio('THAT CUSTOM FORMATION NO LONGER EXISTS.'); return false; }
+            army.formKey = own ? null : formName;
+            this._formCache = null;
+            this.syncFormationButtons();
+            sfx.playRadioAck('select');
+            this.showRadio(`⚑ "${army.name}" FORMATION: ${own ? 'ITS OWN' : (isCustomFormKey(formName) ? this.formationLabel(formName) : formName.toUpperCase())}`);
+            return true;
+        }
+        // Formation System Revamp: 'custom:<id>' = one of the player's own formations (custom-formations.js)
+        if (isCustomFormKey(formName)) {
+            const def = this.customFormDef(formName);
+            if (!def) { sfx.playRadioAck('alert'); this.showRadio('THAT CUSTOM FORMATION NO LONGER EXISTS.'); return false; }
+            this.activeFormDef = JSON.parse(JSON.stringify(def));
+        } else this.activeFormDef = null;
         this.activeFormation = formName;
-        document.querySelectorAll('.form-btn').forEach(btn => {
-            btn.classList.toggle('active', btn.dataset.formation === formName);
-        });
+        this._formCache = null;
+        this.syncFormationButtons();
         sfx.playRadioAck('select');
-        this.showRadio(`FORMATION SET: ${formName.toUpperCase()}`);
+        this.showRadio(`FORMATION SET: ${isCustomFormKey(formName) ? this.formationLabel(formName) + ' (CUSTOM)' : formName.toUpperCase()}`);
+        return true;
     },
 
     // V11.2: `facing` (radians) overrides the default heading (units' centre -> destination) — set by the rotated preview
-    computeFormationPositions(units, destX, destY, facing = null) {
+    // Formation System Revamp: `meta` (optional object) receives the heading, the custom formation and each unit's slot
+    computeFormationPositions(units, destX, destY, facing = null, meta = null) {
         const n = units.length;
         // (V11: a single unit goes through the same passability snap as a formation — no more parking next to a
         //  building it was ordered into)
@@ -118,9 +141,14 @@ defineGameMethods({
 
         const spacing = 28;
         const posMap = new Map();
+        const fkey = this.formationKeyFor(units);   // Army Command Center: an army moves in its own formation
+        const cdef = this.customFormDef(fkey);
+        if (meta) { meta.heading = heading; meta.def = cdef; meta.info = null; }
 
+        if (cdef) {
+            this.layoutCustomFormation(cdef, sorted, destX, destY, heading, posMap, meta);
         // V11.3: 'column' no longer exists as a formation of its own (older saves may still carry it): it is a LINE
-        if (this.activeFormation === 'line' || this.activeFormation === 'column') {
+        } else if (fkey === 'line' || fkey === 'column') {
             const cols = Math.min(n, Math.max(3, Math.ceil(Math.sqrt(n * 2.2))));
             sorted.forEach((u, i) => {
                 const row = Math.floor(i / cols);
@@ -133,7 +161,7 @@ defineGameMethods({
                     y: destY + rightY * lateral + fwdY * depth
                 });
             });
-        } else if (this.activeFormation === 'wedge') {
+        } else if (fkey === 'wedge') {
             sorted.forEach((u, i) => {
                 if (i === 0) {
                     posMap.set(u.id, { x: destX, y: destY });
@@ -286,6 +314,8 @@ defineGameMethods({
     issueRightClickOrder(wx, wy, queue = false) {
         if (this.railRightClick(wx, wy, queue)) return;   // V14: send a train to a station / board a train
         if (this.armsRightClick(wx, wy, queue)) return;   // towed mortar (barrage / hitch) and Strike Aircraft (gun run)
+        // Army Command Center selected (no troops): the army being raised gathers here
+        if ([...this.selectedIds].some(id => { const e = this.getEntityById(id); return e && e.type === 'armycmd' && e.faction === 'player' && !e.underConstruction; }) && this.getSelectedMobileForces().length === 0) { this.moveArmyRally(wx, wy); return; }
         const selectedProdBlds = this.entities.filter(e =>
             this.selectedIds.has(e.id) &&
             e.faction === 'player' &&
@@ -397,8 +427,18 @@ defineGameMethods({
         }
 
         // 0. Update 10: infantry + right-click a finished wall section -> climb onto it (elevated firing position)
+        //    (owner request after the Formation System Revamp: engineers / mechanics in the selection REPAIR a damaged
+        //    section instead of climbing it; everyone else still climbs)
         if (targetEnt && this.isMountableWall(targetEnt)) {
-            const infantry = mobile.filter(u => u.category === 'unit' && !u.isAir && u.onWall !== targetEnt.id);
+            const fixers = this.isRepairable(targetEnt) ? mobile.filter(u => u.type === 'engineer' || u.type === 'mechanic') : [];
+            if (fixers.length) {
+                this.issueOrders(fixers, { kind: 'repair', targetId: targetEnt.id }, queue);
+                this.pings.push({ x: targetEnt.x, y: targetEnt.y, color: '#3fb950', life: 0.6 });
+                sfx.playRadioAck('confirm');
+                this.showRadio(targetEnt.ruined ? `🛠 ${fixers.length} REPAIRER(S) RESTORING ${this.ruinName(targetEnt)} — ${this.ruinStatusText(targetEnt)}.` : `🔧 ${fixers.length} REPAIRER(S) ${queue ? 'QUEUED FOR' : 'REPAIRING'} THE WALL SECTION.`);
+            }
+            const infantry = mobile.filter(u => u.category === 'unit' && !u.isAir && u.onWall !== targetEnt.id && !fixers.includes(u));
+            if (fixers.length && !infantry.length) return;
             if (infantry.length > 0) {
                 const alloc = this.allocateWallSlots(infantry, targetEnt);
                 if (alloc.length === 0) {
@@ -633,8 +673,17 @@ defineGameMethods({
 
     // V11.2: the formation move itself (shared by the right-click order and the formation preview's click)
     issueFormationMove(mobile, wx, wy, queue, facing = null) {
-        const slots = this.computeFormationPositions(mobile, wx, wy, facing);
-        this.issueOrders(mobile, (u, idx) => ({ kind: 'move', x: slots[idx].x, y: slots[idx].y }), queue);
+        const meta = {};
+        const slots = this.computeFormationPositions(mobile, wx, wy, facing, meta);
+        // Formation System Revamp: a custom formation's behaviour travels with each unit's move order (stance, facing, pace)
+        const pace = this.formationPace(meta.def, mobile);
+        this.issueOrders(mobile, (u, idx) => {
+            const o = { kind: 'move', x: slots[idx].x, y: slots[idx].y };
+            const form = this.formationOrderInfo(meta, u, pace);
+            if (form) o.form = form;
+            return o;
+        }, queue);
+        this.noteArmyMove(mobile, wx, wy, meta.heading);   // Army Command Center: replacements follow the army
         this.pings.push({ x: wx, y: wy, color: queue ? '#56d4dd' : '#3fb950', life: 0.55 });
         if (mobile.some(u => u.category === 'vehicle' && !u.canFly)) sfx.playEngine();
         sfx.playRadioAck('confirm');
@@ -757,6 +806,7 @@ defineGameMethods({
         u.strictTargetId = null;
         u.state = 'idle';
         u.holdPosition = false;
+        this.clearFormationBehaviour(u);   // Formation System Revamp: STOP also ends a custom formation's slot behaviour
         u.targetPos = null;
         u.targetId = null;
         if (u.nav) u.nav.path = null;
@@ -813,6 +863,7 @@ defineGameMethods({
     },
 
     executeTargetingClick(wx, wy, queue = false) {
+        if (this.targetingMode === 'army_rally') { this.confirmArmyPlacement(wx, wy); return; }   // Army Command Center
         if (this.targetingMode === 'railsend') { this.executeRailSendClick(wx, wy); return; }   // V14
         if (this.targetingMode === 'raillay' || this.targetingMode === 'heliraillay') { this.executeTrackLayClick(wx, wy); return; }   // V14 (track layer)
         // V11: HQ Special Items Storage -> DEPLOY ITEM on open ground near the Command Center
@@ -920,6 +971,7 @@ defineGameMethods({
             this.startTransferTo(from, to);
         } else if (this.targetingMode === 'repair') {
             const mechanics = this.entities.filter(e => this.selectedIds.has(e.id) && e.faction === 'player' && e.type === 'mechanic');
+            const engineers = this.entities.filter(e => this.selectedIds.has(e.id) && e.faction === 'player' && e.type === 'engineer');
             let target = null;
             for (const e of this.entities) {
                 if (this.isRepairable(e) && Math.hypot(e.x - wx, e.y - wy) <= e.radius + 14) { target = e; break; }
@@ -927,6 +979,19 @@ defineGameMethods({
             if (!target) {
                 sfx.playRadioAck('alert');
                 this.showRadio('🔧 NO DAMAGED FRIENDLY BUILDING OR VEHICLE THERE (RIGHT-CLICK TO CANCEL).');
+                return;
+            }
+            // owner request (after the Formation System Revamp): engineer REPAIR [U] — every selected engineer (and
+            // mechanic) works on it together; Shift queues it. A mechanic-only selection keeps the old nearest-one rule.
+            if (engineers.length) {
+                const crew = engineers.concat(mechanics);
+                const n = this.issueOrders(crew, { kind: 'repair', targetId: target.id }, queue);
+                this.pings.push({ x: target.x, y: target.y, color: '#3fb950', life: 0.6 });
+                sfx.playRadioAck(n || queue ? 'confirm' : 'alert');
+                this.showRadio(target.ruined ? `🛠 ${crew.length} REPAIRER(S) RESTORING ${this.ruinName(target)} — ${this.ruinStatusText(target)}.` : `🔧 ${crew.length} REPAIRER(S) ${queue ? 'QUEUED FOR' : 'MOVING TO REPAIR'} ${target.name.toUpperCase()}.`);
+                if (!queue) this.targetingMode = null;
+                this.updateCommandGrid();
+                this.updateSelectionUI();
                 return;
             }
             const m = this.assignRepair(mechanics, target);

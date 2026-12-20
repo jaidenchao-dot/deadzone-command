@@ -60,7 +60,7 @@ const GUIDE_ARTICLES = [
         { list: [
             'Top bar: Scrap and Oil as OWNED / TOTAL STORAGE CAPACITY, Command Population, the clock and the CONTROL PANEL button.',
             'Control Panel: Tactical Map, Tech Tree, Data Logs, Statistics, Railway Network and this Guidebook.',
-            'Left column: minimap, formations (LINE / WEDGE / BOX), squads, intel buttons, save / load, and the selection card.',
+            'Left column: minimap, formations (LINE / WEDGE / BOX + your CUSTOM formations and the EDIT button), squads, intel buttons, save / load, and the selection card.',
             'Right: the action panel with every command of the selection in two columns (it scrolls when there are many).'
         ] },
         { tip: 'Panels fold with their arrow buttons; the game remembers which ones you folded.' }
@@ -114,7 +114,8 @@ const GUIDE_ARTICLES = [
     { id: 'build_engineers', cat: 'build', title: 'Engineers & Blueprints', summary: 'How construction, repair and dismantling work.',
       body: [
         'Every structure is placed as a blueprint. Combat Engineers within reach build it; several engineers work faster (with diminishing returns). Shift keeps placing; drags place rows of structures.',
-        'Engineers also repair, restore the ruins of the old base, and dismantle: DISMANTLE [X] (after a confirmation) marks a structure and engineers take it down on site for a 60% refund. Unfinished blueprints are cancelled at once.',
+        'The engineer menu also places the AIRBASE [7] and the MEDIC TENT [8] (they are no longer built from the HQ).',
+        'Engineers REPAIR [U] damaged structures and vehicles for free over time (click the target, or right-click a damaged structure — also a damaged wall section, which other troops would climb). Several engineers repair together, from anywhere within their build reach. They also restore the ruins of the old base, and dismantle: DISMANTLE [X] (after a confirmation) marks a structure and engineers take it down on site for a 60% refund. Unfinished blueprints are cancelled at once.',
         { tip: 'STOP [X] on an engineer keeps the progress of the site it was working on.' }
       ] },
     { id: 'build_walls', cat: 'build', title: 'Walls & Gates', summary: 'Solid fortifications, tiers and paid repairs.',
@@ -156,6 +157,63 @@ const GUIDE_ARTICLES = [
         'The next three soldiers to board take the TOP RIGHT, BOTTOM LEFT and BOTTOM RIGHT windows (seen with the Humvee facing right). Their seats are shown on the passenger chips: [MG], [TR], [BL], [BR].',
         'COMBAT MODE [G] lowers or raises the windows. Windows UP (default): full armour, the window gunners hold fire. Windows DOWN: each window gunner sticks its weapon out and fires at enemies on its side, with its own weapon and ammunition — but the Humvee has 15% less max HP (the damage proportion is kept, so toggling never heals or hurts).',
         { tip: 'Keep the windows up while driving through a horde and lower them when you stop to fight.' }
+      ] },
+    // Formation System Revamp
+    { id: 'mil_formations', cat: 'mil', title: 'Custom Formations', summary: 'Draw your own formations: who stands where and what they do there.',
+      body: [
+        'Besides LINE [F1], WEDGE [F2] and BOX [F4] you can draw your own formations. Press EDIT in the formation bar (or CUSTOM ▾ → FORMATION EDITOR) to open the editor; CUSTOM ▾ lists your formations and F3 steps through them. A custom formation is used exactly like the others: right-click to move, hold R to rotate it, Shift for waypoints.',
+        { h: 'Drawing a formation' },
+        { steps: [
+            'NEW starts an empty formation (up to 12 are kept in this browser, each with up to 40 slots). Give it a NAME.',
+            'Left-click empty cells to place slots (drag to paint), drag a slot to move it, right-click to remove one. The ⊕ in the middle is the point you click on the map; the top of the grid is the FRONT.',
+            'Or start from a SHAPE (line, column, wedge, vee, echelon, box, ring, diamond, staggered) — it gets as many slots as you have troops selected — or CAPTURE SELECTED TROOPS: arrange troops on the map (north = front) and their positions and troop types become the slots.',
+            'MIRROR [M] places and removes slots on both sides at once. UNDO [Ctrl+Z] takes back the last change. Everything is saved automatically.'
+        ] },
+        { h: 'Roles — which troops stand where' },
+        'Click a slot to give it a ROLE. GENERAL roles take a whole kind of troop: ANY, INFANTRY, VEHICLE, ARMOR, AIRCRAFT, SUPPLY, HAVOC. SPECIFIC TROOPS (tabs INFANTRY, VEHICLES, AIRCRAFT, HAZMAT, HAVOC) take exactly that unit — an Abrams slot only accepts an Abrams. Specific troops are filled first, then ARMOR / AIRCRAFT, then INFANTRY / VEHICLE, then ANY. The slot numbers are the fill order: with fewer troops than slots the lowest numbers fill first. Troops that no slot accepts line up in rows behind the formation.',
+        { h: 'Stances — what they do there' },
+        { list: [
+            'NORMAL: goes to its slot and behaves as usual.',
+            'HOLD: holds the slot once there (like HOLD [H]) — never chases, engineers and mechanics do not wander off. It still fires at anything in range.',
+            'ENGAGE: once there it chases enemies it spots (Auto Pursue for that slot only) and walks back to its slot when nothing is left in sight.'
+        ] },
+        { h: 'Whole formation' },
+        { list: [
+            'SPACING ×0.6–×2.0 (×1.0 = the LINE spacing).',
+            'MOVEMENT: STAY TOGETHER = every ground unit moves at the slowest member\'s speed so they arrive together; OWN SPEED = everyone at full speed. Aircraft always fly free.',
+            'ON ARRIVAL: FACE THE FRONT turns soldiers toward the formation\'s front (idle turrets rest that way too); KEEP HEADING leaves them as they arrived.'
+        ] },
+        { tip: 'Any new order (or STOP) takes a unit out of its slot behaviour. The selection card shows FORMING UP while the troops move and the stance once they are there.' }
+      ] },
+
+    { id: 'mil_armies', cat: 'mil', title: 'Army Command Center', summary: 'Raise, group and restock whole armies from your formations.',
+      body: [
+        'The Army Command Center turns a formation you drew into a real army: it produces every troop in the blueprint, sends each one to its own slot and makes them a squad. Every unit costs 10% less than training it one by one.',
+        { h: 'Getting one' },
+        { steps: [
+            'Finish an Armory & Tech Lab and research ORGANIZED ARMY I in the Technology Tree [T] (1200 Scrap / 450 Oil).',
+            'Have an engineer build the ARMY COMMAND building [9] (3x3 tiles, 900 Scrap / 350 Oil). It pays from the storage network around it, so place it inside one.'
+        ] },
+        { h: 'Raising an army' },
+        { steps: [
+            'Select the building and press ARMY COMMAND [E]. Every formation in your Formation Editor is a blueprint here; NEW and EDIT open the editor, EXAMPLE adds a ready-made strike team.',
+            'Use SPECIFIC TROOPS in the editor to say exactly who stands where. A general slot is raised as its standard troop: ANY / INFANTRY = Rifleman, VEHICLE = Humvee, ARMOR = Stryker, AIRCRAFT = Black Hawk, SUPPLY = Supply Truck.',
+            'Press DEPLOY ARMY and click where it should gather. Hold R to turn its front.',
+            'The troops are produced one at a time and each is paid when it is started. If Scrap, Oil, population, an Armory or an Airbase is missing, the order waits, tells you why, and goes on by itself.'
+        ] },
+        { h: 'Leading it' },
+        { list: [
+            'The army takes the first free squad slot [1]–[6]; the squad chip shows its name and strength.',
+            'It keeps its own formation when you move it, whatever the formation bar is set to. With the army selected, LINE, WEDGE, BOX or CUSTOM ▾ changes only this army; CUSTOM ▾ → THIS ARMY brings its own formation back.',
+            'Move it while it is still being raised and the new troops walk to where it went.'
+        ] },
+        { h: 'Restocking' },
+        { list: [
+            'Select the army and press RESTOCK [0], then click where it should re-form: survivors return to their own slots and the missing troops are raised (10% off) and sent there.',
+            'RESTOCK ALL [R] at the building does this for every army with losses, each where it stands. Even a wiped-out army can be rebuilt.',
+            'PAUSE stops starting new troops; ✕ on the production chip refunds that unit and pauses the army. DISBAND ends the army but keeps its troops.'
+        ] },
+        { tip: 'Two Army Command Centers work on the same order together and raise an army twice as fast. HAVOC Marines still come only from the Battalion HQ, so HAVOC slots stay empty.' }
       ] },
 
     // ---------------------------------------------------------------- DEFENCE
@@ -224,8 +282,8 @@ const GUIDE_ARTICLES = [
       body: [
         'The Strike Aircraft (Airbase [F], needs the Armory) is a close-support jet modelled on the A-10 Warthog. It flies like the Bomber (never hovers, orbits when idle, lands at an Airbase) and NEVER fires on its own.',
         { list: [
-            'GUN RUN [G]: click the centre of a strip (hold R to turn it). The jet lines up behind the strip and walks its nose cannon along it — everything inside is hit, your own troops included. No cooldown: it only needs ammunition (1200 rounds, 10 per impact point, about three full runs). Right-clicking an enemy flies a gun run through it.',
-            'ROCKET STRIKE [T]: click a zone; the jet turns onto it and fires 8 rockets into it. 80 rockets aboard = 10 strikes.'
+            'GUN RUN [G]: click the centre of a strip (hold R to turn it). The jet turns straight onto the run — without a turned strip it simply attacks along its own line of approach — and walks its nose cannon along it (140 damage per impact point): everything inside is hit, your own troops included. No cooldown: it only needs ammunition (1200 rounds, 10 per impact point, about three full runs). Right-clicking an enemy flies a gun run through it.',
+            'ROCKET STRIKE [T]: click a zone; the jet turns onto it and fires 8 rockets (95 damage each) into it. 80 rockets aboard = 10 strikes.'
         ] },
         'Shift queues attacks, STOP abandons the current one. An Airbase refuels, rearms and repairs it (paid). It cannot attack inside the SAM-defended New Jersey airspace.'
       ] },
@@ -291,7 +349,7 @@ const GUIDE_ARTICLES = [
             ['TRACK [T]', '12 Scrap per tile — drag to lay a line; connects automatically'],
             ['STATION [N]', 'Exactly 3 tiles of straight track; rotate with R'],
             ['EXTENDER [E]', 'Lengthens a platform at its end (platform length = the longest train it serves)'],
-            ['STATION MGR [M]', 'One per station, touching its long side: loads / unloads through ITS storage network'],
+            ['STATION MGR [M]', 'A 2x1 building, one per station, lying along its long side: loads / unloads through ITS storage network'],
             ['TRAIN GATE [G]', 'A gate in a wall that opens for trains'],
             ['RAIL SIGNAL [I] / CHAIN SIGNAL [C]', 'Split the line into blocks so several trains can share it'],
             ['LOCOMOTIVE [L]', 'Two are needed per train — one at each end'],

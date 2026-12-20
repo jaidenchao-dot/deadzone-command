@@ -338,6 +338,8 @@ defineGameMethods({
             '_radioOps', '_radioOpsFrame', '_selItemId', '_deployItemId', '_itemSweepT', '_installItemId', '_installMechId', '_useItemId', '_useUnitId',
             'layout', '_tacPattern', '_miniCache', '_miniCacheAt',
             // V11.2: rotation controls, formation preview, tactical-map keys & line angle, airstrike heading
+            'armyOpen', '_armyUi', '_armyPlace', '_armyAngle', '_armyT', '_feBack',   // Army Command Center: screen / targeting (armies & nextArmyId ARE saved)
+            'formEdOpen', 'formMenuOpen', '_fe', '_feNoteT', '_formLib', '_formLibVer',   // Formation System Revamp: editor / library (the library lives in localStorage; activeFormDef IS saved)
             'rot', 'formPreview', '_formCache', '_tacLineAngle', 'tacKeys', '_tacKeyT', '_airstrikeAngle', '_rTapAt',
             // V11.4: research screen & interface caches (research itself = `upgrades`, cooldowns = entity / item fields: all saved)
             'techOpen', '_techSel', '_techSig', '_techBuilt', '_fortDanger', '_itemStatusSig', '_itemReadySig',
@@ -523,6 +525,7 @@ defineGameMethods({
         this.resJobs = []; this.nextResJobId = 1; this.stats = null; this.closeStatistics(true);
         this._resNet = null; this._resResv = null; this._placeStat = null; this._resLoose = null; this._resLegacy = null;
         this._resRestoring = true;
+        this.closeArmyScreen(true); this.armies = []; this.nextArmyId = 1;   // Army Command Center: a save without armies has none
         this.railReset();   // V14: a save without railway state has no trains (older saves never spawn railway pieces)
         // scalar & array state
         for (const [key, v] of Object.entries(data.state)) this[key] = v;
@@ -533,13 +536,16 @@ defineGameMethods({
         // Update 10: older saves get defaults for the new systems; V10 saves are validated
         this.upgrades = this.upgrades || { ballistics: false, armor: false };
         // V11.3: the Column formation no longer exists — a save that was using it continues with a LINE (rotate it with R)
-        if (!['line', 'wedge', 'perimeter'].includes(this.activeFormation)) this.activeFormation = 'line';
-        document.querySelectorAll('.form-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.formation === this.activeFormation));
+        // Formation System Revamp: a custom formation stays active if it still exists (or comes back from the save's snapshot)
+        if (!data.state.activeFormDef) this.activeFormDef = null;
+        this.validateFormationKey();
+        this.syncFormationButtons();
         this.migrateLoadedEntities(entities);
         this.entities = entities;
         this.migrateResourceState(!!data.state.resV);   // V13 (resource storage)
         this.migrateStats();                             // V13: older saves start their statistics now
         this.railAfterLoad();                            // V14: train records follow their cars
+        this.armiesAfterLoad();                          // Army Command Center: members, slots and orders are checked
         // V11: items & missions follow their records; saves older than V11 get the starting Radios in HQ storage
         this.migrateSpecialItems(data.state.specialItems === undefined);
         this.airstrikes = Array.isArray(this.airstrikes) ? this.airstrikes.filter(s => s && typeof s.t === 'number') : [];

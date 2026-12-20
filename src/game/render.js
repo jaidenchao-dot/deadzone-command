@@ -343,6 +343,7 @@ defineGameMethods({
         this.renderAirstrikes(ctx);
         this.renderHavocOverlays(ctx);   // V13: Bulwark discharges, Obliteration targeting sheaf
         this.renderBomberTargeting(ctx); // V13: Bomber missions, TARGET LOCATION marker / carpet strip preview
+        this.renderArmyOverlay(ctx);     // Army Command Center: gathering place & open slots
         this.renderArmsOverlay(ctx);     // rocket truck FIRE SALVO / towed mortar ranges & barrage / Strike Aircraft strips & zones
 
         // 10. Tactical Order Waypoint Lines (Update 10: + queued orders, strict targets, delivery zones)
