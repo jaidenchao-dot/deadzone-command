@@ -129,7 +129,7 @@ await run(1, 'Library & Formation Editor: new, slots, mirror, undo, shapes, capt
     o['NEW / COPY are disabled when the library is full'] = document.getElementById('btn-fe-new').disabled && document.getElementById('btn-fe-copy').disabled;
     const big = g.feDef(); g.feState().mirror = false;
     for (let r = -6; r <= 6; r++) for (let cc = -8; cc <= 8; cc++) g.feAddSlot(cc, r);
-    o['at most 40 slots per formation'] = big.slots.length === CUSTOM_FORM.maxSlots;
+    o['V15: no slot limit — every one of the 221 painted cells becomes a slot'] = big.slots.length >= 13 * 17 && CUSTOM_FORM.maxSlots === Infinity;
     // delete (confirmation dialog)
     const nBefore = g.formLib().length, delId = big.id;
     g.feDelete();

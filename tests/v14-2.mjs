@@ -66,7 +66,7 @@ const C2 = (name, cond, msgExpr) => `out.c_${name} = [!!(${cond}), String(${msgE
 
 // ---------------------------------------------------------------------------------------------------------------
 await run('1. Version & New York 1.5x', `
-    ${C('ver', "GAME_VERSION === 'V14' && document.title.includes('V14')", 'still V14 (no V15)')}
+    ${C('ver', "GAME_VERSION === 'V15' && document.title.includes('V15')", 'V15 (no V16)')}
     const L = g.layout;
     ${C('layout', "g.layoutId === 'nyc4' && MAP_COLS === 312 && MAP_ROWS === 316 && L.scale === 1.5 && STD_LAYOUTS.nyc3.cols === 240 && STD_LAYOUTS.nyc3.rows === 264", 'new games use nyc4 = the 1.5x New York (nyc3, 240 x 264 = 1.5 x 160 x 176) inside the New Jersey world')}
     ${C('old', "STD_LAYOUTS.nyc2 && STD_LAYOUTS.nyc && STD_LAYOUTS.nyc2.cols === 160 && STD_LAYOUTS.nyc.cols === 128", 'the V11.1 / V11.2 layouts stay registered for their saves')}

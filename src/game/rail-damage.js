@@ -42,7 +42,7 @@ defineGameMethods({
         car.repairAt = undefined;
         // cargo consequences — moved or lost, never duplicated
         if (car.res && (car.res.scrap > 0 || car.res.fuel > 0)) { this.spawnResDrop(car.x, car.y, car.res.scrap, car.res.fuel); car.res.scrap = 0; car.res.fuel = 0; this.resBump(); }
-        if (car.type === 'car_ammo') { car.inventory = {}; car.reserved = {}; car.jobs = []; }
+        if (car.type === 'car_ammo') { car.sup = 0; car.supRes = 0; car.jobs = []; }   // V15: universal supply pool lost
         if (car.type === 'locomotive' && car.fuel !== undefined) car.fuel = 0;
         if (car.type === 'tracklayer') car.rails = 0;   // the stacked rails are twisted scrap
         if (car.passengers && car.passengers.length) this.ejectPassengers(car);

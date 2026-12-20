@@ -22,7 +22,8 @@ defineGameMethods({
         this.pings = [];
         this.missiles = [];
         this.selectedIds.clear();
-        this.controlGroups = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
+        this.controlGroups = {}; this.groupForms = {};   // V15: unlimited squads + their formations
+        this.closeGroupMenu();
         this.terrain = []; this.blockedGrid = []; this.fog = []; this.cityStructures = []; this.cityProps = []; this.districts = [];
         this.resetCityDestruction();   // V13
 
@@ -42,6 +43,7 @@ defineGameMethods({
         this.closeTacticalMap();
         this.closeTechTree(true);   // V11.4
         this.closeDataLogs(true);   // V13
+        this.mines = []; this.nextMineId = 0;   // V15: minefields
         this.fireZones = []; this.atomicBlasts = []; this.radZones = []; this._nukeQ = null; this._bombUnitIds = null; this._carpetAngle = null;   // V13 bomber payloads
         this._nukeArt = null; this.refreshRadWarning();   // V14 fix: no radiation warning on the menu
         this._samTh = null; this.refreshSamWarning(null);   // V14 (New Jersey Sector): no SAM warning on the menu
@@ -125,8 +127,35 @@ defineGameMethods({
     },
 
     // ---- save migration: every entity restored from an older (or V10) save gets the V10 fields it lacks ----
+    // V15: UNIVERSAL SUPPLY — an older save's per-type cargo (`inventory` / `reserved`) becomes one pool of supply points
+    // worth exactly what was aboard (each unit at its AMMO_DEFS[t].supply cost; Airbase-only types that somehow sat in a
+    // hold are converted too, never lost), and the hold takes the new capacity in points. Running hand-overs keep their
+    // plan; their promise is re-derived as `supRes`.
+    migrateSupplyPool(e) {
+        if (!e || typeof e !== 'object') return;
+        if (e.inventory && typeof e.inventory === 'object') {
+            let pts = 0;
+            for (const t in e.inventory) if (AMMO_DEFS[t]) pts += Math.max(0, Math.floor(+e.inventory[t] || 0)) * AMMO_DEFS[t].supply;
+            e.sup = (+e.sup || 0) + pts;
+            delete e.inventory; delete e.reserved;
+            if (e.supply && e.category === 'vehicle' && VEHICLE_DEFS[e.type]) e.cargoCapacity = VEHICLE_DEFS[e.type].cargoCapacity;
+            else if (e.type === 'car_ammo') e.cargoCapacity = RAIL_CAR_CAP.car_ammo[Math.max(0, Math.min(3, e.tier || 0))].cargo;
+            else if (e.type === 'stationmgr') e.cargoCapacity = RAIL.mgrAmmoCap;
+            if (e.cargoCapacity > 0 && e.sup > e.cargoCapacity) e.sup = e.cargoCapacity;
+        }
+        if (typeof e.sup === 'number') {
+            let res = 0;
+            for (const j of (Array.isArray(e.jobs) ? e.jobs : [])) for (const t in (j && j.plan) || {}) res += Math.max(0, j.plan[t] || 0) * ((AMMO_DEFS[t] && AMMO_DEFS[t].supply) || 1);
+            e.supRes = Math.min(e.sup, res);
+        }
+        for (const p of (e.passengers || [])) this.migrateSupplyPool(p);
+        for (const p of (e.storedHelis || [])) this.migrateSupplyPool(p);
+        for (const p of (e.storedPlanes || [])) this.migrateSupplyPool(p);
+    },
+
     migrateLoadedEntities(entities) {
         const byId = new Map(entities.map(e => [e.id, e]));
+        for (const e of entities) this.migrateSupplyPool(e);   // V15: universal supply
         // V13 (bomber payloads): Bombers (flying or parked on a runway) get their payload fields — an older save gets the
         // Default payload with the bombs it had (never anything else, never an atomic); every Airbase gets its own empty
         // bomb storage
@@ -158,21 +187,18 @@ defineGameMethods({
                         if (e.maxHp && e.maxHp !== newMax && e.maxHp > 0) { e.hp = Math.round(Math.max(1, e.hp) * newMax / e.maxHp); e.maxHp = newMax; }
                         if (def.turret && (e.turretAngle === undefined || e.turretAngle === null)) e.turretAngle = e.angle || 0;
                         if (e.supply) {
-                            // 75% cargo capacity: shrink the hold and trim any inventory that no longer fits
+                            // 75% cargo capacity (V15: in supply points): the hold takes the current size, overflow is trimmed
                             if (e.cargoCapacity !== def.cargoCapacity) e.cargoCapacity = def.cargoCapacity;
-                            let w = this.cargoWeight(e);
-                            if (w > e.cargoCapacity) {
-                                const k = e.cargoCapacity / w;
-                                for (const t of AMMO_ORDER) e.inventory[t] = Math.floor((e.inventory[t] || 0) * k);
-                            }
+                            if (typeof e.sup !== 'number') e.sup = 0;
+                            if (e.sup > e.cargoCapacity) e.sup = e.cargoCapacity;
                             if (!Array.isArray(e.jobs)) e.jobs = [];
                             e.jobs = e.jobs.filter(j => byId.has(j.id));
-                            e.reserved = {};
-                            for (const j of e.jobs) for (const t in j.plan) e.reserved[t] = (e.reserved[t] || 0) + Math.max(0, (j.plan[t] || 0) - ((j.done && j.done[t]) || 0));
+                            e.supRes = 0;
+                            for (const j of e.jobs) for (const t in j.plan) e.supRes += Math.max(0, j.plan[t] || 0) * ((AMMO_DEFS[t] && AMMO_DEFS[t].supply) || 1);
+                            e.supRes = Math.min(e.sup, e.supRes);
                             if (!Array.isArray(e.pending)) e.pending = [];
                         }
                         if (e.canFly && PLANE_TYPES.has(e.type) && e.bank === undefined) e.bank = 0;
-                        if (e.supply && e.inventory) for (const t of AMMO_ORDER) if (typeof e.inventory[t] !== 'number') e.inventory[t] = 0;   // new munition types (mortar bombs, 30mm, Hydra) start empty
                         // Rocket truck update: range x2 and racks x2 — an older truck gets the new range and rack size; the
                         // extra racks start EMPTY (rockets are never handed out for free)
                         if (e.type === 'rockettruck' && e.faction === 'player') {

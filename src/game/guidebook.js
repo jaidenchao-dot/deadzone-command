@@ -46,12 +46,13 @@ const GUIDE_ARTICLES = [
             ['Space', 'Pause / resume'],
             ['Tab', 'Tactical Map'],
             ['Shift + order', 'Queue the order after the current ones'],
-            ['Hold R', 'Rotate a formation, fire pattern, gun-run strip (Strike Aircraft / A-10) or carpet strip'],
+            ['Hold R', 'Rotate a formation, fire pattern, gun-run strip (Strike Aircraft / A-10) or carpet / minefield rectangle'],
             ['X', 'Stop (cancels every action of the selection)'],
             ['H', 'Hold position'],
             ['P', 'Auto Pursue on / off (off by default)'],
             ['V', 'Strict Targeting — only the chosen target'],
-            ['Ctrl + 1–6', 'Save a squad (1–6 recalls it)']
+            ['Ctrl + 1–9', 'Save the selection as squad 1–9 (1–9 recalls it; more squads: SQUADS ▾ → + ADD GROUP)'],
+            ['B', 'PROTECT UNIT — the selected troops follow and surround the unit you click']
         ] },
         'Every command button on the right shows its hotkey on a keycap. Hover a button for its cost and description. The selection card (bottom left) is compact; DETAILS ▸ shows every readout.'
       ] },
@@ -60,7 +61,7 @@ const GUIDE_ARTICLES = [
         { list: [
             'Top bar: Scrap and Oil as OWNED / TOTAL STORAGE CAPACITY, Command Population, the clock and the CONTROL PANEL button.',
             'Control Panel: Tactical Map, Tech Tree, Data Logs, Statistics, Railway Network and this Guidebook.',
-            'Left column: minimap, formations (LINE / WEDGE / BOX + your CUSTOM formations and the EDIT button), squads, intel buttons, save / load, and the selection card.',
+            'Left column: minimap, formations (LINE / WEDGE / BOX + your CUSTOM formations and the EDIT button), the SQUADS ▾ dropdown, intel buttons, save / load, and the selection card.',
             'Right: the action panel with every command of the selection in two columns (it scrolls when there are many).'
         ] },
         { tip: 'Panels fold with their arrow buttons; the game remembers which ones you folded.' }
@@ -96,7 +97,8 @@ const GUIDE_ARTICLES = [
       ] },
     { id: 'res_trucks', cat: 'res', title: 'Supply Trucks & Resource Mode', summary: 'Ammunition, rations, fuel — and hauling Scrap / Oil.',
       body: [
-        'Supply vehicles carry ammunition, rations and fuel. They resupply nearby troops automatically; RESUPPLY [E] hands out to everyone nearby, DIRECT RESUPPLY [J] drives to one unit, TRANSFER [F] moves cargo to another supply vehicle. The HQ restocks supply vehicles inside its resupply radius automatically (paid).',
+        'Supply vehicles carry UNIVERSAL SUPPLY: one pool of supply points (a standard truck holds 37,500) that pays for any ammunition, rations or fuel at the moment it is handed over. Light items cost little and heavy ones a lot — a rifle round 1, a shotgun shell 2.5, a .50 cal round 6, a fuel unit 10, a ration 25, a 120mm tank shell 100, a mortar bomb 60, a 227mm rocket 125, a Hellfire 175. Bomber bombs and the Strike Aircraft\'s 30mm / Hydra rockets come from Airbases only. The card shows the pool and, under DETAILS, roughly how many of each item it would still buy.',
+        'They resupply nearby troops automatically; RESUPPLY [E] hands out to everyone nearby, DIRECT RESUPPLY [J] drives to one unit, TRANSFER [F] moves supply points to another supply vehicle. The HQ restocks supply vehicles inside its resupply radius automatically, selling supply points at one flat price (a full standard truck ≈ 1,075 Scrap and 487 Oil).',
         'RESOURCE MODE [G] turns a truck into a Scrap / Oil hauler with its own hold: LOAD [L] at one storage node, UNLOAD [Y] at another, MIX [O] chooses the ratio. Supplies stay sealed aboard — nothing is converted. Switching back to SUPPLY MODE with Scrap / Oil still in the hold asks first: confirm and that cargo is destroyed, or cancel and unload it. Only Resource Mode trucks recover salvage (right-click it).'
       ] },
     { id: 'res_tutorial_depot', cat: 'res', title: 'Tutorial: Extend Your Storage Network', summary: 'Reach a distant build site without engineer deliveries.',
@@ -114,7 +116,7 @@ const GUIDE_ARTICLES = [
     { id: 'build_engineers', cat: 'build', title: 'Engineers & Blueprints', summary: 'How construction, repair and dismantling work.',
       body: [
         'Every structure is placed as a blueprint. Combat Engineers within reach build it; several engineers work faster (with diminishing returns). Shift keeps placing; drags place rows of structures.',
-        'The engineer menu also places the AIRBASE [7] and the MEDIC TENT [8] (they are no longer built from the HQ).',
+        'The engineer menu also places the AIRBASE [0] and the MEDIC TENT (key [) (they are no longer built from the HQ; V15: the digit keys 1–9 select squads, - and = zoom).',
         'Engineers REPAIR [U] damaged structures and vehicles for free over time (click the target, or right-click a damaged structure — also a damaged wall section, which other troops would climb). Several engineers repair together, from anywhere within their build reach. They also restore the ruins of the old base, and dismantle: DISMANTLE [X] (after a confirmation) marks a structure and engineers take it down on site for a 60% refund. Unfinished blueprints are cancelled at once.',
         { tip: 'STOP [X] on an engineer keeps the progress of the site it was working on.' }
       ] },
@@ -164,7 +166,7 @@ const GUIDE_ARTICLES = [
         'Besides LINE [F1], WEDGE [F2] and BOX [F4] you can draw your own formations. Press EDIT in the formation bar (or CUSTOM ▾ → FORMATION EDITOR) to open the editor; CUSTOM ▾ lists your formations and F3 steps through them. A custom formation is used exactly like the others: right-click to move, hold R to rotate it, Shift for waypoints.',
         { h: 'Drawing a formation' },
         { steps: [
-            'NEW starts an empty formation (up to 12 are kept in this browser, each with up to 40 slots). Give it a NAME.',
+            'NEW starts an empty formation (up to 12 are kept in this browser; there is no limit on slots — the grid holds 25 x 19 cells). Give it a NAME.',
             'Left-click empty cells to place slots (drag to paint), drag a slot to move it, right-click to remove one. The ⊕ in the middle is the point you click on the map; the top of the grid is the FRONT.',
             'Or start from a SHAPE (line, column, wedge, vee, echelon, box, ring, diamond, staggered) — it gets as many slots as you have troops selected — or CAPTURE SELECTED TROOPS: arrange troops on the map (north = front) and their positions and troop types become the slots.',
             'MIRROR [M] places and removes slots on both sides at once. UNDO [Ctrl+Z] takes back the last change. Everything is saved automatically.'
@@ -186,13 +188,27 @@ const GUIDE_ARTICLES = [
         { tip: 'Any new order (or STOP) takes a unit out of its slot behaviour. The selection card shows FORMING UP while the troops move and the stance once they are there.' }
       ] },
 
+    // V15
+    { id: 'mil_squads', cat: 'mil', title: 'Squads & Protect Unit', summary: 'Any number of squads, each with its own formation — and bodyguards.',
+      body: [
+        { h: 'Squads' },
+        'Select troops and press Ctrl + 1–9 to save them as a squad; 1–9 selects it again (press twice to look at it). Open SQUADS ▾ in the left column for the full list: + ADD GROUP at the bottom turns the selection into a new squad — there is no limit. Squads 10 and up have no key; click them in the list (it scrolls when it gets long). × deletes a squad (the troops stay).',
+        'Every squad remembers the formation it last used. Change the formation while the squad is selected and that squad keeps it: selecting the squad later brings it back on the formation bar and it moves in it.',
+        { h: 'Protect Unit' },
+        { steps: [
+            'Select the troops or vehicles that should guard someone.',
+            'Press PROTECT [B] and click the unit to protect (any of your units or vehicles).',
+            'They follow it and spread out in a ring around it. Anything hostile that comes near the protected unit is engaged; they never chase far from it and walk back to the ring when it is clear.',
+            'If the protected unit boards a vehicle they follow the vehicle. If it dies they stop and hold where they are. Any new order (or STOP) ends the protection; Q cancels while choosing.'
+        ] }
+      ] },
     { id: 'mil_armies', cat: 'mil', title: 'Army Command Center', summary: 'Raise, group and restock whole armies from your formations.',
       body: [
         'The Army Command Center turns a formation you drew into a real army: it produces every troop in the blueprint, sends each one to its own slot and makes them a squad. Every unit costs 10% less than training it one by one.',
         { h: 'Getting one' },
         { steps: [
             'Finish an Armory & Tech Lab and research ORGANIZED ARMY I in the Technology Tree [T] (1200 Scrap / 450 Oil).',
-            'Have an engineer build the ARMY COMMAND building [9] (3x3 tiles, 900 Scrap / 350 Oil). It pays from the storage network around it, so place it inside one.'
+            'Have an engineer build the ARMY COMMAND building (key ]) (3x3 tiles, 900 Scrap / 350 Oil). It pays from the storage network around it, so place it inside one.'
         ] },
         { h: 'Raising an army' },
         { steps: [
@@ -272,11 +288,29 @@ const GUIDE_ARTICLES = [
       body: [
         'Helicopters take off by themselves when given a move order, hover, land [O], rappel troops and pick soldiers up by rope. Planes never hover — they orbit and make passes.',
         'Aircraft burn fuel; an empty helicopter cannot take off. The Airbase stores 3 helicopters and 3 planes and services stored and landed aircraft (fuel, ammunition, repairs) — paid from its storage network.',
-        'Bombers carry a payload chosen at the Airbase (PAYLOAD [M]): Default, Napalm, Carpet (only at 16,000 m) or Atomic (confirmation every time). Altitude (RAISE [E] / LOWER [C]) trades vision for safety.',
+        'Bombers carry a payload chosen at the Airbase (PAYLOAD [M]): Default, Napalm, Carpet (only at 16,000 m), Mine Layer or Atomic (confirmation every time). Altitude (RAISE [E] / LOWER [C]) trades vision for safety.',
         'Every aircraft has a radio built in: it can observe targets for fire missions on the Tactical Map without carrying a Radio.',
         'Ground troops and vehicles without anti-air weapons are poor at hitting aircraft in flight — most of their rounds miss — and they shoot at ground targets first. Landed aircraft are hit normally.',
         { h: 'Radiation' },
         'An atomic detonation leaves a radiation zone for exactly 5 minutes. Until it ends it is marked on the battlefield, the minimap and the Tactical Map, and a warning at the bottom of the screen shows its grid and the time left (click it to look). Your troops and vehicles inside slowly lose health (☢ marker, RADIATION −n HP/s on the card, radio warnings) — move them out. Infected inside are enhanced while the zone lasts.'
+      ] },
+    // V15
+    { id: 'air_heligrab', cat: 'air', title: 'The Infected vs Helicopters', summary: 'They pile up, climb on — and can drag a helicopter down.',
+      body: [
+        'Melee infected that see one of your helicopters overhead (and have nobody within arm\'s reach) run underneath it and pile on top of each other. Spitters keep spitting instead.',
+        'Once about 8 are in the pile and the helicopter is hovering or creeping along, they start climbing onto the skids, one every few seconds (faster the bigger the pile). Each one hanging on slows the helicopter by 10% and claws at the hull.',
+        'With 5 infected hanging on, the helicopter spins out of control and crashes: passengers survive hurt, the infected fall off.',
+        { tip: 'Keep helicopters moving over crowds. Flying fast shakes hangers off one by one (the fall badly hurts them); landing drops them all — next to your helicopter, so have troops ready.' }
+      ] },
+    { id: 'air_mines', cat: 'air', title: 'Mine Layer Payload', summary: 'Seed a rectangle with 20 anti-personnel mines per run.',
+      body: [
+        'At an Airbase choose PAYLOAD [M] → Mine Layer for a parked Bomber. It carries 100 mines (5 runs) and loads them in sticks of 20. Auto Drop is OFF by default.',
+        { steps: [
+            'Select the Bomber and press MINE RUN [B] or TARGET LOC [T].',
+            'Place the green rectangle on the map; hold R and move the mouse to turn it; click to confirm (Shift queues another run).',
+            'The Bomber lines up and flies along the rectangle, scattering 20 mines over it. There is no altitude requirement.'
+        ] },
+        'Mines arm 2 seconds after landing and explode when one of the infected steps on one (160 damage, 46 px blast; an explosion can set off armed mines right next to it). Your own troops can walk over them safely and the blast never hurts them. Mines stay until they are triggered; mines that fall into water are lost.'
       ] },
     { id: 'air_strikejet', cat: 'air', title: 'Strike Aircraft', summary: 'An A-10-style jet: gun runs and rocket strikes.',
       body: [

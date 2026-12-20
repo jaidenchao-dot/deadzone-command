@@ -58,6 +58,7 @@ defineGameMethods({
     // Translate an order into the unit's state machine. Returns false if the order is (no longer) valid.
     applyOrder(u, o) {
         if (!o || !u || u._removed) return false;
+        if (u.spinOut) return false;   // V15: an overrun helicopter spinning out takes no orders
         const live = (id, pred) => { const e = this.getEntityById(id); return e && !e._removed && (!pred || pred(e)) ? e : null; };
         if (this.zoneRejectsOrder(u, o)) return false;   // V11.2: a zoned mechanic never takes an order outside its zone
         // Towed mortar: no engine and no crew to push it — it only moves on a tow (HITCH from a Humvee / supply truck)
@@ -234,6 +235,8 @@ defineGameMethods({
                 return this.applyRocketSalvoOrder(u, o);
             case 'hitch':     // Towed mortar: a Humvee / supply truck hitches a mortar
                 return this.applyHitchOrder(u, o);
+            case 'protect':   // V15: follow / surround a friendly unit (protect-unit.js)
+                return this.applyProtectOrder(u, o);
             case 'gunrun':    // Strike Aircraft: GAU-8 gun run along a strip
             case 'rocketzone':   // Strike Aircraft: 8-rocket volley on a zone
                 return this.applyStrikeJetOrder(u, o);

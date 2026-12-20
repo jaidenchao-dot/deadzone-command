@@ -131,7 +131,8 @@ defineGameMethods({
         // Update 10.1: bodies & wrecks lie on the ground under everything that still lives
         this.renderCorpses(ctx, this.cam.x - 80, this.cam.y - 80, this.cam.x + viewW + 80, this.cam.y + viewH + 80);
         this.renderRadZones(ctx);    // V13: radiation zones (faint tint + boundary) under everything
-        this.renderFireZones(ctx);   // V13: napalm fire on the ground
+        this.renderFireZones(ctx);
+        this.renderMines(ctx);       // V15: planted mines (Mine Layer)   // V13: napalm fire on the ground
         this.renderBaseDecor(ctx);   // V14 (world update): debris & abandoned equipment of the old base (ground layer)
         this.renderNjGround(ctx, reveal, this.cam.x, this.cam.y, this.cam.x + viewW, this.cam.y + viewH);   // V14 (New Jersey Sector): haze, oil-field / base decor, SAM ruins
         this.renderRailGround(ctx);  // V14: track, platforms, module blueprints
@@ -294,6 +295,7 @@ defineGameMethods({
 
         // V11.7: laser beams & burning enemies (Laser Turret)
         this.renderTurretEffects(ctx);
+        this.renderHeliGrab(ctx);   // V15: infected clinging to helicopters
 
         // 8. Incoming Tactical Cruise Missiles (Update 10.1: a physical missile body on a smooth arc with an exhaust
         //    trail — the smoke itself is emitted by updateMissileFx along the real path; no more beam from the silo)
@@ -344,6 +346,7 @@ defineGameMethods({
         this.renderHavocOverlays(ctx);   // V13: Bulwark discharges, Obliteration targeting sheaf
         this.renderBomberTargeting(ctx); // V13: Bomber missions, TARGET LOCATION marker / carpet strip preview
         this.renderArmyOverlay(ctx);     // Army Command Center: gathering place & open slots
+        this.renderProtectOverlay(ctx);  // V15: PROTECT UNIT ring / tethers (selected protectors or guarded units)
         this.renderArmsOverlay(ctx);     // rocket truck FIRE SALVO / towed mortar ranges & barrage / Strike Aircraft strips & zones
 
         // 10. Tactical Order Waypoint Lines (Update 10: + queued orders, strict targets, delivery zones)
@@ -528,8 +531,8 @@ defineGameMethods({
 
         // 14. Targeting Reticle (Cruise Missile / Artillery / Update 10: strict target & delivery zone)
         if (this.targetingMode && this.targetingMode !== 'zone' && this.targetingMode !== 'airstrike' && this.targetingMode !== 'obliterate' && this.targetingMode !== 'bomb_loc' && this.targetingMode !== 'bomb_carpet' && !ARMS_OWN_PREVIEW.has(this.targetingMode)) {   // V13: Obliteration / Bomber targeting draw their own previews (+ the rocket truck / mortar / strike jet modes)
-            const rad = this.targetingMode === 'missile' ? 155 : ((this.targetingMode === 'treat' || this.targetingMode === 'repair' || this.targetingMode === 'strict' || this.targetingMode === 'installitem' || this.targetingMode === 'supplyrun') ? 18 : (this.targetingMode === 'deployitem' ? 12 : 64));
-            ctx.strokeStyle = this.targetingMode === 'missile' ? '#f85149' : (this.targetingMode === 'treat' ? '#7ee787' : (this.targetingMode === 'repair' || this.targetingMode === 'installitem' ? '#58a6ff' : (this.targetingMode === 'strict' ? '#ff7b72' : (this.targetingMode === 'deployitem' ? '#d2a8ff' : (this.targetingMode === 'supplyrun' ? '#f2cc60' : '#ffa657')))));
+            const rad = this.targetingMode === 'missile' ? 155 : ((this.targetingMode === 'treat' || this.targetingMode === 'repair' || this.targetingMode === 'strict' || this.targetingMode === 'protect' || this.targetingMode === 'installitem' || this.targetingMode === 'supplyrun') ? 18 : (this.targetingMode === 'deployitem' ? 12 : 64));
+            ctx.strokeStyle = this.targetingMode === 'missile' ? '#f85149' : (this.targetingMode === 'treat' ? '#7ee787' : (this.targetingMode === 'repair' || this.targetingMode === 'installitem' ? '#58a6ff' : (this.targetingMode === 'strict' ? '#ff7b72' : (this.targetingMode === 'deployitem' ? '#d2a8ff' : (this.targetingMode === 'supplyrun' ? '#f2cc60' : (this.targetingMode === 'protect' ? '#79c0ff' : '#ffa657'))))));
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.arc(this.mouseWorld.x, this.mouseWorld.y, rad, 0, Math.PI * 2);

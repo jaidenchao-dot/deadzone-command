@@ -87,7 +87,7 @@ const C = (name, cond, msg) => `out.c_${name} = [!!(${cond}), ${JSON.stringify(m
 
 // ---------------------------------------------------------------------------------------------------------------
 await run('1. Version label & engineer Railroads submenu', `
-    ${C('ver', "GAME_VERSION === 'V14' && document.title.includes('V14')", 'GAME_VERSION is V14 and the page title shows it')}
+    ${C('ver', "GAME_VERSION === 'V15' && document.title.includes('V15')", 'GAME_VERSION is V15 and the page title shows it')}
     ${C('home', "document.body.innerHTML.includes('V14')", 'the title page / HUD carry V14')}
     const eng = g.entities.find(e => e.type === 'engineer' && e.faction === 'player');
     select(eng);
@@ -452,7 +452,7 @@ await run('8. Boarding & unloading, ammunition & resource modules, upgrades, fue
     ${C('unload', "!car.passengers.length && g.entities.includes(rifle) && g.navOpenAt(rifle.x, rifle.y)", 'UNLOAD UNITS at a stop puts them on valid ground')}
     // ammunition module: capacity, buying at the manager, upgrades
     const am = g.railCars(tr).find(c => c.type === 'car_ammo');
-    ${C('ammocap', "am.cargoCapacity > VEHICLE_DEFS.supplytruck.cargoCapacity && am.cargoCapacity === 900", 'ammunition module holds a little more than a Supply Truck (900 > 750)')}
+    ${C('ammocap', "am.cargoCapacity > VEHICLE_DEFS.supplytruck.cargoCapacity && am.cargoCapacity === 900 * SUPPLY_PER_CARGO", 'ammunition module holds a little more than a Supply Truck (900 > 750; V15: x50 universal supply points)')}
     g.infiniteResources = false; quiet(); g.scrap = 1500; g.fuel = 600;
     const sc0 = g.resTotals().scrap;
     const S = g.railStation(tr.dwell ? tr.dwell.st : B.id);
@@ -466,8 +466,8 @@ await run('8. Boarding & unloading, ammunition & resource modules, upgrades, fue
     for (let i = 0; i < 3; i++) g.railUpgradeModules(tr);
     const rc = g.railCars(tr).find(c => c.type === 'car_res');
     ${C('resup', "rc.tier === 3 && g.railCarCap(rc).scrap === 4500 && g.railCarCap(rc).fuel === 1500", 'resource module upgrades 1500/500 → 2250/750 → 3000/1000 → 4500/1500')}
-    ${C('ammoup', "am.tier === 3 && am.cargoCapacity === 2700", 'ammunition module upgrades x1.5 / x2 / x3 (2700)')}
-    ${C('capsT', "RAIL_CAR_CAP.car_res[1].scrap === 2250 && RAIL_CAR_CAP.car_res[2].fuel === 1000 && RAIL_CAR_CAP.car_ammo[1].cargo === 1350 && RAIL_CAR_CAP.car_ammo[2].cargo === 1800", 'tier tables match the specification')}
+    ${C('ammoup', "am.tier === 3 && am.cargoCapacity === 2700 * SUPPLY_PER_CARGO", 'ammunition module upgrades x1.5 / x2 / x3 (2700; V15: x50 points)')}
+    ${C('capsT', "RAIL_CAR_CAP.car_res[1].scrap === 2250 && RAIL_CAR_CAP.car_res[2].fuel === 1000 && RAIL_CAR_CAP.car_ammo[1].cargo === 1350 * SUPPLY_PER_CARGO && RAIL_CAR_CAP.car_ammo[2].cargo === 1800 * SUPPLY_PER_CARGO", 'tier tables match the specification')}
     // fuel burns while moving and refuels at a station (paid from network oil)
     const lo = g.railCars(tr).find(c => c.type === 'locomotive');
     tr.sched.stops[0].units = 'keep';

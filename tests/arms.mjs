@@ -278,7 +278,7 @@ await run('Towed mortar on the Tactical Map: radio-directed fire missions with a
     o['STOP on the mortar cancels its fire mission'] = !!ms3 && ms3.status === 'cancelled';
     // a supply truck restocks its bombs
     const st = g.createVehicle('supplytruck', m.x + 60, m.y - 60);
-    o['supply trucks carry mortar bombs'] = st.inventory.mortar > 0;
+    o['supply trucks restock mortar bombs (V15: from the universal supply pool)'] = (() => { if (m.fuelMax) m.fuel = m.fuelMax; const sup0 = st.sup; m.ammo.mortar = 0; const sum = {}; g.resupplyEntity(st, m, sum); return m.ammo.mortar === m.ammoMax.mortar && Math.abs((sup0 - st.sup) - m.ammoMax.mortar * AMMO_DEFS.mortar.supply) < 1e-6 && AMMO_DEFS.mortar.supply > 0; })();
     `);
 
 // ---------------------------------------------------------------------------------------------------------------

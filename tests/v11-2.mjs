@@ -393,7 +393,7 @@ await run('Fog of War cheat & cheat menu', {}, `
     g.setCheat('noFog', false);
     o['the other cheats still work (Instant Build)'] = (() => { g.setCheat('instantBuild', true); g.scrap = 9999; g.fuel = 9999; g.buildPlacementType = 'watchtower'; g.tryPlaceBuilding(hq.x + 260, hq.y + 40); const b = g.entities.find(e => e.type === 'watchtower'); g.setCheat('instantBuild', false); return !!b && !b.underConstruction; })();
     g.toggleCheatMenu(false);
-    o['the version label reads the central constant (V14 since the railway update)'] = GAME_VERSION === 'V14' && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V14';
+    o['the version label reads the central constant (V15 since the V15 checklist)'] = GAME_VERSION === 'V15' && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V15';
     return o;`);
 
 // V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).

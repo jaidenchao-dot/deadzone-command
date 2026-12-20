@@ -128,21 +128,21 @@ const VEHICLE_DEFS = {
         name: 'M977 Supply Truck', shortLabel: 'SUPPLY', hotkey: 'U',
         scrap: 260, fuel: 80, pop: 2, buildTime: 10.0,
         hp: 480, speed: 140, range: 0, damage: 0, fireRate: 1,   // Update 10: 420 -> 480; cargo 1000 -> 750 (75%)
-        vision: 260, capacity: 2, weapon: null, radius: 20, supply: true, cargoCapacity: 750,
+        vision: 260, capacity: 2, weapon: null, radius: 20, supply: true, cargoCapacity: 750 * SUPPLY_PER_CARGO,   /* V15: supply points */
         desc: 'Standard wheeled supply truck (750 cargo, 2 troop seats in the cab). Carries every ammo type, rations & fuel. Hands supplies over to up to 6 troops + 1 vehicle at a time (takes a moment per recipient); refill at the Command Center.'
     },
     heavysupply: {
         name: 'HEMTT Heavy Supply Truck', shortLabel: 'HVY SUPPLY', hotkey: 'H',
         scrap: 420, fuel: 140, pop: 2, buildTime: 14.0,
         hp: 680, speed: 112, range: 0, damage: 0, fireRate: 1,   // Update 10: 620 -> 680; cargo 2400 -> 1800 (75%)
-        vision: 260, capacity: 4, weapon: null, radius: 23, supply: true, cargoCapacity: 1800,
+        vision: 260, capacity: 4, weapon: null, radius: 23, supply: true, cargoCapacity: 1800 * SUPPLY_PER_CARGO,
         desc: 'Heavy 8x8 logistics truck (1800 cargo, 4 troop seats). Sustains large operations. Slower and bigger.'
     },
     trackedsupply: {
         name: 'M548 Tracked Supply Carrier', shortLabel: 'TRK SUPPLY', hotkey: 'K',
         scrap: 380, fuel: 130, pop: 2, buildTime: 12.0,
         hp: 820, speed: 118, range: 0, damage: 0, fireRate: 1,   // Update 10: 760 -> 820; cargo 1600 -> 1200 (75%)
-        vision: 260, capacity: 3, weapon: null, radius: 21, supply: true, tracked: true, cargoCapacity: 1200,
+        vision: 260, capacity: 3, weapon: null, radius: 21, supply: true, tracked: true, cargoCapacity: 1200 * SUPPLY_PER_CARGO,
         desc: 'Armored tracked carrier (1200 cargo, 3 troop seats). Its tracks crawl over rubble that blocks wheeled vehicles.'
     },
     // Update 10.1 fix: TRANSPORT Chinook — 20 seats, carries ground vehicles too (seat cost by size, see TRANSPORT_SLOTS),
@@ -158,7 +158,7 @@ const VEHICLE_DEFS = {
         name: 'CH-47 Supply Chinook', shortLabel: 'CHINOOK', hotkey: 'N',
         scrap: 700, fuel: 300, pop: 3, buildTime: 16.0,
         hp: 660, speed: 160, range: 0, damage: 0, fireRate: 1,   // Update 10: 600 -> 660; cargo 1200 -> 900 (75%)
-        vision: 380, capacity: 6, isAir: true, hasRotor: true, twinRotor: true, weapon: null, radius: 26, supply: true, cargoCapacity: 900,
+        vision: 380, capacity: 6, isAir: true, hasRotor: true, twinRotor: true, weapon: null, radius: 26, supply: true, cargoCapacity: 900 * SUPPLY_PER_CARGO,
         desc: 'Twin-rotor airlift (900 cargo, 6 troop seats). Flies supplies and troops over skyscrapers and rubble to cut-off units. Built at the Airbase.'
     }
 };
@@ -243,13 +243,13 @@ const BUILDING_DEFS = {
     },
     // Update 5: Airbase — aircraft construction, storage (3 helicopters + 3 planes) and refuelling
     airbase: {
-        name: 'Airbase', hotkey: '7',   // owner request: built from the engineer menu now (P = PURSUE there, every letter is taken)
+        name: 'Airbase', hotkey: '0',   // owner request: built from the engineer menu now (P = PURSUE there, every letter is taken); V15: 7 -> 0 (keys 1–9 select squads)
         scrap: 600, fuel: 220, size: 4, hp: 1500, vision: 340, popBonus: 6, buildTime: 35,
         desc: 'Builds helicopters & planes. Stores up to 3 helicopters (helipads) and 3 planes (runway): right-click it with aircraft selected to land & store them. Stored aircraft stop burning fuel and are SERVICED: refuelled, rearmed and repaired to 100% over time (helicopters LANDED on its apron, right beside it, too — up to the free helipads), paid in Scrap & Fuel at the usual refill / repair prices.'   // V13: full servicing
     },
     // Update 6: field hospital — automatically treats wounded friendly troops inside its radius, one patient at a time
     medictent: {
-        name: 'Medic Tent', hotkey: '8',   // owner request: built from the engineer menu now (C = HOUSING there)
+        name: 'Medic Tent', hotkey: '[',   // owner request: built from the engineer menu now (C = HOUSING there); V15: 8 -> [ (keys 1–9 select squads; - / = zoom)
         scrap: 240, fuel: 40, size: 2, hp: 520, vision: 260, buildTime: 16,
         healRadius: 190, healRate: 14, healSlots: 3,   // V11.3: 3 patients at once at 14 HP/s (was 1 at 11); two upgrades (MEDIC_TENT_UPGRADES)
         desc: 'Field hospital. Automatically treats the most injured friendly troops inside its radius (190) — three patients at a time at 14 HP/s (a Combat Medic treats one at 7 HP/s). UPGRADE TENT [U] twice for more beds and faster treatment. Does not heal vehicles, buildings or enemies. Also cures INFECTION inside its radius: 10 anti-viral treatments (one per cure), all 10 reloaded after the same ' + UNIT_DEFS.medic.treatCooldown + 's as a Combat Medic once spent.'   // V13: + infection cures
@@ -275,7 +275,8 @@ const BUILDING_DEFS = {
     // Formation System Additions: raises whole armies in the player's own formations (army-command.js); locked until the
     // Technology-Tree research 'army1' (Organized Army I)
     armycmd: {
-        name: 'Army Command Center', hotkey: '9', requiresTech: 'army1',
+        name: 'Army Command Center', hotkey: ']',   // V15: 9 -> ] (keys 1–9 select squads; - / = zoom)
+        requiresTech: 'army1',
         scrap: 900, fuel: 350, size: 3, hp: 1500, vision: 340, buildTime: 36,
         desc: 'Raises whole armies from your own formations: pick a blueprint drawn in the Formation Editor, click where the army should gather, and its troops are produced one by one at 10% less than their normal price, walk to their own slot and become a squad. RESTOCK replaces the losses of an army and puts it back in formation.'
     },

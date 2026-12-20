@@ -39,6 +39,7 @@ class DeadzoneRTSGame {
         this.fireMissions = [];
         this.airstrikes = [];
         this.burning = []; this.beams = []; this.flameStreams = {};   // V11.7 (V13: + render-only flame streams): Laser Turret burning ids & render-only beams
+        this.mines = []; this.nextMineId = 0;   // V15: planted mines (Mine Layer payload)
         this.fireZones = []; this.atomicBlasts = []; this.radZones = []; this.payloadOpen = null;   // V13 bomber payloads: napalm fires, atomic blasts, radiation
         this.nextItemId = 1;
         this.nextMissionId = 1;
@@ -47,7 +48,8 @@ class DeadzoneRTSGame {
         this.tacCommand = 'fire';
 
         this.selectedIds = new Set();
-        this.controlGroups = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
+        this.controlGroups = {};   // V15: unlimited squads { [n]: ids } (squad-groups.js)
+        this.groupForms = {};      // V15: the formation each squad last used
         this.activeFormation = 'line';
         this.armies = []; this.nextArmyId = 1;   // Army Command Center (army-command.js)
 
@@ -119,6 +121,7 @@ class DeadzoneRTSGame {
         initSpritesNJ();          // V14 (New Jersey Sector): oil-field / military terrain & decor, SAM sites & missiles, the Oil Rig
         initSpritesArms();        // strike aircraft / towed mortar / rocket truck update: the A-10 Strike Aircraft, the towed mortar, wrecks & icons
         initSpritesArmy();       // Army Command Center: building art & icons
+        initSpritesV15();         // V15: mine bomb / planted mine and the V15 icons (protect, mine payload, squads)
         initSpritesFab();         // Fabrication update: Center of Fabrication, Rad Protection Equipment item & icons (Hazmat suits: sprites-hd.js)
         this.bindEvents();
         this.applyVersionLabels();
@@ -230,6 +233,7 @@ class DeadzoneRTSGame {
         this.shake = { mag: 0, t: 0, dur: 0.35 };
         // V11
         this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this.burning = []; this.beams = []; this.flameStreams = {}; this._flaresPlaced = false; this.nextItemId = 1; this.nextMissionId = 1;
+        this.mines = []; this.nextMineId = 0;   // V15
         this.fireZones = []; this.atomicBlasts = []; this.radZones = []; this._nukeQ = null; this.closePayloadManager(); this.closeConfirmDialog();   // V13 bomber payloads
         this.railReset();   // V14: no trains / track index in a new game
         this.havocCoresSpawned = 0;   // V13: HAVOC Cores scattered so far (max HAVOC_CORE.count per world)
@@ -240,7 +244,7 @@ class DeadzoneRTSGame {
         this.closeTacticalMap();
         this.closeTechTree(true);   // V11.4
         this.selectedIds.clear();
-        this.controlGroups = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
+        this.controlGroups = {}; this.groupForms = {};   // V15: unlimited squads + their formations
         this.resetArmies();   // Army Command Center
 
         // V13 (resource storage): the starting stock goes into the new Command Center's built-in store when it is created
@@ -681,6 +685,8 @@ class DeadzoneRTSGame {
         this.updateFireZones(dt);
         this.updateAtomicBlasts(dt);
         this.updateRadZones(dt);
+        this.updateMines(dt);           // V15: Mine Layer minefields (trigger scan every 0.15 s)
+        this.updateHeliGrab(dt);        // V15: infected piling under / climbing onto helicopters, spin-out crashes
         // V14 (New Jersey Sector): island radiation / landmark discovery, SAM missiles in flight, lock warnings
         this.updateNjSector(dt);
         this.updateSamMissiles(dt);

@@ -78,9 +78,9 @@ async function run(name, settings, body) {
 
 // ---------------------------------------------------------------------------------------------- 1. definitions
 await run('Section 1: version, payload table & a new Bomber', {}, `
-    o['displayed version is V14 (since the railway update)'] = GAME_VERSION === 'V14' && document.title.includes('V14');
+    o['displayed version is V15 (since the V15 checklist)'] = GAME_VERSION === 'V15' && document.title.includes('V15');
     const S = BOMB_PAYLOADS.standard, N = BOMB_PAYLOADS.napalm, C = BOMB_PAYLOADS.carpet, A = BOMB_PAYLOADS.atomic;
-    o['four payloads: Default, Napalm, Carpet, Atomic'] = BOMB_PAYLOAD_ORDER.join() === 'standard,napalm,carpet,atomic';
+    o['five payloads since V15: Default, Napalm, Carpet, Mine Layer, Atomic'] = BOMB_PAYLOAD_ORDER.join() === 'standard,napalm,carpet,mines,atomic';
     o['Default: 45 bombs, 3 per volley, 2 s between volleys, damage unchanged'] = S.cap === 45 && S.perAttack === 3 && S.interval === 2 && S.dmgMult === 1 && S.splash === null;
     o['Napalm: 12 bombs, 1 per 2 s, friendly fire, more expensive than Default'] = N.cap === 12 && N.perAttack === 1 && N.interval === 2 && N.ff === 'napalm' && N.scrap > S.scrap && N.fuel > S.fuel;
     o['Carpet: 7 attacks x 20 = 140 bombs at 50% damage, only at 16,000 m, Auto Drop OFF'] = C.cap === 140 && C.perAttack === 20 && C.cap / C.perAttack === 7 && C.dmgMult === 0.5 && C.altReq === 16000 && C.autoDefault === false;
@@ -103,7 +103,7 @@ await run('Section 2: Airbase payload manager — switching, storage, loading ti
     const pb = btnByLabel(/PAYLOAD 1/);
     o['the Airbase shows MANAGE PAYLOAD for its parked Bomber'] = !!pb && /Manage Bomber Payload/.test(tip(pb));
     pb.click();
-    o['the payload screen opens with the 4 payloads, loaded / max, storage, costs, effects & restrictions'] = shown('payload-modal') && document.querySelectorAll('#pl-body .pl-row').length === 4 &&
+    o['the payload screen opens with the 5 payloads (V15: + Mine Layer), loaded / max, storage, costs, effects & restrictions'] = shown('payload-modal') && document.querySelectorAll('#pl-body .pl-row').length === 5 &&
         /LOADED 12\\/45/.test(document.getElementById('pl-body').textContent) && /STORED HERE: 0/.test(document.getElementById('pl-body').textContent) &&
         /BUY: 140 SCRAP \\+ 90 FUEL/.test(document.getElementById('pl-body').textContent) && /EFFECT:/.test(document.getElementById('pl-body').textContent) && /RESTRICTIONS:/.test(document.getElementById('pl-body').textContent);
     // switch to napalm: the 12 default bombs are unloaded into THIS Airbase's storage, in game time

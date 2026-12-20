@@ -73,7 +73,7 @@ defineGameMethods({
             if (!e) continue;
             const k = typeof kinds === 'function' ? kinds(e) : kinds;
             if (k.res && e.res) { T.scrap += e.res.scrap || 0; T.fuel += e.res.fuel || 0; }
-            if (k.inv && e.inventory) for (const t in e.inventory) if (e.inventory[t] > 0.5) T.inv[t] = (T.inv[t] || 0) + e.inventory[t];
+            if (k.inv && e.sup > 0.5) T.inv.supply = (T.inv.supply || 0) + e.sup;   // V15: universal supply pool
             if (k.rails && e.rails > 0) T.rails += e.rails;
         }
         return T;
@@ -82,17 +82,16 @@ defineGameMethods({
         const out = [];
         if (T.scrap >= 0.5) out.push(`${Math.floor(T.scrap)} SCRAP`);
         if (T.fuel >= 0.5) out.push(`${Math.floor(T.fuel)} OIL`);
-        for (const t in T.inv) out.push(`${Math.floor(T.inv[t])} × ${((AMMO_DEFS[t] && AMMO_DEFS[t].name) || t).toUpperCase()}`);
+        for (const t in T.inv) out.push(t === 'supply' ? `${Math.floor(T.inv[t]).toLocaleString('en-US')} SUPPLY` : `${Math.floor(T.inv[t])} × ${((AMMO_DEFS[t] && AMMO_DEFS[t].name) || t).toUpperCase()}`);
         if (T.rails > 0) out.push(`${T.rails} RAIL${T.rails === 1 ? '' : 'S'} (WORTH ${T.rails * BUILDING_DEFS.rail.scrap} SCRAP)`);
         return out;
     },
     discardCargo(e, kinds) {
         if (!e) return;
         if (kinds.res && e.res && (e.res.scrap > 0 || e.res.fuel > 0)) { e.res.scrap = 0; e.res.fuel = 0; this.resBump(); }
-        if (kinds.inv && e.inventory) {
-            for (const j of (e.jobs || []).slice()) if (j && j.plan && e.reserved) this.releaseSupplyJob(e, j);
-            for (const t in e.inventory) e.inventory[t] = 0;
-            if (e.reserved) for (const t in e.reserved) e.reserved[t] = 0;
+        if (kinds.inv && typeof e.sup === 'number') {
+            for (const j of (e.jobs || []).slice()) if (j && j.plan) this.releaseSupplyJob(e, j);
+            e.sup = 0; e.supRes = 0;   // V15: universal supply pool
             e.jobs = []; e.pending = []; e._runStarted = null; e._hqAuto = false;
             if (e.state === 'resupply' || e.state === 'gotransfer') { e.state = 'idle'; e.targetId = null; }
         }

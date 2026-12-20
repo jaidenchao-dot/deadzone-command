@@ -1,5 +1,6 @@
 'use strict';
 // Supply vehicles: cargo, resupply, HQ refill, vehicle-to-vehicle transfer
+// V15: the cargo is ONE universal supply pool (sv.sup points) — see cargoWeight / supplyCost below and config.js
 // Update 10: resupply is no longer instant. A supply vehicle runs up to SUPPLY_SLOTS.units (6) troop jobs and
 // SUPPLY_SLOTS.vehicles (1) vehicle job at a time; each job hands its planned quantities over progressively,
 // reserving them in the truck's stock so two jobs can never promise the same crate. A recipient counts as fully
@@ -8,19 +9,15 @@ defineGameMethods({
     // ========================================================================
     // UPDATE 5: SUPPLY VEHICLE LOGISTICS
     // ========================================================================
-    cargoWeight(sv) {
-        let w = 0;
-        for (const t of AMMO_ORDER) w += (sv.inventory[t] || 0) * AMMO_DEFS[t].weight;
-        return w;
-    },
+    // V15: UNIVERSAL SUPPLY — a supply vehicle (ammunition car, Station Manager) holds ONE pool of supply points (`sv.sup`,
+    // capacity `sv.cargoCapacity`); handing over one unit of type t costs AMMO_DEFS[t].supply points. `sv.supRes` = points
+    // promised to running hand-overs (never promised twice).
+    cargoWeight(sv) { return Math.max(0, +(sv && sv.sup) || 0); },
+    supplyAvail(sv) { return Math.max(0, (+(sv && sv.sup) || 0) - (+(sv && sv.supRes) || 0)); },
+    supplyCost(t) { return (AMMO_DEFS[t] && AMMO_DEFS[t].supply) || 1; },
+    fmtSupply(n) { return Math.floor(n).toLocaleString('en-US'); },
 
-    planTarget(sv, t) {
-        return Math.floor((sv.cargoCapacity * SUPPLY_PLAN[t]) / AMMO_DEFS[t].weight);
-    },
-
-    fillSupplyPlan(sv) {
-        for (const t of AMMO_ORDER) sv.inventory[t] = this.planTarget(sv, t);
-    },
+    fillSupplyPlan(sv) { sv.sup = sv.cargoCapacity || 0; },
 
     // ---- what a recipient still needs, per supply type (ammo rounds to max, rations to 100% food, fuel to full) ----
     // Ammunition is counted as the TOTAL carried (reserve + loaded magazine), so reloading never changes the need.
@@ -28,6 +25,7 @@ defineGameMethods({
         if (target.ammoMax) {
             for (const t of Object.keys(target.ammoMax)) {
                 if (t === 'bombs' && target.type === 'bomber') continue;   // V13: Bombers are rearmed only at an Airbase
+                if (AMMO_DEFS[t] && AMMO_DEFS[t].noSupply) continue;        // V15: bombs / 30mm / Hydra stay Airbase-only
                 if (passive && target.ammo[t] > target.ammoMax[t] * 0.85) continue;
                 const need = Math.floor(target.ammoMax[t] - target.ammo[t]);
                 if (need > 0) out[t] = (out[t] || 0) + need;
@@ -55,10 +53,11 @@ defineGameMethods({
     resupplyEntity(sv, target, summary, passive = false, plan = null) {
         const give = (t, n) => {
             if (n <= 0) return 0;
-            let q = Math.min(n, Math.floor(sv.inventory[t] || 0));
+            const c = this.supplyCost(t);   // V15: paid from the universal supply pool
+            let q = Math.min(n, Math.floor(((sv.sup || 0) + 1e-6) / c));
             if (plan) q = Math.min(q, Math.max(0, Math.floor(plan[t] || 0)));
             if (q <= 0) return 0;
-            sv.inventory[t] -= q;
+            sv.sup = Math.max(0, (sv.sup || 0) - q * c);
             if (plan) plan[t] -= q;
             summary[t] = (summary[t] || 0) + q;
             return q;
@@ -67,6 +66,7 @@ defineGameMethods({
         if (target.ammoMax) {
             for (const t of Object.keys(target.ammoMax)) {
                 if (t === 'bombs' && target.type === 'bomber') continue;   // V13: no bombs from supply vehicles / the HQ
+                if (AMMO_DEFS[t] && AMMO_DEFS[t].noSupply) continue;        // V15: Airbase-only munitions
                 if (passive && target.ammo[t] > target.ammoMax[t] * 0.85) continue;
                 const need = Math.floor(target.ammoMax[t] - target.ammo[t]);
                 const q = give(t, need);
@@ -92,7 +92,7 @@ defineGameMethods({
     },
 
     summarizeSupply(summary) {
-        return Object.entries(summary).filter(([, q]) => q > 0).map(([t, q]) => `+${q} ${AMMO_DEFS[t].short}`).join(' ');
+        return Object.entries(summary).filter(([, q]) => q > 0).map(([t, q]) => t === 'supply' ? `+${this.fmtSupply(q)} SUPPLY` : `+${q} ${AMMO_DEFS[t].short}`).join(' ');
     },
 
     // ---- progressive jobs ----
@@ -106,7 +106,7 @@ defineGameMethods({
     // Plan a job: what the recipient needs, capped by the truck's un-reserved stock. Returns the job, or a reason.
     startSupplyJob(sv, target, passive = false, announce = false) {
         if (!sv.jobs) sv.jobs = [];
-        if (!sv.reserved) sv.reserved = {};
+        if (typeof sv.supRes !== 'number') sv.supRes = 0;
         if (this.supplyJobFor(sv, target.id)) return { job: this.supplyJobFor(sv, target.id), why: 'running' };
         if (target._svJob && target._svJob !== sv.id) {
             const other = this.getEntityById(target._svJob);
@@ -118,25 +118,29 @@ defineGameMethods({
         if ((kind === 'unit' && free.units <= 0) || (kind === 'vehicle' && free.vehicles <= 0)) return { job: null, why: 'slots' };
         const needs = this.supplyNeeds(target, passive);
         if (Object.keys(needs).length === 0) return { job: null, why: 'full' };
+        // V15: every need is paid from ONE pool — rations and fuel first, then ammunition in the recipient's order
         const plan = {};
-        let weight = 0, lacking = false;
-        for (const t in needs) {
-            const avail = Math.max(0, Math.floor((sv.inventory[t] || 0) - (sv.reserved[t] || 0)));
-            const q = Math.min(needs[t], avail);
+        let pts = 0, lacking = false, avail = this.supplyAvail(sv);
+        const order = Object.keys(needs).sort((a, b) => (a === 'food' ? 0 : a === 'fuel' ? 1 : 2) - (b === 'food' ? 0 : b === 'fuel' ? 1 : 2));
+        for (const t of order) {
+            const c = this.supplyCost(t);
+            const q = Math.min(needs[t], Math.floor((avail + 1e-6) / c));
             if (q < needs[t]) lacking = true;
-            if (q > 0) { plan[t] = q; weight += q * AMMO_DEFS[t].weight; }
+            if (q > 0) { plan[t] = q; pts += q * c; avail -= q * c; }
         }
         if (Object.keys(plan).length === 0) return { job: null, why: 'lacking' };
-        for (const t in plan) sv.reserved[t] = (sv.reserved[t] || 0) + plan[t];
+        sv.supRes = (sv.supRes || 0) + pts;
         const rate = kind === 'vehicle' ? SUPPLY_RATE.vehicle : SUPPLY_RATE.unit;
-        const job = { id: target.id, kind, plan, total: Object.assign({}, plan), done: {}, t: 0, dur: Math.max(SUPPLY_MIN_TIME, weight / rate), lacking, announce: !!announce };
+        const job = { id: target.id, kind, plan, total: Object.assign({}, plan), done: {}, t: 0, dur: Math.max(SUPPLY_MIN_TIME, pts / rate), lacking, announce: !!announce };
         sv.jobs.push(job);
         target._svJob = sv.id;
         return { job, why: 'started' };
     },
 
     releaseSupplyJob(sv, job) {
-        for (const t in job.plan) sv.reserved[t] = Math.max(0, (sv.reserved[t] || 0) - Math.max(0, job.plan[t] || 0));
+        let pts = 0;
+        for (const t in job.plan) pts += Math.max(0, job.plan[t] || 0) * this.supplyCost(t);
+        sv.supRes = Math.max(0, (sv.supRes || 0) - pts);   // V15: the job's unspent promise goes back to the pool
         const target = this.getEntityById(job.id);
         if (target && target._svJob === sv.id) target._svJob = null;
     },
@@ -167,7 +171,7 @@ defineGameMethods({
                 for (const t in got) {
                     job.done[t] = (job.done[t] || 0) + got[t];
                     job.plan[t] = Math.max(0, (job.plan[t] || 0) - got[t]);
-                    sv.reserved[t] = Math.max(0, (sv.reserved[t] || 0) - got[t]);
+                    sv.supRes = Math.max(0, (sv.supRes || 0) - got[t] * this.supplyCost(t));
                 }
             }
             if (f >= 1) {
@@ -190,7 +194,7 @@ defineGameMethods({
         if (!full && (job.announce || job.lacking)) {
             const missing = Object.keys(this.supplyNeeds(target, false)).map(t => AMMO_DEFS[t].short).join(', ');
             this.particles.push({ x: target.x - 10, y: target.y - 28, vy: -12, text: `TRUCK SHORT: ${missing}`.slice(0, 30), color: '#ffa657', life: 1.4, maxLife: 1.4 });
-            if (job.announce) this.showRadio(`📦 ${target.name.toUpperCase()} PARTIALLY RESUPPLIED — ${sv.name.toUpperCase()} IS OUT OF ${missing}.`);
+            if (job.announce) this.showRadio(`📦 ${target.name.toUpperCase()} PARTIALLY RESUPPLIED — ${sv.name.toUpperCase()} RAN OUT OF SUPPLY (STILL NEEDS ${missing}).`);
         } else if (job.announce) {
             this.showRadio(`📦 ${target.name.toUpperCase()} RESUPPLIED: ${txt || 'NOTHING NEEDED'}${full ? ' — FULLY STOCKED.' : '.'}`);
         }
@@ -293,7 +297,7 @@ defineGameMethods({
                 if (r.why === 'started') { sv._runStarted = t.id; return true; }
                 if (r.why === 'slots') return true;                 // wait for a free slot
                 this.showRadio(r.why === 'full' ? `📦 ${t.name.toUpperCase()} IS FULLY STOCKED — NOTHING TO HAND OVER.`
-                    : (r.why === 'lacking' ? `📦 ${t.name.toUpperCase()} NEEDS ${Object.keys(this.supplyNeeds(t)).map(k => AMMO_DEFS[k].short).join(', ')} — ${sv.name.toUpperCase()} HAS NONE LEFT. REFILL AT HQ.`
+                    : (r.why === 'lacking' ? `📦 ${t.name.toUpperCase()} NEEDS ${Object.keys(this.supplyNeeds(t)).map(k => AMMO_DEFS[k].short).join(', ')} — ${sv.name.toUpperCase()} HAS NO SUPPLY LEFT. REFILL AT HQ.`
                     : `📦 ${t.name.toUpperCase()} IS BEING RESUPPLIED BY ANOTHER VEHICLE.`));
                 this.particles.push({ x: t.x - 10, y: t.y - 16, vy: -16, text: r.why === 'full' ? 'FULLY STOCKED' : 'TRUCK EMPTY', color: r.why === 'full' ? '#f2cc60' : '#ffa657', life: 1.5, maxLife: 1.5 });
                 sv.state = 'idle'; sv.targetId = null;
@@ -334,29 +338,25 @@ defineGameMethods({
             if (!quiet) this.showRadio(`${sv.name.toUpperCase()} MUST BE WITHIN ${Math.round(this.hqResupplyRange() / TILE_SIZE)} TILES OF THE COMMAND CENTER TO REFILL.`);
             return null;
         }
-        const order = ['food', 'fuel', 'rifle', 'pistol', 'mg', 'shotgun', 'hmg', 'sniper', 'autocannon', 'flame', 'tankshell', 'mortar', 'rockets', 'missiles', 'bombs'];   // + towed-mortar bombs (heavy munitions)
+        // V15: the Command Center sells UNIVERSAL SUPPLY points (SUPPLY_COST each = the old standard loadout's average)
         const added = {};
         // fractions of a point owed from earlier automatic transfers: whole points are charged as they add up, so many small
         // transfers cost the same as one big one (rounding every transfer up overcharged)
-        let costS = sv._hqOweS || 0, costF = sv._hqOweF || 0, short = false, left = budget;
+        let costS = sv._hqOweS || 0, costF = sv._hqOweF || 0, short = false;
         const av = this.resAvailAt(hq);   // V13 (resource storage): paid from the Command Center's storage network
-        for (const t of order) {
-            const def = AMMO_DEFS[t];
-            const want = this.planTarget(sv, t) - Math.floor(sv.inventory[t]);
-            if (want <= 0) continue;
-            const room = Math.floor((sv.cargoCapacity - this.cargoWeight(sv)) / def.weight);
-            let q = Math.min(want, room);
-            if (isFinite(left)) q = Math.min(q, Math.floor(left / def.weight));
-            if (def.scrap > 0) q = Math.min(q, Math.floor((av.scrap - costS) / def.scrap));
-            if (def.fuel > 0) q = Math.min(q, Math.floor((av.fuel - costF) / def.fuel));
-            if (q < want && !(isFinite(left) && q === Math.floor(left / def.weight))) short = true;   // a budget cut is not a shortage
-            if (q <= 0) { if (isFinite(left) && left < def.weight) break; continue; }
-            sv.inventory[t] += q;
-            added[t] = q;
-            costS += q * def.scrap;
-            costF += q * def.fuel;
-            left -= q * def.weight;
-            if (isFinite(left) && left <= 0) break;
+        const want = Math.floor((sv.cargoCapacity || 0) - (sv.sup || 0) + 1e-6);
+        let q = Math.max(0, want);
+        if (isFinite(budget)) q = Math.min(q, Math.floor(budget));
+        const byS = SUPPLY_COST.scrap > 0 ? Math.floor(Math.max(0, av.scrap - costS) / SUPPLY_COST.scrap) : Infinity;
+        const byF = SUPPLY_COST.fuel > 0 ? Math.floor(Math.max(0, av.fuel - costF) / SUPPLY_COST.fuel) : Infinity;
+        const afford = Math.min(q, byS, byF);
+        if (afford < q) short = true;
+        q = Math.max(0, afford);
+        if (q > 0) {
+            sv.sup = (sv.sup || 0) + q;
+            added.supply = q;
+            costS += q * SUPPLY_COST.scrap;
+            costF += q * SUPPLY_COST.fuel;
         }
         if (isFinite(budget)) {
             const s = costS, f = costF;
@@ -368,21 +368,20 @@ defineGameMethods({
         }
         if (costS > 0 || costF > 0) this.spendAt(hq, Math.min(costS, av.scrap), Math.min(costF, av.fuel));
         if (!quiet) {
-            if (Object.keys(added).length === 0) {
+            if (!q) {
                 this.showRadio(short ? `INSUFFICIENT SCRAP/FUEL TO REFILL ${sv.name.toUpperCase()}.` : `${sv.name.toUpperCase()} IS ALREADY FULLY STOCKED.`);
             } else {
                 sfx.playResupply();
-                this.showRadio(`🏭 ${sv.name.toUpperCase()} REFILLED (−${costS} SCRAP, −${costF} FUEL)${short ? ' — PARTIAL, LOW RESOURCES' : ''}: ${this.summarizeSupply(added).slice(0, 90)}`);
+                this.showRadio(`🏭 ${sv.name.toUpperCase()} REFILLED +${this.fmtSupply(q)} SUPPLY (−${costS} SCRAP, −${costF} FUEL)${short ? ' — PARTIAL, LOW RESOURCES' : ''}: ${this.fmtSupply(sv.sup)}/${this.fmtSupply(sv.cargoCapacity)}.`);
             }
         }
         if (this.selectedIds.has(sv.id)) this.refreshLiveStatus();
         return { added, costS, costF, short };
     },
 
-    // is this supply vehicle short of its standard loadout? (what the automatic HQ refill would top up)
+    // is this supply vehicle short of a full load? (what the automatic HQ refill would top up)
     supplyVehicleNeedsRefill(sv) {
-        for (const t of AMMO_ORDER) if (this.planTarget(sv, t) - Math.floor(sv.inventory[t] || 0) > 0 && (sv.cargoCapacity - this.cargoWeight(sv)) >= AMMO_DEFS[t].weight) return true;
-        return false;
+        return (sv.cargoCapacity || 0) - (sv.sup || 0) >= 1;
     },
 
     // V11.3: AUTOMATIC HQ RESUPPLY — a friendly supply vehicle inside the Command Center's resupply radius (4 Rifleman
@@ -447,17 +446,14 @@ defineGameMethods({
     transferSupplies(from, to, request) {
         const moved = {};
         if (from.cargoMode === 'resource' || to.cargoMode === 'resource') return moved;   // V13: sealed in Resource Mode
-        for (const t of AMMO_ORDER) {
-            let q = Math.floor(request[t] || 0);
-            if (q <= 0) continue;
-            q = Math.min(q, Math.floor(from.inventory[t] - ((from.reserved && from.reserved[t]) || 0)));
-            const room = Math.floor((to.cargoCapacity - this.cargoWeight(to)) / AMMO_DEFS[t].weight);
-            q = Math.min(q, room);
-            if (q <= 0) continue;
-            from.inventory[t] -= q;
-            to.inventory[t] += q;
-            moved[t] = q;
-        }
+        // V15: universal supply points (`request.supply`); per-type requests (older callers) are converted at their cost
+        let want = Math.floor(+request.supply || 0);
+        for (const t of AMMO_ORDER) if (request[t] > 0) want += Math.floor(request[t]) * this.supplyCost(t);
+        const q = Math.floor(Math.min(want, this.supplyAvail(from), Math.max(0, (to.cargoCapacity || 0) - (to.sup || 0))) + 1e-6);
+        if (q <= 0) return moved;
+        from.sup -= q;
+        to.sup = (to.sup || 0) + q;
+        moved.supply = q;
         return moved;
     },
 
@@ -478,23 +474,23 @@ defineGameMethods({
         const modal = document.getElementById('transfer-modal');
         if (!modal) return;
         this.transferPair = { fromId: from.id, toId: to.id };
-        const rows = AMMO_ORDER.map(t => `
+        const room = () => Math.max(0, Math.floor((to.cargoCapacity || 0) - (to.sup || 0)));
+        // V15: one row — the universal supply pool
+        const rows = `
             <tr>
-                <td style="text-align:left">${AMMO_DEFS[t].name}</td>
-                <td>${Math.floor(from.inventory[t])}</td>
-                <td>${Math.floor(to.inventory[t])}</td>
-                <td><input type="number" min="0" max="${Math.floor(from.inventory[t])}" value="0" data-type="${t}" class="xfer-input"></td>
-                <td><button class="form-btn xfer-max" data-type="${t}">MAX</button></td>
-            </tr>`).join('');
+                <td style="text-align:left">Universal Supply (ammunition · rations · fuel)</td>
+                <td>${this.fmtSupply(this.supplyAvail(from))}</td>
+                <td>${this.fmtSupply(to.sup || 0)}</td>
+                <td><input type="number" min="0" max="${Math.floor(this.supplyAvail(from))}" value="0" data-type="supply" class="xfer-input"></td>
+                <td><button class="form-btn xfer-max" data-type="supply">MAX</button></td>
+            </tr>`;
         document.getElementById('xfer-title').textContent = `${from.name.toUpperCase()}  ➜  ${to.name.toUpperCase()}`;
         document.getElementById('xfer-cap').textContent =
-            `Sender cargo ${Math.round(this.cargoWeight(from))}/${from.cargoCapacity} · Receiver cargo ${Math.round(this.cargoWeight(to))}/${to.cargoCapacity} (receiver capacity is enforced)`;
+            `Sender supply ${this.fmtSupply(from.sup || 0)}/${this.fmtSupply(from.cargoCapacity)} · Receiver supply ${this.fmtSupply(to.sup || 0)}/${this.fmtSupply(to.cargoCapacity)} (receiver capacity is enforced; supply promised to running hand-overs stays with the sender)`;
         document.getElementById('xfer-rows').innerHTML = rows;
         document.querySelectorAll('.xfer-max').forEach(b => b.addEventListener('click', () => {
-            const t = b.dataset.type;
-            const inp = document.querySelector(`.xfer-input[data-type="${t}"]`);
-            const room = Math.floor((to.cargoCapacity - this.cargoWeight(to)) / AMMO_DEFS[t].weight);
-            inp.value = Math.max(0, Math.min(Math.floor(from.inventory[t]), room));
+            const inp = document.querySelector('.xfer-input[data-type="supply"]');
+            inp.value = Math.max(0, Math.min(Math.floor(this.supplyAvail(from)), room()));
         }));
         modal.style.display = 'flex';
         sfx.playRadioAck('select');
@@ -515,7 +511,7 @@ defineGameMethods({
         this.transferPair = null;
         if (Object.keys(moved).length > 0) {
             sfx.playResupply();
-            this.showRadio(`🔁 TRANSFERRED ${this.summarizeSupply(moved).slice(0, 100)} TO ${to.name.toUpperCase()}.`);
+            this.showRadio(`🔁 TRANSFERRED ${this.fmtSupply(moved.supply)} SUPPLY TO ${to.name.toUpperCase()}.`);
         } else {
             this.showRadio('🔁 NOTHING TRANSFERRED (EMPTY SELECTION, SENDER OUT OF STOCK, OR RECEIVER FULL).');
         }

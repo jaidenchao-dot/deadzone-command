@@ -573,7 +573,7 @@ defineGameMethods({
             ctx.globalAlpha = 0.6;
             ctx.setLineDash([6, 6]); ctx.strokeStyle = '#ff7b72'; ctx.lineWidth = 1.5;
             ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(r.x, r.y); ctx.stroke(); ctx.setLineDash([]);
-            if (P.key === 'carpet') this.drawCarpetRect(ctx, r.x, r.y, r.ang || 0, 'rgba(255, 166, 87, 0.8)', 'rgba(255, 166, 87, 0.08)', false);
+            if (P.rect) this.drawCarpetRect(ctx, r.x, r.y, r.ang || 0, P.key === 'mines' ? 'rgba(126, 231, 135, 0.8)' : 'rgba(255, 166, 87, 0.8)', P.key === 'mines' ? 'rgba(126, 231, 135, 0.08)' : 'rgba(255, 166, 87, 0.08)', false, P);   // V15: + mines
             else this.drawBombMarker(ctx, r.x, r.y, P);
             ctx.globalAlpha = 1;
         }
@@ -586,12 +586,13 @@ defineGameMethods({
         ctx.font = 'bold 13px VT323, monospace';
         if (this.targetingMode === 'bomb_carpet') {
             const a = this.carpetHeading(cx, cy);
-            this.drawCarpetRect(ctx, cx, cy, a, rotating ? 'rgba(255, 240, 180, 0.95)' : 'rgba(255, 166, 87, 0.9)', 'rgba(255, 166, 87, 0.12)', true);
+            const mn = P.key === 'mines';   // V15: the Mine Layer draws the same rectangle in green
+            this.drawCarpetRect(ctx, cx, cy, a, rotating ? 'rgba(255, 240, 180, 0.95)' : (mn ? 'rgba(126, 231, 135, 0.9)' : 'rgba(255, 166, 87, 0.9)'), mn ? 'rgba(126, 231, 135, 0.12)' : 'rgba(255, 166, 87, 0.12)', true, P);
             if (rotating) { ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(255, 209, 102, 0.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(this.mouseWorld.x, this.mouseWorld.y); ctx.stroke(); ctx.restore(); }
             const deg = Math.round((((a * 180 / Math.PI) % 360) + 360) % 360);
-            const low = units.every(b => b.altM < P.altReq - 0.5);
-            ctx.fillStyle = '#ffa657';
-            ctx.fillText(`CARPET BOMBING ${this.formatGrid(cx, cy)} · RUN HEADING ${deg}° · 20 BOMBS`, cx - 130, cy - P.rect.len / 2 - 26);
+            const low = !!P.altReq && units.every(b => b.altM < P.altReq - 0.5);
+            ctx.fillStyle = P.color || '#ffa657';
+            ctx.fillText(`${P.rectName || 'CARPET BOMBING'} ${this.formatGrid(cx, cy)} · RUN HEADING ${deg}° · ${P.perAttack} ${P.unit || 'BOMBS'}`, cx - 130, cy - P.rect.len / 2 - 26);
             ctx.fillStyle = low ? '#ff7b72' : (rotating ? '#fff3c4' : 'rgba(255, 209, 102, 0.85)');
             ctx.fillText(low ? `⚠ NEEDS ${this.fmtAlt(P.altReq)} — RAISE ALTITUDE FIRST` : (rotating ? 'ROTATING — RELEASE R TO KEEP THIS DIRECTION, CLICK TO CONFIRM' : 'HOLD R + MOVE MOUSE: ROTATE · CLICK: CONFIRM · SHIFT: QUEUE · Q: CANCEL'), cx - 130, cy - P.rect.len / 2 - 12);
         } else {
@@ -614,8 +615,8 @@ defineGameMethods({
         ctx.restore();
     },
 
-    drawCarpetRect(ctx, x, y, a, stroke, fill, dots) {
-        const P = BOMB_PAYLOADS.carpet, L = P.rect.len, W = P.rect.wid;
+    drawCarpetRect(ctx, x, y, a, stroke, fill, dots, PL = null) {
+        const P = PL && PL.rect ? PL : BOMB_PAYLOADS.carpet, L = P.rect.len, W = P.rect.wid;   // V15: the payload's own rectangle (carpet / mines)
         ctx.save();
         ctx.translate(x, y); ctx.rotate(a);
         ctx.fillStyle = fill; ctx.fillRect(-L / 2, -W / 2, L, W);

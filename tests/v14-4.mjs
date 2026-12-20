@@ -56,7 +56,7 @@ const C = (name, cond, msg) => `out.c_${name} = [!!(${cond}), ${JSON.stringify(m
 
 // ---------------------------------------------------------------------------------------------------------------
 await run('1. Train fuel & storage capacities', `
-    ${C('ver', "GAME_VERSION === 'V14'", 'still V14')}
+    ${C('ver', "GAME_VERSION === 'V15'", 'V15')}
     ${C('fuel', "RAIL.fuelPerTile <= (1 / 14) / 2.5 && RAIL.fuelPerTile > 0", 'locomotives burn a third of the old Oil per tile (1/42 instead of 1/14)')}
     out.range = RAIL.fuelTank / RAIL.fuelPerTile;
     ${C('range', "out.range >= 12000", 'a full 300-Oil tank now lasts ~12,600 tiles per locomotive (was 4,200)')}

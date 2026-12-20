@@ -26,6 +26,7 @@ const CANCEL_STEPS = [
     { name: 'control-panel', level: 1, active: g => !!g.cpOpen, cancel: g => g.closeControlPanel() },
     // Formation System Revamp: the formation bar's CUSTOM ▾ menu and the Formation Editor
     { name: 'form-menu', level: 1, active: g => !!g.formMenuOpen, cancel: g => g.closeFormationMenu() },
+    { name: 'group-menu', level: 1, active: g => !!g.groupMenuOpen, cancel: g => g.closeGroupMenu() },   // V15: SQUADS ▾ list
     // V13 (bomber payloads): a confirmation dialog (cancel button) and the Airbase payload screen
     // (the dialog comes before the editor / army screen: it may have been opened from them)
     { name: 'confirm', level: 1, active: g => !!g.confirmOpen, cancel: g => g.cancelConfirmDialog() },

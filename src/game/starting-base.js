@@ -126,7 +126,7 @@ defineGameMethods({
             // the 2x1 manager on the row touching the platform's long side (owner request after the Formation System
             // Revamp; the ground check above still reserves the old 2x2 area, so the yard is placed exactly as before)
             const my = R.mgrUp ? (r - 1) * T + 16 : (r + 1) * T + 16;
-            const M = this.sbPlace('stationmgr', st * T, my, Object.assign({ stationId: S.id, rcfg: this.railDefaultCfg(), inventory: {}, cargoCapacity: RAIL.mgrAmmoCap }, this.stationMgrShape(2, 1, R.mgrUp ? 2 : 0)));
+            const M = this.sbPlace('stationmgr', st * T, my, Object.assign({ stationId: S.id, rcfg: this.railDefaultCfg(), sup: 0, cargoCapacity: RAIL.mgrAmmoCap }, this.stationMgrShape(2, 1, R.mgrUp ? 2 : 0)));
             this.sbRuin(M, RUIN.railHp);
             ['locomotive', 'car_res', 'locomotive'].forEach((type, i) => {
                 const c = hc + P.trainAt[i];

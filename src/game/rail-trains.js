@@ -94,7 +94,7 @@ defineGameMethods({
         bld.hp = Math.max(1, Math.min(bld.maxHp, bld.hp || bld.maxHp));
         if (type === 'locomotive' && bld.fuel === undefined) { bld.fuel = RAIL.fuelTank; bld.maxFuel = RAIL.fuelTank; }
         if (type === 'car_res' && !bld.res) bld.res = { scrap: 0, fuel: 0 };
-        if (type === 'car_ammo') { if (!bld.inventory) bld.inventory = {}; bld.cargoCapacity = RAIL_CAR_CAP.car_ammo[bld.tier].cargo; bld.reserved = {}; bld.jobs = []; }
+        if (type === 'car_ammo') { if (typeof bld.sup !== 'number') bld.sup = 0; bld.cargoCapacity = RAIL_CAR_CAP.car_ammo[bld.tier].cargo; bld.supRes = 0; bld.jobs = []; }   // V15: universal supply pool
         if (type === 'car_unit') { if (!bld.passengers) bld.passengers = []; bld.capacity = RAIL.unitSeats; }
         if (type === 'tracklayer') { bld.vision = def.vision; if (bld.rails === undefined) bld.rails = TRACK_LAYER.cap; if (bld.autoRails === undefined) bld.autoRails = true; }   // V14 (track layer): 30 rails come with it
         const a = bld.axis === 'v' ? 0 : 3;

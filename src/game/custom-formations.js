@@ -23,9 +23,11 @@
 const FORMATION_STORE = 'dz_custom_formations';
 const CUSTOM_FORM = {
     maxForms: 12,          // formations in the library
-    maxSlots: 40,          // slots per formation
-    half: { c: 8, r: 6 },  // editor grid = 17 x 13 cells around the anchor
-    cellPx: 28,            // editor cell (canvas px)
+    // V15 (owner: "Remove the formation creator unit cap"): no slot limit any more — a formation holds as many troops as
+    // the editor grid has cells (25 x 19 = 475); troops no slot accepts still line up behind it as before
+    maxSlots: Infinity,    // slots per formation (was 40)
+    half: { c: 12, r: 9 }, // editor grid = 25 x 19 cells around the anchor (V15: was 17 x 13)
+    cellPx: 22,            // editor cell (canvas px; V15: 28 -> 22 so the larger grid keeps about the same size)
     worldSpacing: 28,      // world px between neighbouring cells at SPACING x1.0 (= the LINE formation's spacing)
     spacingMin: 0.6, spacingMax: 2.0,
     nameMax: 18, undoMax: 40,
@@ -123,7 +125,16 @@ function formTemplateCells(kind, n) {
         const per = Math.ceil(n / 2);
         for (let i = 0; i < n; i++) { const row = i % 2, idx = Math.floor(i / 2); add(idx * 2 - (per - 1) + row, row); }
     }
-    return out.slice(0, CUSTOM_FORM.maxSlots);
+    // V15 (no slot cap): a shape that runs out of room on the grid (a 60-troop wedge…) gets its remaining slots in rows
+    // behind it — the nearest free cells to the back of the shape, centre outward — until n or the grid is full
+    if (out.length < n) {
+        const H = CUSTOM_FORM.half, back = out.reduce((m, p) => Math.max(m, p.r), -H.r - 1);
+        const free = [];
+        for (let r = -H.r; r <= H.r; r++) for (let c = -H.c; c <= H.c; c++) if (!seen.has(c + ',' + r)) free.push({ c, r });
+        free.sort((a, b) => ((a.r > back ? 0 : 1) - (b.r > back ? 0 : 1)) || (Math.abs(a.r - back - 1) - Math.abs(b.r - back - 1)) || (Math.abs(a.c) - Math.abs(b.c)) || (a.c - b.c));
+        for (const p of free) { if (out.length >= n) break; add(p.c, p.r); }
+    }
+    return out.slice(0, Math.min(n, CUSTOM_FORM.maxSlots));
 }
 
 defineGameMethods({
@@ -786,7 +797,7 @@ defineGameMethods({
         const tn = document.getElementById('fe-tpl-note');
         if (tn) tn.textContent = `Shapes use ${this.feTemplateCount()} slots (${this.getSelectedMobileForces().length >= 2 ? 'your selection' : 'select troops to match their number'}) and the current role / stance.`;
         const st = document.getElementById('fe-status');
-        if (st && (!this._feNoteT || performance.now() - this._feNoteT > 4000)) { st.classList.remove('warn'); st.textContent = d ? `${d.slots.length} / ${CUSTOM_FORM.maxSlots} SLOTS · ${lib.length} / ${CUSTOM_FORM.maxForms} FORMATIONS · SAVED AUTOMATICALLY` : ''; }
+        if (st && (!this._feNoteT || performance.now() - this._feNoteT > 4000)) { st.classList.remove('warn'); st.textContent = d ? `${d.slots.length} SLOT${d.slots.length === 1 ? "" : "S"} (NO LIMIT) · ${lib.length} / ${CUSTOM_FORM.maxForms} FORMATIONS · SAVED AUTOMATICALLY` : ''; }
         // selection fill summary under the canvas
         const fillEl = document.getElementById('fe-fill');
         if (fillEl && d) {

@@ -76,10 +76,15 @@
                     </div>
                     <div id="form-menu" style="display:none;"></div>
                 </div>
+                <!-- V15: unlimited squads in a dropdown (keys 1–9 select, Ctrl+1–9 assign; 10+ from the list) -->
                 <div class="dock-section" id="squad-groups-bar">
                     <span class="dock-label">SQUADS</span>
-                    <button id="btn-create-group" class="tactical-btn" data-px-icon="group" title="Assign selected units to next open Squad Slot [Ctrl+1–6 assigns a slot]"><span class="px-txt">GROUP</span></button>
-                    <div id="group-chips-container"></div>
+                    <button id="btn-squads" class="tactical-btn" data-px-icon="group" title="Your squad groups — click for the list and + ADD GROUP"><span class="px-txt">SQUADS (0) ▾</span></button>
+                    <div id="group-menu" style="display:none;">
+                        <div class="gm-head">SQUAD GROUPS · 1–9 SELECT · CTRL+1–9 ASSIGN</div>
+                        <div id="group-chips-container"></div>
+                        <button id="btn-create-group" class="tactical-btn gm-add" data-px-icon="group" title="Make the selected units a new squad (the lowest free number — 1–9 get a hotkey)"><span class="px-txt">+ ADD GROUP</span></button>
+                    </div>
                 </div>
                 <div id="intel-hud">
                     <button id="btn-intel" class="tactical-btn" data-px-icon="intel" title="Toggle Survivor Intel Overlay — estimated survivor signal zones [J]"><span class="px-txt">INTEL [J]</span></button>
@@ -389,7 +394,7 @@
                     <button id="btn-fe-undo" class="tactical-btn" title="Undo the last change [Ctrl+Z]">UNDO</button>
                     <button id="btn-fe-clear" class="tactical-btn" title="Remove every slot">CLEAR</button>
                 </div>
-                <div id="fe-canvas-wrap"><canvas id="fe-canvas" width="476" height="364"></canvas></div>
+                <div id="fe-canvas-wrap"><canvas id="fe-canvas" width="550" height="418"></canvas></div>
                 <div id="fe-help">LEFT-CLICK an empty cell: place a slot (drag to paint) · click a slot: edit it (drag to move) · RIGHT-CLICK: remove · ⊕ = the point you click on the map · numbers = fill order (with fewer troops the lowest numbers fill first)</div>
                 <div id="fe-fill"></div>
             </div>
@@ -514,6 +519,7 @@
     <script src="src/engine/sprites-nj.js"></script>
     <script src="src/engine/sprites-arms.js"></script>
     <script src="src/engine/sprites-fab.js"></script>
+    <script src="src/engine/sprites-v15.js"></script>
 <script src="src/engine/sprites-army.js"></script>
     <script src="src/game/game.js"></script>
     <!-- Update 10 systems -->
@@ -535,6 +541,10 @@
     <script src="src/game/tech-tree.js"></script>
     <script src="src/game/control-panel.js"></script>
     <script src="src/game/custom-formations.js"></script>
+    <script src="src/game/squad-groups.js"></script>
+    <script src="src/game/protect-unit.js"></script>
+    <script src="src/game/bomber-mines.js"></script>
+    <script src="src/game/heli-grab.js"></script>
     <script src="src/game/flight-model.js"></script>
     <script src="src/game/food-delivery.js"></script>
     <script src="src/game/session.js"></script>

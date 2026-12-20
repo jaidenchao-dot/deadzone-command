@@ -242,9 +242,19 @@ html, body {
     line-height: 1;
 }
 #squad-groups-bar .dock-label { flex-basis: auto; flex: 1; }
-#btn-create-group { padding: 0 7px; font-size: 14px; border-color: #3fb950; color: #7ee787; }
-#group-chips-container { display: flex; flex-wrap: wrap; gap: 3px; flex-basis: 100%; }
-#group-chips-container:empty { display: none; }
+/* V15: unlimited squads — the dock keeps one SQUADS ▾ toggle; the list is a scrolling dropdown with + ADD GROUP */
+#squad-groups-bar { position: relative; }
+#btn-squads { flex-basis: 100%; padding: 0 7px; font-size: 14px; border-color: #3fb950; color: #7ee787; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#btn-squads.active { background: #122418; border-color: #7ee787; }
+#group-menu { position: absolute; left: calc(100% + 12px); top: 0; z-index: 30; width: 236px; max-height: 330px; flex-direction: column; gap: 4px; padding: 5px; background: rgba(13, 17, 23, 0.97); border: 1px solid #2ea043; border-radius: 5px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6); }
+#group-menu .gm-head { font-size: 13px; letter-spacing: 1px; color: #8b949e; padding: 0 2px; white-space: nowrap; }
+#group-chips-container { display: flex; flex-direction: column; gap: 3px; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+#group-chips-container .grp-chip { display: flex; width: 100%; justify-content: flex-start; padding: 1px 5px; }
+#group-chips-container .grp-key { min-width: 30px; color: #f2cc60; }
+#group-chips-container .grp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#group-chips-container .grp-form { font-size: 12px; color: #d2a8ff; white-space: nowrap; max-width: 76px; overflow: hidden; text-overflow: ellipsis; }
+#group-chips-container .grp-empty { font-size: 13px; color: #8b949e; padding: 2px 3px; line-height: 1.1; }
+#btn-create-group.gm-add { flex: 0 0 auto; width: 100%; padding: 1px 7px; font-size: 14px; border-color: #3fb950; border-style: dashed; color: #7ee787; }
 
 .grp-chip {
     display: inline-flex;
@@ -1401,7 +1411,7 @@ html, body {
 #fe-name { width: 170px; font-family: 'VT323', monospace; font-size: 17px; padding: 1px 6px; background: #120f18; border: 1px solid #6e5a8a; color: #efe3ff; border-radius: 3px; text-transform: uppercase; }
 #fe-toolbar .tactical-btn:disabled { opacity: 0.45; cursor: default; }
 #fe-canvas-wrap { border: 1px solid #2f2640; box-shadow: 0 0 0 1px #000; line-height: 0; }
-#fe-canvas { display: block; width: 476px; max-width: 100%; height: auto; cursor: crosshair; image-rendering: pixelated; }
+#fe-canvas { display: block; width: 550px; max-width: 100%; height: auto; cursor: crosshair; image-rendering: pixelated; }
 #fe-help { max-width: 520px; text-align: center; font-size: 13px; color: #8b7ca3; line-height: 1.15; }
 #fe-fill { max-width: 520px; text-align: center; font-size: 15px; color: #7ee787; line-height: 1.15; }
 #fe-props { width: 300px; min-width: 260px; padding: 6px 8px; background: #100d15; border-left: 1px solid #2f2640; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }

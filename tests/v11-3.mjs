@@ -107,13 +107,13 @@ await run('Section 1-2: universal rotation (SATURATE / RING), Column formation r
     o['a formation still tagged column in an old save lays out exactly like a LINE'] = asCol.every((p, i) => Math.abs(p.x - asLine[i].x) < 1e-6 && Math.abs(p.y - asLine[i].y) < 1e-6);
     o['the other formations (wedge, box) and the rotated LINE preview still work'] = (() => { g.setFormation('wedge'); const w = g.computeFormationPositions(squad, hq.x, hq.y + 220); g.setFormation('perimeter'); const b = g.computeFormationPositions(squad, hq.x, hq.y + 220); g.setFormation('line'); g.selectedIds.clear(); squad.forEach(q => g.selectedIds.add(q.id)); g.mouseWorld.x = hq.x; g.mouseWorld.y = hq.y + 220; const r = g.beginRotation(); g.mouseWorld.x = hq.x + 100; g.updateRotation(); g.endRotation(); const ok = r && !!g.formPreview && typeof g.formPreview.facing === 'number' && w.length === 4 && b.length === 4; g.cancelActiveAction(); return ok; })();
     // --- 2. Q is reserved for cancelling
-    const sv = g.entities.find(e => e.type === 'supplytruck'); sv.x = hq.x + 100; sv.y = hq.y + 60; sv.inventory.rifle = 0; sync();
+    const sv = g.entities.find(e => e.type === 'supplytruck'); sv.x = hq.x + 100; sv.y = hq.y + 60; sv.sup = sv.cargoCapacity - 5000; sync();
     g.selectedIds.clear(); g.selectedIds.add(sv.id); g.updateCommandGrid();
     o['no command button carries the Q hotkey (supply vehicle: REFILL is [M] now)'] = !document.querySelector('.cmd-btn[data-hotkey="Q"]') && !!document.querySelector('.cmd-btn[data-hotkey="M"]') && document.querySelector('.cmd-btn[data-hotkey="M"]').textContent.includes('REFILL');
-    const s0 = g.scrap, inv0 = sv.inventory.rifle;
+    const s0 = g.scrap, inv0 = sv.sup;
     g.infiniteResources = false; g.scrap = 5000; g.fuel = 5000;
     const s1 = g.scrap; key('KeyQ', 'q');
-    o['pressing Q with nothing active does nothing (no refill, no resources spent)'] = g.scrap === s1 && sv.inventory.rifle === inv0;
+    o['pressing Q with nothing active does nothing (no refill, no resources spent)'] = g.scrap === s1 && sv.sup === inv0;
     g.selectedIds.clear(); g.selectedIds.add(hq.id); g.updateCommandGrid();
     o['HQ: REFILL SUPPLY is [M], DEPLOY ITEM etc. keep their keys, nothing on Q'] = !document.querySelector('.cmd-btn[data-hotkey="Q"]') && !!document.querySelector('.cmd-btn[data-hotkey="M"]');
     o['no building, battalion, unit or vehicle definition uses Q as a hotkey'] = !Object.values(BUILDING_DEFS).some(d => d.hotkey === 'Q') && !Object.values(BATTALION_DEFS).some(d => d.hotkey === 'Q') && !Object.values(UNIT_DEFS).some(d => d.hotkey === 'Q') && !Object.values(VEHICLE_DEFS).some(d => d.hotkey === 'Q') && BATTALION_DEFS.platoon_rifle.hotkey === 'F';
@@ -236,7 +236,7 @@ await run('Section 6: command grid never overlaps — helicopter with a flare ke
     const live = all.filter(b => !b.classList.contains('empty'));
     // V11.5: the action panel lists commands in exactly two columns (no filler buttons) and scrolls when needed
     const nCols = (el) => getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length;
-    o['engineer: 23 commands (17 structures incl. ARMY COMMAND, HOUSING and, since V13, STORAGE DEPOT, since V14 RAILROADS, FABRICATION, since the small-additions checklist AIRBASE / MEDIC TENT + REPAIR + stop / hold / pursue / strict) in the two-column action panel'] = live.length === 23 && all.length === 23 && nCols(grid) === 2;
+    o['engineer: 24 commands (17 structures incl. ARMY COMMAND, HOUSING and, since V13, STORAGE DEPOT, since V14 RAILROADS, FABRICATION, since the small-additions checklist AIRBASE / MEDIC TENT + REPAIR, since V15 PROTECT + stop / hold / pursue / strict) in the two-column action panel'] = live.length === 24 && all.length === 24 && nCols(grid) === 2;
     o['HOUSING [C] is among them with its population bonus in the label'] = !!document.querySelector('.cmd-btn[data-hotkey="C"]') && document.querySelector('.cmd-btn[data-hotkey="C"]').textContent.includes('HOUSING');
     o['every engineer command of V11.2 is still there (collector, barracks, battalion HQ, motor pool, armory, artillery, silo, turret, wall, gate, watchtower)'] = ['R', 'B', 'N', 'M', 'Y', 'Z', 'I', 'T', 'L', 'G', 'O'].every(k => !!document.querySelector('.cmd-btn[data-hotkey="' + k + '"]'));
     const r2 = live.map(b => b.getBoundingClientRect());
@@ -250,7 +250,7 @@ await run('Section 6: command grid never overlaps — helicopter with a flare ke
     const mixHeli = g.createVehicle('blackhawk', hq.x, hq.y - 150); sync();
     g.selectedIds.clear(); [eng, mixHeli].forEach(e => g.selectedIds.add(e.id)); g.updateCommandGrid();
     const keys = Array.from(grid.querySelectorAll('.cmd-btn')).map(b => b.dataset.hotkey).filter(Boolean);
-    o['a helicopter + engineer selection has no shared hotkeys (LAND keeps O, WATCHTOWER moves)'] = new Set(keys).size === keys.length && document.querySelector('.cmd-btn[data-hotkey="O"]').textContent.includes('LAND') && Array.from(grid.querySelectorAll('.cmd-btn')).some(b => b.textContent.includes('WATCHTOWER') && b.dataset.hotkey && !'WASDQJO'.includes(b.dataset.hotkey));
+    o['a helicopter + engineer selection has no shared hotkeys and every command keeps one (LAND keeps O, WATCHTOWER moves; V15: overflow keys 0 [ ] ; , . /)'] = new Set(keys).size === keys.length && keys.length === grid.querySelectorAll('.cmd-btn').length && document.querySelector('.cmd-btn[data-hotkey="O"]').textContent.includes('LAND') && Array.from(grid.querySelectorAll('.cmd-btn')).some(b => b.textContent.includes('WATCHTOWER') && b.dataset.hotkey && !'WASDQJO'.includes(b.dataset.hotkey));
     g.removeEntityQuiet(mixHeli);
     g.togglePanel('commands', true); o['the V11 collapsible panel still folds the grid'] = grid.classList.contains('collapsed'); g.togglePanel('commands', false);
     return o;`);
@@ -562,62 +562,64 @@ await run('Sections 13-14: heavy ammunition capacity & automatic HQ resupply', {
     g.infiniteResources = false; g.scrap = 100000; g.fuel = 100000;
     o['heavy munitions weigh far less in cargo (120mm 2, rockets 2.5, missiles 3.5); every other weight unchanged'] = AMMO_DEFS.tankshell.weight === 2 && AMMO_DEFS.rockets.weight === 2.5 && AMMO_DEFS.missiles.weight === 3.5 && AMMO_DEFS.rifle.weight === 0.02 && AMMO_DEFS.bombs.weight === 25 && AMMO_DEFS.food.weight === 0.5 && AMMO_DEFS.rockets.scrap === 11;
     const sv = g.entities.find(e => e.type === 'supplytruck'); g.fillSupplyPlan(sv);
-    o['a standard truck now carries 24 rockets, 30 tank shells and 15 Hellfires (was 7 / 15 / 5)'] = g.planTarget(sv, 'rockets') === 24 && g.planTarget(sv, 'tankshell') === 30 && g.planTarget(sv, 'missiles') === 15 && g.cargoWeight(sv) <= sv.cargoCapacity + 1;
-    o['the heavy truck carries proportionally more (same plan shares)'] = (() => { const hv = g.createVehicle('heavysupply', hq.x - 300, hq.y + 300); g.fillSupplyPlan(hv); const ok = g.planTarget(hv, 'rockets') === 57 && g.planTarget(hv, 'rockets') > g.planTarget(sv, 'rockets'); g.removeEntityQuiet(hv); return ok; })();
-    // a rocket truck is replenished to ~65% by one full standard truck
+    // V15: the cargo is ONE universal supply pool; a round costs its old cargo weight x SUPPLY_PER_CARGO points
+    o['V15: a standard truck holds 37,500 universal supply points; a rocket costs 125, a tank shell 100, a Hellfire 175, a rifle round 1'] = sv.sup === sv.cargoCapacity && sv.cargoCapacity === 750 * SUPPLY_PER_CARGO && AMMO_DEFS.rockets.supply === 125 && AMMO_DEFS.tankshell.supply === 100 && AMMO_DEFS.missiles.supply === 175 && AMMO_DEFS.rifle.supply === 1 && g.cargoWeight(sv) === sv.sup;
+    o['the heavy truck carries proportionally more'] = (() => { const hv = g.createVehicle('heavysupply', hq.x - 300, hq.y + 300); const ok = hv.sup === hv.cargoCapacity && hv.cargoCapacity > sv.cargoCapacity; g.removeEntityQuiet(hv); return ok; })();
+    // a rocket truck is completely rearmed by one full standard truck (the pool is no longer split into fixed shares)
     sv.x = hq.x + 200; sv.y = hq.y - 1100; const rt = g.createVehicle('rockettruck', sv.x + 60, sv.y); rt.ammo.rockets = 0; rt.mag = 0; sync();
     g.scrap = 0; g.fuel = 0;   // (no HQ restock — the truck is far from the HQ anyway)
+    const sup0 = sv.sup, fuel0 = rt.fuel;
     const r = g.startSupplyJob(sv, rt, false, true);
-    for (let i = 0; i < 400 && sv.jobs.length; i++) g.updateSupplyJobs(sv, 0.05);
-    o['a rocket truck receives 24 rockets from one fully stocked supply truck (a third of its 72 since the rocket truck update doubled the racks; 67% of the old 36)'] = r.why === 'started' && rt.ammo.rockets === 24 && rt.ammoMax.rockets === 72 && sv.inventory.rockets === 0;
-    o['the unit ammunition limit still caps the transfer and nothing is duplicated'] = rt.ammo.rockets <= rt.ammoMax.rockets && (rt.ammo.rockets + sv.inventory.rockets) === 24;
+    for (let i = 0; i < 2000 && sv.jobs.length; i++) g.updateSupplyJobs(sv, 0.05);
+    const paid = rt.ammo.rockets * AMMO_DEFS.rockets.supply + Math.max(0, Math.round(rt.fuel - fuel0)) * AMMO_DEFS.fuel.supply;
+    o['a rocket truck receives all 72 rockets from one fully stocked supply truck, paid 125 points each'] = r.why === 'started' && rt.ammo.rockets === 72 && rt.ammoMax.rockets === 72 && Math.abs((sup0 - sv.sup) - paid) <= AMMO_DEFS.fuel.supply + 1e-6;
+    o['the unit ammunition limit still caps the transfer and nothing is duplicated (no reservation left over)'] = rt.ammo.rockets <= rt.ammoMax.rockets && (sv.supRes || 0) === 0 && sv.sup >= 0;
     // --- 14. HQ resupply radius & automatic restock
     o['the HQ resupply radius is four Rifleman weapon ranges (4 x 185 = 740 px)'] = g.hqResupplyRange() === UNIT_DEFS.rifleman.range * 4 && HQ_REFILL_RANGE === 740;
     g.scrap = 100000; g.fuel = 100000;
     sv.x = hq.x + 500; sv.y = hq.y - 300; sync();   // inside the radius (583 px), well outside the old 280 px
-    AMMO_ORDER.forEach(t => { sv.inventory[t] = 0; });   // an empty truck: the full 750 cargo takes several seconds to restock
+    sv.sup = 0;   // an empty truck: the full 37,500 points take several seconds to restock
     const s0 = g.scrap, f0 = g.fuel, w0 = g.cargoWeight(sv);
     for (let i = 0; i < 20; i++) g.updateSupplyVehicle(sv, 0.05);
     o['inside the radius the truck starts restocking by itself — gradually, not all at once'] = sv._hqAuto === true && g.cargoWeight(sv) > w0 && g.cargoWeight(sv) < sv.cargoCapacity - 1 && g.scrap < s0;
     for (let i = 0; i < 1200 && g.supplyVehicleNeedsRefill(sv); i++) g.updateSupplyVehicle(sv, 0.05);
     const spent = s0 - g.scrap, spentF = f0 - g.fuel;
-    const costOfRefill = Math.ceil(AMMO_ORDER.reduce((a, t) => a + Math.max(0, g.planTarget(sv, t) - 0) * 0, 0));
-    o['it continues until the standard loadout is complete (rockets included) and pays Scrap & Fuel per item'] = !g.supplyVehicleNeedsRefill(sv) && sv.inventory.rockets === 24 && spent > 24 * 11 * 0.9 && spentF > 0 && sv._hqAuto === false;
+    o['it continues until the truck is full and pays Scrap & Fuel per supply point (SUPPLY_COST)'] = !g.supplyVehicleNeedsRefill(sv) && sv.sup === sv.cargoCapacity && Math.abs(spent - sv.cargoCapacity * SUPPLY_COST.scrap) <= 2 && Math.abs(spentF - sv.cargoCapacity * SUPPLY_COST.fuel) <= 2 && sv._hqAuto === false;
     const s1 = g.scrap;
     for (let i = 0; i < 100; i++) g.updateSupplyVehicle(sv, 0.05);
     o['a full truck is left alone (no repeated transfers, no further deductions)'] = g.scrap === s1 && sv._hqAuto === false;
     o['the automatic restock costs the same as one manual refill (no rounding surcharge)'] = (() => {
-        const zero = () => { AMMO_ORDER.forEach(t => { sv.inventory[t] = 0; }); sv._hqOweS = 0; sv._hqOweF = 0; sv._hqT = 0; g.scrap = 100000; g.fuel = 100000; };
+        const zero = () => { sv.sup = 0; sv._hqOweS = 0; sv._hqOweF = 0; sv._hqT = 0; g.scrap = 100000; g.fuel = 100000; };
         zero(); g.refillSupplyVehicle(sv, true); const ms = 100000 - g.scrap, mf = 100000 - g.fuel;
         zero(); for (let i = 0; i < 1200 && g.supplyVehicleNeedsRefill(sv); i++) g.updateSupplyVehicle(sv, 0.05);
         const r = [ms - (100000 - g.scrap), mf - (100000 - g.fuel)]; return r.every(v => v >= 0 && v <= 1) || r; })();
-    sv.inventory.rockets = 0; sv.x = hq.x + 500; sv.y = hq.y - 1100; sync();   // 1200 px away: outside the radius
+    sv.sup = sv.cargoCapacity - 3000; sv.x = hq.x + 500; sv.y = hq.y - 1100; sync();   // 1200 px away: outside the radius
     const s2 = g.scrap;
     for (let i = 0; i < 100; i++) g.updateSupplyVehicle(sv, 0.05);
-    o['outside the radius nothing is restocked'] = sv.inventory.rockets === 0 && g.scrap === s2 && !sv._hqAuto;
+    o['outside the radius nothing is restocked'] = sv.sup === sv.cargoCapacity - 3000 && g.scrap === s2 && !sv._hqAuto;
     sv.x = hq.x + 500; sv.y = hq.y - 300; sync();
-    for (let i = 0; i < 400 && sv.inventory.rockets < 24; i++) g.updateSupplyVehicle(sv, 0.05);
-    o['back inside, the missing rockets are restocked (resume) and charged exactly once'] = sv.inventory.rockets === 24 && Math.round(s2 - g.scrap) === Math.ceil(24 * AMMO_DEFS.rockets.scrap);
+    for (let i = 0; i < 400 && g.supplyVehicleNeedsRefill(sv); i++) g.updateSupplyVehicle(sv, 0.05);
+    o['back inside, the missing 3,000 points are restocked (resume) and charged exactly once'] = sv.sup === sv.cargoCapacity && Math.abs((s2 - g.scrap) - 3000 * SUPPLY_COST.scrap) <= 1;
     // two trucks at once: no double deduction
-    const sv2 = g.createVehicle('supplytruck', hq.x - 400, hq.y - 200); AMMO_ORDER.forEach(t => { sv2.inventory[t] = 0; }); sv.inventory.rifle = 0; sync();
+    const sv2 = g.createVehicle('supplytruck', hq.x - 400, hq.y - 200); sv2.sup = 0; sv.sup = sv.cargoCapacity - 4000; sync();
     const s3 = g.scrap;
     for (let i = 0; i < 1200 && (g.supplyVehicleNeedsRefill(sv) || g.supplyVehicleNeedsRefill(sv2)); i++) { g.updateSupplyVehicle(sv, 0.05); g.updateSupplyVehicle(sv2, 0.05); }
-    const expect = Math.ceil(g.planTarget(sv, 'rifle') * AMMO_DEFS.rifle.scrap) + AMMO_ORDER.reduce((a, t) => a + g.planTarget(sv2, t) * AMMO_DEFS[t].scrap, 0);
+    const expect = (4000 + sv2.cargoCapacity) * SUPPLY_COST.scrap;
     o['two vehicles restock side by side; the total charged equals the sum of what each one loaded'] = !g.supplyVehicleNeedsRefill(sv) && !g.supplyVehicleNeedsRefill(sv2) && Math.abs((s3 - g.scrap) - expect) <= 6;
-    o['with Infinite Resources the restock is free'] = (() => { const sInf = g.scrap; g.infiniteResources = true; g.applyInfiniteResources(); sv2.inventory.rockets = 0; for (let i = 0; i < 100; i++) { g.applyInfiniteResources(); g.updateSupplyVehicle(sv2, 0.05); } g.applyInfiniteResources(); const ok = sv2.inventory.rockets === 24 && Math.abs(g.scrap - sInf) < 1e-6; g.infiniteResources = false; g.scrap = 100000; return ok; })();
-    o['when the HQ cannot pay, the restock pauses and retries instead of creating supplies'] = (() => { g.scrap = 0; g.fuel = 0; sv2.inventory.rockets = 0; sv2._hqT = 0; for (let i = 0; i < 100; i++) g.updateSupplyVehicle(sv2, 0.05); const ok = sv2.inventory.rockets === 0 && g.scrap === 0; g.scrap = 100000; g.fuel = 100000; return ok; })();
+    o['with Infinite Resources the restock is free'] = (() => { const sInf = g.scrap; g.infiniteResources = true; g.applyInfiniteResources(); sv2.sup = sv2.cargoCapacity - 3000; sv2._hqT = 0; for (let i = 0; i < 100; i++) { g.applyInfiniteResources(); g.updateSupplyVehicle(sv2, 0.05); } g.applyInfiniteResources(); const ok = sv2.sup === sv2.cargoCapacity && Math.abs(g.scrap - sInf) < 1e-6; g.infiniteResources = false; g.scrap = 100000; return ok; })();
+    o['when the HQ cannot pay, the restock pauses and retries instead of creating supplies'] = (() => { g.scrap = 0; g.fuel = 0; sv2.sup = sv2.cargoCapacity - 3000; sv2._hqT = 0; sv2._hqOweS = 0; sv2._hqOweF = 0; for (let i = 0; i < 100; i++) g.updateSupplyVehicle(sv2, 0.05); const ok = sv2.sup === sv2.cargoCapacity - 3000 && g.scrap === 0; g.scrap = 100000; g.fuel = 100000; return ok; })();
     // manual refill buttons use the same radius
     g.selectedIds.clear(); g.selectedIds.add(sv.id); g.updateCommandGrid();
     o['the manual REFILL AT HQ [M] button is enabled inside the new radius'] = (() => { const b = document.querySelector('.cmd-btn[data-hotkey="M"]'); return !!b && !b.classList.contains('disabled') && b.textContent.includes('REFILL AT HQ'); })();
     g.selectedIds.clear(); g.selectedIds.add(hq.id); g.render();
     o['the HQ resupply ring renders while the HQ or a supply vehicle is selected'] = true;
     // the V10 resupply limits & hand-over timing are untouched
-    o['6 troops + 1 vehicle at a time, hand-over rates unchanged'] = SUPPLY_SLOTS.units === 6 && SUPPLY_SLOTS.vehicles === 1 && SUPPLY_RATE.unit === 3.0 && SUPPLY_RATE.vehicle === 12.0 && SUPPLY_MIN_TIME === 1.2;
+    o['6 troops + 1 vehicle at a time, hand-over rates unchanged'] = SUPPLY_SLOTS.units === 6 && SUPPLY_SLOTS.vehicles === 1 && SUPPLY_RATE.unit === 3.0 * SUPPLY_PER_CARGO && SUPPLY_RATE.vehicle === 12.0 * SUPPLY_PER_CARGO && SUPPLY_MIN_TIME === 1.2;
     // save compatibility: a V11.2 truck with the old (heavier) inventory loads with the same counts, nothing duplicated
-    const inv = Object.assign({}, sv.inventory); g.openHome('saves'); g.saveToSlot('slot1', false); g.loadFromSlot('slot1'); g.closeHome();
+    sv.sup = 12345; const inv = sv.sup; g.openHome('saves'); g.saveToSlot('slot1', false); g.loadFromSlot('slot1'); g.closeHome();
     const sv3 = g.entities.find(e => e.id === sv.id);
-    o['saves keep every ammunition count exactly'] = !!sv3 && AMMO_ORDER.every(t => Math.floor(sv3.inventory[t]) === Math.floor(inv[t]));
-    o['the version label reads the central constant (V14 since the railway update)'] = GAME_VERSION === 'V14' && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V14';
+    o['saves keep the supply points exactly'] = !!sv3 && sv3.sup === inv;
+    o['the version label reads the central constant (V15 since the V15 checklist)'] = GAME_VERSION === 'V15' && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V15';
     return o;`);
 
 // V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).

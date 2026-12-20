@@ -339,7 +339,7 @@ defineGameMethods({
             'layout', '_tacPattern', '_miniCache', '_miniCacheAt',
             // V11.2: rotation controls, formation preview, tactical-map keys & line angle, airstrike heading
             'armyOpen', '_armyUi', '_armyPlace', '_armyAngle', '_armyT', '_feBack',   // Army Command Center: screen / targeting (armies & nextArmyId ARE saved)
-            'formEdOpen', 'formMenuOpen', '_fe', '_feNoteT', '_formLib', '_formLibVer',   // Formation System Revamp: editor / library (the library lives in localStorage; activeFormDef IS saved)
+            'formEdOpen', 'formMenuOpen', 'groupMenuOpen', '_lastGroupFormNote', '_protRing', '_protLostAt', '_mineT', '_hgFrame', '_hgList', '_fe', '_feNoteT', '_formLib', '_formLibVer',   // Formation System Revamp: editor / library (the library lives in localStorage; activeFormDef IS saved)
             'rot', 'formPreview', '_formCache', '_tacLineAngle', 'tacKeys', '_tacKeyT', '_airstrikeAngle', '_rTapAt',
             // V11.4: research screen & interface caches (research itself = `upgrades`, cooldowns = entity / item fields: all saved)
             'techOpen', '_techSel', '_techSig', '_techBuilt', '_fortDanger', '_itemStatusSig', '_itemReadySig',
@@ -527,6 +527,8 @@ defineGameMethods({
         this._resRestoring = true;
         this.closeArmyScreen(true); this.armies = []; this.nextArmyId = 1;   // Army Command Center: a save without armies has none
         this.railReset();   // V14: a save without railway state has no trains (older saves never spawn railway pieces)
+        // V15: a save without them has no squads' formations (older saves keep their squads 1–6) and no minefields
+        this.controlGroups = {}; this.groupForms = {}; this.closeGroupMenu(); this.mines = []; this.nextMineId = 1;
         // scalar & array state
         for (const [key, v] of Object.entries(data.state)) this[key] = v;
         if (!this.havocState || typeof this.havocState !== 'object') this.havocState = { unlockedAt: null, escalated: false, bnSeq: 0 };

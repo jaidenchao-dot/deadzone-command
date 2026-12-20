@@ -60,6 +60,8 @@ defineGameMethods({
             if (wg && wg.phase !== 'assault') target = null;
         }
         z.targetId = target ? target.id : null;
+        // V15: an airborne helicopter in sight draws the melee infected underneath it (pile / climb — heli-grab.js)
+        if (this.heliGrabZombie(z, target, canHitAir, dt)) return;
 
         // Update 5 HIVE-MIND: a zombie that has spotted the player's forces broadcasts their position (throttled)
         if (target) {

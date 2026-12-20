@@ -9,7 +9,7 @@ defineGameMethods({
     },
 
     startLanding(h) {
-        if (!h.canFly || !HELI_TYPES.has(h.type) || h.landed || h.flightTransition > 0) return false;
+        if (!h.canFly || !HELI_TYPES.has(h.type) || h.landed || h.flightTransition > 0 || h.spinOut) return false;   // V15: no control while spinning out
         if (this.samAirBlock(h, true)) return false;   // V14 fix: no landing in SAM-defended New Jersey airspace
         if (!this.canLandAt(h.x, h.y)) {
             sfx.playRadioAck('alert');

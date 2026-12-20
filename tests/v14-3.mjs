@@ -90,7 +90,7 @@ const C = (name, cond, msg) => `out.c_${name} = [!!(${cond}), ${JSON.stringify(m
 
 // ---------------------------------------------------------------------------------------------------------------
 await run('1. Still V14, Infinite Map Mode removed', `
-    ${C('ver', "GAME_VERSION === 'V14' && document.title.includes('V14') && !document.title.includes('V15')", 'still V14 (no V15)')}
+    ${C('ver', "GAME_VERSION === 'V15' && document.title.includes('V15') && !document.title.includes('V16')", 'V15 (no V16)')}
     ${C('nomode', "!document.querySelector('.mode-btn') && !document.getElementById('set-inf-render') && !/INFINITE MAP/i.test(document.getElementById('home-screen') ? document.getElementById('home-screen').textContent : '')", 'no Infinite Map Mode option on the main menu or in the settings')}
     ${C('nofn', "typeof g.startInfiniteGame !== 'function' && typeof g.infiniteTick !== 'function' && typeof g.genChunk !== 'function'", 'the infinite generation / streaming code is gone')}
     g.settings.worldMode = 'infinite'; g.applyGameSettings();
@@ -134,7 +134,7 @@ await run('2. Train damage: armour, wrecks stay on the track, cargo, passengers,
     ${C('dmg', "Math.abs((h0 - loco.hp) - 100 * TRAIN_DMG.armor.locomotive) < 0.01 && Math.abs((h1 - res.hp) - 100) < 0.01", 'damage is scaled by the car armour')}
     // cargo + passengers aboard, then wreck the cargo / troop / ammo cars
     res.res.scrap = 400; res.res.fuel = 100; g.resBump();
-    ammo.inventory = { rifle: 50 };
+    ammo.sup = 2500;   // V15: universal supply
     const rifle = g.createUnit('rifleman', 0, 0); g.removeEntityQuiet(rifle);
     unit.passengers.push(rifle); rifle._removed = true; g.recalcPopulation();
     const drops0 = g.entities.filter(e => e.category === 'resdrop').length;
@@ -414,20 +414,18 @@ await run('6. Supply Chinook: Track Layer mode', `
     h.fuel = h.fuelMax; h.landed = true; h.isAir = false; h.altitude = 0; h.flightTransition = 0; sync();
     select(h);
     ${C('btn', "btn('Z') && /TRACK MODE/.test(btn('Z').textContent)", 'a Supply Chinook offers TRACK MODE [Z]')}
-    const inv0 = JSON.stringify(h.inventory);
-    const hasCargo = Object.values(h.inventory || {}).some(v => v > 0.5);
-    if (!hasCargo) h.inventory = { rifle: 50 };
-    const invA = JSON.stringify(h.inventory);
+    if (!(h.sup > 0.5)) h.sup = 2500;   // V15: the cargo is one universal supply pool
+    const invA = h.sup;
     g.heliToggleRailMode([h]);
     // V14 (cargo warning): cargo aboard asks first instead of refusing
     out.cw = document.getElementById('confirm-body').textContent;
-    ${C('cargo', "g.confirmOpen && h.railMode !== 'track' && JSON.stringify(h.inventory) === invA && !h.rails && /DESTROY/.test(out.cw) && /RIFLE ROUNDS/.test(out.cw)", 'cargo aboard opens a warning listing what would be destroyed (nothing converted yet)')}
+    ${C('cargo', "g.confirmOpen && h.railMode !== 'track' && h.sup === invA && !h.rails && /DESTROY/.test(out.cw) && /SUPPLY/.test(out.cw)", 'cargo aboard opens a warning listing what would be destroyed (nothing converted yet)')}
     g.cancelConfirmDialog();
-    ${C('cargoCancel', "!g.confirmOpen && h.railMode !== 'track' && JSON.stringify(h.inventory) === invA", 'CANCEL keeps the cargo and the supply mode (the player can unload it)')}
+    ${C('cargoCancel', "!g.confirmOpen && h.railMode !== 'track' && h.sup === invA", 'CANCEL keeps the cargo and the supply mode (the player can unload it)')}
     const paxU = g.createUnit('rifleman', 0, 0); g.removeEntityQuiet(paxU); paxU._removed = true; h.passengers.push(paxU); g.recalcPopulation();
     g.heliToggleRailMode([h]);
     g.pressConfirmButton(g.confirmOpen.token, 0);
-    ${C('cargoGone', "h.railMode === 'track' && Object.values(h.inventory).every(v => v === 0) && g.entities.includes(paxU) && !h.passengers.length", 'DESTROY CARGO & CONTINUE: cargo destroyed (never converted), passengers step off, Track mode on')}
+    ${C('cargoGone', "h.railMode === 'track' && h.sup === 0 && (h.supRes || 0) === 0 && g.entities.includes(paxU) && !h.passengers.length", 'DESTROY CARGO & CONTINUE: cargo destroyed (never converted), passengers step off, Track mode on')}
     g.heliToggleRailMode([h]);   // back to supply mode (rails bought just now are refunded) for the checks below
     h.rails = 0;
     h.landed = false; h.isAir = true;
@@ -594,18 +592,18 @@ await run('10. Cargo warning instead of refusal (train dismantle, supply truck)'
     ${C('t', "!!tr", 'a standing train with cargo and a passenger')}
     const cars = g.railCars(tr);
     const rc = cars.find(c => c.type === 'car_res'), uc = cars.find(c => c.type === 'car_unit'), ac = cars.find(c => c.type === 'car_ammo');
-    rc.res.scrap = 300; rc.res.fuel = 50; if (!ac.inventory) ac.inventory = {}; ac.inventory.rifle = 400; g.resBump();
+    rc.res.scrap = 300; rc.res.fuel = 50; ac.sup = 400; g.resBump();
     const rf = g.createUnit('rifleman', 0, 0); g.removeEntityQuiet(rf); rf._removed = true; uc.passengers.push(rf); g.recalcPopulation();
     const tot0 = g.scrap;
     g.cheats.instantBuild = false;
     g.railDismantleTrain(tr);
     out.txt = document.getElementById('confirm-body').textContent;
-    ${C('asked', "g.confirmOpen && g.trains.includes(tr) && /300 SCRAP/.test(out.txt) && /50 OIL/.test(out.txt) && /RIFLE ROUNDS/.test(out.txt) && /DESTROY/.test(out.txt)", 'DISMANTLE with cargo aboard warns and lists exactly what would be destroyed')}
+    ${C('asked', "g.confirmOpen && g.trains.includes(tr) && /300 SCRAP/.test(out.txt) && /50 OIL/.test(out.txt) && /400 SUPPLY/.test(out.txt) && /DESTROY/.test(out.txt)", 'DISMANTLE with cargo aboard warns and lists exactly what would be destroyed')}
     g.cancelActiveAction();
-    ${C('kept', "!g.confirmOpen && g.trains.includes(tr) && rc.res.scrap === 300 && ac.inventory.rifle === 400 && uc.passengers.length === 1", 'Q / CANCEL keeps the train, its cargo and its passenger')}
+    ${C('kept', "!g.confirmOpen && g.trains.includes(tr) && rc.res.scrap === 300 && ac.sup === 400 && uc.passengers.length === 1", 'Q / CANCEL keeps the train, its cargo and its passenger')}
     g.railDismantleTrain(tr); g.pressConfirmButton(g.confirmOpen.token, 0);
-    out.gone = [g.trains.includes(tr), rc.res.scrap, ac.inventory.rifle, g.entities.includes(rf), tot0 - g.scrap, cars.map(c => c.category)];
-    ${C('gone', "!g.trains.includes(tr) && rc.res.scrap === 0 && ac.inventory.rifle === 0 && cars.every(c => c.category === 'building' && c.dismantle)", 'DESTROY CARGO & CONTINUE: cargo destroyed, cars marked for the engineers')}
+    out.gone = [g.trains.includes(tr), rc.res.scrap, ac.sup, g.entities.includes(rf), tot0 - g.scrap, cars.map(c => c.category)];
+    ${C('gone', "!g.trains.includes(tr) && rc.res.scrap === 0 && ac.sup === 0 && cars.every(c => c.category === 'building' && c.dismantle)", 'DESTROY CARGO & CONTINUE: cargo destroyed, cars marked for the engineers')}
     ${C('total', "Math.abs(out.gone[4] - 300) < 1", 'the destroyed Scrap leaves the totals (nothing refunded or moved)')}
     ${C('pax', "g.entities.includes(rf) && !uc.passengers.length", 'the passenger stepped off (people are never destroyed)')}
     const tr2 = train(['locomotive', 'car_res', 'locomotive'], s.c0 + 1, s.r - 2) || null;
@@ -613,11 +611,11 @@ await run('10. Cargo warning instead of refusal (train dismantle, supply truck)'
     // supply truck back to Supply mode with Scrap / Oil aboard
     const sv = g.createVehicle('supplytruck', hq.x + 60, hq.y + 120); sync();
     g.toggleCargoMode([sv]); sv.res.scrap = 120; sv.res.fuel = 30; g.resBump();
-    const inv0 = JSON.stringify(sv.inventory), s0 = g.scrap;
+    const inv0 = sv.sup, s0 = g.scrap;
     g.toggleCargoMode([sv]);
     ${C('truckAsk', "g.confirmOpen && sv.cargoMode === 'resource' && /120 SCRAP/.test(document.getElementById('confirm-body').textContent)", 'Resource → Supply mode with resources aboard warns first')}
     g.pressConfirmButton(g.confirmOpen.token, 0);
-    ${C('truckGone', "sv.cargoMode === 'supply' && sv.res.scrap === 0 && sv.res.fuel === 0 && Math.abs(s0 - g.scrap - 120) < 1 && JSON.stringify(sv.inventory) === inv0", 'confirmed: the Scrap / Oil is destroyed, the sealed supplies are untouched, Supply mode on')}
+    ${C('truckGone', "sv.cargoMode === 'supply' && sv.res.scrap === 0 && sv.res.fuel === 0 && Math.abs(s0 - g.scrap - 120) < 1 && sv.sup === inv0", 'confirmed: the Scrap / Oil is destroyed, the sealed supplies are untouched, Supply mode on')}
 `);
 //@@SECTIONS@@
 

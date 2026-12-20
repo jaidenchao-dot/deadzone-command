@@ -35,7 +35,7 @@ const BOMBER_ALT = {
     exposure: { from: 3500, span: 1500, max: 0.3 }   // own-blast exposure: 0 at >= 3,500 m, 30% of the blast at 2,000 m
 };
 const BOMBER_FACTORY_LOAD = 12;          // a newly built Bomber leaves the factory with the old 12-bomb load
-const BOMB_PAYLOAD_ORDER = ['standard', 'napalm', 'carpet', 'atomic'];
+const BOMB_PAYLOAD_ORDER = ['standard', 'napalm', 'carpet', 'mines', 'atomic'];   // V15: + Mine Layer
 // cost per bomb (Scrap / Fuel), handling time per bomb (s) at the Airbase, release pattern & effects
 const BOMB_PAYLOADS = {
     standard: { key: 'standard', name: 'Default Bombs', short: 'GP BOMBS', icon: 'pl_standard', sprite: 'bomb_body',
@@ -53,9 +53,19 @@ const BOMB_PAYLOADS = {
     carpet: { key: 'carpet', name: 'Carpet Bombs', short: 'CARPET', icon: 'pl_carpet', sprite: 'bomb_carpet',
         cap: 140, perAttack: 20, spacing: 0.07, interval: 3, dmgMult: 0.5, splash: 60, speed: 260, fx: 'carpet', ff: 'carpet',
         autoDefault: false, altReq: 16000, scrap: 16, fuel: 8, loadPer: 0.2, unloadPer: 0.08, rect: { len: 420, wid: 150 },
+        runName: 'CARPET RUN', rectName: 'CARPET BOMBING', unit: 'BOMBS', jitter: [26, 16], color: '#ffa657',
         pattern: '7 attacks of 20 bombs spread over a rectangle (hold R to rotate it)',
         effect: '50% of a Default Bomb per bomb, 60 px blasts — wide-area saturation.',
         limits: 'Only at 16,000 m. Friendly fire. Auto Drop OFF by default.' },
+    // V15: Mine Layer — 20 anti-personnel mines per attack scattered over a rotatable rectangle (same aimed run as the
+    // carpet strip, but at any altitude). They land, arm after MINES.arm s and explode under the infected (bomber-mines.js).
+    mines: { key: 'mines', name: 'Mine Layer', short: 'MINES', icon: 'pl_mines', sprite: 'bomb_mine',
+        cap: 100, perAttack: 20, spacing: 0.08, interval: 3, dmgMult: 0, splash: 0, speed: 210, fx: null, ff: null,
+        autoDefault: false, scrap: 14, fuel: 4, loadPer: 0.25, unloadPer: 0.1, rect: { len: 320, wid: 160 },
+        runName: 'MINE RUN', rectName: 'MINE LAYING', unit: 'MINES', jitter: [18, 12], color: '#7ee787',
+        pattern: '5 attacks of 20 mines scattered over a rectangle (hold R to rotate it)',
+        effect: 'Each mine lands, arms after 2 s and explodes when one of the infected steps on it (160 damage, 46 px). Mines stay until triggered.',
+        limits: 'Triggered only by the infected; the blast never hurts your own units. Auto Drop OFF by default. No mines on water.' },
     atomic: { key: 'atomic', name: 'Atomic Bomb', short: 'ATOMIC', icon: 'pl_atomic', sprite: 'bomb_atomic',
         cap: 1, perAttack: 1, spacing: 0, interval: 5, dmgMult: 1, splash: 5 * CITY_BLOCK_PX, speed: 150, fx: 'atomic', ff: 'atomic',
         autoDefault: false, confirm: true, scrap: 6000, fuel: 3000, loadPer: 90, unloadPer: 45,
@@ -197,13 +207,13 @@ defineGameMethods({
                 const k = i - (n - 1) / 2;
                 pts.push({ x: tx + ca * k * 34 + (Math.random() - 0.5) * 10, y: ty + sa * k * 34 + (Math.random() - 0.5) * 10 });
             }
-        } else if (P.key === 'carpet') {
-            // 4 rows along the run x 5 columns across it, modest dispersion, released in flight order
-            const L = P.rect.len, W = P.rect.wid;
+        } else if (P.rect) {
+            // 4 rows along the run x 5 columns across it, modest dispersion, released in flight order (V15: carpet & mines)
+            const L = P.rect.len, W = P.rect.wid, J = P.jitter || [26, 16];
             for (let i = 0; i < n; i++) {
                 const row = Math.floor(i / 5), col = i % 5;
-                const al = -L / 2 + L * (row + 0.5) / 4 + (Math.random() - 0.5) * 26;
-                const ac = -W / 2 + W * (col + 0.5) / 5 + (Math.random() - 0.5) * 16;
+                const al = -L / 2 + L * (row + 0.5) / 4 + (Math.random() - 0.5) * J[0];
+                const ac = -W / 2 + W * (col + 0.5) / 5 + (Math.random() - 0.5) * J[1];
                 pts.push({ x: tx + ca * al - sa * ac, y: ty + sa * al + ca * ac, al });
             }
         } else {
@@ -257,7 +267,7 @@ defineGameMethods({
         const splash = P.splash || b.splash || 80;
         // the Bomber itself is the shooter (sounds, hive alert, faction); the payload's damage / blast replace its own
         this.fireProjectile(b, x, y, 'bomb', {
-            origin: { x: b.x, y: b.y }, targetId: null, speed: P.speed, quiet: P.key === 'carpet' && idx % 4 !== 0,
+            origin: { x: b.x, y: b.y }, targetId: null, speed: P.speed, quiet: !!P.rect && idx % 4 !== 0,
             extra: { damage: dmg, splash, payload: P.key, fxKind: P.fx, ffw: P.ff, bomberId: b.id }
         });
         b._bombWarned = false;
@@ -273,6 +283,7 @@ defineGameMethods({
             this.detonateAtomic(p.x, p.y, p.splash, p.bomberId);
             return true;
         }
+        if (p.payload === 'mines') { this.plantMine(p.x, p.y); return true; }   // V15: a mine lands and arms (bomber-mines.js)
         // the releasing Bomber's exposure to its own blast (altitude dependent; never above 3,500 m)
         if (b && this.bomberAirborne(b)) {
             const d = Math.hypot(b.x - p.x, b.y - p.y);
@@ -332,7 +343,7 @@ defineGameMethods({
     // DROP BOMB: one complete attack right below the aircraft (a carpet attack needs its rectangle → targeting)
     commandDropBomb(bombers, confirmed = false) {
         if (!bombers.length) return;
-        if (bombers.some(b => this.bomberPayload(b).key === 'carpet')) { this.startBomberTargeting(bombers.filter(b => this.bomberPayload(b).key === 'carpet')); return; }
+        if (bombers.some(b => this.bomberPayload(b).rect)) { this.startBomberTargeting(bombers.filter(b => this.bomberPayload(b).rect)); return; }   // V15: carpet & mines
         if (!confirmed && bombers.some(b => this.bomberPayload(b).confirm)) {
             const ids = bombers.map(b => b.id);
             this.showAtomicConfirm(bombers, () => this.commandDropBomb(ids.map(id => this.getEntityById(id)).filter(Boolean), true));
@@ -353,19 +364,22 @@ defineGameMethods({
     // TARGET LOCATION: point targeting (carpet: the rotatable rectangle)
     startBomberTargeting(bombers) {
         if (!bombers.length) return;
-        const carpet = bombers.some(b => this.bomberPayload(b).key === 'carpet');
+        // V15: every rectangle payload (carpet, mines) uses the rotatable rectangle; one payload type per rectangle
+        const rb = bombers.find(b => this.bomberPayload(b).rect);
+        const RP = rb ? this.bomberPayload(rb) : null;
+        const carpet = !!RP;
         const mode = carpet ? 'bomb_carpet' : 'bomb_loc';
         if (this.targetingMode === mode) { this.targetingMode = null; this._bombUnitIds = null; this._carpetAngle = null; this.updateCommandGrid(); return; }
-        const list = carpet ? bombers.filter(b => this.bomberPayload(b).key === 'carpet') : bombers;
-        if (carpet) {
-            const low = list.filter(b => b.altM < BOMB_PAYLOADS.carpet.altReq - 0.5);
-            if (low.length === list.length) { sfx.playRadioAck('alert'); this.showRadio(`✈ CARPET BOMBING ONLY AT ${this.fmtAlt(BOMB_PAYLOADS.carpet.altReq)} — RAISE ALTITUDE [${BOMBER_CMD.up}] FIRST (NOW ${this.fmtAlt(list[0].altM)}).`); return; }
+        const list = carpet ? bombers.filter(b => this.bomberPayload(b).key === RP.key) : bombers;
+        if (carpet && RP.altReq) {
+            const low = list.filter(b => b.altM < RP.altReq - 0.5);
+            if (low.length === list.length) { sfx.playRadioAck('alert'); this.showRadio(`✈ ${RP.rectName} ONLY AT ${this.fmtAlt(RP.altReq)} — RAISE ALTITUDE [${BOMBER_CMD.up}] FIRST (NOW ${this.fmtAlt(list[0].altM)}).`); return; }
         }
         this.targetingMode = mode;
         this._bombUnitIds = list.map(b => b.id);
         this._carpetAngle = null;
         sfx.playRadioAck('select');
-        this.showRadio(carpet ? '▭ CARPET BOMBING: PLACE THE TARGET RECTANGLE · HOLD R + MOUSE TO ROTATE · CLICK TO CONFIRM · Q TO CANCEL.'
+        this.showRadio(carpet ? `▭ ${RP.rectName}: PLACE THE TARGET RECTANGLE · HOLD R + MOUSE TO ROTATE · CLICK TO CONFIRM · Q TO CANCEL.`
             : '🎯 TARGET LOCATION: CLICK THE POINT TO BOMB · Q TO CANCEL.');
         this.updateCommandGrid();
     },
@@ -392,9 +406,10 @@ defineGameMethods({
             return false;
         }
         const n = this.issueOrders(bombers, b => ({ kind: 'bombloc', x: wx, y: wy, ang, payload: this.bomberPayload(b).key, confirmed: true }), queue);
-        this.pings.push({ x: wx, y: wy, color: carpet ? '#ffa657' : '#ff7b72', life: 0.8, maxLife: 0.8 });
+        const RP = this.bomberPayload(bombers[0]);   // V15: carpet or mines
+        this.pings.push({ x: wx, y: wy, color: carpet ? (RP.color || '#ffa657') : '#ff7b72', life: 0.8, maxLife: 0.8 });
         sfx.playRadioAck(n ? 'confirm' : 'alert');
-        this.showRadio(n ? `🎯 ${n} BOMBER(S) ${queue ? 'QUEUED A' : 'ON A'} ${carpet ? 'CARPET BOMBING RUN' : 'BOMBING RUN'} TO ${this.formatGrid(wx, wy)}.` : '🎯 NO BOMBER COULD TAKE THE MISSION.');
+        this.showRadio(n ? `🎯 ${n} BOMBER(S) ${queue ? 'QUEUED A' : 'ON A'} ${carpet ? (RP.rect ? RP.runName : 'CARPET BOMBING RUN') : 'BOMBING RUN'} TO ${this.formatGrid(wx, wy)}.` : '🎯 NO BOMBER COULD TAKE THE MISSION.');
         this.targetingMode = null; this._bombUnitIds = null; this._carpetAngle = null;
         if (this.rot) this.rot.held = false;
         this.updateCommandGrid();
@@ -446,7 +461,7 @@ defineGameMethods({
         r.t += dt;
         const P = BOMB_PAYLOADS[r.payload];
         if (r.payload !== b.payload) { this.endBomberRun(b, `${b.name.toUpperCase()}: PAYLOAD CHANGED — MISSION CANCELLED.`); return; }
-        if (P.key === 'carpet') { this.updateCarpetRun(b, r, P, prof, dt); return; }
+        if (P.rect) { this.updateCarpetRun(b, r, P, prof, dt); return; }   // V15: carpet & mines fly the same aimed run
         const d = Math.hypot(r.x - b.x, r.y - b.y);
         if (r.phase === 'hold') {
             // circling the target until the release interval allows another attack
@@ -478,15 +493,16 @@ defineGameMethods({
         // back out to the lead-in point and come round again — never a release below 16,000 m.
         const leadD = half + Math.max(420, this.planeOrbitRadius(b, prof) * 2.4);
         const lx = r.x - ca * leadD, ly = r.y - sa * leadD;
-        const lowAlt = b.altM < P.altReq - 0.5;
-        if (lowAlt && b.altTgt < P.altReq) { this.endBomberRun(b, `▭ ${b.name.toUpperCase()}: CARPET RUN ABORTED — ALTITUDE BELOW ${this.fmtAlt(P.altReq)}.`); return; }
+        const lowAlt = !!P.altReq && b.altM < P.altReq - 0.5;   // V15: the Mine Layer has no altitude requirement
+        const RN = P.runName || 'CARPET RUN';
+        if (lowAlt && b.altTgt < P.altReq) { this.endBomberRun(b, `▭ ${b.name.toUpperCase()}: ${RN} ABORTED — ALTITUDE BELOW ${this.fmtAlt(P.altReq)}.`); return; }
         const ready = !lowAlt && !b.volley && !(b.cooldown > 0);
         if (r.phase === 'approach' || r.phase === 'climb') {
             r.phase = lowAlt ? 'climb' : 'approach';
             this.steerPlane(b, prof, lx, ly, dt, 'direct');
             // passing the lead-in point while already pointing roughly at the target: turn in
             if (Math.hypot(lx - b.x, ly - b.y) < 170 && this.angleDiff(b.angle, ang) < 1.3) r.phase = 'line';
-            if (r.t > 300) this.endBomberRun(b, `▭ ${b.name.toUpperCase()}: CARPET RUN ABORTED — COULD NOT LINE UP.`);
+            if (r.t > 300) this.endBomberRun(b, `▭ ${b.name.toUpperCase()}: ${RN} ABORTED — COULD NOT LINE UP.`);
             return;
         }
         if (r.phase === 'line') {
@@ -496,7 +512,7 @@ defineGameMethods({
             if (this.angleDiff(b.angle, ang) < 0.3 && s0 < -half + 40) { r.phase = 'run'; r.pts = null; }
             else {
                 if (s0 > -half + 40) r.phase = 'approach';   // overshot without lining up: go round again
-                if (r.t > 300) this.endBomberRun(b, `▭ ${b.name.toUpperCase()}: CARPET RUN ABORTED — COULD NOT LINE UP.`);
+                if (r.t > 300) this.endBomberRun(b, `▭ ${b.name.toUpperCase()}: ${RN} ABORTED — COULD NOT LINE UP.`);
                 return;
             }
         }
@@ -505,13 +521,13 @@ defineGameMethods({
         this.steerPlane(b, prof, ex, ey, dt, 'direct');
         if (!r.pts) {
             const block = this.bomberReleaseBlock(b, { ignoreTiming: true });
-            if (block) { this.endBomberRun(b, `▭ ${b.name.toUpperCase()}: CARPET RUN ABORTED — ${block}.`); return; }
+            if (block) { this.endBomberRun(b, `▭ ${b.name.toUpperCase()}: ${RN} ABORTED — ${block}.`); return; }
             const n = Math.min(P.perAttack, this.bomberAmmo(b));
             r.pts = this.bomberAttackPoints(b, P, r.x, r.y, ang, n);
             r.pts.sort((p1, p2) => p1.al - p2.al);
             r.rel = 0;
         }
-        if (b.altM < P.altReq - 0.5) { this.endBomberRun(b, `▭ ${b.name.toUpperCase()}: CARPET RUN STOPPED — DESCENDED BELOW ${this.fmtAlt(P.altReq)} (${r.pts.length - r.rel} BOMBS KEPT).`); return; }
+        if (P.altReq && b.altM < P.altReq - 0.5) { this.endBomberRun(b, `▭ ${b.name.toUpperCase()}: ${RN} STOPPED — DESCENDED BELOW ${this.fmtAlt(P.altReq)} (${r.pts.length - r.rel} ${P.unit || 'BOMBS'} KEPT).`); return; }
         const s = (b.x - r.x) * ca + (b.y - r.y) * sa;   // the aircraft's position along the axis
         while (r.rel < r.pts.length && (s >= r.pts[r.rel].al - 30 || s > half + 20)) {
             if (!this.bomberSpendBomb(b)) { this.onOutOfBombs(b); r.rel = r.pts.length; break; }
@@ -521,7 +537,7 @@ defineGameMethods({
         }
         if (r.rel >= r.pts.length) {
             b.cooldown = Math.max(b.cooldown || 0, P.interval);
-            this.endBomberRun(b, `▭ ${b.name.toUpperCase()}: CARPET ATTACK COMPLETE — ${Math.floor(this.bomberAmmo(b) / P.perAttack)} ATTACK(S) LEFT.`);
+            this.endBomberRun(b, `▭ ${b.name.toUpperCase()}: ${P.key === 'mines' ? 'MINEFIELD LAID' : 'CARPET ATTACK COMPLETE'} — ${Math.floor(this.bomberAmmo(b) / P.perAttack)} ATTACK(S) LEFT.`);
         }
     },
 
@@ -578,8 +594,8 @@ defineGameMethods({
         if (!ab || !b || !ab.storedPlanes.includes(b) || this.payloadJobBusy(b) || ab.underConstruction) return false;
         let plan = this.payloadLoadPlan(ab, b, storedOnly);
         if (plan.room <= 0) { this.showRadio(`🛠 ${b.name.toUpperCase()}: ${plan.P.short} ALREADY AT CAPACITY.`); return false; }
-        // carpet bombs are racked in sticks of 20 (one attack)
-        if (plan.P.key === 'carpet') {
+        // carpet bombs / mines are racked in sticks of 20 (one attack)
+        if (plan.P.rect) {
             const want = Math.floor(plan.room / plan.P.perAttack) * plan.P.perAttack || plan.room;
             const fromStore = Math.min(want, plan.fromStore), buy = storedOnly ? 0 : want - fromStore;
             plan = Object.assign(plan, { fromStore, buy, scrap: buy * plan.P.scrap, fuel: buy * plan.P.fuel, afford: this.canAffordAt(ab, buy * plan.P.scrap, buy * plan.P.fuel) });
@@ -786,15 +802,15 @@ defineGameMethods({
             action: () => this.toggleBomberAutoDrop(bombers) });
         const blocks = bombers.map(b => this.bomberReleaseBlock(b, { ignoreTiming: true }));
         const dropOk = blocks.some(x => !x);
-        place(18, { icon: 'drop_bomb', label: P0.key === 'carpet' && same ? 'CARPET RUN' : 'DROP BOMB', hotkey: BOMBER_CMD.drop,
+        place(18, { icon: 'drop_bomb', label: P0.rect && same ? P0.runName : 'DROP BOMB', hotkey: BOMBER_CMD.drop,
             title: same ? `Drop ${P0.name}` : 'Drop Bomb', cooldown: b0.cooldown > 0 && P0.interval ? Math.min(1, b0.cooldown / P0.interval) : 0,
             cost: dropOk ? `${P0.pattern}` : `Unavailable: ${blocks[0]}`,
-            desc: P0.key === 'carpet' ? 'Carpet bombing is aimed: pick the strip (hold R to rotate) and the Bomber flies a run along it, releasing 20 bombs.' : (P0.confirm ? 'Release the Atomic Bomb ahead of the Bomber — asks "Confirm Atomic Strike?" first.' : 'Release one attack straight ahead of the Bomber now.'),
+            desc: P0.key === 'mines' ? 'Mine laying is aimed: pick the rectangle (hold R to rotate) and the Bomber flies a run along it, scattering 20 mines.' : P0.rect ? 'Carpet bombing is aimed: pick the strip (hold R to rotate) and the Bomber flies a run along it, releasing 20 bombs.' : (P0.confirm ? 'Release the Atomic Bomb ahead of the Bomber — asks "Confirm Atomic Strike?" first.' : 'Release one attack straight ahead of the Bomber now.'),
             disabled: !dropOk, action: () => this.commandDropBomb(bombers) });
-        place(19, { icon: 'target_loc', label: 'TARGET LOC', hotkey: BOMBER_CMD.target, title: P0.key === 'carpet' && same ? 'Target Location (carpet strip)' : 'Target Location',
+        place(19, { icon: 'target_loc', label: 'TARGET LOC', hotkey: BOMBER_CMD.target, title: P0.rect && same ? `Target Location (${P0.key === 'mines' ? 'minefield' : 'carpet strip'})` : 'Target Location',
             active: this.targetingMode === 'bomb_loc' || this.targetingMode === 'bomb_carpet',
-            cost: 'Click the map · Shift queues · Q cancels' + (P0.key === 'carpet' ? ' · hold R rotates' : ''),
-            desc: 'Mark a point; the Bomber flies there and releases one attack on it (carpet: the whole strip). Atomic targets ask for confirmation. A manual mission overrides Auto Drop; STOP aborts it.',
+            cost: 'Click the map · Shift queues · Q cancels' + (P0.rect ? ' · hold R rotates' : ''),
+            desc: 'Mark a point; the Bomber flies there and releases one attack on it (carpet / mines: the whole rectangle). Atomic targets ask for confirmation. A manual mission overrides Auto Drop; STOP aborts it.',
             disabled: !dropOk, action: () => this.startBomberTargeting(bombers) });
     },
 
@@ -806,7 +822,7 @@ defineGameMethods({
             place(20 + i, { icon: 'payload', label: `PAYLOAD ${i + 1}`, hotkey: i === 0 ? BOMBER_CMD.payload : null,
                 title: `Manage Bomber Payload — ${a.name} (runway bay ${i + 1})`,
                 cost: `${P.name}: ${Math.floor(a.ammo.bombs)}/${P.cap}${j ? ` · ${j.kind === 'load' ? 'LOADING' : 'UNLOADING'}` : ''}`,
-                desc: 'Choose the payload (Default / Napalm / Carpet / Atomic), load bombs from this Airbase storage or buy them. Only possible while the Bomber is parked here.',
+                desc: 'Choose the payload (Default / Napalm / Carpet / Mine Layer / Atomic), load bombs from this Airbase storage or buy them. Only possible while the Bomber is parked here.',
                 disabled: !!ab.underConstruction, action: () => this.openPayloadManager(ab.id, a.id) });
         });
     },
@@ -816,13 +832,13 @@ defineGameMethods({
         const P = this.bomberPayload(b), parts = [];
         const n = this.bomberAmmo(b);
         const ammoTxt = n === Infinity ? '∞' : `${n}/${P.cap}`;
-        parts.push(`<span style="color:${n <= 0 ? '#f85149' : '#ffd166'}">💣 ${P.short} ${ammoTxt}${P.key === 'carpet' && n !== Infinity ? ` (${Math.floor(n / P.perAttack)} ATTACKS)` : ''}</span>`);
+        parts.push(`<span style="color:${n <= 0 ? '#f85149' : '#ffd166'}">💣 ${P.short} ${ammoTxt}${P.rect && n !== Infinity ? ` (${Math.floor(n / P.perAttack)} ATTACKS)` : ''}</span>`);
         const climbing = Math.abs((b.altTgt || 0) - (b.altM || 0)) > 1;
         parts.push(`<span style="color:#a5d6ff">⇧ ALT ${this.fmtAlt(b.altM)}${climbing ? ` → ${this.fmtAlt(b.altTgt)}` : ''}</span>`);
         parts.push(`<span class="cmp" style="color:${b.autoDrop ? '#ffa657' : '#8b949e'}">AUTO DROP ${b.autoDrop ? 'ON' : 'OFF'}</span>`);
         if (P.altReq && b.altM < P.altReq - 0.5) parts.push(`<span style="color:#ff7b72">⚠ ${P.short} NEEDS ${this.fmtAlt(P.altReq)}</span>`);
         if (P.confirm && b.altM < BOMBER_ALT.atomicSafe) parts.push(`<span style="color:#ff7b72">☢ BELOW SAFE ATOMIC ALTITUDE (${this.fmtAlt(BOMBER_ALT.atomicSafe)})</span>`);
-        if (b.state === 'bombrun' && b.bombRun) parts.push(`<span style="color:#ff7b72">🎯 ${b.bombRun.payload === 'carpet' ? (b.bombRun.phase === 'run' ? 'CARPET RUN — RELEASING' : (b.bombRun.phase === 'climb' ? 'CARPET RUN — HOLDING FOR ALTITUDE' : 'CARPET RUN — LINING UP')) : 'BOMBING RUN'} ${this.formatGrid(b.bombRun.x, b.bombRun.y)}</span>`);
+        if (b.state === 'bombrun' && b.bombRun) parts.push(`<span style="color:#ff7b72">🎯 ${BOMB_PAYLOADS[b.bombRun.payload] && BOMB_PAYLOADS[b.bombRun.payload].rect ? (BOMB_PAYLOADS[b.bombRun.payload].runName + (b.bombRun.phase === 'run' ? ' — RELEASING' : (b.bombRun.phase === 'climb' ? ' — HOLDING FOR ALTITUDE' : ' — LINING UP'))) : 'BOMBING RUN'} ${this.formatGrid(b.bombRun.x, b.bombRun.y)}</span>`);
         const vis = Math.round(this.entityVision(b));
         parts.push(`<span class="xd" style="color:#a5d6ff">👁 GROUND VISION ${vis} PX (${Math.round(vis / Math.max(1, b.vision) * 100)}% OF ${b.vision} AT ${this.fmtAlt(BOMBER_ALT.visionRef)})${vis <= BOMBER_ALT.minVision ? ' — ABOUT ONE TILE AT MAXIMUM ALTITUDE' : ''}</span>`);
         parts.push(`<span class="xd" style="color:${this.bomberHiddenFromZombies(b) ? '#7ee787' : '#ffa657'}">${this.bomberHiddenFromZombies(b) ? '🛡 ABOVE 6,000m — THE INFECTED CANNOT DETECT IT' : '⚠ AT OR BELOW 6,000m — ACID SPITTERS CAN DETECT IT'}</span>`);

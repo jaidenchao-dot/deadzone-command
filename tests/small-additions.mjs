@@ -88,26 +88,26 @@ await run('Airbase & Medic Tent: from the HQ menu to the engineer build menu', `
     o['the HQ keeps ENGINEER / REFILL SUPPLY / DEPLOY ITEM'] = !!btnByLabel(/ENGINEER/) && !!btnByLabel(/REFILL SUPPLY/) && !!btnByLabel(/DEPLOY ITEM|NO ITEMS/);
     const e = g.entities.find(u => u.type === 'engineer' && u.faction === 'player');
     select(e);
-    const ab = btnByLabel(/^\\s*7?\\s*AIRBASE/) || btnByLabel(/AIRBASE/), mt = btnByLabel(/MEDIC TENT/), rp = btnByLabel(/^.*REPAIR$/);
-    o['engineer menu: AIRBASE [7]'] = !!ab && ab.dataset.hotkey === '7';
-    o['engineer menu: MEDIC TENT [8]'] = !!mt && mt.dataset.hotkey === '8';
+    const ab = btnByLabel(/AIRBASE/), mt = btnByLabel(/MEDIC TENT/), rp = btnByLabel(/^.*REPAIR$/);
+    o['engineer menu: AIRBASE [0] (V15: 7 -> 0, keys 1–9 select squads)'] = !!ab && ab.dataset.hotkey === '0';
+    o['engineer menu: MEDIC TENT, key [ (V15: 8 -> [)'] = !!mt && mt.dataset.hotkey === '[';
     o['engineer menu: REPAIR [U]'] = !!rp && rp.dataset.hotkey === 'U';
     const hk = hotkeys();
     o['no duplicate hotkeys in the engineer menu'] = new Set(hk).size === hk.length;
     o['no engineer command uses W A S D Q'] = !hk.some(k => 'WASDQ'.includes(k));
     o['the other engineer commands are unchanged (PURSUE P, HOUSING C, RAILROADS E, STORAGE F)'] = btn('P') && /PURSUE/.test(btn('P').textContent) && btn('C') && /HOUSING/.test(btn('C').textContent) && btn('E') && /RAILROADS/.test(btn('E').textContent) && btn('F') && /STORAGE/.test(btn('F').textContent);
-    // hotkey 7 enters Airbase placement, 8 the Medic Tent
-    key('7', 'Digit7');
-    o['key 7 starts Airbase placement'] = g.buildPlacementType === 'airbase';
-    key('8', 'Digit8');
-    o['key 8 starts Medic Tent placement'] = g.buildPlacementType === 'medictent';
+    // hotkey 0 enters Airbase placement, [ the Medic Tent (V15)
+    key('0', 'Digit0');
+    o['key 0 starts Airbase placement'] = g.buildPlacementType === 'airbase';
+    key('[', 'BracketLeft');
+    o['key [ starts Medic Tent placement'] = g.buildPlacementType === 'medictent';
     // place a Medic Tent: a blueprint the selected engineer goes to build
     const p = openSpot(-220, 200, 80);
     g.tryPlaceBuilding(p.x, p.y, false);
     const tent = g.entities.find(b => b.type === 'medictent' && b.faction === 'player');
     o['the Medic Tent blueprint is placed'] = !!tent && tent.underConstruction;
     o['the selected engineer is ordered to build it'] = e.state === 'build' && e.targetId === tent.id;
-    select(e); btn('7').click();
+    select(e); btn('0').click();
     const p2 = openSpot(300, -300, 150);
     g.tryPlaceBuilding(p2.x, p2.y, false);
     const air = g.entities.find(b => b.type === 'airbase' && b.faction === 'player');
@@ -118,7 +118,7 @@ await run('Airbase & Medic Tent: from the HQ menu to the engineer build menu', `
     o['a finished Airbase still works (aircraft production buttons)'] = !!btnByLabel(/BLACKHAWK|APACHE|CHINOOK|BOMBER|STRIKE JET/);
     select(tent);
     o['a finished Medic Tent still works (UPGRADE)'] = !!btnByLabel(/UPGRADE/);
-    o['the Guidebook mentions the new place'] = GUIDE_ARTICLES.some(a => JSON.stringify(a).includes('AIRBASE [7]') && JSON.stringify(a).includes('MEDIC TENT [8]'));
+    o['the Guidebook mentions the new place'] = GUIDE_ARTICLES.some(a => JSON.stringify(a).includes('AIRBASE [0]') && JSON.stringify(a).includes('MEDIC TENT (key [)'));
 `);
 
 await run('A-10 gun run lines up quickly (no long circling)', `

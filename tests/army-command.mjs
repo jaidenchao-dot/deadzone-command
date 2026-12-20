@@ -89,17 +89,17 @@ await run(1, 'Formation Editor: specific troops', `
 
 await run(2, 'research, unlocking and the building', `
     const eng = unit('engineer', 120, -120); sel(eng);
-    const b0 = btn('9');
+    const b0 = btn(']');
     o['ARMY COMMAND is in the engineer menu, locked before the research'] = !!b0 && /ARMY COMMAND/.test(b0.textContent) && b0.classList.contains('disabled');
     o['it cannot be placed before the research'] = g.canPlaceBuildingAt('armycmd', hq.x - 190, hq.y - 190) === false;
     o['Organized Army I needs the Armory'] = g.buyTech('army1') !== true && !g.upgrades.army1;
     g.createBuilding('armory', hq.x - 300, hq.y - 160, true); g.infiniteResources = true; sync();
     g.openTechTree(); o['the Technology Tree shows it'] = /Organized Army I/i.test(document.getElementById('tech-modal').textContent); g.closeTechTree(true);
     g.buyTech('army1'); o['researched in the Technology Tree'] = g.upgrades.army1 === true;
-    g.updateCommandGrid(); o['the building is unlocked'] = !btn('9').classList.contains('disabled');
+    g.updateCommandGrid(); o['the building is unlocked'] = !btn(']').classList.contains('disabled');
     const D = BUILDING_DEFS.armycmd; o['it is 3x3 with 96 px art, dish and icons'] = D.size === 3 && SpriteBank.bld_armycmd.width === 96 && !!SpriteBank.armycmd_dish && ['b_armycmd', 't_army1', 'army_cmd', 'army_restock', 'army_pause', 'army_deploy'].every(k => !!UI_ICON_DEFS[k]);
     o['the spot is valid now'] = g.canPlaceBuildingAt('armycmd', hq.x - 190, hq.y - 190) === true;
-    btn('9').click(); g.mouseWorld = { x: hq.x - 190, y: hq.y - 190 }; g.tryPlaceBuilding(hq.x - 190, hq.y - 190);
+    btn(']').click(); g.mouseWorld = { x: hq.x - 190, y: hq.y - 190 }; g.tryPlaceBuilding(hq.x - 190, hq.y - 190);
     g.buildPlacementType = null;
     const site = g.entities.find(e => e.type === 'armycmd');
     o['the engineer button places its blueprint'] = !!site && site.underConstruction === true;

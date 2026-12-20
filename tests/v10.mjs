@@ -90,7 +90,7 @@ await run('Combat: reloading, Auto Pursue, Strict Targeting, turrets', {}, `
     o['tank fires its 120mm only once the cannon is aligned (shells spent)'] = tank.ammo.tankshell < shells0 && tank.magSingle === true;
     o['Humvee uses the rotating roof gun too'] = g.hasTurret(g.entities.find(e => e.type === 'humvee'));
     o['Humvee health rebalanced (620)'] = VEHICLE_DEFS.humvee.hp === 620 && g.entities.find(e => e.type === 'humvee').maxHp === 620;
-    o['supply truck cargo reduced to 75% (750)'] = g.entities.find(e => e.type === 'supplytruck').cargoCapacity === 750;
+    o['supply truck cargo reduced to 75% (750; V15: 750 x 50 = 37,500 universal supply points)'] = g.entities.find(e => e.type === 'supplytruck').cargoCapacity === 750 * SUPPLY_PER_CARGO;
     return o;`);
 
 await run('Shift command queue', {}, `
@@ -200,7 +200,8 @@ await run('Supply: slots, progressive hand-over, fullness, cargo', {}, `
     g.entities.filter(e => e.faction === 'zombie' && Math.hypot(e.x - hq.x, e.y - hq.y) < 1200).forEach(z => g.removeEntityQuiet(z));
     const sv = g.entities.find(e => e.type === 'supplytruck');
     g.infiniteResources = false; g.scrap = 0; g.fuel = 0; g.entities.filter(e => e.type === 'collector').forEach(c => g.removeEntityQuiet(c));   // V11.3: the HQ restocks parked trucks automatically (paid) — this test needs a fixed stock
-    o['supply truck starts with 750 cargo and a full plan within capacity'] = sv.cargoCapacity === 750 && g.cargoWeight(sv) <= 750 + 1;
+    o['supply truck starts with 750 cargo (V15: 37,500 supply) and a full load within capacity'] = sv.cargoCapacity === 750 * SUPPLY_PER_CARGO && g.cargoWeight(sv) <= sv.cargoCapacity + 1;
+    const sup0 = sv.sup;
     const troops = []; for (let i = 0; i < 9; i++) { const t = g.createUnit('rifleman', sv.x + 60 + (i % 3) * 30, sv.y - 60 + Math.floor(i / 3) * 30); t.ammo.rifle = 0; t.mag = 0; t.food = 30; troops.push(t); }
     const veh = g.createVehicle('humvee', sv.x - 80, sv.y); veh.ammo.hmg = 0; veh.fuel = 10;
     const veh2 = g.createVehicle('humvee', sv.x - 80, sv.y + 60); veh2.ammo.hmg = 0;
@@ -214,15 +215,16 @@ await run('Supply: slots, progressive hand-over, fullness, cargo', {}, `
     o['hand-over is progressive (partial amounts mid-transfer)'] = partial > 0;
     let dup = false;
     for (let i = 0; i < 1200 && (sv.jobs.length || sv.pending.length); i++) { g.updateSimulation(0.05); troops.forEach(t => { if (t.ammo.rifle > t.ammoMax.rifle + 0.01 || t.food > 100.01) dup = true; }); }
-    o['queued recipients are served as slots free up'] = troops.every(t => t.ammo.rifle === t.ammoMax.rifle) && troops.every(t => t.food >= 75) && veh.fuel >= veh.fuelMax - 3 && veh.ammo.hmg === 375;
-    o['second vehicle receives exactly what the truck had left (375 .50 cal total, truck now empty of it)'] = veh.ammo.hmg + veh2.ammo.hmg === 375 && sv.inventory.hmg === 0;
+    o['queued recipients are served as slots free up'] = troops.every(t => t.ammo.rifle === t.ammoMax.rifle) && troops.every(t => t.food >= 75) && veh.fuel >= veh.fuelMax - 3 && veh.ammo.hmg === veh.ammoMax.hmg;
+    // V15: one universal pool — both Humvees are rearmed from it and every round is paid for (6 supply per .50 cal round)
+    o['both vehicles are rearmed from the universal supply pool, every round paid'] = veh.ammo.hmg === veh.ammoMax.hmg && veh2.ammo.hmg === veh2.ammoMax.hmg && sup0 - sv.sup >= (veh.ammoMax.hmg + veh2.ammoMax.hmg) * AMMO_DEFS.hmg.supply;
     o['nothing exceeds capacity (no duplication)'] = !dup && troops.every(t => t.food <= 100);
     o['reloading does not interfere with resupply accounting'] = troops.every(t => t.mag <= t.ammo.rifle);
-    o['truck stock reservations are released after jobs'] = Object.values(sv.reserved).every(v => v === 0);
+    o['truck stock reservations are released after jobs'] = sv.supRes === 0;
     const w1 = g.cargoWeight(sv);
-    o['truck inventory was actually debited'] = w1 < 750;
+    o['truck inventory was actually debited'] = w1 < sv.cargoCapacity;
     // fullness check: an empty truck must not report a needy unit as fully stocked
-    AMMO_ORDER.forEach(t => sv.inventory[t] = 0);
+    sv.sup = 0; sv.supRes = 0;   // V15: empty pool
     const needy = g.createUnit('rifleman', sv.x + 40, sv.y + 40); needy.ammo.rifle = 5; needy.mag = 5;
     const r = g.startSupplyJob(sv, needy, false, true);
     o['empty truck is reported as lacking, not the unit as fully supplied'] = r.job === null && r.why === 'lacking' && g.isFullySupplied(needy) === false;
@@ -343,12 +345,12 @@ await run('Aircraft, Food Delivery, Watchtower', {}, `
     // V11.3: the truck parks inside the HQ's automatic resupply radius (4 rifle ranges = 740 px); that restock is switched off
     // for this conservation check so the only food movement is the runner's (the automatic refill has its own checks in tests/v11-3.mjs)
     g.updateHqAutoResupply = () => {};
-    const sv = g.entities.find(e => e.type === 'supplytruck'); sv.x = hq.x + 300; sv.y = hq.y + 260; sv.inventory.food = 40;
+    const sv = g.entities.find(e => e.type === 'supplytruck'); sv.x = hq.x + 300; sv.y = hq.y + 260; sv.sup = 40 * AMMO_DEFS.food.supply;   // V15: 40 rations' worth of universal supply
     const hungry = []; for (let i = 0; i < 7; i++) { const t = g.createUnit('rifleman', hq.x + 500 + i * 22, hq.y + 220); t.food = 20; hungry.push(t); }
     sync();
     g.setDeliveryZone(fd, { x1: hq.x + 150, y1: hq.y + 150, x2: hq.x + 700, y2: hq.y + 350 }, true);
     o['delivery zone is stored on the unit'] = fd.zone && fd.zone.x2 - fd.zone.x1 >= 500;
-    const food0 = sv.inventory.food;
+    const food0 = sv.sup / AMMO_DEFS.food.supply;
     let maxSimul = 0, created = false;
     for (let i = 0; i < 2400 && hungry.some(t => t.food < 70); i++) {
         g.updateSimulation(0.05);
@@ -356,10 +358,10 @@ await run('Aircraft, Food Delivery, Watchtower', {}, `
         if (fd.foodCargo > FOOD_DELIVERY.carry) created = true;
     }
     const fedTotal = hungry.reduce((a, t) => a + (t.food - 20), 0) / RATION_FOOD;
-    o['runner collected rations from the supply truck'] = sv.inventory.food < food0;
+    o['runner collected rations from the supply truck'] = sv.sup / AMMO_DEFS.food.supply < food0;
     o['hungry troops inside the zone were fed'] = hungry.every(t => t.food >= 70);
     o['never more than 5 recipients at a time'] = maxSimul > 0 && maxSimul <= 5;
-    o['food is conserved: rations handed out equal rations taken (no duplication)'] = !created && Math.abs((food0 - sv.inventory.food) - fedTotal - (fd.foodCargo || 0)) < 1.01;
+    o['food is conserved: rations handed out equal rations taken (no duplication)'] = !created && Math.abs((food0 - sv.sup / AMMO_DEFS.food.supply) - fedTotal - (fd.foodCargo || 0)) < 1.01;
     // watchtower
     g.infiniteResources = true; g.applyInfiniteResources();
     const eng = g.entities.find(e => e.type === 'engineer');
@@ -382,14 +384,14 @@ await run('Menus, endgame & save compatibility', {}, `
     const raw = JSON.parse(localStorage.getItem(g.saveKey('slot1')));
     const data = JSON.parse(raw.data);
     for (const grp of data.entities) { delete grp.tpl.orders; delete grp.tpl.autoPursue; delete grp.tpl.strictTargetId; delete grp.tpl.mag; delete grp.tpl.magSize; delete grp.tpl.turretAngle; delete grp.tpl.occupants;
-        grp.items.forEach(it => { delete it.orders; delete it.autoPursue; delete it.strictTargetId; delete it.mag; delete it.magSize; delete it.turretAngle; delete it.occupants; if (it.type === 'supplytruck') { it.cargoCapacity = 1000; } if (it.type === 'humvee') { it.hp = 380; it.maxHp = 380; } }); }
+        grp.items.forEach(it => { delete it.orders; delete it.autoPursue; delete it.strictTargetId; delete it.mag; delete it.magSize; delete it.turretAngle; delete it.occupants; if (it.type === 'supplytruck') { it.cargoCapacity = 1000; delete it.sup; delete it.supRes; it.inventory = { rifle: 200, food: 10 }; it.reserved = {}; } if (it.type === 'humvee') { it.hp = 380; it.maxHp = 380; } }); }
     delete data.state.endShown;
     raw.v = 1; raw.data = JSON.stringify(data); raw.len = raw.data.length;
     localStorage.setItem(g.saveKey('slot1'), JSON.stringify(raw));
     o['a version-1 (V9) save still loads'] = g.loadFromSlot('slot1') === true && g.running;
     const hv = g.entities.find(e => e.type === 'humvee'), sv = g.entities.find(e => e.type === 'supplytruck'), rf = g.entities.find(e => e.type === 'rifleman');
     o['old units receive V10 defaults (queue, pursue off, full magazine)'] = Array.isArray(rf.orders) && rf.autoPursue === false && rf.mag === 30 && hv.turretAngle !== undefined;
-    o['old vehicles get the rebalanced health and 75% cargo'] = hv.maxHp === 620 && sv.cargoCapacity === 750 && g.cargoWeight(sv) <= 750 + 1;
+    o['old vehicles get the rebalanced health and 75% cargo (V15: old per-type cargo becomes supply points)'] = hv.maxHp === 620 && sv.cargoCapacity === 750 * SUPPLY_PER_CARGO && sv.sup === 200 + 10 * AMMO_DEFS.food.supply && !sv.inventory;
     o['endgame flags default after loading an old save'] = g.endShown && g.endShown.defeat === false;
     step(2);
     // V10 save round trip keeps new state

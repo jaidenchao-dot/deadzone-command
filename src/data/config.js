@@ -3,7 +3,7 @@
 // ============================================================================
 // Update 10.1: single source of truth for the displayed version (home screen title, page title, HUD tag)
 const GAME_TITLE = 'DEADZONE COMMAND';
-const GAME_VERSION = 'V14';   // V13: the ONE place the displayed version lives (title screen, page title, HUD tag; the build stamps index.html from it)
+const GAME_VERSION = 'V15';   // V15: the owner's "THIS IS NOW V15 UPDATE" checklist. V13: the ONE place the displayed version lives (title screen, page title, HUD tag; the build stamps index.html from it)
 const TILE_SIZE = 32;
 let MAP_COLS = 96;
 let MAP_ROWS = 96;
@@ -238,6 +238,21 @@ const SUPPLY_PLAN = { pistol: 0.02, rifle: 0.08, shotgun: 0.04, sniper: 0.03, mg
                       // towed weapons update: 0.05 of the old bombs share (a truck could never hand bombs to anyone) now
                       // carries mortar bombs (~31 on a standard truck); the strike jet's ammunition comes from Airbases only
                       mortar: 0.05, gau8: 0, hydra: 0 };
+// V15: UNIVERSAL SUPPLY — supply vehicles (and the railway's ammunition cars / Station Managers) no longer carry each
+// ammunition type separately: they hold ONE pool of supply points that pays for any ammunition, rations or fuel when
+// it is handed over. A unit of each type costs AMMO_DEFS[t].supply points = its old cargo weight x SUPPLY_PER_CARGO
+// (so the V11.3 carrying balance is unchanged: a rifle round = 1, a 120mm shell = 100, a 227mm rocket = 125, a ration
+// = 25, a litre of fuel = 10). Holds were scaled by the same factor (standard truck 750 -> 37,500). Bombs (Bomber),
+// 30mm GAU-8 and Hydra rockets (Strike Aircraft) stay Airbase-only (noSupply). The Command Center sells supply points
+// at the AVERAGE price of the old standard loadout (SUPPLY_COST), so a full truck costs what it did before.
+const SUPPLY_PER_CARGO = 50;
+for (const t of AMMO_ORDER) AMMO_DEFS[t].supply = Math.round(AMMO_DEFS[t].weight * SUPPLY_PER_CARGO * 100) / 100;
+AMMO_DEFS.bombs.noSupply = true; AMMO_DEFS.gau8.noSupply = true; AMMO_DEFS.hydra.noSupply = true;
+const SUPPLY_COST = (() => {   // Scrap / Fuel per supply point
+    let s = 0, f = 0;
+    for (const t of AMMO_ORDER) { const p = SUPPLY_PLAN[t] || 0; if (!p) continue; s += p / AMMO_DEFS[t].weight * AMMO_DEFS[t].scrap; f += p / AMMO_DEFS[t].weight * AMMO_DEFS[t].fuel; }
+    return { scrap: s / SUPPLY_PER_CARGO, fuel: f / SUPPLY_PER_CARGO };
+})();
 const RATION_FOOD = 20;           // food points restored per ration
 const HUNGER_DRAIN = 100 / 420;   // full -> empty in ~7 minutes (standard)
 const STARVE_DEATH_TIME = 60;     // seconds at zero food before death
@@ -246,7 +261,7 @@ const SUPPLY_ORDER_RADIUS = 240;  // RESUPPLY command radius
 // V11.3: the Command Center's resupply radius is FOUR Rifleman weapon ranges (4 x 185 = 740 px); supply vehicles inside it
 // refill automatically (and the manual REFILL buttons use the same radius)
 const HQ_REFILL_RANGE = UNIT_DEFS.rifleman.range * 4;
-const HQ_AUTO_REFILL = { rate: 110, interval: 0.5, retry: 3 };   // cargo-weight points transferred per second per vehicle; seconds between checks / after a shortfall
+const HQ_AUTO_REFILL = { rate: 110 * SUPPLY_PER_CARGO, interval: 0.5, retry: 3 };   // supply points transferred per second per vehicle (V15: x50 = the old 110 cargo points); seconds between checks / after a shortfall
 
 // Per-unit loadouts: primary ammo type + capacity per ammo type (each weapon tracks its own ammo)
 const LOADOUTS = {
@@ -308,7 +323,7 @@ const MAGAZINE_OVERRIDES = {
 };
 // Update 10: Supply trucks serve a limited number of recipients at once and hand supplies over progressively
 const SUPPLY_SLOTS = { units: 6, vehicles: 1 };
-const SUPPLY_RATE = { unit: 3.0, vehicle: 12.0 };   // cargo-weight points transferred per second per recipient
+const SUPPLY_RATE = { unit: 3.0 * SUPPLY_PER_CARGO, vehicle: 12.0 * SUPPLY_PER_CARGO };   // supply points handed over per second per recipient (V15: same speed as before)
 const SUPPLY_MIN_TIME = 1.2;                        // seconds — even a single ration hand-over takes a moment
 // Update 10: Food Delivery Personnel
 const FOOD_DELIVERY = { maxRecipients: 5, handoverTime: 1.6, needBelow: 70, carry: 12, scanInterval: 0.7, reach: 44 };

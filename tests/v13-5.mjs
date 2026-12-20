@@ -75,7 +75,7 @@ async function run(name, settings, body) {
 
 // ---------------------------------------------------------------------------------------------- 1. definitions & start
 await run('Section 1: version, definitions, the HQ store & starting resources', {}, `
-    o['displayed version is V14 (since the railway update)'] = GAME_VERSION === 'V14' && document.title.includes('V14');
+    o['displayed version is V15 (since the V15 checklist)'] = GAME_VERSION === 'V15' && document.title.includes('V15');
     const D = BUILDING_DEFS.storage;
     o['Resource Storage Depot exists (2x2, hotkey F, priced in Scrap & Fuel)'] = !!D && D.size === 2 && D.hotkey === 'F' && D.scrap > 0 && typeof D.fuel === 'number';
     o['two depot upgrade tiers with growing capacity'] = STORAGE_UPGRADES.length === 2 && STORAGE_UPGRADES[0].capScrap > RES_STORAGE.depot.scrap && STORAGE_UPGRADES[1].capScrap > STORAGE_UPGRADES[0].capScrap && STORAGE_UPGRADES[1].capFuel > STORAGE_UPGRADES[0].capFuel;

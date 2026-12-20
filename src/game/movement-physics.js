@@ -42,6 +42,7 @@ defineGameMethods({
 
         let maxSpeed = ent.speed * ((ent.food !== undefined && ent.food <= 0) ? 0.55 : 1);
         if (ent._paceCap > 0 && ent._paceCap < maxSpeed) maxSpeed = ent._paceCap;   // Formation System Revamp: STAY TOGETHER pace
+        if (ent.grabbed && ent.grabbed.length) maxSpeed *= this.heliGrabSpeedMult(ent);   // V15: infected hanging on a helicopter
         const desiredAng = Math.atan2(dy, dx);
         // brake for the FINAL destination (not every path waypoint): v = sqrt(2·brake·d) means we stop on the spot
         const arriveDist = (ent._goalFrame === this.frameStamp && ent._goalDist !== undefined) ? ent._goalDist : dist;

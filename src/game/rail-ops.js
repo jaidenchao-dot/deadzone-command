@@ -183,50 +183,44 @@ defineGameMethods({
         if (why) t.status = '';
         this.railPlanRoute(t);
     },
-    // ammunition: the manager's own store first, then bought with network Scrap / Oil (AMMO_DEFS prices) up to the
-    // car's supply plan; unloading moves rounds into the manager's store (as far as it has room)
+    // V15: universal supply — the manager's own store first, then supply points bought with network Scrap / Oil
+    // (SUPPLY_COST, the Command Center's price) up to the car's capacity; unloading moves points into the manager's store
     railAmmoLoad(car, mgr, dt, why) {
         let budget = RAIL.ammoRate * dt, moved = 0;
-        const plan = (t) => Math.floor(car.cargoCapacity * SUPPLY_PLAN[t] / AMMO_DEFS[t].weight);
-        for (const t of AMMO_ORDER) {
-            if (budget <= 0) break;
-            const w = AMMO_DEFS[t].weight;
-            let need = plan(t) - (car.inventory[t] || 0);
-            if (need <= 0) continue;
-            const fromStore = Math.min(need, Math.floor(mgr.inventory[t] || 0), Math.floor(budget / w));
-            if (fromStore > 0) { mgr.inventory[t] -= fromStore; car.inventory[t] = (car.inventory[t] || 0) + fromStore; need -= fromStore; budget -= fromStore * w; moved += fromStore * w; }
-            if (need <= 0 || budget <= 0) continue;
-            let q = Math.min(need, Math.max(1, Math.floor(budget / w)));
-            const ps = AMMO_DEFS[t].scrap || 0, pf = AMMO_DEFS[t].fuel || 0;
-            mgr._owS = mgr._owS || 0; mgr._owF = mgr._owF || 0;
-            while (q > 0) {
-                const s = Math.ceil(mgr._owS + q * ps - 1e-9), f = Math.ceil(mgr._owF + q * pf - 1e-9);
-                if (this.infiniteResources || this.cheatOn('infiniteResources') || this.canAffordAt(mgr, s, f)) break;
-                q = Math.floor(q / 2);
-            }
-            if (q <= 0) { why.push('NOT ENOUGH SCRAP TO BUY AMMUNITION'); continue; }
-            mgr._owS += q * ps; mgr._owF += q * pf;
-            const s = Math.floor(mgr._owS), f = Math.floor(mgr._owF);
-            if (s > 0 || f > 0) { this.spendAt(mgr, s, f); mgr._owS -= s; mgr._owF -= f; }
-            car.inventory[t] = (car.inventory[t] || 0) + q; budget -= q * w; moved += q * w;
+        if (typeof car.sup !== 'number') car.sup = 0;
+        if (typeof mgr.sup !== 'number') mgr.sup = 0;
+        let need = Math.max(0, (car.cargoCapacity || 0) - car.sup);
+        if (need < 1 || budget <= 0) return 0;
+        const fromStore = Math.min(need, budget, this.supplyAvail(mgr));
+        if (fromStore > 0) { mgr.sup -= fromStore; car.sup += fromStore; need -= fromStore; budget -= fromStore; moved += fromStore; }
+        if (need < 1 || budget <= 0) return moved;
+        let q = Math.floor(Math.min(need, budget));
+        const ps = SUPPLY_COST.scrap, pf = SUPPLY_COST.fuel;
+        mgr._owS = mgr._owS || 0; mgr._owF = mgr._owF || 0;
+        while (q > 0) {
+            const s = Math.ceil(mgr._owS + q * ps - 1e-9), f = Math.ceil(mgr._owF + q * pf - 1e-9);
+            if (this.infiniteResources || this.cheatOn('infiniteResources') || this.canAffordAt(mgr, s, f)) break;
+            q = Math.floor(q / 2);
         }
+        if (q <= 0) { why.push('NOT ENOUGH SCRAP TO BUY SUPPLY'); return moved; }
+        mgr._owS += q * ps; mgr._owF += q * pf;
+        const s = Math.floor(mgr._owS), f = Math.floor(mgr._owF);
+        if (s > 0 || f > 0) { this.spendAt(mgr, s, f); mgr._owS -= s; mgr._owF -= f; }
+        car.sup += q; moved += q;
         return moved;
     },
     railAmmoUnload(car, mgr, dt, why) {
-        let budget = RAIL.ammoRate * dt, moved = 0;
-        let room = (mgr.cargoCapacity || RAIL.mgrAmmoCap) - this.cargoWeight(mgr);
-        for (const t of AMMO_ORDER) {
-            const have = Math.floor(car.inventory[t] || 0);
-            if (have <= 0) continue;
-            const w = AMMO_DEFS[t].weight;
-            const q = Math.min(have, Math.floor(Math.min(budget, room) / w));
-            if (q <= 0) { if (room < w) why.push('STATION AMMO STORE FULL'); continue; }
-            car.inventory[t] -= q; mgr.inventory[t] = (mgr.inventory[t] || 0) + q;
-            budget -= q * w; room -= q * w; moved += q * w;
-            if (budget <= 0) break;
-        }
-        return moved;
+        const budget = RAIL.ammoRate * dt;
+        if (typeof mgr.sup !== 'number') mgr.sup = 0;
+        const room = (mgr.cargoCapacity || RAIL.mgrAmmoCap) - mgr.sup;
+        const have = this.supplyAvail(car);
+        if (have <= 0) return 0;
+        if (room < 1) { why.push('STATION SUPPLY STORE FULL'); return 0; }
+        const q = Math.min(have, budget, room);
+        car.sup -= q; mgr.sup += q;
+        return q;
     },
+
 
     // ---- units -------------------------------------------------------------------------------------------------
     railSeatsFree(car) { return car.type === 'car_unit' ? car.capacity - this.passengerLoad(car) : 0; },
@@ -553,7 +547,7 @@ defineGameMethods({
                 parts.push(this.railMgrOk(S) ? `<span style="color:#7ee787">MANAGER: ${this.resConnected(S.mgr) ? 'CONNECTED' : 'NO STORAGE CONNECTION'}</span>` : '<span style="color:#ff7b72">NO STATION MANAGER</span>');
                 const here = (this.trains || []).filter(t => t.dwell && t.dwell.st === st.id).map(t => t.name);
                 if (here.length) parts.push(`<span style="color:#f2cc60">AT PLATFORM: ${here.join(', ').toUpperCase()}</span>`);
-                if (ent.type === 'stationmgr') parts.push(`<span class="xd">AMMO STORE ${Math.round(this.cargoWeight(ent))}/${ent.cargoCapacity || RAIL.mgrAmmoCap}</span>`);
+                if (ent.type === 'stationmgr') parts.push(`<span class="xd">SUPPLY STORE ${Math.round(this.cargoWeight(ent))}/${ent.cargoCapacity || RAIL.mgrAmmoCap}</span>`);
             }
             return { html: `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` + parts.join('') + '<span id="sel-live"></span>', desc: BUILDING_DEFS[ent.type].desc };
         }
@@ -682,7 +676,7 @@ defineGameMethods({
             this.railCars(t).forEach((c, i) => {
                 let x = BUILDING_DEFS[c.type].name;
                 if (c.type === 'car_res') x += ` — ${Math.round(c.res.scrap)} / ${this.railCarCap(c).scrap} Scrap, ${Math.round(c.res.fuel)} / ${this.railCarCap(c).fuel} Oil (tier ${c.tier || 0})`;
-                else if (c.type === 'car_ammo') x += ` — ${Math.round(this.cargoWeight(c))} / ${c.cargoCapacity} cargo (tier ${c.tier || 0})`;
+                else if (c.type === 'car_ammo') x += ` — ${Math.round(this.cargoWeight(c))} / ${c.cargoCapacity} supply (tier ${c.tier || 0})`;
                 else if (c.type === 'car_unit') x += ` — ${this.passengerLoad(c)} / ${c.capacity} seats${c.passengers.length ? ': ' + c.passengers.map(p => p.name).join(', ') : ''}`;
                 else if (c.type === 'locomotive' && this.railFuelOn()) x += ` — fuel ${Math.round(c.fuel)} / ${RAIL.fuelTank}`;
                 el('div', 'rail-car', `${i + 1}. ${x}`, cl);
@@ -700,7 +694,7 @@ defineGameMethods({
             if (!this.railMgrOk(S)) el('div', 'rail-warn', 'NO STATION MANAGER — build one touching the side of the platform; trains cannot load or unload here.');
             else {
                 const m = S.mgr;
-                el('div', 'rail-info', `Station Manager: ${this.resConnected(m) ? 'connected to a storage network' : 'NOT connected to any storage network (build a depot in range)'} · ammunition store ${Math.round(this.cargoWeight(m))} / ${m.cargoCapacity || RAIL.mgrAmmoCap}.`);
+                el('div', 'rail-info', `Station Manager: ${this.resConnected(m) ? 'connected to a storage network' : 'NOT connected to any storage network (build a depot in range)'} · supply store ${Math.round(this.cargoWeight(m))} / ${m.cargoCapacity || RAIL.mgrAmmoCap}.`);
                 el('div', 'rail-sec', 'STATION RULES');
                 const cfg = m.rcfg || (m.rcfg = this.railDefaultCfg());
                 const rules = [['resLoad', 'LOAD SCRAP / OIL INTO TRAINS'], ['resUnload', 'UNLOAD SCRAP / OIL FROM TRAINS'], ['ammoLoad', 'LOAD AMMUNITION'], ['ammoUnload', 'UNLOAD AMMUNITION'], ['units', 'UNLOAD UNITS'], ['refuel', 'REFUEL LOCOMOTIVES']];

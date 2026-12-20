@@ -125,7 +125,7 @@ defineGameMethods({
             }
         }
         // Formation System Revamp: forming up in a custom formation / the slot's stance once there
-        if ((ent.category === 'unit' || ent.category === 'vehicle') && ent.faction === 'player') parts.push(...this.formationStatusParts(ent));
+        if ((ent.category === 'unit' || ent.category === 'vehicle') && ent.faction === 'player') parts.push(...this.formationStatusParts(ent), ...this.protectStatusParts(ent), ...this.heliGrabStatusParts(ent));   // V15: + PROTECT UNIT
         // V14 fix: radiation sickness (losing health inside a radiation zone)
         if (this.radiationSick(ent)) {
             const z = this.radZoneAt(ent.x, ent.y);
@@ -180,7 +180,7 @@ defineGameMethods({
         if (ent.supply) {
             const used = this.cargoWeight(ent);
             const jobs = ent.jobs || [];
-            parts.push(`<span style="color:#f2cc60">📦 CARGO ${Math.round(used)}/${ent.cargoCapacity}</span>`);
+            parts.push(`<span style="color:#f2cc60">📦 SUPPLY ${this.fmtSupply(used)}/${this.fmtSupply(ent.cargoCapacity)}</span>`);   // V15: universal supply pool
             if (ent._hqAuto) parts.push('<span style="color:#f2cc60">🏭 RESTOCKING FROM HQ (AUTOMATIC)</span>');   // V11.3
             parts.push(`<span class="xd" style="color:#f2cc60">🤝 SERVING ${jobs.filter(j => j.kind === 'unit').length}/${SUPPLY_SLOTS.units} TROOPS · ${jobs.filter(j => j.kind === 'vehicle').length}/${SUPPLY_SLOTS.vehicles} VEHICLE${(ent.pending && ent.pending.length) ? ` · ${ent.pending.length} WAITING` : ''}</span>`);
         }
@@ -217,8 +217,11 @@ defineGameMethods({
         const inv = document.getElementById('supply-inv');
         if (inv) {
             if (ent.supply) {
-                // (aircraft-only munitions that supply vehicles never carry — 30mm / Hydra — are left out unless some are aboard)
-                const ih = AMMO_ORDER.filter(t => (SUPPLY_PLAN[t] || 0) > 0 || (ent.inventory[t] || 0) > 0).map(t => `<span class="inv-chip${ent.inventory[t] > 0 ? '' : ' empty'}" title="${AMMO_DEFS[t].name}">${AMMO_DEFS[t].short} ${Math.floor(ent.inventory[t] || 0)}</span>`).join('');
+                // V15: one universal supply pool — the chips show what it would still buy of each type (supply cost per
+                // unit in the tooltip); the Airbase-only munitions (bombs / 30mm / Hydra) are not listed
+                const free = this.supplyAvail(ent);
+                const ih = `<span class="inv-chip sup-pool" title="Universal supply: pays for any ammunition, rations or fuel when handed over">SUPPLY ${this.fmtSupply(ent.sup || 0)}${ent.supRes > 0.5 ? ` (${this.fmtSupply(ent.supRes)} PROMISED)` : ''}</span>` +
+                    AMMO_ORDER.filter(t => !AMMO_DEFS[t].noSupply).map(t => { const n = Math.floor((free + 1e-6) / AMMO_DEFS[t].supply); return `<span class="inv-chip xd${n > 0 ? '' : ' empty'}" title="${AMMO_DEFS[t].name}: ${AMMO_DEFS[t].supply} supply each">≈${n} ${AMMO_DEFS[t].short}</span>`; }).join('');
                 if (inv.innerHTML !== ih) inv.innerHTML = ih;
                 inv.style.display = 'flex';
             } else if (inv.style.display !== 'none') {

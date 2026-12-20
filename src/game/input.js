@@ -90,20 +90,7 @@ defineGameMethods({
             this.transferPair = null;
         });
 
-        document.getElementById('btn-create-group').addEventListener('click', () => {
-            const mobile = this.getSelectedMobileForces();
-            if (mobile.length === 0) {
-                this.showRadio('SELECT UNITS OR VEHICLES FIRST TO CREATE A SQUAD GROUP.');
-                return;
-            }
-            for (let g = 1; g <= 6; g++) {
-                if (this.controlGroups[g].length === 0) {
-                    this.assignControlGroup(g, true);
-                    return;
-                }
-            }
-            this.assignControlGroup(1, true);
-        });
+        this.bindSquadGroups();   // V15: SQUADS ▾ dropdown (unlimited squads) with + ADD GROUP at the bottom
 
         document.querySelectorAll('.form-btn[data-formation]').forEach(btn => {
             btn.addEventListener('click', () => this.setFormation(btn.dataset.formation));
@@ -340,6 +327,7 @@ defineGameMethods({
                 return;
             }
             if (this.formMenuOpen && (e.code === 'Escape' || e.code === 'KeyQ')) { e.preventDefault(); this.closeFormationMenu(); return; }
+            if (this.groupMenuOpen && (e.code === 'Escape' || e.code === 'KeyQ')) { e.preventDefault(); this.closeGroupMenu(); return; }   // V15: SQUADS ▾ list
             if (this.logsOpen || this.statsOpen || this.railOpen || this.guideOpen || this.armyOpen) {   // V14: + the railway screen (+ the Guidebook)
                 if (e.code === 'Escape' || e.code === 'KeyQ') { e.preventDefault(); this.cancelActiveAction(); }
                 else if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
@@ -426,7 +414,9 @@ defineGameMethods({
             } else if (e.code === 'F4') {
                 e.preventDefault();
                 this.setFormation('perimeter');
-            } else if (['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].includes(e.code)) {
+            } else if (/^Digit[1-9]$/.test(e.code)) {
+                // V15: keys 1–9 select squads 1–9 (Ctrl / Cmd assigns); squads 10+ have no key (SQUADS ▾ list)
+                e.preventDefault();
                 const grp = parseInt(e.code.replace('Digit', ''), 10);
                 if (e.ctrlKey || e.metaKey) {
                     this.assignControlGroup(grp, true);

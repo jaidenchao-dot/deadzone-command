@@ -713,7 +713,7 @@ defineGameMethods({
 
         if (ent.category === 'zombie') {
             ctx.save();
-            ctx.translate(ent.x, ent.y);
+            ctx.translate(ent.x, ent.y - (ent._pileLift || 0));   // V15: zombies piling under a helicopter stand on each other
             ctx.rotate(ent.angle);
             this.drawZombie(ctx, ent);   // Update 10.1: palette variants, shambling legs, sway & attack lunge
             ctx.restore();

@@ -25,7 +25,7 @@ const ARMY = {
     discount: 0.10,      // every unit costs this much less than training it one by one
     hazmat: { scrap: 35, fuel: 15, time: 1.5 },   // a sealed suit on top of the soldier's price (the Hazmat Squad's surcharge per head)
     tick: 0.25,
-    groups: 6
+    groups: 9   // V15: hotkeyed squad slots (squads themselves are unlimited — squad-groups.js)
 };
 // what a GENERAL role is raised as (SPECIFIC TROOPS roles carry their own unit)
 const ARMY_DEFAULT_TROOP = {
@@ -58,11 +58,11 @@ defineGameMethods({
     // the formation these units move in: their army's own one, otherwise the formation bar's
     formationKeyFor(units) {
         const a = this.armyOfUnits(units);
-        if (!a) return this.activeFormation;
+        if (!a) return this.squadFormationKey(units) || this.activeFormation;   // V15: a squad moves in the formation it last used
         if (isCustomFormKey(a.formKey) && !this.customFormDef(a.formKey)) a.formKey = null;   // that custom formation was deleted
         return a.formKey || 'army:' + a.id;
     },
-    currentFormationKey() { return this.armies && this.armies.length ? this.formationKeyFor(this.getSelectedMobileForces()) : this.activeFormation; },
+    currentFormationKey() { return this.formationKeyFor(this.getSelectedMobileForces()); },   // V15: squads have their own formation too
 
     armyCentres() {
         return this.entities.filter(e => e.type === 'armycmd' && e.category === 'building' && e.faction === 'player' && !e.underConstruction && !e.ruined && !e._removed);
@@ -134,7 +134,7 @@ defineGameMethods({
         snap.armyId = id; snap.name = name;
         const p = this.armyGround(x, y) || { x, y };
         const a = { id, name, def: snap, slots, group: null, x: p.x, y: p.y, facing: typeof facing === 'number' ? facing : 0, formKey: null, fill: true, paused: false, why: '', had: 0 };
-        for (let g = 1; g <= ARMY.groups && !a.group; g++) if (!(this.controlGroups[g] || []).some(i => this.getEntityById(i)) && !this.armies.some(o => o.group === g)) a.group = g;
+        a.group = this.nextFreeGroupSlot();   // V15: squads are unlimited — the lowest free one (1–9 first, so it gets a hotkey when one is free)
         this.armies.push(a);
         const b = this.armyBill(slots);
         sfx.playRadioAck('confirm');
@@ -336,7 +336,7 @@ defineGameMethods({
         if (!this.armies || !this.armies.some(a => a.fill && !a.paused)) return;
         for (const b of this.armyCentres()) {
             let guard = 0;
-            while (b.queue.length === 0 && guard++ < CUSTOM_FORM.maxSlots && this.armyStartNext(b)) { /* Instant Troop Production empties the queue at once: go on */ }
+            while (b.queue.length === 0 && guard++ < 1000 && this.armyStartNext(b)) { /* Instant Troop Production empties the queue at once: go on */ }
         }
     },
     armyStartNext(b) {

@@ -61,12 +61,12 @@ async function run(name, settings, body, opts = {}) {
 {
     const html = fs.readFileSync(path.join(root, 'dist', 'index.html'), 'utf8');
     console.log('\nVersion (static build)');
-    check(/<title>DEADZONE COMMAND V14/.test(html), 'page title is DEADZONE COMMAND V14 (V14 since the railway update)');
+    check(/<title>DEADZONE COMMAND V15/.test(html), 'page title is DEADZONE COMMAND V15 (V15 since the V15 checklist)');
 }
 
 // ---------------------------------------------------------------------------------------------- 1. Data Logs
 await run('Section 1: Data Logs screen in the Control Panel', {}, `
-    o['version constant is V14 (since the railway update)'] = GAME_VERSION === 'V14';
+    o['version constant is V15 (since the V15 checklist)'] = GAME_VERSION === 'V15';
     const items = [...document.querySelectorAll('#cp-menu .cp-item')].map(b => b.dataset.entry);
     o['the Control Panel lists exactly Tactical Map, Tech Tree, Data Logs (and since: Statistics, Railway Network, Guidebook)'] = JSON.stringify(items) === JSON.stringify(['tacmap', 'techtree', 'datalogs', 'stats', 'railnet', 'guide']);
     const dl = document.querySelector('#cp-menu .cp-item[data-entry="datalogs"]');

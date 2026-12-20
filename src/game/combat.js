@@ -255,6 +255,7 @@ defineGameMethods({
         this.entities.splice(idx, 1);
         ent._removed = true;
         this.selectedIds.delete(ent.id);
+        if (ent.grabbed && ent.grabbed.length) this.onHeliGrabDeath(ent);   // V15: the infected hanging on fall off
         if (ent.solidWall) { this.rebuildWallIndex(); this._navCheckT = 0; }   // V14 (world update): a compound / merc wall section is gone
         const byPlayer = !srcFaction || srcFaction === 'player';
         // V14 fix: a soldier killed BY THE INFECTED (claws, acid, a bloater burst …) rises as one of them — infected or not

@@ -70,7 +70,7 @@ const CX = (name, cond, msgExpr) => `out.c_${name} = [!!(${cond}), String(${msgE
 
 // ---------------------------------------------------------------------------------------------------------------
 await run('1. The island & its bridges', `
-    ${C('ver', "GAME_VERSION === 'V14'", 'still V14')}
+    ${C('ver', "GAME_VERSION === 'V15'", 'V15')}
     ${C('layout', "g.layoutId === 'nyc4' && defaultLayoutFor('manhattan') === 'nyc4' && !!NJ", 'new New York games use nyc4 (the same world with the New Jersey island)')}
     ${CX('report', "g.mapReport && g.mapReport.ok", `'map validation passes (roads connected, no dead ends, bridges, structures, reachability): ' + JSON.stringify(g.mapReport && g.mapReport.issues)`)}
     ${C('reach', "g.mapReport.njTiles > 5000 && g.mapReport.njCut === 0", 'every open New Jersey tile is reachable on foot from the HQ')}

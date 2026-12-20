@@ -63,7 +63,7 @@ async function run(name, settings, body) {
 
 // ---------------------------------------------------------------------------------------------- 1. definitions
 await run('Definitions, version, research & lock', {}, `
-    o['displayed version is V14 (since the railway update)'] = GAME_VERSION === 'V14' && document.title.includes('V14');
+    o['displayed version is V15 (since the V15 checklist)'] = GAME_VERSION === 'V15' && document.title.includes('V15');
     const U = UPGRADE_DEFS.havoc;
     o['tech node is named "Project HAVOC: Mechanized Warfare Program"'] = U.name === 'Project HAVOC: Mechanized Warfare Program' && !!TECH_TREE.find(n => n.key === 'havoc');
     o['its description carries the required text'] = U.desc.includes('Unlocks production of the experimental HAVOC Marine Battalion at Battalion HQ. Each battalion contains ten elite mechanized Marines occupying twenty population capacity.');

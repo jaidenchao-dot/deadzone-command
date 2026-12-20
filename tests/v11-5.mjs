@@ -67,7 +67,7 @@ const LAYOUT = `
     o['nothing selected: no selection card, no action panel — the battlefield stays clear'] = g.selectedIds.size === 0 && !shown('selection-panel') && !shown('action-panel');
     const forms = document.querySelectorAll('.form-btn[data-formation]');
     o['formation buttons (LINE, WEDGE, BOX — no COLUMN) are in the left column below the minimap'] = forms.length === 3 && !document.querySelector('.form-btn[data-formation="column"]') && [...forms].every(b => $('hud-left').contains(b) && shown(b) && R(b).top >= mm.bottom && R(b).right <= wrap.left + wrap.width / 3);
-    o['squads, INTEL, CHEAT MENU and SAVE / LOAD stay reachable on the left'] = ['btn-create-group', 'btn-intel', 'btn-cheats', 'btn-saveload', 'pill-survivors'].every(id => shown(id) && hits($(id)) && $('hud-left').contains($(id)));
+    o['squads, INTEL, CHEAT MENU and SAVE / LOAD stay reachable on the left'] = ['btn-squads', 'btn-intel', 'btn-cheats', 'btn-saveload', 'pill-survivors'].every(id => shown(id) && hits($(id)) && $('hud-left').contains($(id)));
     o['top bar controls are untouched (zoom, pause, HQ, CONTROL PANEL (V11.6: replaced TAC MAP), SFX, help)'] = ['btn-zoom-in', 'btn-zoom-out', 'btn-pause', 'btn-center-hq', 'btn-control-panel', 'btn-mute', 'btn-help'].every(id => shown(id) && hits($(id)));
     // a soldier with a radio and a flare
     const u = g.createUnit('rifleman', hq.x + 120, hq.y - 150); const rd = give(u, 'radio'); const fl = give(u, 'airstrike'); g.equipItem(u, rd.id); sync();
@@ -157,7 +157,7 @@ await run('Section 3: action panel — two columns, scrolling, dynamic updates, 
     const eng = g.entities.find(e => e.type === 'engineer'); select(eng);
     const n = grid.querySelectorAll('.cmd-btn').length;
     $('action-panel').style.maxHeight = '200px';
-    o['a long list scrolls inside the panel (both columns kept)'] = n === 23 && grid.scrollHeight > grid.clientHeight + 10 && nCols(grid) === 2;
+    o['a long list scrolls inside the panel (both columns kept)'] = n === 24 && grid.scrollHeight > grid.clientHeight + 10 && nCols(grid) === 2;
     grid.scrollTop = 60; const st = grid.scrollTop; g.updateCommandGrid();
     o['rebuilding for the same selection keeps the scroll position'] = st > 0 && Math.abs(grid.scrollTop - st) <= 1;
     const z0 = g.cam.zoom;
@@ -262,7 +262,7 @@ await run('Section 5: Tactical Map — Operations Intelligence (sectors, survivo
 
 await run('Section 6: main menu briefing and Field Manual', {}, `
     o['the briefing is short and states the premise'] = menuText.length < 420 && /CITY HAS FALLEN/i.test(menuText) && /Survive the hordes\\. Rebuild your stronghold\\. Take back the city\\./.test(menuText);
-    o['the version label reads DEADZONE COMMAND V14 (since the railway update)'] = document.querySelector('#start-modal .modal-title').textContent.replace(/\\s+/g, ' ').trim() === 'DEADZONE COMMAND V14' && $('version-tag').textContent === 'DEADZONE COMMAND V14';
+    o['the version label reads DEADZONE COMMAND V15 (since the railway update)'] = document.querySelector('#start-modal .modal-title').textContent.replace(/\\s+/g, ' ').trim() === 'DEADZONE COMMAND V15' && $('version-tag').textContent === 'DEADZONE COMMAND V15';
     const man = document.querySelector('[data-panel="manual"]');
     o['the detailed instructions moved to a FIELD MANUAL tab (controls, hotkeys, every update)'] = !!document.querySelector('.home-tab[data-tab="manual"]') && /Controls:/.test(man.textContent) && /Hold R/.test(man.textContent) && /V11\\.4/.test(man.textContent) && /Shift/.test(man.textContent);
     o['the city name follows the chosen map in both tabs'] = $('brief-city').textContent === $('brief-city-2').textContent && $('brief-city').textContent.length > 2;

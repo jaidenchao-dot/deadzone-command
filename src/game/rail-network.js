@@ -22,7 +22,7 @@ const RAIL = {
     fuelPerTile: 1 / 42,   // Oil per tile travelled per locomotive (V14 fix: was 1 / 14 — a third of the old consumption)
     refuelRate: 30,        // Oil per second per locomotive at a station with a manager
     resRate: 220,          // Scrap / Oil per second per resource module
-    ammoRate: 110,         // cargo weight per second per ammunition module
+    ammoRate: 110 * SUPPLY_PER_CARGO,   // supply points per second per ammunition module (V15: universal supply)
     minDwell: 2.5,         // seconds at every stop
     replanAfter: 9, signalReplan: 3,        // blocked this long -> look for another route (at most once per interval)
     waitReport: 30,        // blocked this long -> "WAITING FOR ..." status
@@ -31,7 +31,7 @@ const RAIL = {
     gateCallDist: 150,     // px ahead of the head where a train calls a gate
     claimMargin: 40,       // px of track claimed beyond the braking distance
     mgrSupplyRadius: 150,  // the Station Manager resupplies troops around it from its ammunition store
-    mgrAmmoCap: 1800,      // cargo weight the Station Manager can hold (unloaded ammunition)
+    mgrAmmoCap: 1800 * SUPPLY_PER_CARGO,   // supply points the Station Manager can hold (unloaded supply)
     maxDrag: 48,           // tiles per track drag
     unitSeats: 12          // Unit Transport Module seats (HAVOC = 2, vehicles = TRANSPORT_SLOTS)
 };
@@ -50,7 +50,7 @@ const isRailInert = (e) => !!(e && (e.railFlat || e.ruined));   // V14 (world up
 // module capacities and upgrade tiers (base + 3)
 const RAIL_CAR_CAP = {
     car_res: [{ scrap: 1500, fuel: 500 }, { scrap: 2250, fuel: 750 }, { scrap: 3000, fuel: 1000 }, { scrap: 4500, fuel: 1500 }],
-    car_ammo: [{ cargo: 900 }, { cargo: 1350 }, { cargo: 1800 }, { cargo: 2700 }]
+    car_ammo: [{ cargo: 900 * SUPPLY_PER_CARGO }, { cargo: 1350 * SUPPLY_PER_CARGO }, { cargo: 1800 * SUPPLY_PER_CARGO }, { cargo: 2700 * SUPPLY_PER_CARGO }]   // V15: supply points
 };
 const RAIL_CAR_UPGRADES = {
     car_res: [{ scrap: 350, fuel: 60 }, { scrap: 600, fuel: 120 }, { scrap: 1000, fuel: 220 }],
@@ -605,7 +605,7 @@ defineGameMethods({
         let x = chk.x, y = chk.y, rotation = 0;
         if (type === 'station') { fields.axis = chk.axis; fields.tilesOcc = chk.tiles; fields.len = 3; fields.stationName = this.railNextStationName(); }
         else if (type === 'station_ext') { fields.axis = chk.axis; fields.tilesOcc = chk.tiles; fields.stationId = chk.stationId; }
-        else if (type === 'stationmgr') { fields.stationId = chk.stationId; fields.rcfg = this.railDefaultCfg(); fields.inventory = {}; fields.cargoCapacity = RAIL.mgrAmmoCap; Object.assign(fields, this.stationMgrShape(chk.fw, chk.fh, chk.side)); }
+        else if (type === 'stationmgr') { fields.stationId = chk.stationId; fields.rcfg = this.railDefaultCfg(); fields.sup = 0; fields.cargoCapacity = RAIL.mgrAmmoCap; Object.assign(fields, this.stationMgrShape(chk.fw, chk.fh, chk.side)); }
         else if (type === 'traingate') { fields.axis = chk.axis; rotation = chk.axis === 'h' ? 1 : 0; }
         else if (type === 'rail_signal' || type === 'chain_signal') { fields.axis = chk.axis; fields.oneway = null; }
         else if (RAIL_MODULES.includes(type)) { fields.axis = chk.axis; }

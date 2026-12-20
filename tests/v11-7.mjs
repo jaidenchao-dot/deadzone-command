@@ -261,7 +261,7 @@ await run('Preserved: no new zombies, formations or energy systems; version labe
     o['zombie types unchanged'] = Object.keys(ZOMBIE_DEFS).join(',') === 'walker,runner,spitter,brute,bloater,stalker,screamer,abomination' || Object.keys(ZOMBIE_DEFS).length === 8;
     o['formations unchanged (no Column)'] = !document.querySelector('[data-formation="column"]');
     o['no generator / power building'] = !BUILDING_DEFS.generator && !Object.keys(BUILDING_DEFS).some(k => /power|generator|energy/.test(k));
-    o['version label is the current one (V14 since the railway update)'] = GAME_VERSION === 'V14';
+    o['version label is the current one (V15 since the V15 checklist)'] = GAME_VERSION === 'V15';
 `);
 
 await browser.close();

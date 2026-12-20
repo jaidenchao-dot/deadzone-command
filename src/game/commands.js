@@ -9,21 +9,32 @@ defineGameMethods({
         );
     },
 
+    // V15 (owner checklist): squads are no longer limited to six slots. `controlGroups` = { [n]: ids } for n = 1, 2, 3…
+    // (unlimited); 1–9 keep their keyboard shortcuts (select / Ctrl = assign), 10 and above are reached from the SQUADS ▾
+    // dropdown (squad-groups.js). Each squad remembers the formation it last used (`groupForms`).
     assignControlGroup(slot, announce = true) {
         const mobile = this.getSelectedMobileForces();
         if (mobile.length === 0) return;
+        slot = Math.floor(+slot);
+        if (!(slot >= 1)) return;
+        // (squads may overlap, as before: Ctrl+n / ADD GROUP only write squad n)
         this.controlGroups[slot] = mobile.map(m => m.id);
         this.armyGroupAssigned(slot, mobile);   // Army Command Center: an army moved to another slot takes it along
+        // V15: the new squad starts with the formation the selection is using right now
+        if (!this.groupForms) this.groupForms = {};
+        if (!this.armyOfUnits(mobile)) this.groupForms[slot] = this.activeFormation;
+        else delete this.groupForms[slot];
         this.renderControlGroupsBar();
+        this.syncFormationButtons();
         if (announce) {
             sfx.playRadioAck('confirm');
-            this.showRadio(`SQUAD GROUP [${slot}] ASSIGNED (${mobile.length} UNITS).`);
+            this.showRadio(`SQUAD GROUP [${slot}] ASSIGNED (${mobile.length} UNITS)${slot <= SQUAD_GROUPS.keyed ? ` — PRESS ${slot} TO SELECT IT` : ' — SELECT IT FROM THE SQUADS ▾ LIST'}.`);
         }
     },
 
     selectControlGroup(slot) {
-        const aliveIds = this.controlGroups[slot].filter(id => this.entities.some(e => e.id === id));
-        this.controlGroups[slot] = aliveIds;
+        const aliveIds = this.groupLiveIds(slot);
+        if (this.controlGroups[slot]) this.controlGroups[slot] = aliveIds;
         this.renderControlGroupsBar();
         if (aliveIds.length === 0) return;
 
@@ -31,7 +42,11 @@ defineGameMethods({
         this.selectedIds.clear();
         aliveIds.forEach(id => this.selectedIds.add(id));
         this.updateSelectionUI();
+        this.syncFormationButtons();   // V15: the formation bar shows (and changes) the squad's own last formation
         sfx.playRadioAck('select');
+        // V15: say which formation the squad moves in (only when it differs from the bar's previous state)
+        const fk = this.formationKeyFor(this.getSelectedMobileForces());
+        if (this._lastGroupFormNote !== slot + ':' + fk) { this._lastGroupFormNote = slot + ':' + fk; this.showRadio(`SQUAD [${slot}] SELECTED (${aliveIds.length} UNITS) — FORMATION: ${this.formationLabel(fk)}.`); }
 
         if (alreadySelected) {
             const members = this.entities.filter(e => aliveIds.includes(e.id));
@@ -44,45 +59,52 @@ defineGameMethods({
     },
 
     clearControlGroup(slot) {
-        this.controlGroups[slot] = [];
+        // V15: a cleared squad leaves the list (1–9 stay available as keyboard slots)
+        delete this.controlGroups[slot];
+        if (this.groupForms) delete this.groupForms[slot];
         const army = this.armyOfGroup(slot); if (army) army.group = null;   // Army Command Center: the squad slot is released, the army stays
         this.renderControlGroupsBar();
     },
 
+    // V15: the squads list lives in the SQUADS ▾ dropdown (scrolls when long); the dock shows only the toggle
     renderControlGroupsBar() {
         const container = document.getElementById('group-chips-container');
         if (!container) return;
         container.innerHTML = '';
-
-        for (let g = 1; g <= 6; g++) {
-            const validIds = this.controlGroups[g].filter(id => this.entities.some(e => e.id === id));
-            this.controlGroups[g] = validIds;
+        const slots = this.groupSlots();   // prunes dead ids, only squads with live members, ascending
+        for (const g of slots) {
+            const validIds = this.controlGroups[g];
             const chip = document.createElement('div');
-            const hasUnits = validIds.length > 0;
-            const isActive = hasUnits && validIds.some(id => this.selectedIds.has(id));
-            const army = hasUnits ? this.armyOfGroup(g) : null, ac = army ? this.armyCount(army) : null;   // Army Command Center
-            chip.className = 'grp-chip' + (hasUnits ? ' has-units' : '') + (isActive ? ' active-grp' : '');
-            chip.title = hasUnits
-                ? `Click to select Squad [${g}] (${validIds.length} units) | Click again to center camera | Ctrl+${g} to overwrite`
-                : `Empty Squad Slot [${g}] — Select units and press Ctrl+${g} or '+ CREATE GROUP'`;
-
-            chip.innerHTML = `<span>[${g}] ${army ? `⚑ ${army.name} ${ac.n}/${ac.total}` : (hasUnits ? `GRP ${g} (${validIds.length})` : 'EMPTY')}</span>` +
-                (hasUnits ? `<span class="grp-clear" title="Clear Group ${g}">×</span>` : '');
-
+            const isActive = validIds.some(id => this.selectedIds.has(id));
+            const army = this.armyOfGroup(g), ac = army ? this.armyCount(army) : null;   // Army Command Center
+            const keyed = g <= SQUAD_GROUPS.keyed;
+            const fk = army ? null : (this.groupForms && this.groupForms[g]) || null;
+            chip.className = 'grp-chip has-units' + (isActive ? ' active-grp' : '');
+            chip.dataset.group = String(g);
+            chip.title = keyed
+                ? `Click (or press ${g}) to select Squad [${g}] (${validIds.length} units) | Again to center the camera | Ctrl+${g} overwrites it`
+                : `Click to select Squad #${g} (${validIds.length} units) | Again to center the camera | squads above 9 have no hotkey`;
+            const name = army ? `⚑ ${army.name} ${ac.n}/${ac.total}` : `GRP ${g} (${validIds.length})`;
+            chip.innerHTML = `<span class="grp-key">${keyed ? `[${g}]` : `#${g}`}</span><span class="grp-name">${name}</span>` +
+                (fk ? `<span class="grp-form">${this.formationLabel(fk)}</span>` : '') +
+                `<span class="grp-clear" title="Clear Group ${g}">×</span>`;
             chip.addEventListener('click', (e) => {
                 if (e.target.classList.contains('grp-clear')) {
                     e.stopPropagation();
                     this.clearControlGroup(g);
                     return;
                 }
-                if (hasUnits) {
-                    this.selectControlGroup(g);
-                } else {
-                    this.assignControlGroup(g, true);
-                }
+                this.selectControlGroup(g);
             });
             container.appendChild(chip);
         }
+        if (!slots.length) {
+            const em = document.createElement('div');
+            em.className = 'grp-empty';
+            em.textContent = 'NO SQUADS YET — SELECT UNITS, THEN + ADD GROUP (OR CTRL+1–9).';
+            container.appendChild(em);
+        }
+        this.refreshSquadToggle(slots);
     },
 
     setFormation(formName) {
@@ -107,10 +129,13 @@ defineGameMethods({
             this.activeFormDef = JSON.parse(JSON.stringify(def));
         } else this.activeFormDef = null;
         this.activeFormation = formName;
+        // V15: with exactly one squad selected the squad remembers it — selecting that squad later brings it back
+        const gs = this.groupOfUnits(this.getSelectedMobileForces());
+        if (gs) { if (!this.groupForms) this.groupForms = {}; this.groupForms[gs] = formName; this.renderControlGroupsBar(); }
         this._formCache = null;
         this.syncFormationButtons();
         sfx.playRadioAck('select');
-        this.showRadio(`FORMATION SET: ${isCustomFormKey(formName) ? this.formationLabel(formName) + ' (CUSTOM)' : formName.toUpperCase()}`);
+        this.showRadio(`${gs ? `SQUAD [${gs}] ` : ''}FORMATION SET: ${isCustomFormKey(formName) ? this.formationLabel(formName) + ' (CUSTOM)' : formName.toUpperCase()}`);
         return true;
     },
 
@@ -864,6 +889,7 @@ defineGameMethods({
 
     executeTargetingClick(wx, wy, queue = false) {
         if (this.targetingMode === 'army_rally') { this.confirmArmyPlacement(wx, wy); return; }   // Army Command Center
+        if (this.targetingMode === 'protect') { this.confirmProtectClick(wx, wy, queue); return; }   // V15: PROTECT UNIT
         if (this.targetingMode === 'railsend') { this.executeRailSendClick(wx, wy); return; }   // V14
         if (this.targetingMode === 'raillay' || this.targetingMode === 'heliraillay') { this.executeTrackLayClick(wx, wy); return; }   // V14 (track layer)
         // V11: HQ Special Items Storage -> DEPLOY ITEM on open ground near the Command Center

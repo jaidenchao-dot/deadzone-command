@@ -34,6 +34,7 @@ defineGameMethods({
         if (ent.isAir) {
             ent.rotorAngle += dt * 24;
         }
+        if (ent.spinOut) return;   // V15: overrun helicopter spinning out — no control (heli-grab.js flies it down)
         // V13: HAVOC Marines — weapon slots, melee, shield discharge, Medical Pack, stimulant effects (and the
         // exhaustion of a soldier who took the suit off while the stimulant was running)
         if (ent.havoc || ent.exhaustUntil) this.updateHavocUnit(ent, dt);
@@ -449,6 +450,9 @@ defineGameMethods({
             this.moveEntityToward(ent, shelter.x, shelter.y, dt);
             return;
         }
+
+        // V15: PROTECT UNIT — follow the VIP in a ring, engage what comes close to it (protect-unit.js)
+        if (ent.state === 'protect' && this.updateProtect(ent, dt)) return;
 
         // Update 3: unarmed survivors never engage — attack orders become a halt
         if (ent.unarmed && ent.state === 'attack') {

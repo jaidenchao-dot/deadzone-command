@@ -242,9 +242,9 @@ await run('Developer cheats: Infinite Resources, Instant Build, Instant Troop Pr
 await run('Interface: version label, collapsible panels, animation & sprite coverage, old saves', {}, `
     const hq = g.getHqEntity();
     clearZone(hq.x, hq.y, 1200);
-    o['central version constant'] = GAME_VERSION === 'V14' && GAME_TITLE === 'DEADZONE COMMAND';
-    o['home screen title shows DEADZONE COMMAND V14 (V14 since the railway update)'] = document.querySelector('#start-modal .modal-title').textContent.replace(/\\s+/g, ' ').trim() === 'DEADZONE COMMAND V14';
-    o['page title and HUD tag carry the version'] = document.title.startsWith('DEADZONE COMMAND V14') && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V14';
+    o['central version constant'] = GAME_VERSION === 'V15' && GAME_TITLE === 'DEADZONE COMMAND';
+    o['home screen title shows DEADZONE COMMAND V15 (V15 since the V15 checklist)'] = document.querySelector('#start-modal .modal-title').textContent.replace(/\\s+/g, ' ').trim() === 'DEADZONE COMMAND V15';
+    o['page title and HUD tag carry the version'] = document.title.startsWith('DEADZONE COMMAND V15') && document.getElementById('version-tag').textContent === 'DEADZONE COMMAND V15';
     // panels
     const toggles = document.querySelectorAll('.panel-toggle');
     // V11.5: the bottom console is gone — selection card, action panel, minimap, controls column, resources, status

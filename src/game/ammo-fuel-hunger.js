@@ -32,12 +32,11 @@ defineGameMethods({
             if (vdef.supply) {
                 ent.supply = true;
                 ent.cargoCapacity = vdef.cargoCapacity;
-                ent.inventory = {};
-                AMMO_ORDER.forEach(t => { ent.inventory[t] = 0; });
+                ent.sup = 0;                       // V15: one universal supply pool (points), full from the factory
                 this.fillSupplyPlan(ent);
                 ent.supplyPulseTimer = Math.random() * 2;
-                // Update 10: progressive resupply jobs (6 troops + 1 vehicle at a time) & reserved stock
-                ent.jobs = []; ent.reserved = {}; ent.pending = [];
+                // Update 10: progressive resupply jobs (6 troops + 1 vehicle at a time) & reserved stock (V15: points)
+                ent.jobs = []; ent.supRes = 0; ent.pending = [];
             }
             ent.tracked = !!vdef.tracked;
             ent.twinRotor = !!vdef.twinRotor;

@@ -787,7 +787,7 @@ defineGameMethods({
                 const r = ent.res || { scrap: 0, fuel: 0 };
                 const what = ent.state === 'resload' ? ' · LOADING' : (ent.state === 'resunload' ? ' · UNLOADING' : (ent.state === 'respickup' ? ' · RECOVERING SALVAGE' : ''));
                 P.push(`<span style="color:#f2cc60">🚚 RESOURCE MODE: ${n(r.scrap)} SCRAP · ${n(r.fuel)} OIL (${n(r.scrap + r.fuel)}/${this.truckResCap(ent)})${what}</span>`);
-                P.push(`<span class="xd" style="color:#8b949e">LOADS ${(ent.resMix || 'both') === 'both' ? 'SCRAP & OIL' : ((ent.resMix === 'scrap') ? 'SCRAP ONLY' : 'OIL ONLY')} · SUPPLIES ABOARD SEALED (${Math.round(this.cargoWeight(ent))}/${ent.cargoCapacity} CARGO) · ENGINEERS MAY TAKE MATERIALS FROM IT</span>`);
+                P.push(`<span class="xd" style="color:#8b949e">LOADS ${(ent.resMix || 'both') === 'both' ? 'SCRAP & OIL' : ((ent.resMix === 'scrap') ? 'SCRAP ONLY' : 'OIL ONLY')} · SUPPLIES ABOARD SEALED (${Math.round(this.cargoWeight(ent))}/${ent.cargoCapacity} SUPPLY) · ENGINEERS MAY TAKE MATERIALS FROM IT</span>`);
             } else P.push('<span class="cmp" style="color:#8b949e">📦 SUPPLY MODE</span>');
         }
         return P;

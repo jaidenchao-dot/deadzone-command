@@ -853,6 +853,7 @@ defineGameMethods({
         if (hasMobile) this.bomberCommandSlots(selected, place);   // V13: altitude / Auto Drop / Drop Bomb / Target Location
         if (hasMobile) this.havocCommandSlots(selected, place);
         if (hasMobile) this.armyCommandSlots(selected, place);   // Army Command Center: RESTOCK [0]
+        if (hasMobile) this.protectCommandSlots(selected, place);   // V15: PROTECT UNIT [B] (placed late: it never takes an established key)
         this.railCommandSlots(selected, place);   // V14: trains, stations, signals
         { const ch = selected.filter(e => e.category === 'vehicle' && e.faction === 'player' && e.type === 'chinook' && !e._removed); if (ch.length && ch.length === selected.length) this.heliRailSlots(ch, place); }   // V14 (track layer): Supply Chinook TRACK / SUPPLY MODE
 
@@ -864,7 +865,7 @@ defineGameMethods({
         for (const s of slots) {
             if (!s || !s.hotkey) continue;
             if (seenKeys.has(s.hotkey)) {
-                const free = [...'EFCVXZRTGBYHNUMKLOPI7890'].find(k => !taken.has(k)) || null;   // (7-0 once every letter is taken — 1-6 are control groups)
+                const free = [...'EFCVXZRTGBYHNUMKLOPI0[];,./'].find(k => !taken.has(k)) || null;   // (0 [ ] ; , . / once every letter is taken — V15: 1-9 select squads, - / = zoom)
                 if (typeof s.cost === 'string') s.cost = s.cost.replace('Hotkey: ' + s.hotkey, free ? 'Hotkey: ' + free : 'No hotkey');
                 s.hotkey = free;
                 if (free) taken.add(free);
