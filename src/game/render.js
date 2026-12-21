@@ -132,6 +132,7 @@ defineGameMethods({
         this.renderCorpses(ctx, this.cam.x - 80, this.cam.y - 80, this.cam.x + viewW + 80, this.cam.y + viewH + 80);
         this.renderRadZones(ctx);    // V13: radiation zones (faint tint + boundary) under everything
         this.renderFireZones(ctx);
+        this.renderBurrowHoles(ctx); // V15: collapsed Burrower tunnels & the cracks over an exit
         this.renderMines(ctx);       // V15: planted mines (Mine Layer)   // V13: napalm fire on the ground
         this.renderBaseDecor(ctx);   // V14 (world update): debris & abandoned equipment of the old base (ground layer)
         this.renderNjGround(ctx, reveal, this.cam.x, this.cam.y, this.cam.x + viewW, this.cam.y + viewH);   // V14 (New Jersey Sector): haze, oil-field / base decor, SAM ruins
@@ -204,12 +205,13 @@ defineGameMethods({
             visibleEntities.push(snap);
         }
         // soldiers on (or climbing) a wall sort below the wall rows they stand on, so no section ever covers them
-        const sortY = (e) => e.isAir ? 99999 : (e.category === 'item' ? 99998 : ((e.onWall || e.climbT > 0) ? e.y + 24 : (e.category === 'building' && e.mountedOn ? e.y + 0.5 : e.y)));   // V11: ground items draw above crowds, below aircraft
+        const sortY = (e) => e.isAir ? 99999 : (e.category === 'item' ? 99998 : ((e.onWall || e.climbT > 0 || e.topWall || e.climb) ? e.y + 24 : (e.category === 'building' && e.mountedOn ? e.y + 0.5 : e.y)));   // V11: ground items draw above crowds, below aircraft
         visibleEntities.sort((a, b) => sortY(a) - sortY(b));
 
         for (const ent of visibleEntities) {
             // V14 (world update): units on a roof (or on its stairwell) are drawn at the roof's height
-            const lift = (ent.roof || ent.roofClimb) ? this.roofLift(ent) : (ent._alightT !== undefined ? this.railAlightLift(ent) : null);   // + stepping off a train
+            const lift = ent.category === 'zombie' ? (ent.climb || ent.topWall || ent.roof ? this.climberLift(ent) : null)   // V15: Climbers
+                : (ent.roof || ent.roofClimb) ? this.roofLift(ent) : (ent._alightT !== undefined ? this.railAlightLift(ent) : null);   // + stepping off a train
             if (lift) { ctx.save(); ctx.translate(lift.dx, lift.dy); }
             this.renderEntity(ctx, ent);
             if (lift) ctx.restore();

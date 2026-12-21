@@ -23,7 +23,7 @@ const shot = (name) => page.screenshot({ path: path.join(root, 'dist', name) });
 
 await page.evaluate(() => {
     localStorage.clear(); const g = window.game;
-    document.getElementById('btn-deploy').click(); g.paused = true;
+    document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); g.paused = true;
     for (const row of g.fog) for (let c = 0; c < row.length; c++) if (row[c] === 0) row[c] = 2;
     g.setCheat('noFog', true);
     g.surgeTimer = 1e9; g.showEndModal = () => {};

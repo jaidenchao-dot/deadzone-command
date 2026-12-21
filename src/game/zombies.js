@@ -16,6 +16,13 @@ defineGameMethods({
             if (typeof baseFire === 'number') z.fireRate = baseFire * RADIATION.fire;
         }
         const curSpeed = z.speed;
+        // V15 (new infected): the Alpha's own decisions, a Climber on its way up / down, a Burrower breaking out
+        if (z.type === 'alpha') this.updateAlpha(z, dt);
+        else if (z.type === 'climber') {
+            if (z.climb) { this.updateClimberClimb(z, dt); z.speed = baseSpeed; z.damage = baseDmg; z.fireRate = baseFire; return; }
+            this.climberFooting(z);
+            if (z._removed) return;
+        } else if (z.emergeT > 0) z.emergeT -= dt;
         if (z.frenzyTimer > 0) {
             z.frenzyTimer -= dt;
             z.speed = curSpeed * 1.3;
@@ -34,6 +41,9 @@ defineGameMethods({
 
     updateZombieCore(z, dt) {
         if (z.lungeCooldown > 0) z.lungeCooldown -= dt;
+        z._keepRank = false;
+        // V15: its Alpha was just killed — a stunned moment, turning on the spot
+        if (z.dazeUntil > this.elapsedTime) { z.angle += Math.sin(this.elapsedTime * 3 + z.id) * 2.4 * dt; return; }
 
         // Zombies hunt every living faction: player forces, mercenaries and survivors alike.
         // Update 4 (performance): instead of a full search every frame, each zombie keeps its current
@@ -59,9 +69,12 @@ defineGameMethods({
             const wg = this.waveGroups.find(gq => gq.id === z.waveGroupId);
             if (wg && wg.phase !== 'assault') target = null;
         }
+        // V15: an Alpha's horde keeps together — its members only turn on what is right in front of them
+        const led = z.waveGroupId ? this.alphaGroupOf(z) : null;
+        if (led) target = this.alphaDiscipline(z, target, led);
         z.targetId = target ? target.id : null;
         // V15: an airborne helicopter in sight draws the melee infected underneath it (pile / climb — heli-grab.js)
-        if (this.heliGrabZombie(z, target, canHitAir, dt)) return;
+        if (!led && !z.topWall && !z.roof && !z.dig && this.heliGrabZombie(z, target, canHitAir, dt)) return;   // (not a led horde, nor anything up on a wall / roof)
 
         // Update 5 HIVE-MIND: a zombie that has spotted the player's forces broadcasts their position (throttled)
         if (target) {
@@ -112,6 +125,7 @@ defineGameMethods({
                 const d = Math.hypot(slot.x - z.x, slot.y - z.y);
                 if (d > 10) {
                     if (d < 70) z.speed = Math.min(z.speed, grp.speed * 1.15);
+                    z._keepRank = true;   // V15: a Climber in the ranks walks like the others
                     this.moveEntityToward(z, slot.x, slot.y, dt);
                 } else {
                     z.angle = grp.heading;
@@ -122,6 +136,8 @@ defineGameMethods({
                 target = this.getEntityById(grp.targetId);
             }
         }
+        // V15: the Alpha directs the assault from behind its horde
+        if (led && z.type === 'alpha' && this.alphaHoldBack(z, led, target, dt)) return;
 
         if (!target && z.attackHq) {
             // Update 4: HQ / fallback target cached once per frame instead of searched per zombie
@@ -130,6 +146,8 @@ defineGameMethods({
 
         // V11.4: whatever chose the target (the zombie's own scan, its wave group's objective, the HQ fallback) — a melee
         // zombie sent at a WALL-MOUNTED turret attacks the wall section under it. Spitters keep the turret: acid is lobbed.
+        // V15: Climbers & Burrowers go for what the fortifications protect, never for the fortifications
+        if (target && INFILTRATORS.has(z.type)) target = this.infiltratorTarget(z, target);
         if (target && !canHitAir && this.isElevatedTurret(target)) {
             target = this.meleeStrikeTarget(target);
         }
@@ -138,6 +156,7 @@ defineGameMethods({
             target = null;
             z.targetId = null;
         }
+        if (z.type === 'burrower' && this.burrowerThink(z, target, dt)) return;   // V15: digging in / breaking out
 
         if (target) {
             const dist = Math.hypot(target.x - z.x, target.y - z.y);
@@ -150,7 +169,7 @@ defineGameMethods({
                 z.lungeCooldown = 4;
             }
 
-            if (dist <= effRange) {
+            if (dist <= effRange && (z.type !== 'climber' || this.climberReaches(z, target))) {   // V15: a Climber has to be up there with its victim
                 if (z.cooldown <= 0) {
                     z.cooldown = z.fireRate;
                     z.attackT = 0.22;   // Update 10.1: attack lunge animation (render only)
@@ -183,7 +202,9 @@ defineGameMethods({
                     }
                 }
             } else {
+                this._climbGoal = target;   // V15: how close / on which level a Climber needs to get
                 this.moveEntityToward(z, target.x, target.y, dt);
+                this._climbGoal = null;
             }
         }
     },
@@ -250,7 +271,7 @@ defineGameMethods({
     },
 
     getUnlockedMutants(waveNum) {
-        return Object.keys(ZOMBIE_DEFS).filter(t => ZOMBIE_DEFS[t].unlockWave && ZOMBIE_DEFS[t].unlockWave <= waveNum);
+        return Object.keys(ZOMBIE_DEFS).filter(t => ZOMBIE_DEFS[t].unlockWave && ZOMBIE_DEFS[t].unlockWave <= waveNum && !ZOMBIE_DEFS[t].special);   // V15: + Alphas have their own (rare) roll
     },
 
     updateHive(hive, dt) {
@@ -320,6 +341,7 @@ defineGameMethods({
                     if (mutants.length > 0 && Math.random() < Math.min(0.3, 0.05 * (wavesDone - 2))) {
                         zType = mutants[Math.floor(Math.random() * mutants.length)];
                     }
+                    if (this.rollAlphaBirth(hive)) zType = 'alpha';   // V15: rarely, an Alpha is born asleep in the city
                     const nz = this.createZombie(zType, sx + (Math.random() - 0.5) * 20, sy + (Math.random() - 0.5) * 20, false);
                     if (this.zombieCount !== undefined) this.zombieCount++;
                 }

@@ -15,7 +15,7 @@ await page.goto(url, { waitUntil: 'load' });
 await page.waitForFunction(() => window.game);
 await page.evaluate(() => {
     localStorage.clear(); const g = window.game;
-    document.getElementById('btn-deploy').click(); g.paused = true; g.clearWorldUpdate(); g.showEndModal = () => {};
+    document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); g.paused = true; g.clearWorldUpdate(); g.showEndModal = () => {};
     g.entities.filter(e => e.faction === 'zombie').forEach(z => g.removeEntityQuiet(z));
     const hq = g.getHqEntity();
     g.createBuilding('armory', hq.x - 300, hq.y - 60, true); g.createBuilding('housing', hq.x - 300, hq.y + 60, true); g.createBuilding('housing', hq.x - 370, hq.y + 60, true);

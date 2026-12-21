@@ -23,7 +23,7 @@ async function run(name, settings, body) {
     console.log(`\n${name}`);
     const r = await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
         g.settings = Object.assign({}, DEFAULT_SETTINGS, ${JSON.stringify(settings)});
-        document.getElementById('btn-deploy').click(); g.paused = true; g.clearWorldUpdate();   // V14 world update: the clean world this suite was written for (new content: v14-2.mjs)
+        document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); g.paused = true; g.clearWorldUpdate();   // V14 world update: the clean world this suite was written for (new content: v14-2.mjs)
         const step = (s) => { for (let i = 0; i < s * 20; i++) g.updateSimulation(0.05); };
         // the whole map counts as explored (placement needs explored ground) and the spatial grid is rebuilt after
         // the script creates entities by hand (in the real game both happen every frame)
@@ -413,7 +413,7 @@ await run('Menus, endgame & save compatibility', {}, `
     o['saves remain loadable from the menu'] = g.loadFromSlot('slot3') === true && g.running === true;
     o['loaded post-defeat save continues as a sandbox'] = (g.checkWinLossConditions(), g.gameOver === false);
     // new game from the end screen clears everything
-    g.gameOver = true; g.endNewGame();
+    g.gameOver = true; g.endNewGame(); document.querySelector('.ss-card[data-start="experienced"]').click();
     o['NEW GAME from the results screen starts a clean operation'] = g.running && !g.gameOver && !!g.getHqEntity() && g.endShown.defeat === false;
     return o;`);
 

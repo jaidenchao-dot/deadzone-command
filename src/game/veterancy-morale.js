@@ -86,60 +86,7 @@ const MOR = {
 
 const MOR_PANIC_TEXT = { flee: 'FALLING BACK', cower: 'FROZEN IN FEAR', wild: 'FIRING WILDLY', berserk: 'GONE BERSERK — CHARGING THE ENEMY' };
 
-// rank badges (13 x 14 pixel art, lazily generated, shared by the world view and the selection card)
-const VET_BADGE_CACHE = {};
-const VET_BADGE_URLS = {};
-
-function vetBadgeSprite(lv) {
-    if (VET_BADGE_CACHE[lv]) return VET_BADGE_CACHE[lv];
-    const W = 13, H = 14;
-    const cv = document.createElement('canvas');
-    cv.width = W; cv.height = H;
-    const c = cv.getContext('2d');
-    const L = VET_LEVELS[Math.max(0, Math.min(6, lv - 1))];
-    const px = (x, y, col) => { c.fillStyle = col; c.fillRect(x, y, 1, 1); };
-    // plate: dark shield with a rank-coloured rim (rounded corners)
-    c.fillStyle = '#0b0f14';
-    c.fillRect(1, 0, W - 2, H); c.fillRect(0, 1, W, H - 2);
-    const rim = lv >= 6 ? '#8a6a1c' : (lv >= 4 ? '#5b6670' : '#5a3d22');
-    c.fillStyle = rim;
-    c.fillRect(1, 0, W - 2, 1); c.fillRect(1, H - 1, W - 2, 1); c.fillRect(0, 1, 1, H - 2); c.fillRect(W - 1, 1, 1, H - 2);
-    c.fillStyle = '#161d26';
-    c.fillRect(1, 1, W - 2, 1);
-    const col = L.col, dark = mixHex(col, '#000000', 0.45), lite = mixHex(col, '#ffffff', 0.35);
-    // chevron "^" 7 wide, 2 thick, rows y..y+4
-    const chev = (y) => {
-        for (let i = 0; i <= 3; i++) {
-            px(6 - i, y + i, i === 0 ? lite : col); px(6 + i, y + i, col);
-            px(6 - i, y + i + 1, dark); px(6 + i, y + i + 1, dark);
-        }
-        px(6, y + 1, col);
-    };
-    const star = (cx, cy, a, b) => {
-        const P = ['...X...', '...X...', 'XXXXXXX', '.XXXXX.', '..XXX..', '.XX.XX.', '.X...X.'];
-        P.forEach((row, ry) => [...row].forEach((ch, rx) => { if (ch === 'X') px(cx - 3 + rx, cy - 3 + ry, ry < 3 ? a : b); }));
-    };
-    if (lv <= 1) {
-        c.fillStyle = col; c.fillRect(4, 6, 5, 1);
-        c.fillStyle = dark; c.fillRect(4, 7, 5, 1);
-    } else if (lv === 2) chev(5);
-    else if (lv === 3) { chev(3); chev(7); }
-    else if (lv === 4) { chev(2); chev(5); chev(8); }
-    else if (lv === 5) {
-        chev(1); chev(4); chev(7);
-        for (let x = 3; x <= 9; x++) px(x, 12, x === 6 ? lite : col);
-        px(2, 11, col); px(10, 11, col);
-    } else {
-        star(6, lv === 7 ? 6 : 7, lite, col);
-        if (lv === 7) {
-            const leaf = '#7ec86a', leafD = '#3f7a35';
-            [[2, 4], [1, 6], [1, 8], [2, 10], [3, 11]].forEach(([x, y], i) => { px(x, y, i % 2 ? leafD : leaf); px(W - 1 - x, y, i % 2 ? leafD : leaf); });
-            px(5, 12, col); px(6, 12, lite); px(7, 12, col);
-        }
-    }
-    VET_BADGE_CACHE[lv] = cv;
-    return cv;
-}
+// rank badges: src/engine/vet-badges.js (vetBadgeSprite, VET_BADGE_URLS)
 
 defineGameMethods({
     // ------------------------------------------------------------------ veterancy -------------------------------
@@ -558,7 +505,7 @@ defineGameMethods({
         }
         const st = this.moraleState(ent);
         if (st === 'panic' || (st === 'shaken' && isSelected)) {
-            const x = Math.round(ent.x + (isSelected ? 11 : 0)), y = Math.round(top - (isSelected ? 18 : 10));
+            const x = Math.round(ent.x + (isSelected ? 16 : 0)), y = Math.round(top - (isSelected ? 18 : 10));
             const on = st === 'shaken' || Math.floor(this.elapsedTime * 4) % 2 === 0;
             ctx.fillStyle = '#0b0f14';
             ctx.fillRect(x - 3, y - 6, 6, 9);

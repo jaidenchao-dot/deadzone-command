@@ -27,13 +27,20 @@ const GUIDE_ARTICLES = [
     // ---------------------------------------------------------------- GETTING STARTED
     { id: 'start_overview', cat: 'start', title: 'Your First Minutes', summary: 'What you start with and what to do first.',
       body: [
-        'You command the last organised force in a New York overrun by the infected. Your Command Center (HQ) stands at the Battery, the southern tip of Manhattan, inside a landing-zone compound. Around it lie the ruins of an older base: broken walls, an empty Resource Storage Depot and a damaged rail yard with one damaged train.',
+        'You command the last organised force in a New York overrun by the infected. Your Command Center (HQ) stands at the Battery, the southern tip of Manhattan, inside a landing-zone compound, with an empty Resource Storage Depot and a damaged rail yard with one damaged train.',
+        { h: 'Choosing your start' },
+        'Every new game asks which start you want. It only decides what you begin with; wave size, resources, hunger and fuel use are set under SETTINGS → Difficulty.',
+        { list: [
+            'EASY: walls all around the base with gates at the back, 6 turrets on the front wall, 2 howitzers, Barracks, Armory, Barracks Housing, a 20-man battalion, an Abrams, 2 full Humvees and a supply truck.',
+            'MEDIUM: walls at the front only, 4 turrets on them, 1 howitzer, Barracks, Armory, a 10-man battalion, 2 full Humvees and a supply truck. You start above the Command Population limit: build Barracks Housing before training more troops.',
+            'EXPERIENCED: 4 soldiers, 2 Humvees and a supply truck in the ruins of an old base with broken walls.'
+        ] },
         { h: 'First steps' },
         { steps: [
             'Look around: W / A / S / D move the camera, the mouse wheel zooms. The minimap (top left) also moves the camera when clicked.',
             'Select your starting squad (drag a box or click) and right-click to move. Right-click an enemy to attack.',
             'Select a Combat Engineer and open its build menu on the right. Build a Resource Collector inside the HQ\'s storage range so Scrap starts flowing.',
-            'Repair the ruined walls of the old base: select an engineer and right-click a broken section (paid once at the repair price).',
+            'EXPERIENCED start: repair the ruined walls of the old base: select an engineer and right-click a broken section (paid once at the repair price).',
             'Train more troops at the Barracks (and later the Battalion HQ) and keep an eye on the radio messages.'
         ] },
         { tip: 'Space pauses the game. Q always cancels: first the pending action (placement, targeting), then the command, then the selection.' }
@@ -208,13 +215,13 @@ const GUIDE_ARTICLES = [
         'Every infantry soldier (HAVOC Marines, hazmat troopers and survivors who joined you included) is an individual: he has his own reaction time (how long he takes to open fire on an enemy that comes into range) and his own marksmanship (how often an aimed round hits; closer targets are easier). Both are random per soldier and improve with rank. Vehicles, aircraft and turrets have neither veterancy nor morale.',
         { h: 'Ranks' },
         { list: [
-            'Recruit — the soldier\'s normal stats. Grey bar.',
+            'Recruit — the soldier\'s normal stats. A plain steel dog tag.',
             'Private (40 XP) — HP and damage ×1.05. One bronze chevron.',
-            'Corporal (120 XP) — ×1.10. Two chevrons.',
+            'Corporal (120 XP) — ×1.10. Two bronze chevrons.',
             'Sergeant (260 XP) — ×1.16. Three silver chevrons.',
-            'Veteran (480 XP) — HP ×1.22, damage ×1.23. Three chevrons and a rocker.',
-            'Elite (800 XP) — HP ×1.29, damage ×1.31. Gold star.',
-            'Hero (1300 XP) — HP ×1.36, damage ×1.40. Gold star with laurels.'
+            'Veteran (480 XP) — HP ×1.22, damage ×1.23. A silver shield with a star.',
+            'Elite (800 XP) — HP ×1.29, damage ×1.31. A gold star between spread wings.',
+            'Hero (1300 XP) — HP ×1.36, damage ×1.40. A gold star medal on a ribbon with a laurel wreath.'
         ] },
         'Experience comes from damage dealt, kills (a Juggernaut or Abomination is worth far more than a walker), fighting under fire, and support work — healing, building and repairing. Each rank also sharpens aim (+1.5%) and reaction time (−7%). The rank badge is shown above a selected soldier and on the selection card (DETAILS lists marksmanship and reaction time).',
         { h: 'Morale' },
@@ -261,6 +268,17 @@ const GUIDE_ARTICLES = [
       body: [
         'A finished defence turret can be specialized once: NORMAL [N] (tougher, longer belt), MINIGUN [M] (bursts, weaker against heavy targets), SNIPER [K] (long range, pierces several enemies) or LASER [L] (instant beam that sets targets on fire).',
         'Turrets mounted on walls cannot be hit by melee zombies — the infected claw the wall section under them.'
+      ] },
+    { id: 'def_infected', cat: 'def', title: 'Alpha, Climber & Burrower', summary: 'Three infected that get past a wall-and-turret defence.',
+      body: [
+        { h: 'Climber (from surge 3)' },
+        'A lean, long-armed infected that goes over walls, closed gates and city buildings instead of clawing at them. It never does so instantly: a plain wall takes about two seconds (longer for upgraded walls and gates), a building three to five, and it can be shot the whole time. On top of a wall it attacks the soldiers there, and it follows troops onto a roof once they have given themselves away by firing or standing at the edge. If the wall or roof under it is destroyed, it falls.',
+        { h: 'Burrower (from surge 5)' },
+        'It digs in outside your walls, tunnels underneath and comes up inside the base. While it is underground nothing can hurt it. About three seconds before it surfaces the ground trembles, dust rises at the spot, a ring appears on the minimap and the radio reports a TREMOR: bring troops there. It needs a moment to climb out, and it leaves collapsed holes behind (they block nothing and fill in after a while).',
+        { h: 'Alpha (rare, from surge 4)' },
+        'A huge infected with a red aura that leads a horde. While it lives, its horde stays together, avoids the areas your guns cover and the places where infected have been dying, and heads for weak points: gates and storage depots first. The surge warning tells you when an Alpha is leading, and it is the red square with a white edge on the minimap once you see it. Some Alphas sleep in the city and gather the infected around them when they are disturbed.',
+        'Kill the Alpha and its horde is stunned for a moment, then becomes a mindless mob that runs straight at the HQ, through your guns.',
+        { tip: 'Leave no gate or depot without a turret of its own, keep a few soldiers inside the walls, and use snipers, the Strike Aircraft or artillery on the Alpha: it walks in the middle of its horde and stays behind it during the attack.' }
       ] },
     { id: 'def_artillery', cat: 'def', title: 'Howitzers', summary: 'Automatic defence, Hold Fire and Allow Friendly Fire.',
       body: [
@@ -332,7 +350,7 @@ const GUIDE_ARTICLES = [
         { steps: [
             'Select the Bomber and press MINE RUN [B] or TARGET LOC [T].',
             'Place the green rectangle on the map; hold R and move the mouse to turn it; click to confirm (Shift queues another run).',
-            'The Bomber lines up and flies along the rectangle, scattering 20 mines over it. There is no altitude requirement.'
+            'The Bomber lines up and flies along the rectangle, dropping 20 mines in an irregular scatter all over it (never in rows). There is no altitude requirement.'
         ] },
         'Mines arm 2 seconds after landing and explode when one of the infected steps on one (160 damage, 46 px blast; an explosion can set off armed mines right next to it). Your own troops can walk over them safely and the blast never hurts them. Mines stay until they are triggered; mines that fall into water are lost.'
       ] },

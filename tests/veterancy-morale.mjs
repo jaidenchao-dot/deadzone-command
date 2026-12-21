@@ -28,7 +28,7 @@ async function run(name, body) {
     console.log(`\n${sec}. ${name}`);
     const r = await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
         g.settings = Object.assign({}, DEFAULT_SETTINGS);
-        document.getElementById('btn-deploy').click(); g.paused = true;
+        document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); g.paused = true;
         g.clearWorldUpdate();
         const T = TILE_SIZE;
         const step = (s) => { for (let i = 0; i < Math.round(s * 20); i++) g.updateSimulation(0.05); };
@@ -161,7 +161,7 @@ await run('seven ranks: health, damage, experience and badges', `
     o['a Hero\\'s rounds deal ×1.40 damage'] = pr.damage === Math.round(d0 * 1.40) && pr._vu === u;
     o['the soldier\\'s own damage stat is untouched (no compounding)'] = u.damage === d0;
     o['XP stops at rank 7'] = (() => { g.vetAddXp(u, 5000); return u.vet.lv === 7; })();
-    o['seven distinct badge sprites (13 x 14)'] = (() => { const s = new Set(); for (let i = 1; i <= 7; i++) { const c = vetBadgeSprite(i); if (c.width !== 13 || c.height !== 14) return false; s.add(c.toDataURL()); } return s.size === 7; })();
+    o['seven distinct badge sprites (21 x 19)'] = (() => { const s = new Set(); for (let i = 1; i <= 7; i++) { const c = vetBadgeSprite(i); if (c.width !== 21 || c.height !== 19) return false; s.add(c.toDataURL()); } return s.size === 7; })();
     // XP from a real kill
     g.projectiles.length = 0;
     const r = soldier(p.x, p.y + 60); const w = g.createZombie('walker', p.x + 100, p.y + 60, false); w.speed = 0; w.damage = 0; sync(); g.updateFogOfWar();
@@ -207,7 +207,7 @@ await run('interface: card, group card and badge above a selected soldier', `
     // the badge is drawn above the soldier only while selected
     const drawn = [];
     const di = CanvasRenderingContext2D.prototype.drawImage;
-    CanvasRenderingContext2D.prototype.drawImage = function (img, ...a) { if (img && img.width === 13 && img.height === 14) drawn.push(img); return di.call(this, img, ...a); };
+    CanvasRenderingContext2D.prototype.drawImage = function (img, ...a) { if (img && img.width === 21 && img.height === 19) drawn.push(img); return di.call(this, img, ...a); };
     g.panCameraToWorld(u.x, u.y);
     select(u); g.render(); const sel = drawn.filter(c => c === vetBadgeSprite(5)).length;
     drawn.length = 0; select([]); g.render(); const unsel = drawn.length;

@@ -1484,5 +1484,24 @@ html, body {
 .am-btns .tactical-btn.danger { border-color: #6b2f2b; color: #ff9b94; }
 
 /* Veterancy & morale: rank badges on the selection card and the group cards (pixel art, 13 x 14) */
-.vet-badge { width: 13px; height: 14px; image-rendering: pixelated; vertical-align: -3px; margin-right: 1px; }
-.vet-mini { width: 9px; height: 10px; image-rendering: pixelated; vertical-align: -1px; margin-right: 2px; }
+.vet-badge { width: 21px; height: 19px; image-rendering: pixelated; vertical-align: -5px; margin-right: 3px; }
+.vet-mini { width: 21px; height: 19px; image-rendering: pixelated; vertical-align: -5px; margin: -4px 2px -3px 0; }
+
+/* ===== V15: STARTING SITUATION (#start-setup-modal: EASY / MEDIUM / EXPERIENCED) ===== */
+#start-setup-modal { z-index: 58; }
+#start-setup-modal .modal-card { max-width: 900px; max-height: 100%; overflow-y: auto; }
+.ss-head { font-size: 34px; }
+#start-setup-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.ss-card {
+    display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 12px; text-align: left; cursor: pointer;
+    background: #11161d; border: 2px solid #30363d; border-radius: 6px; color: #c9d1d9; font-family: 'VT323', monospace; font-size: 16px; line-height: 1.15;
+}
+.ss-card:hover, .ss-card:focus-visible { border-color: var(--ss-col); background: #161d26; outline: none; }
+.ss-title { color: var(--ss-col); font-size: 26px; letter-spacing: 1.5px; text-align: center; }
+.ss-plan { width: 100%; height: auto; image-rendering: pixelated; border: 1px solid #21262d; }
+.ss-blurb { color: #f0f6fc; font-size: 17px; }
+.ss-list { display: flex; flex-direction: column; gap: 3px; }
+.ss-item { padding-left: 12px; position: relative; }
+.ss-item::before { content: ''; position: absolute; left: 0; top: 6px; width: 5px; height: 5px; background: var(--ss-col); }
+.ss-note { margin: 12px 0 8px; color: #8b949e; font-size: 15px; }
+@media (max-width: 700px) { #start-setup-cards { grid-template-columns: 1fr; } .ss-plan { display: none; } }

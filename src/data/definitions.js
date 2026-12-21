@@ -432,22 +432,26 @@ const ZOMBIE_DEFS = {
     stalker:     { name: 'Skinless Stalker',  hp: 95,   speed: 124, damage: 21, range: 22, fireRate: 0.6,  radius: 9,  scrapReward: 4, unlockWave: 4 },
     screamer:    { name: 'Howling Screamer',  hp: 135,  speed: 58,  damage: 9,  range: 22, fireRate: 1.0,  radius: 10, scrapReward: 6, unlockWave: 5 },
     abomination: { name: 'Flesh Abomination', hp: 1450, speed: 36,  damage: 66, range: 36, fireRate: 1.6,  radius: 22, scrapReward: 24, unlockWave: 7,
-                   splash: 46, heavy: true }
+                   splash: 46, heavy: true },
+    // V15 (new infected): Alpha = horde leader (alpha-horde.js), Climber (climber.js), Burrower (burrower.js)
+    climber:     { name: 'Wall Climber',      hp: 115,  speed: 80,  damage: 16, range: 22, fireRate: 0.75, radius: 9,  scrapReward: 5, unlockWave: 3 },
+    burrower:    { name: 'Tunnel Burrower',   hp: 260,  speed: 50,  damage: 26, range: 25, fireRate: 1.1,  radius: 12, scrapReward: 8, unlockWave: 5 },
+    alpha:       { name: 'Alpha Infected',    hp: 680,  speed: 64,  damage: 34, range: 27, fireRate: 1.0,  radius: 14, scrapReward: 30, unlockWave: 4, heavy: true, special: true }
 };
 
 // Update 3: Scratch infection chance per successful melee hit on a human
-const INFECTION_CHANCE = { walker: 0.07, runner: 0.06, brute: 0.05, bloater: 0.10, stalker: 0.12, screamer: 0.08, abomination: 0 };
+const INFECTION_CHANCE = { walker: 0.07, runner: 0.06, brute: 0.05, bloater: 0.10, stalker: 0.12, screamer: 0.08, abomination: 0, climber: 0.08, burrower: 0.07, alpha: 0.12 };
 
 // Update 3: Organized zombie wave themes (weights per type; locked mutants are dropped until unlocked)
-const WAVE_COST = { walker: 1, runner: 1, spitter: 1.5, brute: 4, bloater: 2.5, stalker: 2, screamer: 3, abomination: 12 };
+const WAVE_COST = { walker: 1, runner: 1, spitter: 1.5, brute: 4, bloater: 2.5, stalker: 2, screamer: 3, abomination: 12, climber: 2, burrower: 4, alpha: 9 };
 const WAVE_TYPES = [
     { key: 'shambler',   name: 'SHAMBLER TIDE',     formation: 'horde', minWave: 1, mix: { walker: 7, runner: 1, bloater: 1 } },
-    { key: 'runner',     name: 'RUNNER PACK',       formation: 'horde', minWave: 1, mix: { runner: 6, walker: 1, stalker: 2 }, fast: true },
+    { key: 'runner',     name: 'RUNNER PACK',       formation: 'horde', minWave: 1, mix: { runner: 6, walker: 1, stalker: 2, climber: 1.5 }, fast: true },
     { key: 'spitter',    name: 'SPITTER BARRAGE',   formation: 'horde', minWave: 2, mix: { walker: 4, spitter: 4, bloater: 1 } },
-    { key: 'juggernaut', name: 'JUGGERNAUT PUSH',   formation: 'horde', minWave: 3, mix: { walker: 4, brute: 2, bloater: 2, abomination: 0.4 } },
-    { key: 'tunnel',     name: 'TUNNEL BREACH',     formation: 'horde', minWave: 4, mix: { runner: 4, walker: 3, stalker: 2 }, subways: true },
-    { key: 'screamer',   name: 'SCREAMER HORDE',    formation: 'horde', minWave: 5, mix: { walker: 5, runner: 3, stalker: 2, screamer: 1 } },
-    { key: 'siege',      name: 'ABOMINATION SIEGE', formation: 'horde', minWave: 7, mix: { walker: 5, brute: 2, bloater: 2, screamer: 1, abomination: 1 } }
+    { key: 'juggernaut', name: 'JUGGERNAUT PUSH',   formation: 'horde', minWave: 3, mix: { walker: 4, brute: 2, bloater: 2, abomination: 0.4, climber: 0.8 } },
+    { key: 'tunnel',     name: 'TUNNEL BREACH',     formation: 'horde', minWave: 4, mix: { runner: 4, walker: 3, stalker: 2, burrower: 1.2 }, subways: true },
+    { key: 'screamer',   name: 'SCREAMER HORDE',    formation: 'horde', minWave: 5, mix: { walker: 5, runner: 3, stalker: 2, screamer: 1, climber: 1.2 } },
+    { key: 'siege',      name: 'ABOMINATION SIEGE', formation: 'horde', minWave: 7, mix: { walker: 5, brute: 2, bloater: 2, screamer: 1, abomination: 1, climber: 1, burrower: 0.7 } }
 ];
 
 const HIVE_ARCHETYPES = {

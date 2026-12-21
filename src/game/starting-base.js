@@ -83,7 +83,8 @@ defineGameMethods({
         b.hp = Math.max(1, Math.round(b.maxHp * frac));
         return b;
     },
-    buildStartingBase(hq) {
+    // V15 (starting situations): `perimeter` false = without the broken walls (EASY / MEDIUM have intact ones, start-setup.js)
+    buildStartingBase(hq, perimeter = true) {
         if (!hq || this.startBase) return;
         const T = TILE_SIZE, P = START_BASE_PLAN;
         const hc = Math.floor(hq.x / T), hr = Math.floor(hq.y / T);
@@ -141,7 +142,7 @@ defineGameMethods({
             if (tr) { tr.name = 'Liberty Freight'; rec.trainId = tr.id; }
         }
         // 3. the perimeter remnants (broken sections, a few still standing; gaps keep every approach open)
-        for (const [dc, dr, k, o] of P.walls) {
+        for (const [dc, dr, k, o] of perimeter ? P.walls : []) {
             const c = hc + dc, r = hr + dr;
             if (!this.sbGround(c, r)) continue;
             if (this.railTile && this.railTile(c, r)) continue;

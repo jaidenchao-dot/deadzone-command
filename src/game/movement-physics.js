@@ -113,7 +113,7 @@ defineGameMethods({
                 if (other.id === ent.id || other.category === 'item' || other.railFlat) return;   // V11: items on the ground are walked over (V14: so is track)
                 if ((ent.towId && other.id === ent.towId) || (other.towId && other.id === ent.towedBy) || other.towedBy) return;   // towed mortar: the trailer never pushes (it follows the hitch)
                 if (ent.isAir && !other.isAir) return;
-                if ((ent.roof || null) !== (other.roof || null) || other.roofClimb) return;   // V14 (world update): roof and street never push each other
+                if ((ent.roof || null) !== (other.roof || null) || other.roofClimb || other.topWall || other.climb) return;   // V14 (world update): roof and street never push each other
                 if (ent.faction === 'player' && other.category === 'building' && other.type === 'gate' && other.isOpen) return;
                 const odx = ent.x - other.x, ody = ent.y - other.y;
                 const odist = Math.hypot(odx, ody);
@@ -201,7 +201,7 @@ defineGameMethods({
         this.forEachInRadius(ent.x, ent.y, ent.radius + MAX_ENTITY_RADIUS, (other) => {
             if (other.id === ent.id || other.category === 'item' || other.railFlat) return;   // V11 (V14: track)
             if (ent.isAir && !other.isAir) return;
-            if ((ent.roof || null) !== (other.roof || null) || other.roofClimb) return;   // V14 (world update): rooftop units
+            if ((ent.roof || null) !== (other.roof || null) || other.roofClimb || other.topWall || other.climb) return;   // V14 (world update): rooftop units (V15: + Climbers on a wall)
             if (ent.faction === 'player' && other.category === 'building' && other.type === 'gate' && other.isOpen) return;
 
             const odx = ent.x - other.x;

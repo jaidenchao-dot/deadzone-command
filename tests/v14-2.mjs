@@ -45,7 +45,7 @@ async function run(name, body, opts = {}) {
     console.log(`\n${name}`);
     const r = await page.evaluate(`(() => { localStorage.clear(); const g0 = window.game;
         g0.settings = Object.assign({}, DEFAULT_SETTINGS, ${JSON.stringify(opts.settings || {})});
-        document.getElementById('btn-deploy').click(); g0.paused = true;
+        document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); g0.paused = true;
         ${H}
         g.surgeTimer = 1e9; g.updateHqAutoResupply = () => {};
         g.showEndModal = () => {};

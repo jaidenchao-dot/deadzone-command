@@ -41,7 +41,7 @@ save('shot_v134_bombs.png', await page.evaluate(() => {
 
 await page.evaluate(() => {
     localStorage.clear(); const g = window.game;
-    document.getElementById('btn-deploy').click(); g.paused = true;
+    document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); g.paused = true;
     for (const row of g.fog) for (let c = 0; c < row.length; c++) if (row[c] === 0) row[c] = 2;
     g.setCheat('noFog', true);
     g.entities.filter(e => e.faction === 'zombie' || e.faction === 'merc').forEach(z => g.removeEntityQuiet(z)); g.surgeTimer = 1e9;

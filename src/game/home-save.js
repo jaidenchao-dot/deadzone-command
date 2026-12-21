@@ -55,8 +55,8 @@ defineGameMethods({
             return;
         }
         this._pendingConfirm = null;
-        this.closeHome();
-        this.startNewGame();
+        // V15 (starting situations): the player must choose EASY / MEDIUM / EXPERIENCED; closing the choice returns here
+        this.openStartSetup((start) => { this.closeHome(); this.startNewGame(start); }, () => { this.refreshHomeButtons(); this.setHomeNote(''); });
     },
 
     refreshCityText() {
@@ -367,6 +367,7 @@ defineGameMethods({
             // V14 (New Jersey Sector): radiation / warning / radar caches (njState, samMissiles and the SAM sites' lock ARE saved)
             '_njT', '_njIn', '_njZ', '_njExposed', '_njFirst', '_njWarnAt', '_samAir', '_samAirAt', '_samTh', '_samBeepT', '_samWarnEl', '_samWarnSig', '_samLaunchMsgAt', '_samLive', '_samLiveAt', '_samAirPath',
             '_dmgBy', '_vetMsgAt', '_morMsgAt', '_morPanicN', '_morOrderMsgAt',   // Veterancy & morale transients (vetRngS and the soldiers' vet / mor / panic ARE saved)
+            '_infNav', '_alphaHeat', '_alphaFear', '_alphaFearAt', '_alphaPlanAt', '_crFrame', '_crN', '_climbGoal', '_tremorAt',   // V15 (new infected): search scratch arrays & danger grid (burrows, burrowHoles, the groups' alphaId and the infected's own state ARE saved)
             '_terrainChunks',   // render performance pass: terrain chunk canvases (rebuilt on demand)
             '_rsUnitIds', '_mortarIds', '_hitchIds', '_jetIds', '_jetAngle',   // rocket truck / towed mortar / Strike Aircraft targeting (orders and entity state ARE saved)
             '_miniImg', '_miniTileCv', '_miniRgb', '_tacImg', '_tacRgb', '_tacNjCv', '_tacRadCv', '_tacRadAt', '_tacAirCv']);
@@ -531,6 +532,7 @@ defineGameMethods({
         this.railReset();   // V14: a save without railway state has no trains (older saves never spawn railway pieces)
         // V15: a save without them has no squads' formations (older saves keep their squads 1–6) and no minefields
         this.controlGroups = {}; this.groupForms = {}; this.closeGroupMenu(); this.mines = []; this.nextMineId = 1;
+        this.burrows = []; this.burrowHoles = []; this.resetAlpha();   // V15 (new infected): older saves have no tunnels
         // scalar & array state
         for (const [key, v] of Object.entries(data.state)) this[key] = v;
         if (!this.havocState || typeof this.havocState !== 'object') this.havocState = { unlockedAt: null, escalated: false, bnSeq: 0 };

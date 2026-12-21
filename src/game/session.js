@@ -44,6 +44,7 @@ defineGameMethods({
         this.closeTechTree(true);   // V11.4
         this.closeDataLogs(true);   // V13
         this.mines = []; this.nextMineId = 0;   // V15: minefields
+        this.burrows = []; this.burrowHoles = []; this.resetAlpha();   // V15 (new infected)
         this.fireZones = []; this.atomicBlasts = []; this.radZones = []; this._nukeQ = null; this._bombUnitIds = null; this._carpetAngle = null;   // V13 bomber payloads
         this._nukeArt = null; this.refreshRadWarning();   // V14 fix: no radiation warning on the menu
         this._samTh = null; this.refreshSamWarning(null);   // V14 (New Jersey Sector): no SAM warning on the menu
@@ -119,11 +120,14 @@ defineGameMethods({
         this.endSession();
     },
 
+    // V15 (starting situations): the start is chosen first; closing the choice returns to the results screen
     endNewGame() {
-        document.getElementById('end-modal').style.display = 'none';
-        this.endModalPending = false;
-        this.startNewGame();
-        this.homeOpen = false;
+        this.openStartSetup((start) => {
+            document.getElementById('end-modal').style.display = 'none';
+            this.endModalPending = false;
+            this.startNewGame(start);
+            this.homeOpen = false;
+        });
     },
 
     // ---- save migration: every entity restored from an older (or V10) save gets the V10 fields it lacks ----

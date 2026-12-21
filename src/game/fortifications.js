@@ -272,7 +272,7 @@ defineGameMethods({
     // never takes it — nothing is forwarded to it from its wall, and nothing is forwarded from it to the wall either.
     meleeDamage(target, amount, srcFaction) {
         if (!target || this.isElevatedTurret(target)) return false;
-        if (target.roof && srcFaction === 'zombie') return false;   // V14 (world update): claws never reach a rooftop
+        if (target.roof && srcFaction === 'zombie' && !(this._hitFrom && this._hitFrom.roof === target.roof)) return false;   // V14 (world update): claws never reach a rooftop (V15: except a Climber's on that roof)
         this.damageEntity(target, amount, srcFaction);
         return true;
     },

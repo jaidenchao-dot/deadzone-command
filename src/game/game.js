@@ -40,6 +40,7 @@ class DeadzoneRTSGame {
         this.airstrikes = [];
         this.burning = []; this.beams = []; this.flameStreams = {};   // V11.7 (V13: + render-only flame streams): Laser Turret burning ids & render-only beams
         this.mines = []; this.nextMineId = 0;   // V15: planted mines (Mine Layer payload)
+        this.burrows = []; this.burrowHoles = [];   // V15: tunnelling Burrowers & collapsed holes
         this.fireZones = []; this.atomicBlasts = []; this.radZones = []; this.payloadOpen = null;   // V13 bomber payloads: napalm fires, atomic blasts, radiation
         this.nextItemId = 1;
         this.nextMissionId = 1;
@@ -219,7 +220,8 @@ class DeadzoneRTSGame {
         HIVE_POP_CAP = 130 * dens;
     }
 
-    startNewGame() {
+    startNewGame(start = 'experienced') {   // V15: the chosen starting situation (START_SETUPS key)
+        const setup = START_SETUPS[start] || START_SETUPS.experienced;
         sfx.init();
         this.applyGameSettings();
         this.autosaveTimer = 0;
@@ -234,6 +236,7 @@ class DeadzoneRTSGame {
         // V11
         this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this.burning = []; this.beams = []; this.flameStreams = {}; this._flaresPlaced = false; this.nextItemId = 1; this.nextMissionId = 1;
         this.mines = []; this.nextMineId = 0;   // V15
+        this.burrows = []; this.burrowHoles = []; this.resetAlpha();   // V15 (new infected)
         this.fireZones = []; this.atomicBlasts = []; this.radZones = []; this._nukeQ = null; this.closePayloadManager(); this.closeConfirmDialog();   // V13 bomber payloads
         this.railReset();   // V14: no trains / track index in a new game
         this.havocCoresSpawned = 0;   // V13: HAVOC Cores scattered so far (max HAVOC_CORE.count per world)
@@ -309,21 +312,25 @@ class DeadzoneRTSGame {
         LY.depots.forEach(([c, r, s, f]) => this.createSupplyDepot(c * TILE_SIZE, r * TILE_SIZE, s, f));
 
         // Starting Tactical Strike Squad at Battery Park LZ
-        const startUnits = [
-            this.createUnit('engineer', hqX + 66, hqY + 18),
-            this.createUnit('rifleman', hqX + 46, hqY - 46),
-            this.createUnit('rifleman', hqX + 76, hqY - 40),
-            this.createUnit('shotgunner', hqX + 94, hqY - 12),
-            this.createVehicle('humvee', hqX + 114, hqY + 34),
-            // Update 5: a starting supply truck so the logistics chain exists from minute one
-            this.createVehicle('supplytruck', hqX + 70, hqY + 96),
-            // V11.2: a second Humvee (early-game rebalance) on a clear spot beside the first
-            this.createStartVehicle('humvee', hqX, hqY, [[152, -8], [158, 34], [60, 150], [-120, 40], [-60, 120]])
-        ];
-        startUnits.forEach(u => this.selectedIds.add(u.id));
-        this.assignControlGroup(1, false);
+        // V15 (starting situations): EASY / MEDIUM bring their own force and base (start-setup.js); EXPERIENCED = this squad
+        if (setup.classic) {
+            const startUnits = [
+                this.createUnit('engineer', hqX + 66, hqY + 18),
+                this.createUnit('rifleman', hqX + 46, hqY - 46),
+                this.createUnit('rifleman', hqX + 76, hqY - 40),
+                this.createUnit('shotgunner', hqX + 94, hqY - 12),
+                this.createVehicle('humvee', hqX + 114, hqY + 34),
+                // Update 5: a starting supply truck so the logistics chain exists from minute one
+                this.createVehicle('supplytruck', hqX + 70, hqY + 96),
+                // V11.2: a second Humvee (early-game rebalance) on a clear spot beside the first
+                this.createStartVehicle('humvee', hqX, hqY, [[152, -8], [158, 34], [60, 150], [-120, 40], [-60, 120]])
+            ];
+            startUnits.forEach(u => this.selectedIds.add(u.id));
+            this.assignControlGroup(1, false);
+        }
         // V14 (world update): the HQ stands in the ruins of an earlier base (broken walls, a damaged rail yard + train, a working depot)
-        this.buildStartingBase(this.getHqEntity());
+        this.buildStartingBase(this.getHqEntity(), !!setup.classic);
+        if (!setup.classic) this.deployStartSetup(setup, this.getHqEntity());
 
         // Abandoned Military Supply Crates in NYC Checkpoints & Triage Zones
         LY.crates.forEach(([c, r]) => {
@@ -685,6 +692,7 @@ class DeadzoneRTSGame {
         this.updateFireZones(dt);
         this.updateAtomicBlasts(dt);
         this.updateRadZones(dt);
+        this.updateBurrows(dt);         // V15: Burrowers underground, tremors, surfacing
         this.updateMines(dt);           // V15: Mine Layer minefields (trigger scan every 0.15 s)
         this.updateHeliGrab(dt);        // V15: infected piling under / climbing onto helicopters, spin-out crashes
         // V14 (New Jersey Sector): island radiation / landmark discovery, SAM missiles in flight, lock warnings

@@ -19,7 +19,7 @@ await page.evaluate(`(() => {
     const groups = {
         units: ['unit_engineer','unit_rifleman','unit_shotgunner','unit_sniper','unit_heavy','unit_medic','unit_mechanic','unit_fooddelivery','unit_engineer_body','unit_rifleman_body',
                 'surv_civilian0','surv_civilian1','surv_civilian2','surv_medic','surv_mechanic','surv_militia','merc_raider','merc_gunner','merc_marksman',
-                'zombie_walker','zombie_runner','zombie_spitter','zombie_brute','zombie_bloater','zombie_stalker','zombie_screamer','zombie_abomination'],
+                'zombie_walker','zombie_runner','zombie_spitter','zombie_brute','zombie_bloater','zombie_stalker','zombie_screamer','zombie_abomination','zombie_climber','zombie_burrower','zombie_alpha'],
         vehicles: ['veh_humvee','veh_mrap','veh_stryker','veh_bradley','veh_abrams','veh_rockettruck','veh_flameapc','veh_supplytruck','veh_heavysupply','veh_trackedsupply',
                    'veh_civ_sedan','veh_civ_pickup','veh_civ_van','veh_blackhawk','veh_apache','veh_chinook','veh_chinook_transport','veh_bomber',
                    'veh_abrams_turret','veh_humvee_turret','veh_mrap_turret','veh_stryker_turret','veh_bradley_turret','veh_flameapc_turret','veh_rockettruck_turret','missile_cruise','missile_hellfire','missile_rocket','bomb_body'],

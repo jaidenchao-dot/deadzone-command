@@ -13,7 +13,7 @@ await page.goto(url, { waitUntil: 'load' });
 await page.waitForFunction(() => window.game);
 await page.evaluate(() => {
     localStorage.clear(); const g = window.game;
-    document.getElementById('btn-deploy').click(); g.paused = true; g.clearWorldUpdate();
+    document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); g.paused = true; g.clearWorldUpdate();
     g.openFormationEditor();
     const d = g.feDef(); d.name = 'SPEARHEAD';
     d.slots = [

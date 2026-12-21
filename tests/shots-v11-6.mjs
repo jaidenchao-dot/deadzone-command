@@ -44,7 +44,7 @@ await page.evaluate(() => document.getElementById('icon-sheet').remove());
 
 await page.evaluate(() => {
     const g = window.game;
-    document.getElementById('btn-deploy').click(); g.paused = true;
+    document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); g.paused = true;
     const hq = g.getHqEntity();
     g.entities.filter(e => (e.faction === 'zombie' || e.faction === 'merc') && Math.hypot(e.x - hq.x, e.y - hq.y) < 900).forEach(z => g.removeEntityQuiet(z));
     g.cheats.infiniteResources = true;

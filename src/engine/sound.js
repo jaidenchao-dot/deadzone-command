@@ -383,6 +383,26 @@ class TacticalSoundEngine {
         } catch (e) {}
     }
 
+    // V15: the ground trembles (Burrower): a low rolling rumble; k = strength
+    playTremor(k = 1) {
+        if (!this.canPlay('tremor', 0.25)) { this.takeAtt(); return; }
+        const att = this.takeAtt() * Math.min(1.5, k);
+        if (att <= 0.02) return;
+        try { this.noiseBurst(0.7, 'lowpass', 170, 60, 0.2 * att); this.tone('sine', 52, 30, 0.6, 0.11 * att); if (k > 1) this.noiseBurst(0.35, 'bandpass', 900, 260, 0.12 * att, 0.05); } catch (e) { /* audio unavailable */ }
+    }
+
+    // V15: the Alpha — a deep, long roar (dying: falling away)
+    playAlphaRoar(dying = false) {
+        if (!this.canPlay('alpharoar', 1)) { this.takeAtt(); return; }
+        const att = this.takeAtt();
+        if (att <= 0.02) return;
+        try {
+            this.tone('sawtooth', dying ? 150 : 92, dying ? 34 : 64, 1.1, 0.075 * att);
+            this.tone('sawtooth', dying ? 157 : 97, dying ? 31 : 58, 1.1, 0.06 * att, 0.03);
+            this.noiseBurst(1.0, 'bandpass', dying ? 700 : 420, 180, 0.09 * att);
+        } catch (e) { /* audio unavailable */ }
+    }
+
     playConstruction() {
         if (!this.canPlay('construct', 0.3)) return;
         try { for (let i = 0; i < 3; i++) this.tone('square', 520, 260, 0.05, 0.06, i * 0.11); this.noiseBurst(0.1, 'bandpass', 1500, 800, 0.06, 0.05); } catch (e) {}

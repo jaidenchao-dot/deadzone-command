@@ -713,8 +713,13 @@ defineGameMethods({
         }
 
         if (ent.category === 'zombie') {
+            if (ent.type === 'alpha') this.renderAlphaAura(ctx, ent);   // V15
             ctx.save();
             ctx.translate(ent.x, ent.y - (ent._pileLift || 0));   // V15: zombies piling under a helicopter stand on each other
+            if (ent.dig || ent.emergeT > 0) {   // V15: a Burrower sinking into / climbing out of the ground
+                const k = ent.dig ? 1 - 0.55 * Math.min(1, ent.dig.t / BURROW.dig) : 1 - 0.6 * Math.min(1, ent.emergeT / BURROW.emerge);
+                ctx.beginPath(); ctx.ellipse(0, 0, 40, 40, 0, 0, Math.PI * 2); ctx.scale(k, k);
+            }
             ctx.rotate(ent.angle);
             this.drawZombie(ctx, ent);   // Update 10.1: palette variants, shambling legs, sway & attack lunge
             ctx.restore();
@@ -722,6 +727,7 @@ defineGameMethods({
             if (ent.hp < ent.maxHp || isSelected) {
                 this.renderHealthBar(ctx, ent.x, ent.y - ent.radius - 6, Math.max(20, ent.radius * 2), ent.hp, ent.maxHp, '#f85149');
             }
+            if (ent.type === 'alpha') this.renderAlphaMark(ctx, ent);   // V15
         }
     },
 

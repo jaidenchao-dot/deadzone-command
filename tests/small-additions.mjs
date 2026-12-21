@@ -30,7 +30,7 @@ async function run(name, body, opts = {}) {
     console.log(`\n${sec}. ${name}`);
     const r = await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
         g.settings = Object.assign({}, DEFAULT_SETTINGS);
-        document.getElementById('btn-deploy').click(); g.paused = true;
+        document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); g.paused = true;
         const keepWorld = ${opts.keepWorld ? 'true' : 'false'};
         if (!keepWorld) g.clearWorldUpdate();
         const T = TILE_SIZE;

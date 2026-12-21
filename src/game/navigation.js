@@ -267,6 +267,7 @@ defineGameMethods({
     // Movement entry point used by every system. Air units fly straight; ground units walk straight when the way is
     // clear and otherwise follow a cached A* route, with stuck detection & re-routing.
     moveEntityToward(ent, tx, ty, dt) {
+        if (ent.type === 'climber' && ent.category === 'zombie' && this.navBlocked && this.climberMove(ent, tx, ty, dt)) return;   // V15: over walls, gates & roofs (climber.js)
         if (ent.roof) { ent._movedAt = this.elapsedTime; return this.roofMove(ent, tx, ty, dt); }   // V14 (world update): roof walking / the way down
         ent._movedAt = this.elapsedTime;
         // Update 10: with another waypoint queued the braking distance includes the next leg (no full stop between legs)

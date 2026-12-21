@@ -78,7 +78,10 @@ defineGameMethods({
         }
 
         // straight ground fire can be stopped by a solid wall section on its way (lobbed / air / elevated fire can't)
-        const ground = !shooter.isAir && !shooter.elevated && !shooter.onWall && !shooter.roof && !HEAVY_EXPLOSIVE_WEAPONS.has(weaponType) && weaponType !== 'acid';
+        // V15: a round aimed at a Climber up on a wall / roof goes over the wall top instead of into it
+        const aimed = aimId !== null && aimId !== undefined ? this.getEntityById(aimId) : null;
+        const highAim = !!aimed && aimed.category === 'zombie' && !!(aimed.topWall || aimed.climb || aimed.roof);
+        const ground = !highAim && !shooter.isAir && !shooter.elevated && !shooter.onWall && !shooter.roof && !HEAVY_EXPLOSIVE_WEAPONS.has(weaponType) && weaponType !== 'acid';
         this.projectiles.push({
             x: o.x,
             y: o.y,
@@ -317,6 +320,9 @@ defineGameMethods({
             this.decals.push({ x: ent.x, y: ent.y, radius: ent.radius * (ent.category === 'hive' ? 0.9 : 0.55), color: 'rgba(92, 24, 34, 0.5)' });
             if (this.decals.length > 140) this.decals.shift();
             this.spawnImpactParticles(ent.x, ent.y, '#b84242', ent.category === 'hive' ? 28 : 6);
+            // V15: Alphas remember where infected die (kill zones); a dead Alpha's horde falls apart
+            if (byPlayer && ent.category === 'zombie') this.noteInfectedLoss(ent.x, ent.y);
+            if (ent.type === 'alpha') this.onAlphaKilled(ent);
 
             // Update 3: Bloaters rupture in a caustic burst that hurts every living faction nearby
             if (ent.type === 'bloater') {
@@ -432,7 +438,8 @@ defineGameMethods({
             if (src.faction === 'zombie' && ent.isAir && !canHitAir) return;
             if (src.faction === 'zombie' && ent.isAir && ent.type === 'bomber' && this.bomberHiddenFromZombies(ent)) return;   // V13: above 6,000 m the infected cannot detect a Bomber
             // Update 10: melee attackers cannot reach soldiers standing on top of a wall (they go for the wall instead)
-            if (ent.onWall && src.category === 'zombie' && !canHitAir) return;
+            if (ent.onWall && src.category === 'zombie' && !canHitAir && src.type !== 'climber') return;   // V15: a Climber goes up to them
+            if (src.category === 'zombie' && INFILTRATORS.has(src.type) && (ent.type === 'wall' || ent.type === 'gate' || ent.solidWall)) return;   // V15: over / under it, not through it
             if (ent.category === 'building' && ent.type === 'turret' && ent.mountedOn && src.category === 'zombie' && !canHitAir) return;   // V11.3: nor a turret mounted on a wall — the wall is the melee target
             if (ent.category === 'building' && ent.type === 'gate' && ent.isOpen) return;
             if (ent.ruined) return;   // V14 (world update): abandoned ruins of the old base are nobody's target

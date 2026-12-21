@@ -119,7 +119,7 @@ defineGameMethods({
         if (ent.havoc) return this.havocTryFire(ent, tx, ty);   // V13: every HAVOC weapon slot has its own cooldown / magazine / muzzle
         if (ent.isAir && ent.faction === 'player' && this.samAirBlock(ent)) return false;   // V14 fix: no attacks from SAM-defended New Jersey airspace
         if (ent.type === 'bomber' && ent.category === 'vehicle' && ent.isAir) return this.bomberTryFire(ent, tx, ty);   // V13: payload volleys, Auto Drop, altitude rules
-        if (ent.roof && !ent.atEdge) return false;   // V14 (world update): away from the roof's edge nobody fires
+        if (ent.roof && !ent.atEdge && !this.roofCloseTarget(ent)) return false;   // V14 (world update): away from the roof's edge nobody fires (V15: except at a Climber on the same roof)
         if (ent.type === 'humvee' && this.humveeGunUnmanned(ent)) return false;   // Humvee crew update: nobody in the gun ring
         if (!this.weaponReady(ent)) return false;
         if (ent.roof) ent._roofShotAt = this.elapsedTime;   // firing from a roof reveals the position for a while
@@ -137,7 +137,8 @@ defineGameMethods({
     // Priority 1-3: which enemy this unit's primary weapon should shoot at this frame (or null)
     selectCombatTarget(ent, range = this.effectiveRange(ent)) {
         if (ent.unarmed || !(range > 0)) return null;
-        if (ent.roofClimb || (ent.roof && !ent.atEdge)) return null;   // V14 (world update): on a ladder / away from the roof edge
+        if (ent.roofClimb) return null;   // V14 (world update): on a ladder / away from the roof edge
+        if (ent.roof && !ent.atEdge) return this.roofCloseTarget(ent, range);   // V15: only a Climber that is up there too
         if (ent.type === 'humvee' && this.humveeGunUnmanned(ent)) return null;   // Humvee crew update: an unmanned .50 cal never searches / traverses
         // 1. strict target — nothing else is ever fired on while it lives
         if (ent.strictTargetId) {
@@ -194,6 +195,7 @@ defineGameMethods({
     hasFireLine(ent, t) {
         if (!this.wallTiles || this.wallTiles.size === 0 || !t) return true;
         if (ent.isAir || ent.elevated || ent.onWall || ent.roof || t.isAir || t.roof) return true;   // V14 (world update): + rooftops
+        if (t.topWall || t.climb) return true;   // V15: a Climber on (or going up) a wall is above it, in plain sight
         if (ent.landed) return false;
         const w = ent.weapon;
         if (w && (HEAVY_EXPLOSIVE_WEAPONS.has(w) || w === 'acid')) return true;

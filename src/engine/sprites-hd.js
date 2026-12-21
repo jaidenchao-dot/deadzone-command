@@ -326,6 +326,82 @@ function initSpritesHD() {
         [[36, 22], [38, 27], [35, 31], [40, 25], [37, 18]].forEach(([ex, ey]) => { r(ctx, ex - 1, ey - 1, 4, 4, '#3a0a10'); r(ctx, ex, ey, 2, 2, '#ff7b72'); r(ctx, ex, ey, 1, 1, '#ffd166'); });
         r(ctx, 40, 29, 6, 2, '#2b0d0d'); ctx.fillStyle = '#e6edf3'; for (let i = 0; i < 3; i++) ctx.fillRect(41 + i * 2, 29, 1, 1);   // maw
     }, { x: 1, y1: 14, y2: 33, color: '#2b0f1b', big: true });
+    // V15 (new infected) — Climber: lean, long-limbed, oversized hooked claws, sinew and a rag round the waist
+    const climberTints = ['#7f8f86', '#8d8672', '#75808f'];
+    mutant('climber', 28, (ctx, v, feet) => {
+        const m = climberTints[v];
+        if (feet) { r(ctx, 2, 8, 4, 3, '#2a322e'); r(ctx, 2, 17, 4, 3, '#2a322e'); }
+        // hind legs folded like a spider's
+        r(ctx, 4, 7, 6, 2, dk(m, 0.45)); r(ctx, 4, 19, 6, 2, dk(m, 0.45)); r(ctx, 9, 8, 2, 3, dk(m, 0.3)); r(ctx, 9, 17, 2, 3, dk(m, 0.3));
+        // narrow, arched body with a visible spine
+        e(ctx, 12, 14, 7, 5, '#171c1a'); e(ctx, 12, 14, 6.3, 4.3, dk(m, 0.2)); e(ctx, 12, 13, 5, 2.6, m);
+        ctx.fillStyle = '#d8d0c0'; for (let x = 7; x < 17; x += 2) ctx.fillRect(x, 13, 1, 2);
+        r(ctx, 6, 11, 3, 6, ['#6b3b2a', '#3d4a68', '#5a5230'][v]); r(ctx, 6, 11, 3, 1, lt(['#6b3b2a', '#3d4a68', '#5a5230'][v], 0.2));
+        // long arms reaching forward, elbows out
+        r(ctx, 13, 7, 3, 3, dk(m, 0.3)); r(ctx, 13, 18, 3, 3, dk(m, 0.3));
+        r(ctx, 15, 5, 7, 2, '#171c1a'); r(ctx, 15, 21, 7, 2, '#171c1a'); r(ctx, 15, 5, 7, 1, m); r(ctx, 15, 22, 7, 1, m);
+        // hooked claws
+        ctx.fillStyle = '#efe6cf';
+        for (const [x, y] of [[22, 3], [23, 5], [22, 7]]) { ctx.fillRect(x, y, 3, 1); ctx.fillRect(x + 3, y + 1, 1, 1); }
+        for (const [x, y] of [[22, 20], [23, 22], [22, 24]]) { ctx.fillRect(x, y, 3, 1); ctx.fillRect(x + 3, y - 1, 1, 1); }
+        // small bald head, jaw open
+        c(ctx, 18, 14, 4.2, '#171c1a'); c(ctx, 18, 14, 3.6, lt(m, 0.12)); c(ctx, 17, 13, 1.5, lt(m, 0.3));
+        r(ctx, 20, 12, 2, 1, '#ffb13d'); r(ctx, 20, 15, 2, 1, '#ffb13d'); r(ctx, 21, 13, 1, 2, '#3a0a10');
+    }, { x: 2, y1: 8, y2: 17, color: '#2a322e' });
+    // Burrower: a broad, armoured digger — chitin plates over the back, earth-caked, two shovel claws, no eyes to speak of
+    const burrowTints = ['#6d5638', '#5d5144', '#74603a'];
+    mutant('burrower', 36, (ctx, v, feet) => {
+        const m = burrowTints[v];
+        if (feet) { r(ctx, 3, 9, 4, 4, '#241a10'); r(ctx, 3, 23, 4, 4, '#241a10'); }
+        e(ctx, 15, 18, 12.5, 10.5, '#1c140c'); e(ctx, 15, 18, 11.8, 9.8, dk(m, 0.35)); e(ctx, 15, 17, 10, 8, dk(m, 0.12));
+        // overlapping back plates, each with a lit front edge
+        for (let i = 0; i < 4; i++) {
+            const x = 5 + i * 5, h = [10, 15, 16, 13][i];
+            r(ctx, x, 18 - (h >> 1), 5, h, dk(m, 0.1 + (i % 2) * 0.1)); r(ctx, x + 4, 18 - (h >> 1), 1, h, lt(m, 0.28)); r(ctx, x, 18 - (h >> 1), 1, h, '#1c140c');
+            r(ctx, x + 1, 18 - (h >> 1), 3, 1, lt(m, 0.16));
+        }
+        const rnd = seeded(140 + v);
+        ctx.fillStyle = '#9a8258'; for (let i = 0; i < 9; i++) ctx.fillRect(6 + Math.floor(rnd() * 18), 11 + Math.floor(rnd() * 14), 1 + Math.floor(rnd() * 2), 1);   // clods of earth
+        // shovel arms
+        for (const s of [-1, 1]) {
+            const y = 18 + s * 11;
+            r(ctx, 19, y - 2, 8, 4, '#1c140c'); r(ctx, 20, y - 1, 7, 2, dk(m, 0.05));
+            r(ctx, 26, y - 4, 6, 8, '#1c140c'); r(ctx, 26, y - 3, 5, 6, '#a99c84'); r(ctx, 27, y - 3, 3, 1, '#d8cdb4');
+            ctx.fillStyle = '#efe6cf'; for (let i = 0; i < 3; i++) ctx.fillRect(31, y - 3 + i * 2 + (s > 0 ? 1 : 0), 3, 1);
+        }
+        // blunt head: whiskered snout, tiny dead eyes, wide jaws
+        c(ctx, 27, 18, 5, '#1c140c'); c(ctx, 27, 18, 4.3, '#8a5a4a'); c(ctx, 26, 17, 2, '#a87262'); r(ctx, 30, 16, 3, 4, '#3a0a10');
+        ctx.fillStyle = '#efe6cf'; ctx.fillRect(31, 16, 1, 1); ctx.fillRect(31, 19, 1, 1); ctx.fillRect(33, 17, 1, 2);
+        r(ctx, 28, 15, 1, 1, '#d8d0c0'); r(ctx, 28, 20, 1, 1, '#d8d0c0');
+    }, { x: 3, y1: 9, y2: 23, color: '#241a10', big: true });
+    // Alpha: towering, scarred, a mane of bone spines and a glowing ember of a chest wound
+    const alphaTints = ['#4a3a3e', '#3e3a48', '#4c3f34'];
+    mutant('alpha', 44, (ctx, v, feet) => {
+        const m = alphaTints[v];
+        if (feet) { r(ctx, 5, 12, 5, 5, '#140c0e'); r(ctx, 5, 27, 5, 5, '#140c0e'); }
+        // tattered red cape of skin behind the shoulders
+        ctx.fillStyle = '#4a0f12'; for (let i = 0; i < 11; i++) ctx.fillRect(4 + (i * 5) % 4, 11 + i * 2, 9, 2);
+        ctx.fillStyle = '#7a1a1c'; for (let i = 0; i < 5; i++) ctx.fillRect(8, 13 + i * 4, 6, 1);
+        // shoulders & torso
+        e(ctx, 18, 22, 10.5, 14.5, '#0e0809'); e(ctx, 18, 22, 9.7, 13.7, dk(m, 0.2)); e(ctx, 19, 22, 7.5, 11, m); e(ctx, 21, 18, 3.5, 6, lt(m, 0.12));
+        r(ctx, 13, 21, 11, 1, dk(m, 0.4)); r(ctx, 16, 14, 1, 7, dk(m, 0.35)); r(ctx, 16, 24, 1, 7, dk(m, 0.35));
+        ctx.fillStyle = '#8f3030'; ctx.fillRect(14, 12, 6, 1); ctx.fillRect(15, 29, 5, 1); ctx.fillRect(20, 26, 1, 4);   // scars
+        // bone mane
+        for (const [x, y, w] of [[10, 5, 5], [7, 10, 6], [5, 15, 7], [4, 21, 8], [5, 27, 7], [7, 32, 6], [10, 37, 5]]) { r(ctx, x - 1, y - 1, w + 1, 3, '#0e0809'); r(ctx, x, y, w, 1, '#efe6cf'); r(ctx, x + 1, y + 1, w - 1, 1, '#b8ab90'); }
+        // heavy arms with long claws
+        for (const s of [-1, 1]) {
+            const y = 22 + s * 15;
+            c(ctx, 21, y, 4.6, '#0e0809'); c(ctx, 21, y, 3.9, dk(m, 0.08)); c(ctx, 21, y - 1, 1.8, lt(m, 0.2));
+            r(ctx, 23, y - 3, 11, 6, '#0e0809'); r(ctx, 23, y - 2, 10, 4, dk(m, 0.05)); r(ctx, 23, y - 2, 10, 1, lt(m, 0.18));
+            r(ctx, 32, y - 3, 4, 6, '#2a1416');
+            ctx.fillStyle = '#efe6cf'; for (let i = 0; i < 3; i++) { ctx.fillRect(35, y - 3 + i * 2, 5 - (i === 1 ? 0 : 1), 1); }
+        }
+        // horned head, burning eyes
+        c(ctx, 28, 22, 6.6, '#0e0809'); c(ctx, 28, 22, 5.9, lt(m, 0.05)); c(ctx, 26, 20, 2.4, lt(m, 0.2));
+        r(ctx, 25, 14, 6, 2, '#efe6cf'); r(ctx, 30, 13, 3, 2, '#efe6cf'); r(ctx, 25, 28, 6, 2, '#efe6cf'); r(ctx, 30, 29, 3, 2, '#efe6cf');
+        r(ctx, 30, 19, 3, 2, '#ff2d1a'); r(ctx, 30, 23, 3, 2, '#ff2d1a'); r(ctx, 31, 19, 1, 1, '#ffd166'); r(ctx, 31, 24, 1, 1, '#ffd166');
+        r(ctx, 33, 20, 2, 4, '#3a0a10'); ctx.fillStyle = '#efe6cf'; ctx.fillRect(34, 20, 1, 1); ctx.fillRect(34, 23, 1, 1);
+    }, { x: 5, y1: 12, y2: 27, color: '#140c0e', big: true });
     SpriteBank.zombieFeet = ZFEET;
 
     // =====================================================================
@@ -929,7 +1005,8 @@ function initSpritesHD() {
     const corpseKeys = ['unit_engineer', 'unit_rifleman', 'unit_shotgunner', 'unit_sniper', 'unit_heavy', 'unit_medic', 'unit_mechanic', 'unit_fooddelivery',
         'unit_hz_engineer', 'unit_hz_rifleman', 'unit_hz_shotgunner', 'unit_hz_sniper', 'unit_hz_heavy',   // Fabrication update: Hazmat Squad
         'surv_civilian0', 'surv_civilian1', 'surv_civilian2', 'surv_medic', 'surv_mechanic', 'surv_militia', 'merc_raider', 'merc_gunner', 'merc_marksman',
-        'zombie_walker', 'zombie_runner', 'zombie_spitter', 'zombie_brute', 'zombie_bloater', 'zombie_stalker', 'zombie_screamer', 'zombie_abomination'];
+        'zombie_walker', 'zombie_runner', 'zombie_spitter', 'zombie_brute', 'zombie_bloater', 'zombie_stalker', 'zombie_screamer', 'zombie_abomination',
+        'zombie_climber', 'zombie_burrower', 'zombie_alpha'];   // V15
     for (const k of corpseKeys) {
         const src = SpriteBank[k];
         if (src) SpriteBank.corpses[k] = [0, 1, 2].map(p => makeCorpse(src, p));

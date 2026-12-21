@@ -67,7 +67,7 @@ async function run(name, body, opts = {}) {
     console.log(`\n${name}`);
     const r = await page.evaluate(`(() => { localStorage.clear(); const g0 = window.game;
         g0.settings = Object.assign({}, DEFAULT_SETTINGS, ${JSON.stringify(opts.settings || {})});
-        document.getElementById('btn-deploy').click(); g0.paused = true; g0.clearWorldUpdate();   // V14 world update: clean world (new content: v14-2.mjs)
+        document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); g0.paused = true; g0.clearWorldUpdate();   // V14 world update: clean world (new content: v14-2.mjs)
         ${H}
         explore(); clearAll(); g.surgeTimer = 1e9; g.updateHqAutoResupply = () => {};
         g.showEndModal = () => {};   // every zombie was removed: no victory screen (it would swallow hotkeys)

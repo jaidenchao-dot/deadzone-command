@@ -21,7 +21,7 @@ await page.waitForFunction(() => window.game);
 const r = await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
     g.settings = Object.assign({}, DEFAULT_SETTINGS, { autosave: false, showFps: false });
     let seed = 4242; Math.random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    document.getElementById('btn-deploy').click(); g.paused = true;
+    document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); g.paused = true;
     for (let i = 0; i < 40; i++) g.updateSimulation(0.05);
     g.particles.length = 0; g.projectiles.length = 0;
     performance.now = () => 50000; g.shakeOffset = () => null;

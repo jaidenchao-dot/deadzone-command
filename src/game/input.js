@@ -294,6 +294,11 @@ defineGameMethods({
             if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
             // Update 10: Shift held = queue mode for every order
             if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.shiftDown = true;
+            // V15 (starting situations): the start choice lies over the home / results screen
+            if (this._startPick) {
+                if (e.code === 'Escape' || e.code === 'KeyQ') { e.preventDefault(); this.cancelActiveAction(); }
+                return;
+            }
             // the home screen / save menu is open: Escape resumes, other game hotkeys are ignored
             if (this.homeOpen) {
                 if (e.code === 'Escape' && this.sessionActive()) this.closeHome();

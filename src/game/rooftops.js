@@ -305,7 +305,9 @@ defineGameMethods({
     // may `src` detect / target `ent`? (only for things on a roof)
     roofTargetable(src, ent) {
         if (!ent.roof && !ent.roofClimb) return true;
+        if (ent.category === 'zombie') return true;   // V15: a Climber up there is in plain sight
         if (ent.roofClimb) return src.category !== 'zombie' || ent.roofClimb.t < 0.35;   // a soldier at the foot of the ladder can still be grabbed
+        if (src.type === 'climber' && ent.faction === 'player' && (src.roof === ent.roof || this.roofExposed(ent))) return true;   // V15: gave itself away, or met on the same roof
         if (src.category === 'zombie' || src.faction === 'zombie') return false;   // claws cannot reach it, Spitters cannot target it
         return this.roofExposed(ent);
     },
@@ -387,6 +389,6 @@ defineGameMethods({
         const name = b ? String(b.label || 'BUILDING').toUpperCase() : 'BUILDING';
         const exp = this.roofExposed(ent);
         return [`<span style="color:#f2cc60">🏢 ON THE ROOF OF ${name} · ${ent.atEdge ? 'AT THE EDGE — CAN FIRE' : 'AWAY FROM THE EDGE — CANNOT FIRE (MOVE TO THE EDGE)'}</span>`,
-            `<span class="xd" style="color:${exp ? '#ffa657' : '#7ee787'}">${exp ? 'EXPOSED — BANDITS CAN SEE IT, NEARBY HORDES ARE DRAWN BELOW' : 'CONCEALED — THE INFECTED CANNOT DETECT IT'} · SPITTERS CANNOT TARGET ROOFTOPS · EXPLOSIONS & COLLAPSE STILL HURT</span>`];
+            `<span class="xd" style="color:${exp ? '#ffa657' : '#7ee787'}">${exp ? 'EXPOSED — BANDITS CAN SEE IT, NEARBY HORDES ARE DRAWN BELOW, CLIMBERS COME UP' : 'CONCEALED — THE INFECTED CANNOT DETECT IT'} · SPITTERS CANNOT TARGET ROOFTOPS · EXPLOSIONS & COLLAPSE STILL HURT</span>`];
     }
 });

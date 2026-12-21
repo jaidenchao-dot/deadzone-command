@@ -42,11 +42,13 @@ defineGameMethods({
         const groupsN = Math.max(1, Math.min(4, sources.length, 1 + Math.floor((w - 1) / 3)));
 
         const hq = this.entities.find(e => e.faction === 'player' && e.type === 'hq');
+        const led = this.rollWaveAlpha(w);   // V15: rarely an Alpha leads the first group (it takes its share of the budget)
         let total = 0;
         for (let gi = 0; gi < groupsN; gi++) {
             const src = sources[gi];
-            const types = this.composeWave(theme, budget / groupsN, w);
+            const types = this.composeWave(theme, Math.max(4, budget / groupsN - (led && gi === 0 ? WAVE_COST.alpha : 0)), w);
             if (types.length === 0) continue;
+            if (led && gi === 0) types.unshift('alpha');
             // Targets: mostly the HQ; some groups flank the nearest player structure to their source
             let target = hq;
             if (gi > 0 || Math.random() < 0.35) {
@@ -65,7 +67,7 @@ defineGameMethods({
         }
 
         sfx.playZombieGroan();
-        this.showRadio(`⚠️ WAVE #${w}: ${theme.name} — ${groupsN} ASSAULT GROUP(S), ~${total} INFECTED MUSTERING!`);
+        this.showRadio(`⚠️ WAVE #${w}: ${theme.name} — ${groupsN} ASSAULT GROUP(S), ~${total} INFECTED MUSTERING!${led ? ' ☠ AN ALPHA IS LEADING THEM!' : ''}`);
     },
 
     composeWave(theme, budget, w) {
@@ -80,7 +82,8 @@ defineGameMethods({
         const totalW = entries.reduce((s, e) => s + e[1], 0);
         const maxAbom = w >= 7 ? 1 + Math.floor((w - 7) / 4) : 0;
         const types = [];
-        let spent = 0, aboms = 0, guard = 0;
+        let spent = 0, aboms = 0, guard = 0, burrowers = 0;
+        const maxBur = this.burrowerCap(w);   // V15: only a few tunnel into the base at once
         while (spent < budget && guard++ < 300) {
             let roll = Math.random() * totalW;
             let pick = entries[0][0];
@@ -92,6 +95,7 @@ defineGameMethods({
                 if (aboms >= maxAbom) continue;
                 aboms++;
             }
+            if (pick === 'burrower' && ++burrowers > maxBur) { if (entries.length === 1) break; continue; }
             const cost = WAVE_COST[pick] || 1;
             if (spent + cost > budget + 1 && types.length > 0) {
                 if (budget - spent >= 1) { types.push('walker'); spent += 1; continue; }
@@ -148,9 +152,15 @@ defineGameMethods({
         const offs = [];
         for (let i = 0; i < members.length; i++) offs.push(this.getWaveSlotOffset('horde', i));
         offs.sort((a, b) => b.f - a.f);
-        const rank = { abomination: 0, brute: 1, bloater: 2, runner: 3, stalker: 3, walker: 4, screamer: 6, spitter: 7 };
+        const rank = { abomination: 0, brute: 1, bloater: 2, runner: 3, stalker: 3, climber: 3, walker: 4, burrower: 5, screamer: 6, spitter: 7 };
         const sorted = members.slice().sort((a, b) => (rank[a.type] ?? 4) - (rank[b.type] ?? 4));
         sorted.forEach((z, i) => { z.slotF = offs[i].f; z.slotL = offs[i].l; });
+        // V15: an Alpha walks in the middle of its horde
+        const lead = g.alphaId ? sorted.find(z => z.id === g.alphaId) : null;
+        if (lead) {
+            const mid = sorted.reduce((a, b) => (Math.hypot(b.slotF, b.slotL) < Math.hypot(a.slotF, a.slotL) ? b : a));
+            [lead.slotF, lead.slotL, mid.slotF, mid.slotL] = [mid.slotF, mid.slotL, lead.slotF, lead.slotL];
+        }
     },
 
     getWaveSlotPosition(grp, z) {
@@ -206,6 +216,7 @@ defineGameMethods({
                         const z = this.createZombie(type, sx, sy, true);
                         const off = this.getWaveSlotOffset(g.formation, g.spawned);
                         z.waveGroupId = g.id;
+                        if (type === 'alpha' && !g.broken) g.alphaId = z.id;   // V15: this horde has a leader (alpha-horde.js)
                         z.slotF = off.f;
                         z.slotL = off.l;
                         g.spawned++;
@@ -217,6 +228,7 @@ defineGameMethods({
                     if (g.musterTimer >= 3) {
                         g.phase = 'march';
                         this.organizeHorde(g, membersByGroup.get(g.id) || []);
+                        if (g.broken) g.phase = 'assault';   // V15: its Alpha died before it set off — a mindless mob
                     }
                 }
                 if (g.queue.length === 0 && g.members === 0 && g.musterTimer > 0.5) this.waveGroups.splice(i, 1);
@@ -236,6 +248,9 @@ defineGameMethods({
                 g.targetId = tgt ? tgt.id : null;
                 if (!tgt) continue;
             }
+
+            // V15: a horde with a living Alpha is led — its own route, objectives and discipline (alpha-horde.js)
+            if (g.alphaId && this.updateAlphaGroup(g, membersByGroup.get(g.id) || [], dt)) continue;
 
             // V11.3: a group under fire reacts as a group (see onZombieHit): once enough members have been hit it turns
             // on a reachable attacker that is closer than its objective, and it never idles under fire — the anchor

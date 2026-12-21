@@ -22,6 +22,7 @@ const TAC_ROTATABLE = new Set(['line', 'column', 'saturate', 'ring']);   // V11.
 // Order = priority; `level` documents the tier (1 pending action, 2 command selection, 3 selection). A new mode only
 // needs a new entry — no key handler of its own.
 const CANCEL_STEPS = [
+    { name: 'start-setup', level: 1, active: g => !!g._startPick, cancel: g => g.cancelStartSetup() },   // V15: choice of the starting situation
     // V11.6: an open Control Panel dropdown is the most immediate thing on screen
     { name: 'control-panel', level: 1, active: g => !!g.cpOpen, cancel: g => g.closeControlPanel() },
     // Formation System Revamp: the formation bar's CUSTOM ▾ menu and the Formation Editor

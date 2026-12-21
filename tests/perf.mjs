@@ -15,7 +15,7 @@ await page.waitForFunction(() => window.game);
 const r = await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
     g.settings = Object.assign({}, DEFAULT_SETTINGS, { autosave: false });
     let seed = 12345; Math.random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    document.getElementById('btn-deploy').click(); g.paused = true;
+    document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); g.paused = true;
     const hq = g.getHqEntity();
     // a defensive position under attack: 12 riflemen, 2 humvees, an Abrams, 2 turrets and a wave
     for (let i = 0; i < 12; i++) g.createUnit('rifleman', hq.x + 200 + (i % 6) * 26, hq.y - 200 + Math.floor(i / 6) * 26);

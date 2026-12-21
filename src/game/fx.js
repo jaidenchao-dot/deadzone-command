@@ -240,7 +240,7 @@ defineGameMethods({
 
     // ------------------------------------------------------------------ knockback -------------------------------
     knockbackMass(ent) {
-        if (!ent || ent.isAir || ent.onWall || ent.roof || ent.roofClimb || ent.climbT > 0 || ent.hoistTimer > 0 || ent.rappelTimer > 0 || ent.landed) return 0;
+        if (!ent || ent.isAir || ent.onWall || ent.roof || ent.roofClimb || ent.topWall || ent.climb || ent.climbT > 0 || ent.hoistTimer > 0 || ent.rappelTimer > 0 || ent.landed) return 0;
         if (ent.category === 'zombie') { const zd = ZOMBIE_DEFS[ent.type]; return zd && zd.heavy ? (ent.type === 'abomination' ? 0.12 : 0.3) : 1; }
         if (ent.category === 'unit' || ent.category === 'merc' || ent.category === 'survivor') return ent.type === 'heavy' ? 0.8 : 1;
         if (ent.category === 'vehicle') { const vd = VEHICLE_DEFS[ent.type]; if (!vd) return 0; return (vd.radius >= 24 || ent.tracked || ent.type === 'abrams' || ent.type === 'bradley') ? 0.03 : 0.1; }

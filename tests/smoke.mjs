@@ -24,7 +24,7 @@ async function run(name, settings, body) {
     console.log(`\n${name}`);
     const r = await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
         g.settings = Object.assign({}, DEFAULT_SETTINGS, ${JSON.stringify(settings)});
-        document.getElementById('btn-deploy').click(); g.paused = true;
+        document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); g.paused = true;
         const step = (s) => { for (let i = 0; i < s * 20; i++) g.updateSimulation(0.05); };
         ${body} })()`);
     for (const [k, v] of Object.entries(r)) check(v === true, k);

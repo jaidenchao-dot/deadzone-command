@@ -23,7 +23,7 @@ async function run(name, body) {
     console.log(`\n${name}`);
     const r = await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
         g.settings = Object.assign({}, DEFAULT_SETTINGS);
-        document.getElementById('btn-deploy').click(); g.paused = true;
+        document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); g.paused = true;
         const startHumvees = g.entities.filter(e => e.type === 'humvee' && e.faction === 'player').map(h => ({ n: h.passengers.length, t: h.passengers.map(p => p.type).join(','), inList: h.passengers.some(p => g.entities.includes(p)) }));
         const popStart = g.popUsed;
         g.clearWorldUpdate();

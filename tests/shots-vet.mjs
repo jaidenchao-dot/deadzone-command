@@ -15,7 +15,7 @@ await page.goto(url, { waitUntil: 'load' });
 await page.waitForFunction(() => window.game);
 await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
     g.settings = Object.assign({}, DEFAULT_SETTINGS, { autosave: false });
-    document.getElementById('btn-deploy').click(); g.paused = true; g.clearWorldUpdate();
+    document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); g.paused = true; g.clearWorldUpdate();
     g.entities.filter(e => e.faction === 'zombie' || e.category === 'hive' || (e.faction === 'player' && (e.category === 'unit' || e.category === 'vehicle'))).forEach(e => g.removeEntityQuiet(e));
     const hq = g.getHqEntity(); const x0 = hq.x - 180, y0 = hq.y - 150;
     const ids = [];

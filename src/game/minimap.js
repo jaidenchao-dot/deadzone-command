@@ -97,6 +97,7 @@ defineGameMethods({
                 const tr = Math.floor(ent.y / TILE_SIZE);
                 if (reveal ? this.isWorldPointVisible(ent.x, ent.y) : (this.fog[tr] && this.fog[tr][tc] === 2)) {
                     if (!zFill) { mctx.fillStyle = '#f85149'; zFill = true; }
+                    if (ent.type === 'alpha') { mctx.fillStyle = '#ffffff'; mctx.fillRect(mx - 3, my - 3, 6, 6); mctx.fillStyle = '#ff2d1a'; mctx.fillRect(mx - 2, my - 2, 4, 4); zFill = false; continue; }   // V15
                     mctx.fillRect(mx - 1, my - 1, 2, 2);
                 }
             } else if (ent.faction === 'merc' || ent.faction === 'survivor' || ent.category === 'shelter') {
@@ -140,6 +141,13 @@ defineGameMethods({
                 mctx.fillStyle = '#8b949e';
                 mctx.fillRect(mx - 1, my - 1, 2, 2);
             }
+        }
+
+        // V15: tremors — a Burrower is about to break out there
+        for (const b of this.burrows) {
+            if (b.warn < 0 || !this.isWorldPointVisible(b.ex, b.ey)) continue;
+            mctx.strokeStyle = '#ffa657'; mctx.lineWidth = 1.5;
+            mctx.beginPath(); mctx.arc(((b.ex - M.ox) / M.W) * mw, ((b.ey - M.oy) / M.H) * mh, 2 + (this.elapsedTime * 2 % 1) * 6, 0, Math.PI * 2); mctx.stroke();
         }
 
         // Survivor intel zones on radar (estimates; confirmed signals pinpointed)

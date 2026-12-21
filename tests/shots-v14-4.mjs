@@ -22,7 +22,7 @@ await page.evaluate(() => {
     localStorage.clear();
     const g = window.game;
     g.settings = Object.assign({}, DEFAULT_SETTINGS);
-    document.getElementById('btn-deploy').click(); g.paused = true; g.clearWorldUpdate();
+    document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); g.paused = true; g.clearWorldUpdate();
     for (const row of g.fog) { if (!row) continue; for (let c = 0; c < row.length; c++) row[c] = 2; }
     g.entities.filter(e => e.faction === 'zombie' || e.faction === 'merc').forEach(z => g.removeEntityQuiet(z));
     g.surgeTimer = 1e9; g.showEndModal = () => {};

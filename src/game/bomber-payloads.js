@@ -62,7 +62,7 @@ const BOMB_PAYLOADS = {
     mines: { key: 'mines', name: 'Mine Layer', short: 'MINES', icon: 'pl_mines', sprite: 'bomb_mine',
         cap: 100, perAttack: 20, spacing: 0.08, interval: 3, dmgMult: 0, splash: 0, speed: 210, fx: null, ff: null,
         autoDefault: false, scrap: 14, fuel: 4, loadPer: 0.25, unloadPer: 0.1, rect: { len: 320, wid: 160 },
-        runName: 'MINE RUN', rectName: 'MINE LAYING', unit: 'MINES', jitter: [18, 12], color: '#7ee787',
+        runName: 'MINE RUN', rectName: 'MINE LAYING', unit: 'MINES', scatter: 24, color: '#7ee787',
         pattern: '5 attacks of 20 mines scattered over a rectangle (hold R to rotate it)',
         effect: 'Each mine lands, arms after 2 s and explodes when one of the infected steps on it (160 damage, 46 px). Mines stay until triggered.',
         limits: 'Triggered only by the infected; the blast never hurts your own units. Auto Drop OFF by default. No mines on water.' },
@@ -207,8 +207,24 @@ defineGameMethods({
                 const k = i - (n - 1) / 2;
                 pts.push({ x: tx + ca * k * 34 + (Math.random() - 0.5) * 10, y: ty + sa * k * 34 + (Math.random() - 0.5) * 10 });
             }
+        } else if (P.scatter) {
+            // V15 fix: mines tumble out in an irregular scatter over the whole rectangle — no rows or columns. Every mine
+            // takes the most open of a few random spots, so the field has uneven gaps but no clumps closer than `scatter` px
+            const L = P.rect.len, W = P.rect.wid, laid = [];
+            for (let i = 0; i < n; i++) {
+                let best = null, bestD = -1;
+                for (let k = 0; k < 12; k++) {
+                    const al = (Math.random() - 0.5) * L, ac = (Math.random() - 0.5) * W;
+                    let d = 1e9;
+                    for (const q of laid) d = Math.min(d, Math.hypot(q.al - al, q.ac - ac));
+                    if (d > bestD) { bestD = d; best = { al, ac }; }
+                    if (k >= 1 && bestD >= P.scatter) break;   // roomy enough: keep it random instead of evenly spread
+                }
+                laid.push(best);
+            }
+            for (const { al, ac } of laid) pts.push({ x: tx + ca * al - sa * ac, y: ty + sa * al + ca * ac, al });
         } else if (P.rect) {
-            // 4 rows along the run x 5 columns across it, modest dispersion, released in flight order (V15: carpet & mines)
+            // 4 rows along the run x 5 columns across it, modest dispersion, released in flight order (carpet)
             const L = P.rect.len, W = P.rect.wid, J = P.jitter || [26, 16];
             for (let i = 0; i < n; i++) {
                 const row = Math.floor(i / 5), col = i % 5;

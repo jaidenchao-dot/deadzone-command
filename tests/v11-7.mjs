@@ -24,7 +24,7 @@ async function run(name, settings, body) {
     console.log(`\n${name}`);
     const r = await page.evaluate(`(() => { localStorage.clear(); const g = window.game;
         g.settings = Object.assign({}, DEFAULT_SETTINGS, ${JSON.stringify(settings)});
-        document.getElementById('btn-deploy').click(); g.paused = true; g.clearWorldUpdate();   // V14 world update: the clean world this suite was written for (new content: v14-2.mjs)
+        document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); g.paused = true; g.clearWorldUpdate();   // V14 world update: the clean world this suite was written for (new content: v14-2.mjs)
         const T = TILE_SIZE;
         const step = (s) => { for (let i = 0; i < s * 20; i++) g.updateSimulation(0.05); };
         const explore = () => { for (const row of g.fog) { if (!row) continue; for (let c = 0; c < row.length; c++) if (row[c] === 0) row[c] = 1; } };
@@ -258,7 +258,7 @@ await run('Sections 8-9: building art pass & idle animations', {}, `
 
 // V14 (guidebook update): Infinite Map Mode was removed from the game — this suite's infinite-mode scenario is gone (tests/v14-3.mjs checks the removal).
 await run('Preserved: no new zombies, formations or energy systems; version label', {}, `
-    o['zombie types unchanged'] = Object.keys(ZOMBIE_DEFS).join(',') === 'walker,runner,spitter,brute,bloater,stalker,screamer,abomination' || Object.keys(ZOMBIE_DEFS).length === 8;
+    o['zombie types unchanged'] = Object.keys(ZOMBIE_DEFS).join(',') === 'walker,runner,spitter,brute,bloater,stalker,screamer,abomination,climber,burrower,alpha';   // V15: + the three new infected
     o['formations unchanged (no Column)'] = !document.querySelector('[data-formation="column"]');
     o['no generator / power building'] = !BUILDING_DEFS.generator && !Object.keys(BUILDING_DEFS).some(k => /power|generator|energy/.test(k));
     o['version label is the current one (V15 since the V15 checklist)'] = GAME_VERSION === 'V15';

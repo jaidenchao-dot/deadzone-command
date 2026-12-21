@@ -49,7 +49,7 @@ async function run(name, body, opts = {}) {
     const r = await page.evaluate(`(() => { localStorage.clear(); const g0 = window.game;
         g0.settings = Object.assign({}, DEFAULT_SETTINGS);
         ${opts.pre || ''}
-        document.getElementById('btn-deploy').click(); g0.paused = true; ${opts.keepWorld ? '' : 'g0.clearWorldUpdate();'}
+        document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); g0.paused = true; ${opts.keepWorld ? '' : 'g0.clearWorldUpdate();'}
         ${H}
         g.surgeTimer = 1e9; g.updateHqAutoResupply = () => {};
         g.showEndModal = () => {};
@@ -513,7 +513,7 @@ await run('9. Save / load', `
             localStorage.clear();
             const g = window.game; g.settings = Object.assign({}, DEFAULT_SETTINGS);
             const orig = window.defaultLayoutFor; window.defaultLayoutFor = () => 'nyc3';
-            document.getElementById('btn-deploy').click(); g.paused = true;
+            document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); g.paused = true;
             window.defaultLayoutFor = orig;
             const out = { lay: g.layoutId, nj: !!g.njLayout(), hives: g.entities.filter(e => e.category === 'hive').length, cols: MAP_COLS };
             const hq = g.getHqEntity(); out.hq = [hq.x, hq.y];
