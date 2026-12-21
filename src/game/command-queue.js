@@ -24,6 +24,7 @@ defineGameMethods({
             u.orders = [];
             if (this.applyOrder(u, o)) n++;
         });
+        if (n) this.notePanicOrders(units);   // Veterancy & morale: panicking soldiers keep the order for later
         return n;
     },
 

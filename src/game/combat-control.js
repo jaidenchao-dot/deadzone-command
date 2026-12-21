@@ -112,6 +112,10 @@ defineGameMethods({
 
     // Standard "aim is set, pull the trigger" step used by every firing site (respects cooldown, magazine & reload)
     tryFire(ent, tx, ty) {
+        // Veterancy & morale: a panicking soldier who flees / cowers does not shoot; the first shot at a new contact
+        // waits for the soldier's own reaction time
+        if (ent.panic && (ent.panic.k === 'flee' || ent.panic.k === 'cower')) return false;
+        if (ent.category === 'unit' && ent.faction === 'player' && this.vetReactBlock(ent)) return false;
         if (ent.havoc) return this.havocTryFire(ent, tx, ty);   // V13: every HAVOC weapon slot has its own cooldown / magazine / muzzle
         if (ent.isAir && ent.faction === 'player' && this.samAirBlock(ent)) return false;   // V14 fix: no attacks from SAM-defended New Jersey airspace
         if (ent.type === 'bomber' && ent.category === 'vehicle' && ent.isAir) return this.bomberTryFire(ent, tx, ty);   // V13: payload volleys, Auto Drop, altitude rules

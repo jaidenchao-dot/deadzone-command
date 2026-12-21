@@ -14,7 +14,8 @@
 // `stats.since` = the game time tracking started: 0 for games started with this version; an older save starts every
 // new counter at 0 when it is loaded (and says so on the screen) — nothing is ever estimated backwards.
 const STAT_KEYS = ['time', 'unitsLost', 'buildingsLost', 'hordes', 'unitsTrained', 'vehiclesBuilt', 'aircraftBuilt', 'havocBattalions',
-    'shells', 'missions', 'missiles', 'volleys', 'buildingsBuilt', 'upgrades', 'scrapIn', 'fuelIn', 'scrapOut', 'fuelOut', 'resTransported', 'popPeak'];
+    'shells', 'missions', 'missiles', 'volleys', 'buildingsBuilt', 'upgrades', 'scrapIn', 'fuelIn', 'scrapOut', 'fuelOut', 'resTransported', 'popPeak',
+    'promotions', 'panics'];   // Veterancy & morale
 
 defineGameMethods({
     // ------------------------------------------------------------------ counters ---------------------------------
@@ -134,7 +135,9 @@ defineGameMethods({
                 ['Fire Missions Called', n(S.missions)],
                 ['Cruise Missiles Launched', n(S.missiles)],
                 ['Bomb Volleys Released', n(S.volleys)],
-                ['Bandits Neutralized', n(this.mercKills)]
+                ['Bandits Neutralized', n(this.mercKills)],
+                ['Soldier Promotions', n(S.promotions)],   // Veterancy & morale
+                ['Panic Episodes', n(S.panics)]
             ] },
             { key: 'economy', title: 'ECONOMY', icon: 'b_storage', rows: [
                 ['Scrap Collected', n(S.scrapIn)],

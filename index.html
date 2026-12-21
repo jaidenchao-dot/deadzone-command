@@ -207,6 +207,7 @@
                 <div class="set-row"><div><span class="set-label">SHOW FPS</span><span class="set-help">Small frame-rate readout at the bottom of the battlefield (ON by default).</span></div><input type="checkbox" id="set-showfps"></div>
                 <div class="set-row"><div><span class="set-label">CONFIRM BUILDING DISMANTLING</span><span class="set-help">Ask "Dismantle this building?" before a structure is taken down (ON by default).</span></div><input type="checkbox" id="set-confirmdismantle"></div>
                 <div class="set-row"><div><span class="set-label">LOCOMOTIVE FUEL</span><span class="set-help">Locomotives burn Oil while moving and refuel at stations from the connected storage network; empty tanks leave only reserve power (ON by default).</span></div><input type="checkbox" id="set-trainfuel"></div>
+                <div class="set-row"><div><span class="set-label">TROOP MORALE</span><span class="set-help">Soldiers lose heart under pressure (outnumbered, wounded, comrades lost, alone) and may panic — flee, freeze, fire wildly or charge — and ignore orders until they recover (ON by default).</span></div><input type="checkbox" id="set-morale"></div>
                 <div class="set-row"><div><span class="set-label">AUTOSAVE</span><span class="set-help">Saves to the Autosave slot every 2 minutes.</span></div><input type="checkbox" id="set-autosave"></div>
                 <div class="set-row"><span class="set-help">Logistics toggles &amp; difficulty apply immediately; map &amp; density apply to the next deployment.</span><button class="home-mini-btn" id="btn-set-default">RESET TO DEFAULT</button></div>
             </div>
@@ -545,6 +546,7 @@
     <script src="src/game/protect-unit.js"></script>
     <script src="src/game/bomber-mines.js"></script>
     <script src="src/game/heli-grab.js"></script>
+    <script src="src/game/veterancy-morale.js"></script>
     <script src="src/game/flight-model.js"></script>
     <script src="src/game/food-delivery.js"></script>
     <script src="src/game/session.js"></script>

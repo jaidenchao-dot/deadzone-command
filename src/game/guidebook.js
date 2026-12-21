@@ -202,6 +202,30 @@ const GUIDE_ARTICLES = [
             'If the protected unit boards a vehicle they follow the vehicle. If it dies they stop and hold where they are. Any new order (or STOP) ends the protection; Q cancels while choosing.'
         ] }
       ] },
+    // Veterancy & morale
+    { id: 'mil_veterancy', cat: 'mil', title: 'Veterancy & Morale', summary: 'Soldiers get better with experience — and can break under pressure.',
+      body: [
+        'Every infantry soldier (HAVOC Marines, hazmat troopers and survivors who joined you included) is an individual: he has his own reaction time (how long he takes to open fire on an enemy that comes into range) and his own marksmanship (how often an aimed round hits; closer targets are easier). Both are random per soldier and improve with rank. Vehicles, aircraft and turrets have neither veterancy nor morale.',
+        { h: 'Ranks' },
+        { list: [
+            'Recruit — the soldier\'s normal stats. Grey bar.',
+            'Private (40 XP) — HP and damage ×1.05. One bronze chevron.',
+            'Corporal (120 XP) — ×1.10. Two chevrons.',
+            'Sergeant (260 XP) — ×1.16. Three silver chevrons.',
+            'Veteran (480 XP) — HP ×1.22, damage ×1.23. Three chevrons and a rocker.',
+            'Elite (800 XP) — HP ×1.29, damage ×1.31. Gold star.',
+            'Hero (1300 XP) — HP ×1.36, damage ×1.40. Gold star with laurels.'
+        ] },
+        'Experience comes from damage dealt, kills (a Juggernaut or Abomination is worth far more than a walker), fighting under fire, and support work — healing, building and repairing. Each rank also sharpens aim (+1.5%) and reaction time (−7%). The rank badge is shown above a selected soldier and on the selection card (DETAILS lists marksmanship and reaction time).',
+        { h: 'Morale' },
+        'Morale (0–100) rises with comrades nearby, fortifications (walls, roofs, turrets, the HQ), a HAVOC Commander or a medic close by, and rank. It falls when enemies are close (dangerous ones count more), when he is wounded, hungry, infected, out of ammunition or alone — and drops at once when he is hit or a comrade dies next to him (worse when that comrade gets back up as one of the infected).',
+        { list: [
+            'STEADY (50+) — normal.',
+            'SHAKEN (below 50) — worse aim, slower reactions.',
+            'PANICKING (below 22) — the soldier stops obeying: he falls back (white flag), freezes, fires wildly at whatever is nearest, or — veterans and HAVOC Marines — charges the enemy. A flashing red ! marks him. Orders you give meanwhile are kept and carried out once he recovers (morale back above 45, or after 30 s at most).'
+        ] },
+        { tip: 'Keep soldiers together, behind walls and away from the crowd\'s front, and pull wounded men back before they break. Settings → TROOP MORALE switches the morale system off.' }
+      ] },
     { id: 'mil_armies', cat: 'mil', title: 'Army Command Center', summary: 'Raise, group and restock whole armies from your formations.',
       body: [
         'The Army Command Center turns a formation you drew into a real army: it produces every troop in the blueprint, sends each one to its own slot and makes them a squad. Every unit costs 10% less than training it one by one.',

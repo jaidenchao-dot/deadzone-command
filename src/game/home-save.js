@@ -181,6 +181,7 @@ defineGameMethods({
         if (g('set-showfps')) g('set-showfps').checked = st.showFps !== false;   // V13
         if (g('set-confirmdismantle')) g('set-confirmdismantle').checked = st.confirmDismantle !== false;   // V13 (bomber payloads update)
         if (g('set-trainfuel')) g('set-trainfuel').checked = st.trainFuel !== false;   // V14: locomotive Oil
+        if (g('set-morale')) g('set-morale').checked = st.morale !== false;            // Veterancy & morale
         this.applyFpsSetting();
         this.refreshModeUI();
         const help = { recruit: 'More starting resources, smaller waves, slower hunger & fuel use, fuller magazines.',
@@ -365,6 +366,7 @@ defineGameMethods({
             'wallVisF', '_hives', '_hivesAt', '_opIdx', '_encT', '_raidT', 'railBoardFx',
             // V14 (New Jersey Sector): radiation / warning / radar caches (njState, samMissiles and the SAM sites' lock ARE saved)
             '_njT', '_njIn', '_njZ', '_njExposed', '_njFirst', '_njWarnAt', '_samAir', '_samAirAt', '_samTh', '_samBeepT', '_samWarnEl', '_samWarnSig', '_samLaunchMsgAt', '_samLive', '_samLiveAt', '_samAirPath',
+            '_dmgBy', '_vetMsgAt', '_morMsgAt', '_morPanicN', '_morOrderMsgAt',   // Veterancy & morale transients (vetRngS and the soldiers' vet / mor / panic ARE saved)
             '_terrainChunks',   // render performance pass: terrain chunk canvases (rebuilt on demand)
             '_rsUnitIds', '_mortarIds', '_hitchIds', '_jetIds', '_jetAngle',   // rocket truck / towed mortar / Strike Aircraft targeting (orders and entity state ARE saved)
             '_miniImg', '_miniTileCv', '_miniRgb', '_tacImg', '_tacRgb', '_tacNjCv', '_tacRadCv', '_tacRadAt', '_tacAirCv']);

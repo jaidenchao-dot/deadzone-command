@@ -56,6 +56,10 @@ defineGameMethods({
                 tx = air.x + Math.cos(a) * over; ty = air.y + Math.sin(a) * over;
             }
         }
+        // Veterancy: an aimed round from a player soldier hits only as often as his marksmanship allows (a miss flies
+        // past the target and may still hit whatever stands there); his rank scales the round's damage
+        const vs = skyMiss ? null : this.vetShot(shooter, weaponType, aimId, o, tx, ty);
+        if (vs) { tx = vs.tx; ty = vs.ty; }
         const dx = tx - o.x;
         const dy = ty - o.y;
         const dist = Math.max(1, Math.hypot(dx, dy));
@@ -92,6 +96,11 @@ defineGameMethods({
         });
         if (opts && opts.extra) Object.assign(this.projectiles[this.projectiles.length - 1], opts.extra);   // V13: HAVOC burn / incendiary rounds
         if (skyMiss) this.projectiles[this.projectiles.length - 1].skyMiss = true;   // V14 fix: sprayed into the sky — hits nothing
+        if (vs) {   // Veterancy: rank damage + who earns the experience (the soldier, also for HAVOC slots / Humvee windows)
+            const pr = this.projectiles[this.projectiles.length - 1];
+            if (vs.mult !== 1 && pr.damage > 0) pr.damage = Math.round(pr.damage * vs.mult);
+            pr._vu = vs.unit;
+        }
         // V13: the flame round stays the damage carrier (unchanged); what the player sees is the continuous stream
         if (weaponType === 'flame') this.noteFlameShot(shooter, tx, ty, o);
     },
@@ -120,7 +129,14 @@ defineGameMethods({
         return cands[0][0];
     },
 
+    // Veterancy: damage dealt by this impact is credited to the soldier who fired it (damageEntity reads _dmgBy)
     applyProjectileImpact(p) {
+        const prev = this._dmgBy;
+        this._dmgBy = p._vu || null;
+        try { this.projectileImpactCore(p); } finally { this._dmgBy = prev; }
+    },
+
+    projectileImpactCore(p) {
         if (p.skyMiss) return;   // V14 fix: a round that missed an aircraft aloft comes down harmlessly
         if (p.missionId) this.onMissionImpact(p.missionId, p.x, p.y);   // V11: fire mission feedback (real impact point)
         if (p.incendiary || p.burn) this.havocImpactExtras(p);         // V13: HAVOC flamethrower / incendiary grenade set targets alight
@@ -236,7 +252,11 @@ defineGameMethods({
         if (ent.category === 'traincar') { amount = this.trainDamageTaken(ent, amount); if (!(amount > 0)) return; }   // V14 (train damage): armour; wrecks take no more
         if (ent.havoc) amount = this.havocAbsorb(ent, amount);
         else if (ent.category === 'zombie' && ent.radUntil > this.elapsedTime) amount *= RADIATION.taken;   // V13: irradiated infected shrug off some damage   // V13: stimulant / Bulwark shield / 200 HP belt shield first, the excess carries over
+        const hp0 = ent.hp;
         ent.hp -= amount;
+        // Veterancy & morale: a hit shakes a soldier; damage a soldier deals earns him experience
+        if (ent.category === 'unit' && ent.faction === 'player') this.moraleOnHit(ent, amount);
+        if (this._dmgBy && amount > 0 && this.areHostile('player', ent.faction)) this.vetCredit(this._dmgBy, ent, Math.min(amount, Math.max(0, hp0)), ent.hp <= 0);
         // Any hit on a bandit puts its whole camp on alert (extended aggro & pursuit)
         if (ent.faction === 'merc' && ent.campId) {
             const camp = this.mercCamps.find(c => c.id === ent.campId);
@@ -354,6 +374,7 @@ defineGameMethods({
                 this.ejectPassengers(ent);
             }
             if (rises) this.riseAsZombie(ent);   // V14 fix
+            if (ent.category === 'unit' || ent.category === 'vehicle') this.moraleOnAllyLost(ent, rises);   // Veterancy & morale: comrades nearby lose heart
         } else if (ent.faction === 'merc') {
             if (ent.category === 'merc') {
                 if (byPlayer) {

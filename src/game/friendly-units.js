@@ -35,6 +35,7 @@ defineGameMethods({
             ent.rotorAngle += dt * 24;
         }
         if (ent.spinOut) return;   // V15: overrun helicopter spinning out — no control (heli-grab.js flies it down)
+        if (ent.category === 'unit') this.vetMoraleTick(ent);   // Veterancy & morale: experience & morale evaluation (every 0.5 s)
         // V13: HAVOC Marines — weapon slots, melee, shield discharge, Medical Pack, stimulant effects (and the
         // exhaustion of a soldier who took the suit off while the stimulant was running)
         if (ent.havoc || ent.exhaustUntil) this.updateHavocUnit(ent, dt);
@@ -47,6 +48,8 @@ defineGameMethods({
         if (ent.onWall) this.snapToWallSlot(ent);
         // V14 (world update): rooftops — climbing up / down a stairwell, the 'roof' order, edge status & exposure
         if (ent.roofClimb) { this.updateRoofClimb(ent, dt); return; }
+        // Veterancy & morale: a panicking soldier acts on his own (flees / cowers / fires wildly / charges); orders wait
+        if (ent.panic && this.updatePanic(ent, dt)) return;
         if ((ent.roof || ent.state === 'roofgo') && this.updateRoofUnit(ent, dt)) return;
         if (ent.state === 'raillay' && this.heliLayStep(ent, dt)) return;   // V14 (track layer): Chinook laying track from the air
 
@@ -179,6 +182,7 @@ defineGameMethods({
                         x: ent.x,
                         y: ent.y,
                         faction: 'player',
+                        vetUnit: shooter,   // Veterancy: the passenger's marksmanship / rank / experience
                         damage: shooter.damage,
                         splash: shooter.splash || 0,
                         weapon: shooter.weapon

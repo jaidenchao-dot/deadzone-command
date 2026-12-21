@@ -499,7 +499,8 @@ defineGameMethods({
             type: ent.type, name: ent.name, maxHp: ent.maxHp, speed: ent.speed, range: ent.range, damage: ent.damage, fireRate: ent.fireRate,
             splash: ent.splash || 0, vision: ent.vision, weapon: ent.weapon, unarmed: !!ent.unarmed, radius: ent.radius || 10, frontRank: ent.frontRank,
             ammoType: ent.ammoType, ammo: Object.assign({}, ent.ammo || {}), ammoMax: Object.assign({}, ent.ammoMax || {}),
-            mag: ent.mag || 0, reloading: ent.reloading || 0, secMag: ent.secMag, secondary: ent.secondary ? Object.assign({}, ent.secondary) : null
+            mag: ent.mag || 0, reloading: ent.reloading || 0, secMag: ent.secMag, secondary: ent.secondary ? Object.assign({}, ent.secondary) : null,
+            vetHm: ent.vet ? (ent.vet.hm || 1) : 1   // Veterancy: the rank HP multiplier baked into maxHp above
         };
         if (ent.treatMax) { k.treatCharges = ent.treatCharges; k.treatMax = ent.treatMax; k.treatCooldown = ent.treatCooldown; }
         if (ent.type === 'fooddelivery') { k.foodCargo = ent.foodCargo || 0; k.zone = ent.zone || null; }
@@ -510,6 +511,7 @@ defineGameMethods({
         if (ent.type === 'fooddelivery') { ent.zone = null; ent._bnd = null; }
         this.initHavocMarine(ent, pkg.role, pkg, pkg.bn);
         ent.hp = Math.max(1, Math.round(HAVOC.hp * frac));   // proportional — no healing exploit
+        if (ent.vet) { ent.vet.hm = 1; this.vetSyncHp(ent, true); }   // Veterancy: the soldier's rank applies to the suit's 500 HP
         // unpack the Commander's Radio & flare
         const contents = (pkg.contents || []).slice();
         for (const id of contents) {
@@ -582,9 +584,10 @@ defineGameMethods({
         this.havocPackKit(ent, rec, true);
         // the stimulant's crash stays with the soldier (swapping equipment never skips the exhaustion)
         if (ph.phase === 'active' || ph.phase === 'exhaust') ent.exhaustUntil = ent.stimAt + HAVOC.stimActive + HAVOC.stimExhaust;
-        const frac = Math.max(0, Math.min(1, ent.hp / HAVOC.hp));
+        const frac = Math.max(0, Math.min(1, ent.hp / (ent.maxHp || HAVOC.hp)));   // (= HAVOC.hp unless a rank raised it)
         this.havocRestoreBase(ent);
         ent.hp = Math.max(1, Math.round(ent.maxHp * frac));
+        this.vetSyncHp(ent, true);   // Veterancy: the soldier's rank applies to his own kit again
         // the box goes on the ground next to the soldier (forced when nothing is clear — it is never lost)
         const a = (ent.angle || 0) + Math.PI;
         this.spawnItemOnGround(rec, ent.x + Math.cos(a) * (ent.radius + 14), ent.y + Math.sin(a) * (ent.radius + 14), true);
@@ -606,6 +609,7 @@ defineGameMethods({
             k = { type: 'rifleman', name: d.name, maxHp: Math.round(d.hp * hpM), speed: d.speed, range: d.range, damage: Math.round(d.damage * dmM), fireRate: d.fireRate,
                   splash: d.splash || 0, vision: d.vision, weapon: d.weapon, unarmed: false, radius: 10, frontRank: d.frontRank, ammoType: lo.primary, ammo, ammoMax, mag: undefined, reloading: 0, secondary: null };
         }
+        if (ent.vet) ent.vet.hm = k.vetHm || 1;   // Veterancy: what the stashed max HP already includes (re-synced by the caller)
         ent.type = k.type; ent.name = k.name; ent.maxHp = k.maxHp; ent.speed = k.speed; ent.range = k.range; ent.damage = k.damage; ent.fireRate = k.fireRate;
         ent.splash = k.splash; ent.vision = k.vision; ent.weapon = k.weapon; ent.radius = k.radius || 10; ent.frontRank = k.frontRank;
         if (k.unarmed) ent.unarmed = true; else delete ent.unarmed;
@@ -823,6 +827,7 @@ defineGameMethods({
 
     // one shot from one weapon slot: own cooldown, own magazine, own reload, own muzzle
     havocFireSlot(ent, i, s, tx, ty, tid) {
+        if (ent.panic && (ent.panic.k === 'flee' || ent.panic.k === 'cower')) return false;   // Veterancy & morale
         const w = ent.hw[i];
         if (!w || w.cd > 0 || w.rel > 0) return false;
         if (this.settings.ammo && !(ent.ammo[s.ammo] > 0)) { this.havocOutOfAmmo(ent, s); return false; }
@@ -888,13 +893,15 @@ defineGameMethods({
         if (ent.strictTargetId && !hits.some(e => e.id === ent.strictTargetId)) return;
         w.cd = s.rate * (m ? m.fire : 1);
         w.at = this.elapsedTime;
-        const dmg = Math.round(s.dmg * (m ? m.melee : 1) * (this.upgrades && this.upgrades.ballistics ? 1.25 : 1));
+        const dmg = Math.round(s.dmg * (m ? m.melee : 1) * (this.upgrades && this.upgrades.ballistics ? 1.25 : 1) * this.vetDmgMult(ent));   // Veterancy: rank damage
         const src = { sx: ent.x, sy: ent.y, shooterId: ent.id, targetId: null };
         for (const e of hits) {
             if (e._removed) continue;
             if (e.category === 'zombie') this.onZombieHit(e, src);
             if (s.heat) this.igniteEntity(e, BURN.dps, 3, 0);
+            const prevBy = this._dmgBy; this._dmgBy = ent;   // Veterancy: melee experience
             this.damageEntity(e, dmg, 'player');
+            this._dmgBy = prevBy;
             this.spawnImpactParticles(e.x, e.y, s.heat ? '#ff9b42' : '#c9d1d9', 3);
         }
         if (this.isWorldPointVisible(ent.x, ent.y)) sfx.at(ent.x, ent.y).playGunshot('shotgun');

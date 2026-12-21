@@ -201,7 +201,7 @@ defineGameMethods({
         const ox = pos.x + Math.cos(a) * HUMVEE_CREW.barrel, oy = pos.y + Math.sin(a) * HUMVEE_CREW.barrel;
         // the round is the soldier's (weapon, damage, splash); credit / horde response go to the Humvee it fires from
         this.fireProjectile({ id: ent.id, category: 'unit', type: p.type, faction: 'player', x: pos.x, y: pos.y,
-            damage: p.damage, splash: p.splash || 0, weapon: p.weapon, seat }, tx, ty, p.weapon, { origin: { x: ox, y: oy }, targetId: t.id });
+            damage: p.damage, splash: p.splash || 0, weapon: p.weapon, seat, vetUnit: p }, tx, ty, p.weapon, { origin: { x: ox, y: oy }, targetId: t.id });   // Veterancy: the gunner's own skill / rank
         return true;
     },
 

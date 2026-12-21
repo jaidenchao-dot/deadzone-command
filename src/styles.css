@@ -1482,3 +1482,7 @@ html, body {
 .am-btns .tactical-btn { flex: 1 1 auto; padding: 1px 6px; font-size: 14px; }
 .am-btns .tactical-btn.go { border-color: #7ee787; color: #7ee787; }
 .am-btns .tactical-btn.danger { border-color: #6b2f2b; color: #ff9b94; }
+
+/* Veterancy & morale: rank badges on the selection card and the group cards (pixel art, 13 x 14) */
+.vet-badge { width: 13px; height: 14px; image-rendering: pixelated; vertical-align: -3px; margin-right: 1px; }
+.vet-mini { width: 9px; height: 10px; image-rendering: pixelated; vertical-align: -1px; margin-right: 2px; }

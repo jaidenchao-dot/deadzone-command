@@ -124,6 +124,7 @@ const DEFAULT_SETTINGS = { difficulty: 'standard', ammo: true, hunger: true, fue
     worldMode: 'standard',   // V14 (guidebook update): the only mode — Infinite Map Mode was removed
     showFps: true,
     trainFuel: true,   // V14: locomotives burn Oil (rail-trains.js railFuelOn)
+    morale: true,      // Veterancy & morale: troop morale (panic) ON by default (veterancy-morale.js moraleOn)
     confirmDismantle: true };   // V13 (bomber payloads update): ask before dismantling a building   // V13: FPS readout ON by default (a stored settings object without the key gets it from here)
 const AIRBASE_REFUEL_RATE = 4;    // fuel per second while stored
 // V13: Airbase servicing (aircraft.js updateAirbaseService): fuel at the refuel rate above, full rearm in ~rearmTime s,

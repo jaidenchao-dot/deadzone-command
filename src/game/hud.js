@@ -85,6 +85,7 @@ defineGameMethods({
             if (n > 0) parts.push(`<span style="color:#ffa657">⛏ DISMANTLING ${pct}% — ${Math.ceil((D.t - (D.p || 0)) / this.constructionRate(n))}s LEFT · ${n} ENGINEER${n > 1 ? 'S' : ''} WORKING</span>`);
             else parts.push(`<span style="color:#d29922">⛏ MARKED FOR DISMANTLING ${pct}% — ${this.dismantleAssigned(ent) ? 'ENGINEER ON THE WAY' : 'AWAITING AN ENGINEER'} · CANCEL [X]</span>`);
         }
+        parts.push(...this.vetStatusParts(ent), ...this.moraleStatusParts(ent));   // Veterancy & morale: rank / XP / skill, morale state
         parts.push(...this.worldStatusParts(ent));   // V14 (world update): ruins of the old base, rooftop position, survivor groups
         parts.push(...this.resStatusParts(ent));
         parts.push(...this.armyStatusParts(ent));   // Army Command Center: the army this unit belongs to / every army
@@ -420,7 +421,7 @@ defineGameMethods({
             } else if (ent.category === 'unit') {
                 document.getElementById('sel-stats').innerHTML =
                     `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
-                    (ent.unarmed ? '<span>UNARMED</span>' : (ent.havoc ? '' : `<span class="xd">DMG: ${ent.damage}</span><span class="xd">RNG: ${ent.range}</span>`)) +
+                    (ent.unarmed ? '<span>UNARMED</span>' : (ent.havoc ? '' : `<span class="xd">DMG: ${Math.round(ent.damage * this.vetDmgMult(ent))}</span><span class="xd">RNG: ${ent.range}</span>`)) +
                     `<span id="sel-live"></span>`;
                 document.getElementById('sel-desc').textContent = UNIT_DEFS[ent.type].desc;
                 this.refreshLiveStatus();
@@ -639,7 +640,7 @@ defineGameMethods({
                 const badge = u.category === 'vehicle' && u.capacity > 0 ? ` ${this.passengerLoad(u)}/${u.capacity}` :
                               (u.category === 'building' && u.queue && u.queue.length > 0 ? ` Q:${u.queue.length}` : '');
                 card.innerHTML = `
-                    <span style="font-size:12px; color:${u.infected ? '#a6e22e' : '#fff'};">${u.infected ? '☣' : ''}${(UNIT_DEFS[u.type] && UNIT_DEFS[u.type].shortLabel) || u.type.slice(0, 4).toUpperCase()}${badge}${u.treatMax ? (u.treatCharges > 0 ? ` T${u.treatCharges}` : ' CD') : ''}${(u.ammoType && this.settings.ammo && !this.hasAmmo(u)) ? ' ⊘' : ''}${(u.food !== undefined && u.food <= 0) ? ' 🍖' : ''}${(u.fuelMax && u.fuel <= 0) ? ' ⛽' : ''}</span>
+                    <span style="font-size:12px; color:${u.infected ? '#a6e22e' : (u.panic ? '#ff7b72' : '#fff')};">${this.vetEligible(u) ? this.vetBadgeHTML(this.vetOf(u).lv, 'vet-mini') : ''}${u.panic ? '!' : ''}${u.infected ? '☣' : ''}${(UNIT_DEFS[u.type] && UNIT_DEFS[u.type].shortLabel) || u.type.slice(0, 4).toUpperCase()}${badge}${u.treatMax ? (u.treatCharges > 0 ? ` T${u.treatCharges}` : ' CD') : ''}${(u.ammoType && this.settings.ammo && !this.hasAmmo(u)) ? ' ⊘' : ''}${(u.food !== undefined && u.food <= 0) ? ' 🍖' : ''}${(u.fuelMax && u.fuel <= 0) ? ' ⛽' : ''}</span>
                     <div class="multi-unit-hp"><div class="multi-unit-hp-fill" style="width:${hpPct}%"></div></div>
                 `;
                 card.addEventListener('click', () => {

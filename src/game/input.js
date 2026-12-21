@@ -32,6 +32,7 @@ defineGameMethods({
         bindSet('set-autosave', 'autosave', true);
         bindSet('set-confirmdismantle', 'confirmDismantle', true);   // V13: Confirm Building Dismantling
         bindSet('set-trainfuel', 'trainFuel', true);   // V14: locomotives burn / refuel Oil
+        bindSet('set-morale', 'morale', true);         // Veterancy & morale: troop morale & panic
         bindSet('set-showfps', 'showFps', true);   // V13: applies at once (applyFpsSetting via refreshSettingsUI)
 
         document.getElementById('btn-set-default').addEventListener('click', () => {
