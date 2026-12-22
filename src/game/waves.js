@@ -71,12 +71,11 @@ defineGameMethods({
     },
 
     composeWave(theme, budget, w) {
-        const entries = Object.entries(theme.mix).filter(([t]) => !ZOMBIE_DEFS[t].unlockWave || ZOMBIE_DEFS[t].unlockWave <= w)
+        // Infected strains: a type marches only once it has EMERGED (infected-strains.js) and its old unlock wave is reached
+        const entries = Object.entries(theme.mix).filter(([t]) => (!ZOMBIE_DEFS[t].unlockWave || ZOMBIE_DEFS[t].unlockWave <= w) && this.strainOpen(t))
             .map(([t, wt]) => {
-                // Mutated strains grow more common the further the infestation progresses
-                const unlock = ZOMBIE_DEFS[t].unlockWave || 0;
-                const mutBoost = unlock ? 1 + Math.max(0, w - unlock) * 0.25 : 1;
-                return [t, wt * mutBoost];
+                // Mutated strains grow more common the further the infestation progresses (counted from their emergence)
+                return [t, wt * this.strainBoost(t, w)];
             });
         if (entries.length === 0) return [];
         const totalW = entries.reduce((s, e) => s + e[1], 0);
@@ -275,6 +274,11 @@ defineGameMethods({
                     n++;
                 }
                 const avgLag = n ? lagSum / n : 0;
+                // Random events: a Large Horde front first swings out to its flank point, then turns on its objective
+                if (g.via && Math.hypot(g.via.x - g.anchorX, g.via.y - g.anchorY) < LARGE_HORDE.viaReach) { g.via = null; g.path = null; g.pathT = 0; if (g.syncHold) { g.hold = true; g.holdAt = this.elapsedTime; } }
+                // … and waits there until every front is in position (or it comes under fire), then they all go in together
+                if (g.hold) { if (th || this.evReleaseHold(g)) g.hold = false; else continue; }
+                const goal = g.via || tgt;
                 const dx = tgt.x - g.anchorX, dy = tgt.y - g.anchorY;
                 const dist = Math.hypot(dx, dy);
                 if (dist < 240) {
@@ -286,7 +290,7 @@ defineGameMethods({
                 // get anywhere its objective becomes the nearest player structure (walls & gates included), which the
                 // members then attack instead of standing in the open
                 g._lagT = avgLag < 120 ? 0 : (g._lagT || 0) + dt;
-                const forceMove = th || g._lagT > HORDE_AI.lagWait;
+                const forceMove = th || g._lagT > HORDE_AI.lagWait || g.relentless;   // Random events: a Bloodmoon horde never waits for stragglers
                 if (g._progX === undefined || Math.hypot(g.anchorX - g._progX, g.anchorY - g._progY) > 24) { g._progX = g.anchorX; g._progY = g.anchorY; g._progT = 0; }
                 else {
                     g._progT = (g._progT || 0) + dt;
@@ -294,6 +298,7 @@ defineGameMethods({
                         g._progT = 0; g._stuckN = (g._stuckN || 0) + 1;
                         g.path = null; g.pathT = 0; g._lagT = HORDE_AI.lagWait + 1;
                         if (g._stuckN >= 2) {
+                            g.via = null;   // Random events: a flank route that leads nowhere is given up
                             let best = null, bd = Infinity;
                             for (const e of this.entities) {
                                 if (e.faction !== 'player' || e.category !== 'building' || e.isAir || e.railFlat) continue;
@@ -308,14 +313,14 @@ defineGameMethods({
                 // Update 6: the horde's centre follows a street route (A*) instead of a straight line through blocks;
                 // re-planned only every few seconds or when the target moves away
                 g.pathT = (g.pathT || 0) - dt;
-                if (!g.path || g.pathT <= 0 || Math.hypot((g.pathGX || 0) - tgt.x, (g.pathGY || 0) - tgt.y) > 160) {
+                if (!g.path || g.pathT <= 0 || Math.hypot((g.pathGX || 0) - goal.x, (g.pathGY || 0) - goal.y) > 160) {
                     g.pathT = 6;
-                    g.pathGX = tgt.x; g.pathGY = tgt.y;
-                    const pth = this.navFindPath({ radius: 10, category: 'zombie', faction: 'zombie' }, g.anchorX, g.anchorY, tgt.x, tgt.y, 5000);
+                    g.pathGX = goal.x; g.pathGY = goal.y;
+                    const pth = this.navFindPath({ radius: 10, category: 'zombie', faction: 'zombie' }, g.anchorX, g.anchorY, goal.x, goal.y, 5000);
                     g.path = pth && pth.length ? pth : null;
                     g.pathI = 0;
                 }
-                let wx = tgt.x, wy = tgt.y;
+                let wx = goal.x, wy = goal.y;
                 if (g.path) {
                     while (g.pathI < g.path.length && Math.hypot(g.path[g.pathI][0] - g.anchorX, g.path[g.pathI][1] - g.anchorY) < 20) g.pathI++;
                     if (g.pathI < g.path.length) { wx = g.path[g.pathI][0]; wy = g.path[g.pathI][1]; }

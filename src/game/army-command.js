@@ -108,6 +108,7 @@ defineGameMethods({
             if (e.category === 'unit' || e.category === 'vehicle') add(e, true);
             else if (e.category === 'traincar') (e.passengers || []).forEach(p => add(p, false));
             else if (e.type === 'airbase') (e.storedHelis || []).concat(e.storedPlanes || []).forEach(a => add(a, false));
+            else if (e.type === 'trainingcenter') (e.passengers || []).forEach(p => add(p, false));   // owner request (V15 additions): in training
         }
         return m;
     },

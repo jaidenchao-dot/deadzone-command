@@ -732,6 +732,7 @@ defineGameMethods({
     // glyph with a blinking light = "radio operator" (equipped Radio). Drawn clear of the health / reload bars.
     renderItemIndicators(ctx, ent, lift = 0) {
         if (!ent.itemIds || !ent.itemIds.length) return;
+        if (!this.overlayOn('items')) return;   // OVERLAYS ▾ (owner request, V15)
         const top = ent.y - (ent.radius || 10) - 16 - lift;
         const x = ent.x + (ent.radius || 10) + 2;
         // pack

@@ -785,7 +785,7 @@ defineGameMethods({
         const tid = ent._aimTid !== undefined ? ent._aimTid : null;
         const t = tid !== null ? this.getEntityById(tid) : null;
         const d = Math.hypot(tx - ent.x, ty - ent.y) - (t ? (t.radius || 0) * 0.5 : 0);
-        const rangeMul = ent.onWall ? WALL_RANGE_BONUS : 1;
+        const rangeMul = (ent.onWall ? WALL_RANGE_BONUS : 1) * this.fogRangeMult(ent);   // Random events: Foggy Weather
         let any = false;
         for (let i = 0; i < R.slots.length; i++) {
             const s = R.slots[i];
@@ -800,7 +800,7 @@ defineGameMethods({
         const w = ent.hw[i];
         if (!w || w.cd > 0 || w.rel > 0) return;
         if (ent.unarmed || ent.state === 'board') return;
-        const range = s.range * (ent.onWall ? WALL_RANGE_BONUS : 1);
+        const range = s.range * (ent.onWall ? WALL_RANGE_BONUS : 1) * this.fogRangeMult(ent);   // Random events: Foggy Weather
         let tgt = null;
         // the target the Marine is already engaging comes first (both hands on it), then a target of its own
         const prim = ent._aimTid ? this.getEntityById(ent._aimTid) : null;

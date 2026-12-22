@@ -43,7 +43,8 @@ const GUIDE_ARTICLES = [
             'EXPERIENCED start: repair the ruined walls of the old base: select an engineer and right-click a broken section (paid once at the repair price).',
             'Train more troops at the Barracks (and later the Battalion HQ) and keep an eye on the radio messages.'
         ] },
-        { tip: 'Space pauses the game. Q always cancels: first the pending action (placement, targeting), then the command, then the selection.' }
+        { tip: 'Space pauses the game. Q always cancels: first the pending action (placement, targeting), then the command, then the selection.' },
+        'BASIC TRAINING: the start screen has a TUTORIAL switch (ON until you have finished or skipped it once). With it on, a small card at the bottom of the screen walks you through these first steps after Sgt. Cole\'s greeting — each step ticks off when you do it, NEXT moves on, SKIP TUTORIAL ends it at any time.'
       ] },
     { id: 'start_controls', cat: 'start', title: 'Controls & Hotkeys', summary: 'Camera, selection, orders and the universal keys.',
       body: [
@@ -68,9 +69,12 @@ const GUIDE_ARTICLES = [
         { list: [
             'Top bar: Scrap and Oil as OWNED / TOTAL STORAGE CAPACITY, Command Population, the clock and the CONTROL PANEL button.',
             'Control Panel: Tactical Map, Tech Tree, Data Logs, Statistics, Railway Network and this Guidebook.',
-            'Left column: minimap, formations (LINE / WEDGE / BOX + your CUSTOM formations and the EDIT button), the SQUADS ▾ dropdown, intel buttons, save / load, and the selection card.',
+            'Left column: minimap, formations (LINE / WEDGE / BOX + your CUSTOM formations and the EDIT button), the SQUADS ▾ dropdown, intel buttons, OVERLAYS ▾, save / load, and the selection card.',
             'Right: the action panel with every command of the selection in two columns (it scrolls when there are many).'
         ] },
+        'OVERLAYS ▾ (left column, beside INTEL) opens a checklist of the markers drawn on the battlefield: rank badges, item & radio markers, panic / shaken markers, health bars, reload bars and the Field Commander\'s aura ring. Untick what you do not want to see — ALL ON / ALL OFF switch them together. The choice is remembered on this computer, not in a save.',
+        { h: 'Messages (bottom right)' },
+        'Important news arrives as an ENVELOPE that pops up at the bottom right with a chime. Its colour and its word tell you what it is about: green NEW INFECTED (a type of infected you have not met before has been spotted), orange EVENT (a random event), gold QUEST. Click an envelope to open the message — LOCATE takes the camera to what it is about, CLOSE (or Q / Esc) puts it away. Right-click an envelope to throw it away unread. Unread envelopes stay until you read them.',
         { tip: 'Panels fold with their arrow buttons; the game remembers which ones you folded.' }
       ] },
 
@@ -87,7 +91,7 @@ const GUIDE_ARTICLES = [
         { h: 'Hazards' },
         { list: [
             'Radiation: the whole island is radioactive. Troops and vehicles on its land slowly lose health (☢ on the unit, RADIATION on its card). Medics and repairs keep up; HAVOC energy shields absorb it while charged. Aircraft in the air and New York are not affected.',
-            'SAM sites close the island\'s whole airspace: any aircraft that flies over it is shot down before it can land, drop troops or attack. Go in on the ground; aircraft can follow only once every site is destroyed (see Aircraft → SAM Defences).'
+            'SAM sites close the island\'s whole airspace: any aircraft that flies over it is shot down before it can land, drop troops or attack. The sites are invulnerable, so go in on the ground (see Aircraft → SAM Defences).'
         ] },
         { tip: 'The Tactical Map outlines the sector and can show its radiation (RADIATION toggle). Landmarks and SAM sites appear once your troops have seen them.' }
       ] },
@@ -212,26 +216,52 @@ const GUIDE_ARTICLES = [
     // Veterancy & morale
     { id: 'mil_veterancy', cat: 'mil', title: 'Veterancy & Morale', summary: 'Soldiers get better with experience — and can break under pressure.',
       body: [
-        'Every infantry soldier (HAVOC Marines, hazmat troopers and survivors who joined you included) is an individual: he has his own reaction time (how long he takes to open fire on an enemy that comes into range) and his own marksmanship (how often an aimed round hits; closer targets are easier). Both are random per soldier and improve with rank. Vehicles, aircraft and turrets have neither veterancy nor morale.',
+        'Every infantry soldier (HAVOC Marines, hazmat troopers and survivors who joined you included) is an individual: he has his own reaction time (how long he takes to open fire on an enemy that comes into range) and his own marksmanship (how often an aimed round hits; closer targets are easier). Both are random per soldier and improve with rank.',
+        'Armed armoured vehicles (Humvee, MRAP, Stryker, Bradley, Abrams, Flame APC, rocket truck) and armed aircraft (Black Hawk, Apache, Bomber, Strike Aircraft) earn the same ranks: HP and damage grow exactly as a soldier\'s do and the badge is shown when one is selected. They learn more slowly (only from the damage they deal and their kills) and have no morale, aim roll or reaction time. Supply trucks, cars, the towed mortar and turrets have no veterancy.',
         { h: 'Ranks' },
         { list: [
             'Recruit — the soldier\'s normal stats. A plain steel dog tag.',
-            'Private (40 XP) — HP and damage ×1.05. One bronze chevron.',
-            'Corporal (120 XP) — ×1.10. Two bronze chevrons.',
-            'Sergeant (260 XP) — ×1.16. Three silver chevrons.',
-            'Veteran (480 XP) — HP ×1.22, damage ×1.23. A silver shield with a star.',
-            'Elite (800 XP) — HP ×1.29, damage ×1.31. A gold star between spread wings.',
-            'Hero (1300 XP) — HP ×1.36, damage ×1.40. A gold star medal on a ribbon with a laurel wreath.'
+            'Private (40 XP) — HP and damage ×1.08. One bronze chevron.',
+            'Corporal (120 XP) — HP ×1.16, damage ×1.17. Two bronze chevrons.',
+            'Sergeant (260 XP) — HP ×1.25, damage ×1.27. Three silver chevrons.',
+            'Veteran (480 XP) — HP ×1.35, damage ×1.38. A silver shield with a star.',
+            'Elite (800 XP) — HP ×1.46, damage ×1.50. A gold star between spread wings.',
+            'Hero (1300 XP) — HP ×1.58, damage ×1.62. A gold star medal on a ribbon with a laurel wreath.'
         ] },
-        'Experience comes from damage dealt, kills (a Juggernaut or Abomination is worth far more than a walker), fighting under fire, and support work — healing, building and repairing. Each rank also sharpens aim (+1.5%) and reaction time (−7%). The rank badge is shown above a selected soldier and on the selection card (DETAILS lists marksmanship and reaction time).',
+        'Experience comes from damage dealt, kills (a Juggernaut or Abomination is worth far more than a walker), fighting under fire, and support work — healing, building and repairing. Each rank also sharpens aim (+2.5%) and reaction time (−8.5%) and steadies morale. The rank badge is shown above a selected soldier and on the selection card (DETAILS lists marksmanship and reaction time).',
         { h: 'Morale' },
-        'Morale (0–100) rises with comrades nearby, fortifications (walls, roofs, turrets, the HQ), a HAVOC Commander or a medic close by, and rank. It falls when enemies are close (dangerous ones count more), when he is wounded, hungry, infected, out of ammunition or alone — and drops at once when he is hit or a comrade dies next to him (worse when that comrade gets back up as one of the infected).',
+        'Morale (0–100) rises with comrades nearby, fortifications (walls, roofs, turrets, the HQ), a Field Commander or HAVOC Commander (their aura) or a medic close by, and rank. It falls when enemies are close (dangerous ones count more), when he is wounded, hungry, infected, out of ammunition or alone — and drops at once when he is hit or a comrade dies next to him (worse when that comrade gets back up as one of the infected).',
         { list: [
             'STEADY (50+) — normal.',
             'SHAKEN (below 50) — worse aim, slower reactions.',
             'PANICKING (below 22) — the soldier stops obeying: he falls back (white flag), freezes, fires wildly at whatever is nearest, or — veterans and HAVOC Marines — charges the enemy. A flashing red ! marks him. Orders you give meanwhile are kept and carried out once he recovers (morale back above 45, or after 30 s at most).'
         ] },
         { tip: 'Keep soldiers together, behind walls and away from the crowd\'s front, and pull wounded men back before they break. Settings → TROOP MORALE switches the morale system off.' }
+      ] },
+    // owner request (V15 small additions): the Field Commander
+    { id: 'mil_commander', cat: 'mil', title: 'Field Commander', summary: 'An officer who makes the soldiers around him fight better and hold together.',
+      body: [
+        'The Barracks trains a FIELD COMMANDER [C] (280 Scrap / 60 Oil / 1 Pop). He carries only a pistol: his value is the soldiers around him. Select him to see his aura (a dashed gold ring, reaching about 9 tiles in every direction).',
+        { list: [
+            'Every infantry soldier inside the aura deals 10% more damage, aims 5% better and reacts 15% faster. Several commanders do not add up.',
+            'Morale inside the aura is higher and keeps climbing at a steady rate, so soldiers there rarely break.',
+            'RALLY [G]: every soldier in the aura (the commander too) jumps to at least 90 morale; a soldier in a panic pulls himself together at once and carries out his orders again. Cooldown 3 minutes.'
+        ] },
+        'COMMAND RESOLVE: a commander himself rarely breaks. His morale stays much higher, hits and fallen comrades shake him far less, and he only panics when his morale is almost gone (below 8 instead of 22).',
+        'The HAVOC Commander (the leader of a HAVOC Marine Battalion) has the same aura and the same resolve — everything above except RALLY ([G] is his stimulant). A Field Commander and a HAVOC Commander together still do not add up.',
+        { tip: 'A panicking commander inspires nobody, and RALLY needs Settings → TROOP MORALE on. Keep him behind the front line, inside the walls or next to a medic.' }
+      ] },
+    // owner request (V15 additions): the Training Center
+    { id: 'build_training', cat: 'build', title: 'Training Center', summary: 'Drill soldiers, armoured vehicles and aircraft up through the ranks.',
+      body: [
+        'The TRAINING CENTER (engineer menu, key ; — 3x3 tiles, 650 Scrap / 180 Oil) raises the veterancy rank of whatever you send in. It holds 50 troops, 3 vehicles and 3 aircraft at a time.',
+        { steps: [
+            'Select soldiers, armed armoured vehicles or armed aircraft and right-click the finished Training Center. They walk (or fly) in and wait inside.',
+            'Each rank costs a little Scrap / Oil from the building\'s storage network and some time; higher ranks cost more and take longer (a soldier: 40 Scrap and 20 s for the first rank, up to about 100 Scrap / 25 Oil and 52 s for Elite).',
+            'When a trainee reaches the TARGET RANK [G] he reports back for duty by himself (AUTO RELEASE [L] off keeps him inside). RELEASE ALL [U] lets everybody out at once (a rank in progress is refunded), PAUSE [P] stops the drill.'
+        ] },
+        'Training stops at ELITE. HERO, the last rank, can only be earned in battle.',
+        { tip: 'Trainees are safe inside and still count towards Command Population. If the building is destroyed they are evacuated, nobody is lost. With no storage connection or not enough Scrap / Oil the drill waits and the card says why.' }
       ] },
     { id: 'mil_armies', cat: 'mil', title: 'Army Command Center', summary: 'Raise, group and restock whole armies from your formations.',
       body: [
@@ -269,8 +299,18 @@ const GUIDE_ARTICLES = [
         'A finished defence turret can be specialized once: NORMAL [N] (tougher, longer belt), MINIGUN [M] (bursts, weaker against heavy targets), SNIPER [K] (long range, pierces several enemies) or LASER [L] (instant beam that sets targets on fire).',
         'Turrets mounted on walls cannot be hit by melee zombies — the infected claw the wall section under them.'
       ] },
+    // Infected strains (owner checklist "Revamp zombie mutation and zombie type progression")
+    { id: 'def_strains', cat: 'def', title: 'How the Infected Change', summary: 'New types of infected appear over time as the infection mutates.',
+      body: [
+        'At the start of an operation the city holds only the first strains: Infected Citizens and Feral Runners. The infection keeps mutating, and new kinds of infected emerge one after another as the operation goes on — roughly:',
+        { list: STRAIN_PLAN.map(p => `${ZOMBIE_DEFS[p.type].name} — about ${p.at} minutes in`) },
+        'When a strain emerges, some of the infected out of your sight mutate into it, so the new type can turn up anywhere in the city; from then on the hives birth it and it joins the surges, rarely at first and more often later.',
+        'The first time your troops, vehicles or buildings SEE a new type, a green NEW INFECTED envelope arrives at the bottom right with what it is and how to fight it.',
+        { tip: 'Use the quiet early minutes to build up: the dangerous strains — Juggernauts, Screamers, Burrowers, Alphas and Abominations — come later.' }
+      ] },
     { id: 'def_infected', cat: 'def', title: 'Alpha, Climber & Burrower', summary: 'Three infected that get past a wall-and-turret defence.',
       body: [
+        'These three are late mutations (see How the Infected Change): they appear only once they have emerged, and then from the surges named below on.',
         { h: 'Climber (from surge 3)' },
         'A lean, long-armed infected that goes over walls, closed gates and city buildings instead of clawing at them. It never does so instantly: a plain wall takes about two seconds (longer for upgraded walls and gates), a building three to five, and it can be shot the whole time. On top of a wall it attacks the soldiers there, and it follows troops onto a roof once they have given themselves away by firing or standing at the edge. If the wall or roof under it is destroyed, it falls.',
         { h: 'Burrower (from surge 5)' },
@@ -323,6 +363,24 @@ const GUIDE_ARTICLES = [
       body: [
         'Special items are unique: right-click one with a unit to pick it up, then EQUIP / UNEQUIP / DROP / STORE IN HQ from the selection card. Infantry carry two size points.',
         'The A-10 Airstrike Flare is now carried only by the HAVOC Commander (part of his kit): it calls a gun run along a strip (hold R to rotate it), reusable with a 60-second cooldown. For your own close air support build a Strike Aircraft at the Airbase.'
+      ] },
+    // Random events
+    { id: 'tac_events', cat: 'tac', title: 'Random Events', summary: 'Hazard levels I–V, from a crash site to the Bloodmoon.',
+      body: [
+        'Now and then something happens that is not part of the regular surges. An orange EVENT envelope pops up at the bottom right: click it to read what is going on, its HAZARD LEVEL (I = minor … V = deadly), how long it lasts and how it is going (LOCATE takes the camera there). While the event runs, a small line at the top of the screen shows its level and the time left; click it to centre the camera on the event and unfold the details.',
+        'The longer you have played (Time Played on the Statistics screen), the more dangerous the events that can appear: level I after about 5 minutes, II after 12, III after 25, IV after 40 and V only after an hour. Only one event runs at a time.',
+        { h: 'I — Cargo Crash' },
+        'A cargo helicopter comes down in the city. Its Scrap and Oil lie at the wreck as salvage for a Resource Mode truck — but the crash draws the infected in the area to the site.',
+        { h: 'II — Large Horde' },
+        'About five hordes gather at one hive as a single huge mass, then split into three or four groups that swing out around your base and attack it from several sides at about the same time.',
+        { h: 'III — Train Robbery' },
+        'Mercenaries ambush a train carrying a good load of Scrap and Oil on a long run far from your buildings and troops. They damage it (it is never wrecked), load the cargo onto their getaway truck and drive to the nearest mercenary camp, or simply away. Destroy the truck and the cargo falls on the ground as salvage; loot that reaches a camp ends up in its stronghold\'s stockpile.',
+        'The robbed train will not move again until every car is repaired to full health (engineers or mechanics, REPAIR). Because it stands far from your depots, those repairs are paid from the HQ\'s storage network.',
+        { h: 'IV — Foggy Weather' },
+        'Fog settles over the whole map. While it lasts, everything you own sees and shoots only half as far — or less in dense (−60 %) and blinding (−70 %) fog. The infected and the mercenaries are not affected.',
+        { h: 'V — Bloodmoon' },
+        'The moon turns red and hordes rise all around your base, on every side with open ground. New hordes keep coming for the whole night and they march straight in without stopping. What is left when the moon sets fights on as ordinary hordes.',
+        { tip: 'Keep a reserve near the HQ and a Resource Mode truck ready: a crash site is worth the trip, and a train robbery is a race against the getaway truck.' }
       ] },
 
     // ---------------------------------------------------------------- AIRCRAFT
@@ -380,7 +438,7 @@ const GUIDE_ARTICLES = [
         { list: [
             'Inside the airspace an aircraft can do nothing: no landing, fast-roping, rope pickups, unloading, resupply, weapons fire, bomb release or track laying. The A-10 will not fly a run into it, and no Airbase can be built there.',
             'The only way onto the island is on the ground, over the GW and Riverside bridges.',
-            'Destroy the sites with ground forces or artillery — a destroyed site never comes back. The airspace opens only once EVERY site is destroyed.',
+            'The SAM sites are INVULNERABLE: no weapon damages them (not even an atomic bomb) and your troops do not waste rounds on them. The airspace stays closed for the whole game.',
             'Select a SAM site or an aircraft to see the airspace boundary; the Tactical Map shows it too.'
         ] }
       ] },
@@ -442,6 +500,8 @@ const GUIDE_ARTICLES = [
             'Ammunition car: 900 (up to 2,700) — supplies Station Managers and troops.',
             'Troop car: 12 seats (HAVOC Marines take 2, vehicles take their transport size). Units board at a station by right-clicking the train while it waits there.'
         ] },
+        { tip: 'Adding cars to a finished train: stop it (or let it stand), then build new modules on the track right behind either end locomotive. When they are finished the locomotive moves out to the new end and the modules slot in — no need to dismantle. A train that was running its schedule carries on. A finished train never couples with a locomotive or another train.' },
+        'Inserting a car ANYWHERE: with a Resource, Troop or Ammunition car selected for building, hover over a standing complete train. The cars on one side slide a tile apart to show where the new car will go — the front half of a car puts it in front of that car, the back half behind it (never outside the end locomotives). Click and the train really makes room: the shorter part rolls one tile on (the track beyond that end must be free and the gap must be straight). It waits split until the engineers have built the car, then couples into ONE train again with the same name and schedule. Cancel the blueprint and the train closes the gap.',
         'With Locomotive Fuel on (Settings), locomotives burn Oil and refuel at stations from network Oil; an empty train crawls at 30% power.'
       ] },
     { id: 'rail_schedule', cat: 'rail', title: 'Schedules & Station Rules', summary: 'Automatic operation.',

@@ -89,15 +89,31 @@ defineGameMethods({
         } else ctx.drawImage(spr, t.c * TILE_SIZE, t.r * TILE_SIZE);
     },
     renderTrains(ctx) {
+        const ipv = this.railInsertPreview();   // owner request (V15 additions): cars sliding apart for a car being inserted
         for (const t of this.trains || []) {
             const cars = this.railCars(t);
+            const pvT = ipv && ipv.trainId === t.id ? ipv : null;
             const sel = cars.some(c => this.selectedIds.has(c.id));
             for (const c of cars) {
                 if (!this.railInView(c.x, c.y, 40)) continue;
                 const spr = RAIL_SPR[c.type];
                 ctx.save();
-                ctx.translate(c.x, c.y);
-                ctx.rotate(c.angle || 0);
+                // owner request (cars added to a finished train): the coupling shunt slides the moved cars into place
+                let sx = 0, sy = 0;
+                if (c._shunt) {
+                    const k = Math.min(1, Math.max(0, (this.elapsedTime - c._shunt.t0) / 1.4));
+                    if (k >= 1) delete c._shunt;
+                    else { const e = 1 - (k * k * (3 - 2 * k)); sx = c._shunt.dx * e; sy = c._shunt.dy * e; }
+                }
+                let ang = c.angle || 0;
+                const tg = pvT ? pvT.targets.get(c.id) : null;
+                if (tg) {
+                    sx += (tg.x - c.x) * pvT.k; sy += (tg.y - c.y) * pvT.k;
+                    let d = tg.ang - ang; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+                    ang += d * pvT.k;
+                }
+                ctx.translate(c.x + sx, c.y + sy);
+                ctx.rotate(ang);
                 ctx.fillStyle = 'rgba(0,0,0,0.3)';
                 ctx.fillRect(-14, -9, 30, 20);
                 if (spr) ctx.drawImage(spr, -16, -11);

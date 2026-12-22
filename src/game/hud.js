@@ -28,6 +28,8 @@ defineGameMethods({
         document.getElementById('ui-fuel-cap').textContent = this.infiniteResources ? '' : '/' + Math.floor(cap.fuel);
         document.getElementById('ui-pop').textContent = `${this.popUsed}/${this.cheatOn('infinitePop') ? '∞' : this.popMax}`;
         this.refreshRadWarning();   // V14 fix: radiation zone warning (location + time left) until every zone is gone
+        this.refreshImportantNotes();   // Random events: the important notifications (signature-gated)
+        this.refreshNotices();          // Notifications: envelopes + the open letter (signature-gated)
         document.getElementById('ui-survivors').textContent = this.survivorsRescued;
 
         const reclaimedCount = this.districts.filter(d => d.status === 'reclaimed').length;
@@ -85,7 +87,7 @@ defineGameMethods({
             if (n > 0) parts.push(`<span style="color:#ffa657">⛏ DISMANTLING ${pct}% — ${Math.ceil((D.t - (D.p || 0)) / this.constructionRate(n))}s LEFT · ${n} ENGINEER${n > 1 ? 'S' : ''} WORKING</span>`);
             else parts.push(`<span style="color:#d29922">⛏ MARKED FOR DISMANTLING ${pct}% — ${this.dismantleAssigned(ent) ? 'ENGINEER ON THE WAY' : 'AWAITING AN ENGINEER'} · CANCEL [X]</span>`);
         }
-        parts.push(...this.vetStatusParts(ent), ...this.moraleStatusParts(ent));   // Veterancy & morale: rank / XP / skill, morale state
+        parts.push(...this.vetStatusParts(ent), ...this.moraleStatusParts(ent), ...this.commanderStatusParts(ent), ...this.trainingStatusParts(ent));   // + Training Center (owner request, V15 additions)   // + Field Commander (owner request, V15)   // Veterancy & morale: rank / XP / skill, morale state
         parts.push(...this.worldStatusParts(ent));   // V14 (world update): ruins of the old base, rooftop position, survivor groups
         parts.push(...this.resStatusParts(ent));
         parts.push(...this.armyStatusParts(ent));   // Army Command Center: the army this unit belongs to / every army
@@ -266,6 +268,7 @@ defineGameMethods({
             if (e.dismantle) sig += 'D';   // V13 fix: marked for dismantling (DISMANTLE <-> CANCEL DISMANTLE)
             if (e.supply) sig += 'c' + (e.cargoMode === 'resource' ? 'r' + (this.truckResLoad(e) >= 0.5 ? 1 : 0) + (this.truckResRoom(e) >= 0.5 ? 1 : 0) + (e.resMix || 'b')[0] : 's');
             sig += this.havocGridSig(e);   // V13: HAVOC stimulant / Obliteration / equip state
+            sig += this.commanderGridSig(e) + this.trainingGridSig(e);   // + Training Center (owner request, V15 additions)   // owner request (V15): Field Commander RALLY cooldown
         }
         sig += this.armyGridSig() + !!(this.upgrades && this.upgrades.army1);   // Army Command Center
         sig += '|' + !!(this.upgrades && this.upgrades.havoc) + ':' + this.havocCoresInHq().length;   // V13: HAVOC battalion unlock & cores in HQ
@@ -430,7 +433,7 @@ defineGameMethods({
                 const capText = ent.capacity > 0 ? `PASSENGERS: ${this.passengerLoad(ent)}/${ent.capacity}${this.isTransportVehicle(ent) ? ' SEATS' : ''}` : 'PASSENGERS: 0/0 (TANK CREW)';
                 document.getElementById('sel-stats').innerHTML =
                     `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
-                    (ent.unarmed || ent.supply ? '' : `<span class="xd">DMG: ${ent.damage}</span>`) +
+                    (ent.unarmed || ent.supply ? '' : `<span class="xd">DMG: ${Math.round(ent.damage * this.vetDmgMult(ent))}</span>`) +
                     ((ent.capacity > 0 || !ent.supply) && !(ent.capacity <= 0 && (ent.type === 'mortar' || ent.type === 'strikejet')) ? `<span style="color:#f2cc60">${capText}</span>` : '') +   // towed mortar / Strike Aircraft: no crew line
                     (this.isPlayerHumvee(ent) ? this.humveeCardHtml(ent) : '') +   // Humvee crew update: gunner & combat mode
                     `<span id="sel-live"></span>`;
@@ -587,11 +590,11 @@ defineGameMethods({
             } else if (ent.category === 'mercstruct' && ent.samSite) {   // V14 (New Jersey Sector)
                 const tgt = ent.lockId ? this.getEntityById(ent.lockId) : null;
                 document.getElementById('sel-stats').innerHTML =
-                    `<span style="color:#ff7b72">SAM SITE HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
+                    `<span style="color:#ff7b72">SAM SITE: INVULNERABLE</span>` +
                     `<span>COVERS: ALL NEW JERSEY AIRSPACE</span>` +
                     `<span style="color:${tgt ? '#ff7b72' : '#8b949e'}">${tgt ? `TRACKING ${(tgt.name || tgt.type).toUpperCase()} · LOCK ${Math.round((ent.lockT / SAM.lockTime) * 100)}%` : 'SEARCHING'}</span>` +
                     (ent.reloadT > 0 ? `<span>RELOADING ${Math.ceil(ent.reloadT)}s</span>` : '<span>LOADED</span>');
-                document.getElementById('sel-desc').textContent = 'Automated surface-to-air missile site of the abandoned base, still active. The network covers the WHOLE New Jersey island and the water around it: any aircraft there — at any altitude, flying or landed — is locked within seconds and shot down by one missile, and no aircraft can land, drop troops, resupply, fire or bomb inside that airspace. Only ground forces (over the GW and Riverside bridges) or artillery can destroy the sites; a destroyed site never comes back, and the airspace opens once every site is gone.';
+                document.getElementById('sel-desc').textContent = 'Automated surface-to-air missile site of the abandoned base, still active. The network covers the WHOLE New Jersey island and the water around it: any aircraft there — at any altitude, flying or landed — is locked within seconds and shot down by one missile, and no aircraft can land, drop troops, resupply, fire or bomb inside that airspace. The sites are invulnerable: nothing can destroy them, so the island can only be reached on the ground, over the GW and Riverside bridges.';
             } else if (ent.category === 'mercstruct') {
                 const camp = this.mercCamps.find(c => c.id === ent.campId);
                 const lootTxt = (ent.type === 'bunker' && camp) ? `<span style="color:#f2cc60">STOCKPILE: +${camp.lootScrap} SCRAP, +${camp.lootFuel} FUEL</span>` : '';
@@ -640,7 +643,7 @@ defineGameMethods({
                 const badge = u.category === 'vehicle' && u.capacity > 0 ? ` ${this.passengerLoad(u)}/${u.capacity}` :
                               (u.category === 'building' && u.queue && u.queue.length > 0 ? ` Q:${u.queue.length}` : '');
                 card.innerHTML = `
-                    <span style="font-size:12px; color:${u.infected ? '#a6e22e' : (u.panic ? '#ff7b72' : '#fff')};">${this.vetEligible(u) ? this.vetBadgeHTML(this.vetOf(u).lv, 'vet-mini') : ''}${u.panic ? '!' : ''}${u.infected ? '☣' : ''}${(UNIT_DEFS[u.type] && UNIT_DEFS[u.type].shortLabel) || u.type.slice(0, 4).toUpperCase()}${badge}${u.treatMax ? (u.treatCharges > 0 ? ` T${u.treatCharges}` : ' CD') : ''}${(u.ammoType && this.settings.ammo && !this.hasAmmo(u)) ? ' ⊘' : ''}${(u.food !== undefined && u.food <= 0) ? ' 🍖' : ''}${(u.fuelMax && u.fuel <= 0) ? ' ⛽' : ''}</span>
+                    <span style="font-size:12px; color:${u.infected ? '#a6e22e' : (u.panic ? '#ff7b72' : '#fff')};">${this.vetRanked(u) ? this.vetBadgeHTML(this.vetOf(u).lv, 'vet-mini') : ''}${u.panic ? '!' : ''}${u.infected ? '☣' : ''}${(UNIT_DEFS[u.type] && UNIT_DEFS[u.type].shortLabel) || u.type.slice(0, 4).toUpperCase()}${badge}${u.treatMax ? (u.treatCharges > 0 ? ` T${u.treatCharges}` : ' CD') : ''}${(u.ammoType && this.settings.ammo && !this.hasAmmo(u)) ? ' ⊘' : ''}${(u.food !== undefined && u.food <= 0) ? ' 🍖' : ''}${(u.fuelMax && u.fuel <= 0) ? ' ⛽' : ''}</span>
                     <div class="multi-unit-hp"><div class="multi-unit-hp-fill" style="width:${hpPct}%"></div></div>
                 `;
                 card.addEventListener('click', () => {

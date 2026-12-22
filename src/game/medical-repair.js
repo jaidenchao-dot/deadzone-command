@@ -267,7 +267,7 @@ defineGameMethods({
             if (best) { x = best.x; y = best.y; }
         }
         const heavy = ent.type === 'heavy' || ent.type === 'gunner' || !!ent.havoc;
-        const zType = heavy && Math.random() < 0.4 ? 'brute' : (Math.random() < 0.25 ? 'runner' : 'walker');
+        const zType = this.strainType(heavy && Math.random() < 0.4 ? 'brute' : (Math.random() < 0.25 ? 'runner' : 'walker'));   // Infected strains: no Juggernaut before it has emerged
         const z = this.createZombie(zType, x, y, false);
         z.angle = ent.angle || 0;
         this.decals.push({ x: ent.x, y: ent.y, radius: 9, color: 'rgba(92, 24, 34, 0.5)' });
@@ -288,7 +288,7 @@ defineGameMethods({
         if (ent.faction === 'player') { this.onResCarrierLost(ent); this.statLoss(ent); }
         if (ent.itemIds && ent.itemIds.length) this.dropItemsOnDeath(ent);   // V11: the turned soldier drops its gear
         const heavy = ent.type === 'heavy' || ent.type === 'gunner';
-        const zType = heavy && Math.random() < 0.4 ? 'brute' : (Math.random() < 0.25 ? 'runner' : 'walker');
+        const zType = this.strainType(heavy && Math.random() < 0.4 ? 'brute' : (Math.random() < 0.25 ? 'runner' : 'walker'));   // Infected strains: no Juggernaut before it has emerged
         const z = this.createZombie(zType, ent.x, ent.y, false);
         z.angle = ent.angle || 0;
         this.decals.push({ x: ent.x, y: ent.y, radius: 9, color: 'rgba(92, 24, 34, 0.5)' });

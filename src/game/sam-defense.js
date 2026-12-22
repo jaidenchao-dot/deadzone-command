@@ -123,6 +123,7 @@ defineGameMethods({
     // per frame for each site (from updateMercStructure)
     updateSamSite(s, dt) {
         if (s._removed || !(s.hp > 0)) return;
+        if (s.hp < s.maxHp) s.hp = s.maxHp;   // owner request (V15): invincible — a site damaged in an older save is whole again
         s.reloadT = Math.max(0, (s.reloadT || 0) - dt);
         if (s.muzzleFlash > 0) s.muzzleFlash -= dt;
         let t = s.lockId ? this.getEntityById(s.lockId) : null;

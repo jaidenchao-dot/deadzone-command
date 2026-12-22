@@ -580,6 +580,7 @@ defineGameMethods({
         if (loaded === 0) this.finishPayloadSwitch(ab, b);
         sfx.playRadioAck('confirm');
         this.showRadio(`🛠 ${b.name.toUpperCase()}: ${loaded ? `UNLOADING ${loaded} ${this.bomberPayload(b).short} TO STORAGE, THEN ` : ''}FITTING ${P.short}.`);
+        if (b.plJob && this.cheatOn('instantProduction')) this.updateBomberPayloadJobs(ab, 0);   // cheat: done on the click
         this.refreshPayloadModal(true);
         return true;
     },
@@ -625,6 +626,7 @@ defineGameMethods({
         b.plJob = { kind: 'load', type: plan.P.key, left: n, per: plan.P.loadPer, t: 0, total: n, bought: plan.buy, stored: plan.fromStore };
         sfx.playRadioAck('build');
         this.showRadio(`🛠 ${b.name.toUpperCase()}: LOADING ${n} ${plan.P.short} (${plan.fromStore} FROM STORAGE${plan.buy ? `, ${plan.buy} PURCHASED FOR ${plan.scrap} SCRAP / ${plan.fuel} FUEL` : ''}) — ~${Math.ceil(n * plan.P.loadPer)}s.`);
+        if (this.cheatOn('instantProduction')) this.updateBomberPayloadJobs(ab, 0);   // cheat: done on the click
         this.refreshPayloadModal(true);
         this.updateCommandGrid();
         return true;
@@ -645,10 +647,11 @@ defineGameMethods({
     // airbase update: payload jobs of the stored Bombers advance with game time, one bomb per handling interval
     updateBomberPayloadJobs(ab, dt) {
         if (!ab.storedPlanes || !ab.storedPlanes.length) return;
+        const instant = this.cheatOn('instantProduction');   // owner checklist (cheat menu): payloads load / unload at once
         for (const b of ab.storedPlanes) {
             const j = b.plJob;
             if (!j) continue;
-            j.t += dt;
+            j.t = instant ? j.per * j.left + j.t + 1 : j.t + dt;
             let changed = false;
             while (j.left > 0 && j.t >= j.per) {
                 j.t -= j.per;

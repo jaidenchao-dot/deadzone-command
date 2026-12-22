@@ -8,7 +8,7 @@
 const CHEAT_DEFS = [
     { key: 'infiniteResources', label: '∞ INFINITE RESOURCES', desc: 'Scrap & Fuel never run out. The real stockpile is restored when switched off.' },
     { key: 'instantBuild', label: '🏗 INSTANT BUILD', desc: 'Newly placed buildings are finished at once — no engineers, no construction time. Costs still apply. Existing blueprints keep their progress.' },
-    { key: 'instantProduction', label: '⚡ INSTANT TROOP PRODUCTION', desc: 'Queued troops, battalions & vehicles are produced immediately (costs, population & armory requirements still apply).' },
+    { key: 'instantProduction', label: '⚡ INSTANT TROOP PRODUCTION', desc: 'Queued troops, battalions & vehicles are produced immediately, and Bomber payloads load / unload at the Airbase instantly (costs, population & armory requirements still apply).' },
     { key: 'infinitePop', label: '👥 INFINITE POPULATION', desc: 'The command limit never blocks production (POP shows ∞). Switching it off restores the normal limit; nothing is deleted.' },
     // V11.2: the toggle shows the FOG state (ON = normal visibility, OFF = the playable map is revealed for testing)
     { key: 'noFog', label: '🌫 FOG OF WAR', fogToggle: true, desc: 'ON: normal exploration & visibility. OFF (cheat active): the whole playable map is shown without fog — units, buildings and terrain included. Exploration data is untouched and radio coverage is NOT granted; switching back ON restores the normal rules at once.' }
@@ -51,8 +51,12 @@ defineGameMethods({
         if (key === 'instantBuild') this.showRadio(on ? '🏗 INSTANT BUILD ENABLED — NEW BLUEPRINTS COMPLETE IMMEDIATELY.' : '🏗 INSTANT BUILD DISABLED — ENGINEERS BUILD BLUEPRINTS AGAIN.');
         if (key === 'instantProduction') {
             this.showRadio(on ? '⚡ INSTANT TROOP PRODUCTION ENABLED — QUEUES COMPLETE IMMEDIATELY.' : '⚡ INSTANT TROOP PRODUCTION DISABLED — NORMAL TRAINING TIMES RESTORED.');
-            // anything already waiting in a queue comes out now
-            if (on && this.running) for (const b of this.entities) if (b.category === 'building' && b.faction === 'player' && !b.underConstruction && b.queue && b.queue.length) this.flushProductionQueue(b);
+            // anything already waiting in a queue comes out now (owner checklist: running Bomber payload jobs finish too)
+            if (on && this.running) for (const b of this.entities) {
+                if (b.category !== 'building' || b.faction !== 'player' || b.underConstruction) continue;
+                if (b.queue && b.queue.length) this.flushProductionQueue(b);
+                if (b.type === 'airbase' && b.storedPlanes && b.storedPlanes.length) this.updateBomberPayloadJobs(b, 0);
+            }
         }
         this.syncCheatUI();
     },
@@ -101,7 +105,10 @@ defineGameMethods({
                 row.appendChild(tg);
                 rows.appendChild(row);
             }
+            this.buildEventCheatRow(rows);   // Random events: start an event on demand (testing)
+            this.buildStrainCheatRow(rows);  // Infected strains: the next mutation on demand (testing)
         }
+        this.refreshStrainCheatRow();
         let active = 0;
         rows.querySelectorAll('.cheat-toggle').forEach(tg => {
             const on = this.cheatOn(tg.dataset.cheat);

@@ -208,6 +208,38 @@ class TacticalSoundEngine {
         } catch (e) {}
     }
 
+    // Dialogue system: one soft Morse element (dot or dash) of a talking character — a sine with a short attack and
+    // release (no clicks) through a gentle low-pass, quiet enough to sit under the battle
+    playMorseBlip(freq = 620, dur = 0.05) {
+        if (!this.canPlay('morse', 0.03)) return;
+        try {
+            const now = this.ctx.currentTime;
+            const o = this.ctx.createOscillator(), g = this.ctx.createGain(), f = this.ctx.createBiquadFilter();
+            o.type = 'sine';
+            o.frequency.setValueAtTime(freq, now);
+            f.type = 'lowpass'; f.frequency.value = 1800;
+            g.gain.setValueAtTime(0.0001, now);
+            g.gain.linearRampToValueAtTime(0.045, now + 0.006);
+            g.gain.setValueAtTime(0.045, now + Math.max(0.008, dur - 0.012));
+            g.gain.linearRampToValueAtTime(0.0001, now + dur);
+            o.connect(f); f.connect(g); g.connect(this.ctx.destination);
+            o.start(now); o.stop(now + dur + 0.02);
+        } catch (e) {}
+    }
+
+    // Notifications: a new message envelope pops up — a paper flick, then a bright rising three-note chime that cuts
+    // through the battle without sounding like a weapon or a radio click
+    playNotice() {
+        if (!this.canPlay('notice', 0.6)) return;
+        try {
+            this.noiseBurst(0.07, 'highpass', 5200, 2600, 0.05);
+            [[784, 0.05], [1047, 0.15], [1319, 0.25]].forEach(([f, d]) => {
+                this.tone('triangle', f, f * 1.004, 0.32, 0.075, d);
+                this.tone('sine', f * 2, f * 2, 0.16, 0.022, d);
+            });
+        } catch (e) {}
+    }
+
     playDismantle() {
         if (!this.canPlay('dismantle', 0.1)) return;
         try {

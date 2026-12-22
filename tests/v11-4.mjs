@@ -168,6 +168,7 @@ await run('Section 2: wall-mounted turrets — immune to ground melee, hit by Sp
     const wh4 = w.hp; g.killEntity(bl, 'player');
     o['a Bloater bursting at the foot of the wall damages the wall but not the turret'] = tur.hp === th && w.hp < wh4;
     // ground turret keeps its vulnerability
+    g.entities.filter(e => e.faction === 'player' && (e.category === 'unit' || e.category === 'vehicle')).forEach(e => g.removeEntityQuiet(e));   // V15: the infected go for live targets first — nothing alive near the turret
     const zg = g.createZombie('walker', gtur.x, gtur.y + 34, false); zg.hp = zg.maxHp = 1e6; sync();
     const gh = gtur.hp; step(5);
     o['a turret on the ground is still damaged by melee'] = gtur.hp < gh;

@@ -291,6 +291,7 @@ defineGameMethods({
     updateMerc(m, dt) {
         if (m.vtype) this.mercVehicleTick(m, dt);   // V14 (world update): armoured cars burn fuel, rearm / refuel at home
         if (m.raid && this.updateRaider(m, dt)) return;   // V14 (world update): a departed raider
+        if (m.robbery && this.updateRobber(m, dt)) return;   // Random events: a train robber / the getaway truck
         const camp = this.mercCamps.find(c => c.id === m.campId);
         const homeX = camp ? camp.x : m.postX;
         const homeY = camp ? camp.y : m.postY;

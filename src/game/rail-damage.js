@@ -105,7 +105,9 @@ defineGameMethods({
         const oS = (car._rpS || 0) + per.s * add, oF = (car._rpF || 0) + per.f * add;
         const payS = Math.floor(oS), payF = Math.floor(oF);
         if (payS > 0 || payF > 0) {
-            if (!this.spendAt(car, payS, payF)) {
+            // Random events: a robbed train stands far from any depot — its repairs are charged to the HQ's network
+            const hqPay = t && t.robbed && !this.canAffordAt(car, payS, payF) ? this.resHq() : null;
+            if (!(hqPay ? this.spendAt(hqPay, payS, payF) : this.spendAt(car, payS, payF))) {
                 const why = this.payBlockAt(car, payS, payF);
                 ent.repairing = false;
                 this.trainRepairSay(ent, why === 'nostorage' ? `🔧 ${t ? t.name.toUpperCase() : 'TRAIN'}: NO STORAGE NETWORK HERE — REPAIRS ARE PAID FROM A CONNECTED DEPOT (MOVE THE TRAIN INTO STORAGE RANGE).` : `🔧 NOT ENOUGH SCRAP / OIL TO REPAIR ${t ? t.name.toUpperCase() : 'THE TRAIN'}.`);

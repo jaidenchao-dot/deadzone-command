@@ -126,8 +126,8 @@ defineGameMethods({
                 s.swept += STRIKE_JET.step; s.fired++;
                 const lat = (Math.random() - 0.5) * STRIKE_JET.width;
                 const ix = g.x0 + ca * s.swept - sa * lat, iy = g.y0 + sa * s.swept + ca * lat;
-                this.applyProjectileImpact({ x: ix, y: iy, splash: STRIKE_JET.splash, damage: p.damage || STRIKE_JET.damage, weapon: 'strafe', faction: 'player',
-                    sx: p.x + nx * 30, sy: p.y + ny * 30, shooterId: p.id, targetId: null });
+                this.applyProjectileImpact({ x: ix, y: iy, splash: STRIKE_JET.splash, damage: Math.round((p.damage || STRIKE_JET.damage) * this.vetDmgMult(p)), weapon: 'strafe', faction: 'player',
+                    sx: p.x + nx * 30, sy: p.y + ny * 30, shooterId: p.id, targetId: null, _vu: p });   // owner request (V15 additions): the jet's rank + experience
                 p.muzzleFlash = 0.06;
                 if (s.fired % 3 === 0 && this.isWorldPointVisible(p.x, p.y) && this.fxNearView(p.x, p.y, 80)) {   // GAU-8 smoke left hanging behind the nose
                     const life = 0.9 + Math.random() * 0.6;

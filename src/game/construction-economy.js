@@ -324,6 +324,7 @@ defineGameMethods({
             if (bld.type === 'storage' || bld.type === 'hq') this.onStorageNodeLost(bld, 'dismantle');
             if (r.scrap > 0 || r.fuel > 0) refunds.push([bld.x, bld.y, r.scrap, r.fuel]);
             if (bld.type === 'wall') this.onWallDestroyed(bld);
+            if (bld.type === 'trainingcenter') this.onTrainingCenterLost(bld);   // owner request (V15 additions): trainees step out first
             if (bld.railFlat || bld.railGate || (BUILDING_DEFS[bld.type] && BUILDING_DEFS[bld.type].rail)) this._railRemoved = (this._railRemoved || []).concat([bld]);   // V14
             if (bld.type === 'turret' && bld.mountedOn) { const w = this.getEntityById(bld.mountedOn); if (w && w.mountedTurret === bld.id) w.mountedTurret = null; }
             this.spawnImpactParticles(bld.x, bld.y, '#d29922', 12);
@@ -646,6 +647,7 @@ defineGameMethods({
         if (bld.railFlat) return;   // V14: track pieces do nothing on their own (trains / stations run in rail-*.js)
         // Update 6: Medic Tent treats one wounded friendly soldier at a time
         if (bld.type === 'medictent') this.updateMedicTent(bld, dt);
+        if (bld.type === 'trainingcenter') this.updateTrainingCenter(bld, dt);   // owner request (V15 additions): ranks trained inside
         // Update 5: stored aircraft refuel gradually at the Airbase
         // V13: ... and are rearmed and fully repaired; helicopters LANDED on the Airbase are serviced too (paid, gradual)
         if (bld.type === 'airbase') { this.updateAirbaseService(bld, dt); this.updateBomberPayloadJobs(bld, dt); }   // V13: payload loading / unloading
@@ -693,10 +695,10 @@ defineGameMethods({
             const tSpec = this.turretSpec(bld);
             if (tSpec) { this.updateSpecTurret(bld, dt, tSpec); return; }
             let target = bld._autoTid ? this.getEntityById(bld._autoTid) : null;
-            if (target && (target.hp <= 0 || !this.areHostile('player', target.faction) || Math.hypot(target.x - bld.x, target.y - bld.y) > bld.range || !this.isEntityVisible(target) || !this.hasFireLine(bld, target))) target = null;
+            if (target && (target.hp <= 0 || !this.areHostile('player', target.faction) || Math.hypot(target.x - bld.x, target.y - bld.y) > this.turretRange(bld) || !this.isEntityVisible(target) || !this.hasFireLine(bld, target))) target = null;   // Random events: turretRange = range × fog
             if (!target && this.elapsedTime >= (bld._autoScanAt || 0)) {
                 bld._autoScanAt = this.elapsedTime + 0.2 + Math.random() * 0.1;
-                target = this.findNearestEnemy(bld.x, bld.y, bld.range, false, (e) => this.hasFireLine(bld, e));
+                target = this.findNearestEnemy(bld.x, bld.y, this.turretRange(bld), false, (e) => this.hasFireLine(bld, e));
             }
             bld._autoTid = target ? target.id : null;
             if (target) {
@@ -753,6 +755,7 @@ defineGameMethods({
                 else if (def.popBonus && ent.type !== 'hq' && !ent.underConstruction) max += def.popBonus;
                 // Stored aircraft still count against the command limit
                 if (ent.type === 'airbase') ent.storedHelis.concat(ent.storedPlanes).forEach(a => { used += VEHICLE_DEFS[a.type].pop; });
+                if (ent.type === 'trainingcenter' && ent.passengers) used += this.popOfPassengers(ent.passengers);   // owner request (V15 additions): trainees
                 if (ent.queue) {
                     ent.queue.forEach(q => {
                         const qDef = this.queueDefOf(q);

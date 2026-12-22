@@ -390,7 +390,7 @@ defineGameMethods({
                 }
                 ctx.restore();
                 // Update 10: belt reload indicator
-                if (ent.reloading > 0 && !ent.underConstruction) this.renderReloadBar(ctx, ent.x, ent.y - lift - pxSize / 2 - 12, 22, ent.reloading, ent.reloadTime, isSelected);
+                if (ent.reloading > 0 && !ent.underConstruction && this.overlayOn('reload')) this.renderReloadBar(ctx, ent.x, ent.y - lift - pxSize / 2 - 12, 22, ent.reloading, ent.reloadTime, isSelected);
             }
 
             if (ent.type === 'collector') {
@@ -553,13 +553,14 @@ defineGameMethods({
                 }
             }
 
-            if (ent.hp < ent.maxHp || isSelected) {
+            if ((ent.hp < ent.maxHp || isSelected) && this.overlayOn('health')) {   // OVERLAYS ▾ (owner request, V15)
                 // V13: the bigger HAVOC suit carries its bars higher and wider
                 this.renderHealthBar(ctx, ent.x, ent.y - (ent.havoc ? 22 : 16) - lift, ent.havoc ? 28 : 22, ent.hp, ent.maxHp, ent.isSurvivor ? '#56d4dd' : '#3fb950');
             }
             if (ent.havoc) this.renderHavocBars(ctx, ent, lift, isSelected);   // V13: belt shield bar, shield impact, medic links, stimulant marker
             this.renderVetMorale(ctx, ent, lift, isSelected);   // Veterancy & morale: rank badge (selected) + panic / shaken marker
-            if (ent.reloading > 0) this.renderReloadBar(ctx, ent.x, ent.y - 21 - lift, 22, ent.reloading, ent.reloadTime, isSelected);
+            if (ent.type === 'commander' || ent.havoc === 'commander') this.renderCommanderAura(ctx, ent, isSelected);   // + the HAVOC Commander (owner request, V15 additions)   // owner request (V15): Field Commander aura ring / RALLY ring
+            if (ent.reloading > 0 && this.overlayOn('reload')) this.renderReloadBar(ctx, ent.x, ent.y - 21 - lift, 22, ent.reloading, ent.reloadTime, isSelected);
             // Update 4: medic healing link & mechanic repair link
             if (ent.type === 'medic' && ent.healTargetId) {
                 const pt = this.getEntityById(ent.healTargetId);
@@ -683,10 +684,11 @@ defineGameMethods({
                 ctx.fillText(`${this.passengerLoad(ent)}/${ent.capacity}`, ent.x - 10, ent.y - ent.radius - 11);   // Update 10.1 fix: seats, same as the panel
             }
 
-            if (ent.hp < ent.maxHp || isSelected) {
+            if ((ent.hp < ent.maxHp || isSelected) && this.overlayOn('health')) {   // OVERLAYS ▾ (owner request, V15)
                 this.renderHealthBar(ctx, ent.x, ent.y - ent.radius - 6, 36, ent.hp, ent.maxHp, '#3fb950');
             }
-            if (ent.reloading > 0 && !ent.supply) this.renderReloadBar(ctx, ent.x, ent.y - ent.radius - 11, 36, ent.reloading, ent.reloadTime, isSelected, ent.magSingle);
+            if (isSelected && ent.faction === 'player') this.renderVetMorale(ctx, ent, ent.capacity > 0 ? 8 : 0, isSelected);   // owner request (V15 additions): vehicle rank badge
+            if (ent.reloading > 0 && !ent.supply && this.overlayOn('reload')) this.renderReloadBar(ctx, ent.x, ent.y - ent.radius - 11, 36, ent.reloading, ent.reloadTime, isSelected, ent.magSingle);
             // Update 10: supply hand-overs in progress (thin links from the truck to each recipient)
             if (ent.supply && ent.jobs && ent.jobs.length) {
                 for (const j of ent.jobs) {

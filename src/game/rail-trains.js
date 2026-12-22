@@ -73,6 +73,7 @@ defineGameMethods({
         cars.forEach((c, i) => { c.trainId = t.id; c.flip = (c.type === 'locomotive' && i === n - 1 && n > 1); });
         if (!t.valid && (t.mode !== 'idle' || t.dest)) { t.mode = 'idle'; t.dest = null; t.dwell = null; }
         if (!t.valid) { t.lay = null; t.goTile = null; t.routeGo = null; }   // V14 (track layer): a wrecked / damaged layer drops its job
+        if (!t.valid && (t.ins || t.insOf) && !wrecks.length) t.why = this.railInsertWhy(t) || t.why;   // owner request (V15 additions): a car being inserted
         return t.valid;
     },
     railNewTrain(fields) {
@@ -113,8 +114,18 @@ defineGameMethods({
         return t.steps.slice(Math.max(0, end - n), end).map(s => Object.assign({}, s));
     },
     railRevSteps(arr) { return arr.slice().reverse().map(s => ({ c: s.c, r: s.r, a: s.b, b: s.a })); },
+    // owner request (V15 small additions): a "loose" consist = modules only (no locomotive, no Track Layer, no wreck /
+    // ruin) — what an engineer just built next to a train
+    railLooseModules(t) {
+        const cars = this.railCars(t);
+        return cars.length > 0 && cars.every(c => c.type !== 'locomotive' && c.type !== 'tracklayer' && !c.wrecked && !c.ruined);
+    },
     // couple every pair of standing trains whose ends touch through a track connection
-    railMergeAll() {
+    // owner request (V15 small additions): a COMPLETE train is never coupled into an incomplete consist any more — it
+    // only takes loose modules, which slot in INSIDE its end locomotive (the locomotive moves out to the new end), so
+    // cars can be added to a finished train without dismantling it. `looseOnly` = the periodic pass (a train that
+    // stopped against loose modules later): only pairs with a loose side.
+    railMergeAll(looseOnly) {
         let changed = true, guard = 0;
         while (changed && guard++ < 50) {
             changed = false;
@@ -122,6 +133,10 @@ defineGameMethods({
             outer: for (let i = 0; i < list.length; i++) for (let j = 0; j < list.length; j++) {
                 if (i === j) continue;
                 const A = list[i], B = list[j];
+                const looseA = this.railLooseModules(A), looseB = this.railLooseModules(B);
+                if (looseOnly && !looseA && !looseB) continue;
+                // a complete train couples only with loose modules (never with a locomotive or another train)
+                if ((A.valid && !looseB) || (B.valid && !looseA)) continue;
                 const bodyA = this.railBodySteps(A), bodyB = this.railBodySteps(B);
                 for (const ra of [false, true]) for (const rb of [false, true]) {
                     const sa = ra ? this.railRevSteps(bodyA) : bodyA, sb = rb ? this.railRevSteps(bodyB) : bodyB;
@@ -131,17 +146,51 @@ defineGameMethods({
                     if (!th || !(th.m & (1 << h.b))) continue;
                     const carsA = ra ? A.cars.slice().reverse() : A.cars.slice();
                     const carsB = rb ? B.cars.slice().reverse() : B.cars.slice();
-                    // the record with a schedule (else the older one) survives
-                    const keep = (B.sched.stops.length > A.sched.stops.length || (B.sched.stops.length === A.sched.stops.length && B.id < A.id)) ? B : A;
+                    // the complete train survives (its name, schedule and job); otherwise the record with a schedule
+                    // (else the older one)
+                    const keep = A.valid ? A : B.valid ? B : ((B.sched.stops.length > A.sched.stops.length || (B.sched.stops.length === A.sched.stops.length && B.id < A.id)) ? B : A);
                     const drop = keep === A ? B : A;
-                    keep.cars = carsB.concat(carsA);
+                    const grow = keep.valid;   // loose modules into a complete train
+                    const wasAuto = grow && keep.mode === 'auto' && !keep.paused && keep.sched.stops.length > 0;
+                    const before = new Map(this.railCars(A).concat(this.railCars(B)).map(c => [c.id, { x: c.x, y: c.y }]));
+                    let merged = carsB.concat(carsA);
+                    if (grow) {
+                        // the end locomotive at the coupling moves out to the far side of the new modules
+                        if (keep === A) { const loco = merged.splice(carsB.length, 1)[0]; merged.unshift(loco); }
+                        else { const loco = merged.splice(carsB.length - 1, 1)[0]; merged.push(loco); }
+                    }
+                    keep.cars = merged;
                     keep.steps = sa.concat(sb);
                     keep.pos = keep.steps.length * 32;
                     keep.v = 0; keep.resv = 0; keep.dwell = null; keep.dest = null; keep.mode = 'idle';
                     if (drop.name && !/^Train \d+$/.test(drop.name) && /^Train \d+$/.test(keep.name)) keep.name = drop.name;
                     this.trains.splice(this.trains.indexOf(drop), 1);
                     this.railValidate(keep);
-                    if (keep.valid) this.showRadio(`🚆 ${keep.name.toUpperCase()} COUPLED: ${keep.cars.length} CARS — READY (SCHEDULE [M]).`);
+                    // owner request (V15 additions): the halves of a train a car was inserted into couple again
+                    const insDone = (keep.ins || drop.ins || keep.insOf || drop.insOf) ? this.railInsertMerged(keep, drop, (k) => {
+                        if (!k.sched.stops.length) return;
+                        k.mode = 'auto'; k.paused = false;
+                        k.sched.cur = Math.min(k.sched.cur, k.sched.stops.length - 1);
+                        k.dest = k.sched.stops[k.sched.cur].st; k.routeDest = null;
+                        this.railPlanRoute(k, true);
+                    }) : false;
+                    if (insDone) { /* reported */ } else if (grow) {
+                        // render-only shunt: every car that changed place slides there instead of jumping
+                        this.railPoseCars(keep);
+                        for (const c of this.railCars(keep)) {
+                            const b = before.get(c.id);
+                            if (b && Math.hypot(b.x - c.x, b.y - c.y) > 1) c._shunt = { dx: b.x - c.x, dy: b.y - c.y, t0: this.elapsedTime };
+                        }
+                        // a train that was running its schedule carries on with it
+                        if (wasAuto && keep.valid) {
+                            keep.mode = 'auto';
+                            keep.sched.cur = Math.min(keep.sched.cur, keep.sched.stops.length - 1);
+                            keep.dest = keep.sched.stops[keep.sched.cur].st; keep.routeDest = null;
+                            this.railPlanRoute(keep, true);
+                        }
+                        const added = drop.cars.length;
+                        this.showRadio(`🚆 ${keep.name.toUpperCase()}: ${added} CAR${added > 1 ? 'S' : ''} ADDED — ${keep.cars.length} CARS${wasAuto ? ', SCHEDULE CONTINUES' : ' — READY (SCHEDULE [M])'}.`);
+                    } else if (keep.valid) this.showRadio(`🚆 ${keep.name.toUpperCase()} COUPLED: ${keep.cars.length} CARS — READY (SCHEDULE [M]).`);
                     changed = true;
                     break outer;
                 }
@@ -201,7 +250,7 @@ defineGameMethods({
         if (!this.trains) this.trains = [];
         if (this._railDirty || !this._railIdx) this.railRebuild();
         this._railAdoptT = (this._railAdoptT || 0) - dt;
-        if (this._railAdopt !== this._railVer || this._railAdoptT <= 0) { this._railAdopt = this._railVer; this._railAdoptT = 1; this.railAdoptModules(); }
+        if (this._railAdopt !== this._railVer || this._railAdoptT <= 0) { this._railAdopt = this._railVer; this._railAdoptT = 1; this.railAdoptModules(); if (this.trains.some(t => this.railLooseModules(t))) this.railMergeAll(true); this.railInsertTick(); }   // + inserted cars whose blueprint vanished (rail-insert.js)   // owner request: loose modules also couple to a train that stops against them later
         if (!this._railOcc || this._railOccVer !== this._railVer) this.railResetOcc();
         // gates open / close smoothly
         for (const g of this._railGates || []) {
@@ -214,6 +263,7 @@ defineGameMethods({
             if (!t.cars.length) { this.trains.splice(this.trains.indexOf(t), 1); continue; }
             if (t.lay) this.trackLayerTick(t, dt);   // V14 (track layer): construction front / resupply job
             this.railTrainStep(t, dt);
+            if (t.robbed) this.robberyTrainTick(t);   // Random events: robbed — stays until every car is repaired
         }
         this.railDeadlockCheck(dt);
         this.updateRailStations(dt);
@@ -290,7 +340,7 @@ defineGameMethods({
         const idx = this.railIndex(), occ = this._railOcc, held = this._railHeld;
         this.railRelease(t);
         const L = this.railLen(t);
-        const intent = t.valid && !t.paused && !t.dwell && (t.goTile ? t.routeGo === t.goTile.k : (t.dest != null && t.routeDest === t.dest)) && !this.trainRepairHold(t);   // V14 (train damage): a repair crew holds it; V14 (track layer): or a goal tile
+        const intent = t.valid && !t.paused && !t.dwell && (t.goTile ? t.routeGo === t.goTile.k : (t.dest != null && t.routeDest === t.dest)) && !this.trainRepairHold(t) && !t.robbed;   // V14 (train damage): a repair crew holds it; V14 (track layer): or a goal tile; Random events: a robbed train waits for its repairs
         let hi = this.railHeadIdx(t);
         // the blocks under the train's own body (a train may always move within them — tile claims keep spacing)
         const own = new Set();

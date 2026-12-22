@@ -236,7 +236,7 @@ await run('Section 6: command grid never overlaps — helicopter with a flare ke
     const live = all.filter(b => !b.classList.contains('empty'));
     // V11.5: the action panel lists commands in exactly two columns (no filler buttons) and scrolls when needed
     const nCols = (el) => getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length;
-    o['engineer: 24 commands (17 structures incl. ARMY COMMAND, HOUSING and, since V13, STORAGE DEPOT, since V14 RAILROADS, FABRICATION, since the small-additions checklist AIRBASE / MEDIC TENT + REPAIR, since V15 PROTECT + stop / hold / pursue / strict) in the two-column action panel'] = live.length === 24 && all.length === 24 && nCols(grid) === 2;
+    o['engineer: 25 commands (18 structures incl. ARMY COMMAND, TRAINING CTR, HOUSING and, since V13, STORAGE DEPOT, since V14 RAILROADS, FABRICATION, since the small-additions checklist AIRBASE / MEDIC TENT + REPAIR, since V15 PROTECT + stop / hold / pursue / strict) in the two-column action panel'] = live.length === 25 && all.length === 25 && nCols(grid) === 2;
     o['HOUSING [C] is among them with its population bonus in the label'] = !!document.querySelector('.cmd-btn[data-hotkey="C"]') && document.querySelector('.cmd-btn[data-hotkey="C"]').textContent.includes('HOUSING');
     o['every engineer command of V11.2 is still there (collector, barracks, battalion HQ, motor pool, armory, artillery, silo, turret, wall, gate, watchtower)'] = ['R', 'B', 'N', 'M', 'Y', 'Z', 'I', 'T', 'L', 'G', 'O'].every(k => !!document.querySelector('.cmd-btn[data-hotkey="' + k + '"]'));
     const r2 = live.map(b => b.getBoundingClientRect());
@@ -456,7 +456,7 @@ await run('Sections 7, 10, 11, 12: gate tiers & armoured gates, paid wall repair
     g.applyProjectileImpact({ x: mw.x, y: mw.y, faction: 'merc', damage: 60, splash: 40, weapon: 'rockets', ground: false, sx: mw.x, sy: mw.y + 300, shooterId: 0, targetId: mw.id });
     o['an explosion covering both damages both (explosion rules preserved)'] = tur.hp < th1 && mw.hp < wh1;
     // melee zombies attack the wall (their explicit target) and not the turret
-    z.targetId = mw.id; z.cooldown = 0; z.x = mw.x; z.y = mw.y + 28; sync();
+    z.targetId = mw.id; z.cooldown = 0; z.x = mw.x; z.y = mw.y + 28; z.scanTimer = 1; sync();   // V15: no rescan this frame (a live target in sight would come first)
     const th2 = tur.hp, wh2 = mw.hp; g.updateZombie(z, 0.05);
     o['a zombie clawing at the wall hurts the wall, never the turret'] = mw.hp < wh2 && tur.hp === th2;
     g.killEntity(mw, 'zombie');

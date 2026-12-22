@@ -131,7 +131,7 @@ defineGameMethods({
 
     humveeWindowTargetOk(ent, wd, pos, shooter, t) {
         if (!t || t._removed || typeof t.hp !== 'number' || t.hp <= 0 || !this.areHostile('player', t.faction)) return false;
-        const range = shooter.range || 0;
+        const range = (shooter.range || 0) * this.fogRangeMult(ent);   // Random events: Foggy Weather
         const d = Math.hypot(t.x - pos.x, t.y - pos.y);
         if (d > range + (t.radius || 0) * 0.5) return false;
         const normal = (ent.angle || 0) + wd.side * Math.PI / 2;
@@ -168,7 +168,7 @@ defineGameMethods({
                     if (t && !this.humveeWindowTargetOk(ent, wd, pos, p, t)) t = null;
                     if (!t && this.elapsedTime >= w.scanAt) {
                         w.scanAt = this.elapsedTime + HUMVEE_CREW.scan + Math.random() * 0.08;
-                        t = this.findNearestEnemy(pos.x, pos.y, p.range || 0, false, (e) => this.humveeWindowTargetOk(ent, wd, pos, p, e));
+                        t = this.findNearestEnemy(pos.x, pos.y, (p.range || 0) * this.fogRangeMult(ent), false, (e) => this.humveeWindowTargetOk(ent, wd, pos, p, e));
                     }
                 }
                 w.tid = t ? t.id : null;

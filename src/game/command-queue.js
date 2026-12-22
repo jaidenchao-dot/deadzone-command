@@ -236,6 +236,8 @@ defineGameMethods({
                 return this.applyRocketSalvoOrder(u, o);
             case 'hitch':     // Towed mortar: a Humvee / supply truck hitches a mortar
                 return this.applyHitchOrder(u, o);
+            case 'train':     // owner request (V15 additions): go into a Training Center (training-center.js)
+                return this.applyTrainOrder(u, o);
             case 'protect':   // V15: follow / surround a friendly unit (protect-unit.js)
                 return this.applyProtectOrder(u, o);
             case 'gunrun':    // Strike Aircraft: GAU-8 gun run along a strip

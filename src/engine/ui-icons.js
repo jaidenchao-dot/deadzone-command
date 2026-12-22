@@ -231,6 +231,9 @@ const UI_ICON_DEFS = {
     u_medic: { cat: 'train', draw: P => { P.g(UIP.troop, 0, 4, { O: UI_PAL.W, o: UI_PAL.w }); P.r(3, 4, 2, 3, 'r'); P.r(2, 5, 4, 1, 'r'); P.badge('medic', 9, 0); } },
     u_mechanic: { cat: 'train', draw: P => { P.g(UIP.troop, 0, 4, { O: UI_PAL.B, o: UI_PAL.b }); P.g(UIP.wrench, 7, 0); } },
     u_fooddelivery: { cat: 'train', draw: P => { P.g(UIP.troop, 0, 4, { O: UI_PAL.N, o: UI_PAL.n }); P.g(['..nn..', '.n..n.', 'tttttt', 'tTyyTt', 'tTyyTt', 'tttttt'], 10, 7); } },
+    u_commander: { cat: 'train', draw: P => { P.g(UIP.troop, 0, 4); P.r(1, 12, 2, 1, 'Y'); P.r(7, 12, 2, 1, 'Y'); P.g(UIP.star, 7, 0, { A: UI_PAL.y }); } },   // owner request (V15 small additions): Field Commander
+    cmd_rally: { cat: 'combat', draw: P => { P.r(2, 1, 1, 15, 'S'); P.r(3, 1, 9, 6, 'r'); P.r(3, 6, 9, 1, 'R'); P.g(['.y.', 'yyy', '.y.'], 6, 2); P.waves(10, 9, 'y'); } },   // RALLY (flag, star, voice)
+    ov_toggle: { cat: 'control', draw: P => { for (let i = 0; i < 3; i++) { const y = 2 + i * 5; P.r(1, y, 4, 4, 'S'); P.r(2, y + 1, 2, 2, i === 1 ? 'x' : 'g'); P.r(7, y + 1, 8, 2, 'w'); } } },   // overlay checklist
     platoon_rifle: { cat: 'train', draw: P => { P.g(UIP.helmet, 0, 8); P.g(UIP.helmet, 9, 8); P.g(UIP.helmet, 4, 2); } },
     platoon_breacher: { cat: 'train', draw: P => { P.g(UIP.helmet, 0, 3); P.g(UIP.helmet, 4, 8); P.shape(9, 1, 7, 10, (x, y) => x >= 0 && x < 7 && y >= 0 && (y < 6 ? y < 10 : Math.abs(x - 3) <= 3 - (y - 5) * 0.8), 'b', 'B'); P.r(12, 3, 1, 5, 'w'); } },
     platoon_recon: { cat: 'train', draw: P => { P.disc(3.5, 9, 3.5, 'S', 'x'); P.disc(11.5, 9, 3.5, 'S', 'x'); P.r(2, 8, 3, 3, 'c'); P.r(10, 8, 3, 3, 'c'); P.r(6, 7, 4, 3, 'S'); P.r(1, 4, 5, 3, 'S'); P.r(10, 4, 5, 3, 'S'); } },

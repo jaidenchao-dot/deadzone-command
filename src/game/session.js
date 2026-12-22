@@ -24,6 +24,7 @@ defineGameMethods({
         this.selectedIds.clear();
         this.controlGroups = {}; this.groupForms = {};   // V15: unlimited squads + their formations
         this.closeGroupMenu();
+        this.closeOverlayMenu();   // owner request (V15): OVERLAYS ▾ checklist
         this.terrain = []; this.blockedGrid = []; this.fog = []; this.cityStructures = []; this.cityProps = []; this.districts = [];
         this.resetCityDestruction();   // V13
 
@@ -43,6 +44,10 @@ defineGameMethods({
         this.closeTacticalMap();
         this.closeTechTree(true);   // V11.4
         this.closeDataLogs(true);   // V13
+        this.endDialogue(true);     // Dialogue system
+        this.endTutorial(false);    // Tutorial
+        this.resetRandomEvents();   // Random events: nothing on the menu
+        this.resetNotices();        // Notifications: no envelopes / letter on the menu
         this.mines = []; this.nextMineId = 0;   // V15: minefields
         this.burrows = []; this.burrowHoles = []; this.resetAlpha();   // V15 (new infected)
         this.fireZones = []; this.atomicBlasts = []; this.radZones = []; this._nukeQ = null; this._bombUnitIds = null; this._carpetAngle = null;   // V13 bomber payloads
@@ -160,6 +165,11 @@ defineGameMethods({
     migrateLoadedEntities(entities) {
         const byId = new Map(entities.map(e => [e.id, e]));
         for (const e of entities) this.migrateSupplyPool(e);   // V15: universal supply
+        // owner request (rank buffs): ranked soldiers saved with the old rank multipliers get the new ones (`vet.hm` = the
+        // factor baked into maxHp; vetSyncHp swaps it and keeps the health proportion) - passengers included
+        for (const e of entities) {
+            for (const u of [e, ...(Array.isArray(e.passengers) ? e.passengers : [])]) if (u && u.vet && u.vet.hm) this.vetSyncHp(u, true);
+        }
         // V13 (bomber payloads): Bombers (flying or parked on a runway) get their payload fields — an older save gets the
         // Default payload with the bombs it had (never anything else, never an atomic); every Airbase gets its own empty
         // bomb storage

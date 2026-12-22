@@ -83,12 +83,12 @@ defineGameMethods({
     // ------------------------------------------------------------------ appearance -----------------------------
     // is this surge led? (called once per surge; the Alpha takes its cost out of the first group's budget)
     rollWaveAlpha(w) {
-        if (w < ALPHA.fromWave) return false;
+        if (w < ALPHA.fromWave || !this.strainOpen('alpha')) return false;   // Infected strains: not before the Alpha has emerged
         return Math.random() < Math.min(ALPHA.waveMax, ALPHA.waveChance + ALPHA.waveStep * (w - ALPHA.fromWave));
     },
     // may this hive birth be an Alpha?
     rollAlphaBirth(hive) {
-        if (hive.njHive || this.surgeWave - 1 < ALPHA.fromWave || Math.random() >= ALPHA.birth) return false;
+        if (hive.njHive || this.surgeWave - 1 < ALPHA.fromWave || !this.strainOpen('alpha') || Math.random() >= ALPHA.birth) return false;
         let n = 0;
         for (const e of this.entities) if (e.type === 'alpha' && e.category === 'zombie' && !e.waveGroupId && ++n >= ALPHA.ambientMax) return false;
         return true;

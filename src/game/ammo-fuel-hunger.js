@@ -91,11 +91,12 @@ defineGameMethods({
         if (this.settings.ammo && !(ent.ammo[sec.ammoType] > 0)) return;
         if (!this.secondaryReady(ent)) return;
         let tgt = null;
+        const secR = sec.range * this.fogRangeMult(ent);   // Random events: Foggy Weather
         if (ent.strictTargetId) {
             const t = this.getEntityById(ent.strictTargetId);
-            if (t && this.areHostile('player', t.faction) && Math.hypot(t.x - ent.x, t.y - ent.y) <= sec.range && this.isEntityVisible(t) && this.hasFireLine(ent, t)) tgt = t;
+            if (t && this.areHostile('player', t.faction) && Math.hypot(t.x - ent.x, t.y - ent.y) <= secR && this.isEntityVisible(t) && this.hasFireLine(ent, t)) tgt = t;
         } else {
-            tgt = this.findNearestEnemy(ent.x, ent.y, sec.range, false, (e) => this.hasFireLine(ent, e));
+            tgt = this.findNearestEnemy(ent.x, ent.y, secR, false, (e) => this.hasFireLine(ent, e));
         }
         if (!tgt) return;
         // the coax sits in the turret; the chain gun covers the helicopter's forward arc

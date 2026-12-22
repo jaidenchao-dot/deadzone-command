@@ -448,6 +448,8 @@ defineGameMethods({
             const tries = cands.map(k => this.railMgrCheck(k));
             return tries.find(t => t.ok) || tries.find(t => t.touch) || tries[0];
         }
+        // owner request (V15 additions): a module over a standing complete train = insert it there (rail-insert.js)
+        if (RAIL_MODULES.includes(type)) { const ins = this.railInsertPlan(type, wx, wy); if (ins) return ins; }
         // pieces that sit on one existing straight track tile
         const t = this.railTile(c, r);
         const base = { ok: false, tiles: [{ c, r }], c, r, x: c * TILE_SIZE + 16, y: r * TILE_SIZE + 16 };
@@ -601,6 +603,21 @@ defineGameMethods({
         const chk = this.railPlacementCheck(type, wx, wy);
         if (!chk.ok) { this.showRadio('🛤 ' + (chk.why || 'INVALID LOCATION') + '.'); sfx.playRadioAck('alert'); return null; }
         const def = BUILDING_DEFS[type];
+        if (chk.insert) {   // owner request (V15 additions): a car inserted into a standing train
+            const n0 = chk.train.cars.length, at = chk.g;
+            const res = this.railInsertCar(type, chk);
+            if (res.err) {
+                this.showRadio(res.err === 'noeng' ? 'NO ENGINEER AVAILABLE TO DELIVER THE MATERIALS — THE SITE IS OUTSIDE THE STORAGE NETWORK.' : 'INSUFFICIENT SCRAP OR OIL FOR CONSTRUCTION (CONNECTED NETWORK AND DELIVERABLE STOCK).');
+                sfx.playRadioAck('alert');
+                return null;
+            }
+            this.spawnImpactParticles(chk.x, chk.y, '#8b949e', 10);
+            sfx.playRadioAck('build'); sfx.playConstruction();
+            this.showRadio(`🛤 ${res.train.name.toUpperCase()} MAKES ROOM: ${def.name.toUpperCase()} BLUEPRINT AS CAR ${at + 1} OF ${n0 + 1}${res.bld.matJob ? ' · ENGINEER DELIVERY REQUIRED' : ''} — THE TRAIN COUPLES UP WHEN IT IS BUILT.`);
+            this.railDispatch([res.bld], queue);
+            if (!queue) { this.buildPlacementType = null; this.updateRotateButtonUI(); this.updateCommandGrid(); }
+            return res.bld;
+        }
         const fields = {};
         let x = chk.x, y = chk.y, rotation = 0;
         if (type === 'station') { fields.axis = chk.axis; fields.tilesOcc = chk.tiles; fields.len = 3; fields.stationName = this.railNextStationName(); }

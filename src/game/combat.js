@@ -252,6 +252,7 @@ defineGameMethods({
     damageEntity(ent, amount, srcFaction = null) {
         if (!ent || typeof ent.hp !== 'number' || ent.hp <= 0) return;
         if (ent.railFlat) return;   // V14: track / platforms / signals are indestructible infrastructure
+        if (ent.samSite) return;    // owner request (V15): the New Jersey anti-air (SAM sites) is invincible — nothing damages it, atomic blasts included
         if (ent.category === 'traincar') { amount = this.trainDamageTaken(ent, amount); if (!(amount > 0)) return; }   // V14 (train damage): armour; wrecks take no more
         if (ent.havoc) amount = this.havocAbsorb(ent, amount);
         else if (ent.category === 'zombie' && ent.radUntil > this.elapsedTime) amount *= RADIATION.taken;   // V13: irradiated infected shrug off some damage   // V13: stimulant / Bulwark shield / 200 HP belt shield first, the excess carries over
@@ -283,7 +284,8 @@ defineGameMethods({
         const byPlayer = !srcFaction || srcFaction === 'player';
         // V14 fix: a soldier killed BY THE INFECTED (claws, acid, a bloater burst …) rises as one of them — infected or not
         const rises = srcFaction === 'zombie' && ent.faction === 'player' && ent.category === 'unit' && !ent.isAir;
-        if (ent.samSite) this.onSamSiteDestroyed(ent);   // V14 (New Jersey Sector): a destroyed SAM site stays destroyed
+        if (ent.samSite) this.onSamSiteDestroyed(ent);
+        if (ent.robbery) this.onRobberLost(ent);   // Random events: the getaway truck spills the stolen cargo   // V14 (New Jersey Sector): a destroyed SAM site stays destroyed
         if (ent.category === 'traincar') this.onTrainCarLost(ent);   // V14: cargo spills, passengers bail out, the train splits
         else if (ent.category === 'building' && (ent.railGate || ent.type === 'stationmgr')) this.onRailPieceRemoved(ent);
         // Update 10: nobody keeps a queued order that pointed at the dead entity
@@ -364,6 +366,7 @@ defineGameMethods({
             if (ent.category === 'building' && ent.underConstruction) this.releaseSiteWorkers(ent);
             if (ent.onWall) { const w = this.getEntityById(ent.onWall); if (w && w.occupants) { const k = w.occupants.indexOf(ent.id); if (k !== -1) w.occupants.splice(k, 1); } }
             if (ent.supply && ent.jobs) ent.jobs.forEach(j => { const t = this.getEntityById(j.id); if (t && t._svJob === ent.id) t._svJob = null; });
+            if (ent.category === 'building' && ent.type === 'trainingcenter') this.onTrainingCenterLost(ent);   // owner request (V15 additions): trainees evacuate
             if (ent.category === 'building' && ent.type === 'airbase') {
                 const lost = ent.storedHelis.length + ent.storedPlanes.length;
                 if (lost > 0) this.showRadio(`💥 AIRBASE DESTROYED — ${lost} STORED AIRCRAFT LOST!`);
@@ -422,6 +425,28 @@ defineGameMethods({
     },
 
     // Update 4 FIX: `canHitAir` lets ranged zombie variants (Acid Spitters) detect & target aircraft.
+    // may `src` pick `ent` as a target at all? (the filters of findNearestHostile, shared with the infected's own search
+    // findZombieTarget — zombies.js)
+    hostileCandidateOk(src, ent, canHitAir) {
+        if (ent === src) return false;
+        if (isRailInert(ent)) return false;   // V14: trains and track are never picked as targets
+        if (src.robbery && ent.category === 'traincar') return false;   // Random events: train robbers damage the train once, they never shoot it to pieces
+        if (!this.areHostile(src.faction, ent.faction)) return false;
+        if (typeof ent.hp !== 'number') return false;
+        if (src.faction === 'zombie' && ent.isAir && !canHitAir) return false;
+        if (src.faction === 'zombie' && ent.isAir && ent.type === 'bomber' && this.bomberHiddenFromZombies(ent)) return false;   // V13: above 6,000 m the infected cannot detect a Bomber
+        // Update 10: melee attackers cannot reach soldiers standing on top of a wall (they go for the wall instead)
+        if (ent.onWall && src.category === 'zombie' && !canHitAir && src.type !== 'climber') return false;   // V15: a Climber goes up to them
+        if (src.category === 'zombie' && INFILTRATORS.has(src.type) && (ent.type === 'wall' || ent.type === 'gate' || ent.solidWall)) return false;   // V15: over / under it, not through it
+        if (ent.category === 'building' && ent.type === 'turret' && ent.mountedOn && src.category === 'zombie' && !canHitAir) return false;   // V11.3: nor a turret mounted on a wall — the wall is the melee target
+        if (ent.category === 'building' && ent.type === 'gate' && ent.isOpen) return false;
+        if (ent.ruined) return false;   // V14 (world update): abandoned ruins of the old base are nobody's target
+        if (ent.samSite) return false;  // owner request (V15): invincible SAM sites are not worth a round
+        if (ent.captive) return false;   // V14 (prisoners): captives in a pen are nobody's target
+        if ((ent.roof || ent.roofClimb) && !this.roofTargetable(src, ent)) return false;   // V14 (world update): rooftop concealment
+        if (src.faction === 'merc' && src.category === 'merc' && !this.hasFireLine(src, ent)) return false;
+        return true;
+    },
     // Previously every zombie skipped flying units here, so spitters could never engage helicopters/planes.
     findNearestHostile(src, range, canHitAir = false) {
         let best = null;
@@ -431,21 +456,7 @@ defineGameMethods({
         const groundFirst = src.faction !== 'zombie' && !src.isAir && !this.antiAirCapable(src, src.weapon);
         let bestAir = null, bestAirDist = range;
         this.forEachInRadius(src.x, src.y, range, (ent) => {
-            if (ent === src) return;
-            if (isRailInert(ent)) return;   // V14: trains and track are never picked as targets
-            if (!this.areHostile(src.faction, ent.faction)) return;
-            if (typeof ent.hp !== 'number') return;
-            if (src.faction === 'zombie' && ent.isAir && !canHitAir) return;
-            if (src.faction === 'zombie' && ent.isAir && ent.type === 'bomber' && this.bomberHiddenFromZombies(ent)) return;   // V13: above 6,000 m the infected cannot detect a Bomber
-            // Update 10: melee attackers cannot reach soldiers standing on top of a wall (they go for the wall instead)
-            if (ent.onWall && src.category === 'zombie' && !canHitAir && src.type !== 'climber') return;   // V15: a Climber goes up to them
-            if (src.category === 'zombie' && INFILTRATORS.has(src.type) && (ent.type === 'wall' || ent.type === 'gate' || ent.solidWall)) return;   // V15: over / under it, not through it
-            if (ent.category === 'building' && ent.type === 'turret' && ent.mountedOn && src.category === 'zombie' && !canHitAir) return;   // V11.3: nor a turret mounted on a wall — the wall is the melee target
-            if (ent.category === 'building' && ent.type === 'gate' && ent.isOpen) return;
-            if (ent.ruined) return;   // V14 (world update): abandoned ruins of the old base are nobody's target
-            if (ent.captive) return;   // V14 (prisoners): captives in a pen are nobody's target
-            if ((ent.roof || ent.roofClimb) && !this.roofTargetable(src, ent)) return;   // V14 (world update): rooftop concealment
-            if (src.faction === 'merc' && src.category === 'merc' && !this.hasFireLine(src, ent)) return;
+            if (!this.hostileCandidateOk(src, ent, canHitAir)) return;
             const d = Math.hypot(ent.x - src.x, ent.y - src.y);
             if (groundFirst && ent.isAir && !ent.landed) {
                 if (d <= bestAirDist) { bestAirDist = d; bestAir = ent; }

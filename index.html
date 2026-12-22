@@ -47,6 +47,26 @@
         <div id="fps-meter" title="Frames per second (Settings → Show FPS)">FPS --</div>
         <div id="rad-warn" class="off"></div>
         <div id="sam-warn" class="off"></div>
+        <!-- Random events: important notifications (random-events.js) — hazard level, text, time left; click = centre the camera -->
+        <div id="imp-notes" class="off"></div>
+        <!-- Notifications (notifications.js): unread messages pop up as envelopes at the bottom right; click = the letter -->
+        <div id="notice-dock">
+            <div id="notice-letter" class="off" role="dialog" aria-label="Message">
+                <div class="nl-head"><img class="nl-env" alt=""><span class="nl-topic"></span><span class="nl-hazard"></span><span class="nl-time"></span><button class="nl-x" type="button" title="Close (Q / Esc)">×</button></div>
+                <div class="nl-main"><canvas class="nl-sprite" width="64" height="64"></canvas><div class="nl-body"><div class="nl-title"></div><div class="nl-text"></div><div class="nl-sub"></div><div class="nl-live"></div></div></div>
+                <div class="nl-foot"><button class="nl-btn nl-goto" type="button" title="Centre the camera on it">◎ LOCATE</button><button class="nl-btn nl-close" type="button">CLOSE</button></div>
+            </div>
+            <div id="notice-tray" class="off"></div>
+        </div>
+        <!-- Dialogue system: a character talking to the player (dialogue.js) — portrait top left, typed line, ENTER / click / SKIP -->
+        <div id="dialogue-box" style="display:none;" role="dialog" aria-label="Dialogue">
+            <canvas id="dlg-face" width="64" height="64"></canvas>
+            <div id="dlg-main">
+                <div id="dlg-head"><span id="dlg-name"></span><span id="dlg-role"></span><span id="dlg-count"></span></div>
+                <div id="dlg-text"><span id="dlg-shown"></span><span id="dlg-rest"></span></div>
+                <div id="dlg-foot"><span id="dlg-next">&#9654; ENTER / CLICK</span><button id="dlg-skip" type="button" tabindex="-1" title="End this conversation">SKIP</button></div>
+            </div>
+        </div>
         <div id="pause-banner">⏸ TACTICAL PAUSE ACTIVE — ISSUE ORDERS, FORMATIONS &amp; QUEUES FREELY</div>
         <!-- Update 10.1: developer cheat menu (replaces the single ∞ RESOURCES button) -->
         <div id="cheat-panel" style="display:none;">
@@ -88,6 +108,11 @@
                 </div>
                 <div id="intel-hud">
                     <button id="btn-intel" class="tactical-btn" data-px-icon="intel" title="Toggle Survivor Intel Overlay — estimated survivor signal zones [J]"><span class="px-txt">INTEL [J]</span></button>
+                    <!-- owner request (V15 small additions): which markers are drawn over the player's units -->
+                    <div id="overlay-wrap">
+                        <button id="btn-overlays" class="tactical-btn" data-px-icon="ov_toggle" title="Choose which overlays are drawn over your units: rank badges, item &amp; radio markers, morale warnings, health / reload bars, commander aura"><span class="px-txt">OVERLAYS ▾</span></button>
+                        <div id="overlay-menu" style="display:none;"></div>
+                    </div>
                     <div class="res-pill res-survivors" id="pill-survivors" title="Survivors rescued and delivered to HQ, Barracks or Battalion HQ">SURVIVORS: <span id="ui-survivors">0</span></div>
                     <button id="btn-cheats" class="tactical-btn" data-px-icon="cheats" title="Developer Cheat Menu: Infinite Resources, Instant Build, Instant Troop Production, Infinite Population, Fog of War (Update 10.1 / V11.2)"><span class="px-txt">CHEAT MENU</span></button>
                     <button id="btn-saveload" class="tactical-btn" data-px-icon="save" title="Save / Load Game (game pauses while the menu is open)"><span class="px-txt">SAVE / LOAD</span></button>
@@ -238,7 +263,10 @@
         <div class="modal-sub">CLICK ONE TO BEGIN THE OPERATION</div>
         <div id="start-setup-cards"></div>
         <div class="ss-note">This decides what you begin with. Wave size, resources, hunger and fuel use are set under SETTINGS → Difficulty.</div>
-        <button id="btn-start-setup-cancel" class="home-mini-btn" type="button">BACK [ESC]</button>
+        <div class="ss-foot">
+            <button id="btn-start-tutorial" class="home-mini-btn" type="button">TUTORIAL: ON</button>
+            <button id="btn-start-setup-cancel" class="home-mini-btn" type="button">BACK [ESC]</button>
+        </div>
     </div>
 </div>
 
@@ -533,7 +561,9 @@
     <script src="src/engine/sprites-fab.js"></script>
     <script src="src/engine/vet-badges.js"></script>
     <script src="src/engine/sprites-v15.js"></script>
+    <script src="src/engine/portraits.js"></script>
 <script src="src/engine/sprites-army.js"></script>
+<script src="src/engine/sprites-training.js"></script>
     <script src="src/game/game.js"></script>
     <!-- Update 10 systems -->
     <!-- Update 10.1 systems -->
@@ -559,6 +589,8 @@
     <script src="src/game/bomber-mines.js"></script>
     <script src="src/game/heli-grab.js"></script>
     <script src="src/game/veterancy-morale.js"></script>
+    <script src="src/game/field-commander.js"></script>
+    <script src="src/game/overlay-toggles.js"></script>
     <script src="src/game/flight-model.js"></script>
     <script src="src/game/food-delivery.js"></script>
     <script src="src/game/session.js"></script>
@@ -620,7 +652,9 @@
     <script src="src/game/survivor-encounters.js"></script>
     <script src="src/game/merc-settlements.js"></script>
     <script src="src/game/merc-prisoners.js"></script>
+    <script src="src/game/infected-strains.js"></script>
     <script src="src/game/guidebook.js"></script>
+    <script src="src/game/dialogue.js"></script>
     <script src="src/game/rail-passengers.js"></script>
     <script src="src/game/nj-sector.js"></script>
     <script src="src/game/sam-defense.js"></script>
@@ -629,6 +663,11 @@
     <script src="src/game/strike-jet.js"></script>
     <script src="src/game/fabrication.js"></script>
 <script src="src/game/army-command.js"></script>
+    <script src="src/game/random-events.js"></script>
+    <script src="src/game/notifications.js"></script>
+    <script src="src/game/training-center.js"></script>
+    <script src="src/game/rail-insert.js"></script>
+    <script src="src/game/tutorial.js"></script>
     <script src="src/main.js"></script>
 </body>
 </html>

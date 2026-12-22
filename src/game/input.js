@@ -84,6 +84,7 @@ defineGameMethods({
         this.bindTacticalMap();   // V11: Tactical Map button, canvas & side panel
         applyPixelIcons(document);   // V11.6: pixel-art icons of the static buttons (data-px-icon)
         this.bindControlPanel();     // V11.6: top-right Control Panel dropdown (Tactical Map, Tech Tree; V13: + Data Logs)
+        this.bindDialogue();         // Dialogue system: click = next line, SKIP
         this.bindDataLogs();         // V13: Data Logs archive screen (close button, surround click, entry list)
         document.getElementById('btn-xfer-go').addEventListener('click', () => this.executeTransferFromModal());
         document.getElementById('btn-xfer-cancel').addEventListener('click', () => {
@@ -92,6 +93,7 @@ defineGameMethods({
         });
 
         this.bindSquadGroups();   // V15: SQUADS ▾ dropdown (unlimited squads) with + ADD GROUP at the bottom
+        this.bindOverlayMenu();   // owner request (V15): OVERLAYS ▾ checklist
 
         document.querySelectorAll('.form-btn[data-formation]').forEach(btn => {
             btn.addEventListener('click', () => this.setFormation(btn.dataset.formation));
@@ -334,6 +336,8 @@ defineGameMethods({
             }
             if (this.formMenuOpen && (e.code === 'Escape' || e.code === 'KeyQ')) { e.preventDefault(); this.closeFormationMenu(); return; }
             if (this.groupMenuOpen && (e.code === 'Escape' || e.code === 'KeyQ')) { e.preventDefault(); this.closeGroupMenu(); return; }   // V15: SQUADS ▾ list
+            if (this.ovlMenuOpen && (e.code === 'Escape' || e.code === 'KeyQ')) { e.preventDefault(); this.closeOverlayMenu(); return; }   // OVERLAYS ▾ checklist
+            if (this._noticeOpen && this.running && (e.code === 'Escape' || e.code === 'KeyQ')) { e.preventDefault(); this.closeNotice(); return; }   // Notifications: the open letter
             if (this.logsOpen || this.statsOpen || this.railOpen || this.guideOpen || this.armyOpen) {   // V14: + the railway screen (+ the Guidebook)
                 if (e.code === 'Escape' || e.code === 'KeyQ') { e.preventDefault(); this.cancelActiveAction(); }
                 else if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
@@ -351,6 +355,12 @@ defineGameMethods({
             if (this.techOpen) {
                 if (e.code === 'Escape' || e.code === 'KeyQ' || e.code === 'KeyT') { e.preventDefault(); this.cancelActiveAction(); }
                 else if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
+                return;
+            }
+            // Dialogue system: ENTER finishes the line being typed / moves to the next one (Q / Esc stay the cancel keys)
+            if ((e.code === 'Enter' || e.code === 'NumpadEnter') && this.running && this.dialogueActive()) {
+                e.preventDefault();
+                if (!e.repeat) { sfx.init(); this.advanceDialogue(); }
                 return;
             }
             if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {

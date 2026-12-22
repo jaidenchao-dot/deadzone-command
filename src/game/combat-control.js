@@ -131,7 +131,7 @@ defineGameMethods({
 
     // ------------------------------------------------------------------ targeting ------------------------------
     effectiveRange(ent) {
-        return (ent.range || 0) * (ent.onWall ? WALL_RANGE_BONUS : (ent.roof ? ROOF.rangeBonus : 1));
+        return (ent.range || 0) * (ent.onWall ? WALL_RANGE_BONUS : (ent.roof ? ROOF.rangeBonus : 1)) * this.fogRangeMult(ent);   // Random events: Foggy Weather
     },
 
     // Priority 1-3: which enemy this unit's primary weapon should shoot at this frame (or null)

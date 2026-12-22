@@ -102,7 +102,7 @@ defineGameMethods({
         const spawnAt = (x, y, type) => {
             const c = Math.floor(x / T), r = Math.floor(y / T);
             if (!this.isTileOpen(c, r) || !NJ.isLand(c, r) || this.terrain[r][c] === 'bridge') return false;
-            this.createZombie(type || pickType(c, r), x, y, false);
+            this.createZombie(this.strainType(type || pickType(c, r)), x, y, false);   // Infected strains
             n++;
             return true;
         };

@@ -401,7 +401,7 @@ await run('7. Train gate, braking effects, zombies ignore trains, destroyed car,
     ${C('stopped', "blk.v === 0 && headCar().x > gate.x + 10", 'and the train stops short of it')}
     gate.manualGateState = null;
     // destroyed car: cargo spills, passengers bail out, the car stays on the track as a wreck (V14 train damage)
-    const res = train(['locomotive', 'car_res', 'car_unit', 'locomotive'], s.c0 + 13, s.r + 0) || null;
+    // (V15 additions: no dummy train on top of tr here any more — a module placed on a standing train is now an insertion)
     const rifle = g.createUnit('rifleman', 0, 0);
     g.removeEntityQuiet(rifle);
     const unitCar = g.railCars(tr)[1];

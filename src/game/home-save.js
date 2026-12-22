@@ -340,12 +340,16 @@ defineGameMethods({
             'layout', '_tacPattern', '_miniCache', '_miniCacheAt',
             // V11.2: rotation controls, formation preview, tactical-map keys & line angle, airstrike heading
             'armyOpen', '_armyUi', '_armyPlace', '_armyAngle', '_armyT', '_feBack',   // Army Command Center: screen / targeting (armies & nextArmyId ARE saved)
-            'formEdOpen', 'formMenuOpen', 'groupMenuOpen', '_lastGroupFormNote', '_protRing', '_protLostAt', '_mineT', '_hgFrame', '_hgList', '_fe', '_feNoteT', '_formLib', '_formLibVer',   // Formation System Revamp: editor / library (the library lives in localStorage; activeFormDef IS saved)
+            'formEdOpen', 'formMenuOpen', 'groupMenuOpen', 'ovlMenuOpen', '_ovl', '_lastGroupFormNote', '_protRing', '_protLostAt', '_mineT', '_hgFrame', '_hgList', '_fe', '_feNoteT', '_formLib', '_formLibVer',   // Formation System Revamp: editor / library (the library lives in localStorage; activeFormDef IS saved)
             'rot', 'formPreview', '_formCache', '_tacLineAngle', 'tacKeys', '_tacKeyT', '_airstrikeAngle', '_rTapAt',
             // V11.4: research screen & interface caches (research itself = `upgrades`, cooldowns = entity / item fields: all saved)
             'techOpen', '_techSel', '_techSig', '_techBuilt', '_fortDanger', '_itemStatusSig', '_itemReadySig',
             // V11.6: Control Panel dropdown state (interface only)
             'cpOpen', '_cpBound',
+            '_impSig', '_fogTex', '_bmGrad', '_bmGradKey', '_fogVisT', '_bmVisT',   // Random events: notification / atmosphere caches (randomEvents and impNotes ARE saved)
+            '_noticeOpen', '_noticeSig', '_strainT',   // Notifications: the open letter & DOM signature; Infected strains: tick timer (notices, noticeSeq and strains ARE saved)
+            '_tutEl', '_tutSig', '_tutOk', '_tutWant', '_tutRc', '_railInsPv',   // Tutorial card / switch / order counter (tut IS saved); rail car insertion preview
+            '_dv', '_dlgEl',   // Dialogue system: the view of the line being typed & DOM handles (dlg — conversation, line, seen — IS saved)
             // V11.7: laser beams are render-only (burning state — game.burning + enemy fields — IS saved)
             'beams',
             // V13: building art cache, structure index, collapse queue & smoke bookkeeping (the damage itself — structDamage — IS saved)
@@ -367,7 +371,7 @@ defineGameMethods({
             // V14 (New Jersey Sector): radiation / warning / radar caches (njState, samMissiles and the SAM sites' lock ARE saved)
             '_njT', '_njIn', '_njZ', '_njExposed', '_njFirst', '_njWarnAt', '_samAir', '_samAirAt', '_samTh', '_samBeepT', '_samWarnEl', '_samWarnSig', '_samLaunchMsgAt', '_samLive', '_samLiveAt', '_samAirPath',
             '_dmgBy', '_vetMsgAt', '_morMsgAt', '_morPanicN', '_morOrderMsgAt',   // Veterancy & morale transients (vetRngS and the soldiers' vet / mor / panic ARE saved)
-            '_infNav', '_alphaHeat', '_alphaFear', '_alphaFearAt', '_alphaPlanAt', '_crFrame', '_crN', '_climbGoal', '_tremorAt',   // V15 (new infected): search scratch arrays & danger grid (burrows, burrowHoles, the groups' alphaId and the infected's own state ARE saved)
+            '_infNav', '_alphaHeat', '_alphaFear', '_alphaFearAt', '_alphaPlanAt', '_crFrame', '_crN', '_climbGoal', '_tremorAt', '_zReg', '_zRegQ', '_zRegKey',   // V15 (new infected) + the infected's reachability regions (zombies.js): search scratch arrays & danger grid (burrows, burrowHoles, the groups' alphaId and the infected's own state ARE saved)
             '_terrainChunks',   // render performance pass: terrain chunk canvases (rebuilt on demand)
             '_rsUnitIds', '_mortarIds', '_hitchIds', '_jetIds', '_jetAngle',   // rocket truck / towed mortar / Strike Aircraft targeting (orders and entity state ARE saved)
             '_miniImg', '_miniTileCv', '_miniRgb', '_tacImg', '_tacRgb', '_tacNjCv', '_tacRadCv', '_tacRadAt', '_tacAirCv']);
@@ -518,6 +522,7 @@ defineGameMethods({
         this.structDamage = {};
         // V13: a save without a Data Logs archive (every older save) starts with an empty one
         this.dataLogs = { unlocked: {}, read: {} };
+        this.dlg = null; this._dv = null;   // Dialogue system: a save without dialogue state (every older save) has none
         // V13: a save without Project HAVOC (every older save) has no research, no clock and no escalation
         this.havocState = { unlockedAt: null, escalated: false, bnSeq: 0 }; this.havocZaps = []; this._oblitUnitId = null; this.havocCoresSpawned = undefined;
         // V13 (bomber payloads): a save without them has no fires, blasts or radiation
@@ -551,6 +556,7 @@ defineGameMethods({
         this.migrateResourceState(!!data.state.resV);   // V13 (resource storage)
         this.migrateStats();                             // V13: older saves start their statistics now
         this.railAfterLoad();                            // V14: train records follow their cars
+        this.tutorialAfterLoad();                        // Tutorial: a saved step carries on (older saves have none)
         this.armiesAfterLoad();                          // Army Command Center: members, slots and orders are checked
         // V11: items & missions follow their records; saves older than V11 get the starting Radios in HQ storage
         this.migrateSpecialItems(data.state.specialItems === undefined);
@@ -568,6 +574,10 @@ defineGameMethods({
         this.ensureTacticalOrigin();
         this.closeTechTree(true);   // V11.4
         this.closeDataLogs(true);   // V13
+        this.dialogueAfterLoad();   // Dialogue system: a conversation in progress resumes at its current line
+        this.randomEventsAfterLoad(data.state.randomEvents === undefined, data.state.impNotes === undefined);   // Random events: older saves start the director now
+        this.noticesAfterLoad(data.state.notices === undefined);   // Notifications: unread envelopes come back (older saves: none)
+        this.strainsAfterLoad(data.state.strains === undefined);   // Infected strains: older saves already know every strain
         this.closeTacticalMap(); this._tacLayer = null; this._tacPending = null; this._tacSelWeapon = null; this._tacSel = []; this._selItemId = null; this._deployItemId = null;
         this.zoneDrag = null;
         this.endModalPending = false;

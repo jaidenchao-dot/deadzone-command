@@ -15,7 +15,8 @@
 // new counter at 0 when it is loaded (and says so on the screen) — nothing is ever estimated backwards.
 const STAT_KEYS = ['time', 'unitsLost', 'buildingsLost', 'hordes', 'unitsTrained', 'vehiclesBuilt', 'aircraftBuilt', 'havocBattalions',
     'shells', 'missions', 'missiles', 'volleys', 'buildingsBuilt', 'upgrades', 'scrapIn', 'fuelIn', 'scrapOut', 'fuelOut', 'resTransported', 'popPeak',
-    'promotions', 'panics'];   // Veterancy & morale
+    'promotions', 'panics',   // Veterancy & morale
+    'events'];                // Random events
 
 defineGameMethods({
     // ------------------------------------------------------------------ counters ---------------------------------
@@ -122,6 +123,7 @@ defineGameMethods({
                 ['Time Played', this.fmtDuration(S.time)],
                 ['Infected Eliminated', n(this.kills)],
                 ['Hordes Defeated', n(S.hordes)],
+                ['Random Events', n(S.events)],   // Random events
                 ['Units & Vehicles Lost', n(S.unitsLost)],
                 ['Structures Lost', n(S.buildingsLost)],
                 ['Command Population (Current / Peak)', `${n(this.popUsed)} / ${n(Math.max(S.popPeak, this.popUsed || 0))}`]

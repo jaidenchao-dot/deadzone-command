@@ -280,6 +280,13 @@ const BUILDING_DEFS = {
         scrap: 900, fuel: 350, size: 3, hp: 1500, vision: 340, buildTime: 36,
         desc: 'Raises whole armies from your own formations: pick a blueprint drawn in the Formation Editor, click where the army should gather, and its troops are produced one by one at 10% less than their normal price, walk to their own slot and become a squad. RESTOCK replaces the losses of an army and puts it back in formation.'
     },
+    // owner request (V15 additions): trains soldiers, armed vehicles and armed aircraft up the veterancy ranks
+    // (training-center.js — up to Elite; Hero only in battle)
+    trainingcenter: {
+        name: 'Training Center', hotkey: ';',
+        scrap: 650, fuel: 180, size: 3, hp: 1400, vision: 300, buildTime: 32,
+        desc: 'Drill ground, firing range and vehicle / helicopter pads. Right-click it with soldiers, armed armoured vehicles or armed aircraft selected to send them in (room for 50 troops, 3 vehicles and 3 aircraft). Inside, each of them trains one veterancy rank at a time — every rank costs a little Scrap / Oil from the storage network and some time — up to Elite. The last rank, Hero, can only be earned in battle.'
+    },
     // Fabrication update: workshop that crafts special items from Scrap & Oil (fabrication.js — recipes in FAB_RECIPES)
     fabrication: {
         name: 'Center of Fabrication', hotkey: 'K',

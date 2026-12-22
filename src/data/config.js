@@ -87,6 +87,17 @@ const UNIT_DEFS = {
         vision: 230, weapon: null, frontRank: false, unarmed: true, foodCargo: 12,
         desc: 'Unarmed ration runner. SET DELIVERY ZONE [Z]: drag a rectangle — inside it the runner collects rations from supply vehicles (or buys them at the Command Center) and feeds up to 5 hungry troops at a time, automatically.'
     },
+    // Owner request (V15 small additions): FIELD COMMANDER — a Barracks officer with a command aura (soldiers near him
+    // hit harder / truer / react faster and their morale climbs steadily) and RALLY (every soldier in range to 90
+    // morale, panics broken; 3-minute cooldown). Behaviour: src/game/field-commander.js (COMMANDER tuning).
+    commander: {
+        name: 'Field Commander', shortLabel: 'CMDR',
+        hotkey: 'C',
+        scrap: 280, fuel: 60, pop: 1, buildTime: 10.0,
+        hp: 170, speed: 94, range: 150, damage: 13, fireRate: 0.55,
+        vision: 300, weapon: 'pistol', frontRank: false,
+        desc: 'Officer with a sidearm and a field radio. COMMAND AURA (about 9 tiles): soldiers near him deal +10% damage, aim 5% better, react 15% faster, and their morale rises steadily. RALLY [G] (3-minute cooldown): every soldier in range snaps to 90 morale — panicking troops pull themselves together at once.'
+    },
     // V13: HAVOC MARINES — experimental mechanized super soldiers. Never trained individually (scrap 0, no hotkey):
     // they come only as a complete HAVOC Marine Battalion from the Battalion HQ, or when an ordinary soldier equips a
     // recovered HAVOC Mechanized Equipment Box (havoc.js). Main HP is exactly 500 (the armor research never
@@ -272,6 +283,7 @@ const LOADOUTS = {
     heavy:        { primary: 'mg',         ammo: { mg: 500 } },
     medic:        { primary: 'pistol',     ammo: { pistol: 60 } },
     mechanic:     { primary: 'pistol',     ammo: { pistol: 60 } },
+    commander:    { primary: 'pistol',     ammo: { pistol: 72 } },   // owner request (V15 small additions)
     surv_militia: { primary: 'rifle',      ammo: { rifle: 120 } },
     humvee:       { primary: 'hmg',        ammo: { hmg: 400 } },
     mrap:         { primary: 'hmg',        ammo: { hmg: 450 } },
@@ -405,6 +417,13 @@ const HORDE_AI = {
     packRadius: 140,        // px — dormant pack-mates this close to a hit zombie move on the shooter with it (one group decision, not six)
     retargetCooldown: 4,    // s between group objective changes
     alertAmount: 0.35       // alert raised at the attacker's position by every hit zombie (throttled per zombie)
+};
+// Owner request (V15 small additions): the infected attack live targets before buildings / walls when they can reach
+// them (zombies.js findZombieTarget)
+const ZOMBIE_LIVE_CATS = new Set(['unit', 'vehicle', 'survivor', 'merc']);
+const ZOMBIE_TARGETING = {
+    maxChecks: 8,           // nearest live targets checked for a way to them per scan
+    reachPad: 4             // px — a live target this close beyond the attack reach counts as "can hit now"
 };
 const WALL_RANGE_BONUS = 1.15;        // elevated firing position
 const WALL_VISION_BONUS = 1.35;

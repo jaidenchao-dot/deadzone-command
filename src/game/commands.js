@@ -337,6 +337,7 @@ defineGameMethods({
 
     // Update 10: `queue` (Shift held) appends the order to each unit's command queue instead of replacing it
     issueRightClickOrder(wx, wy, queue = false) {
+        if (this.getSelectedMobileForces().length) this._tutRc = (this._tutRc || 0) + 1;   // tutorial: "give an order"
         if (this.railRightClick(wx, wy, queue)) return;   // V14: send a train to a station / board a train
         if (this.armsRightClick(wx, wy, queue)) return;   // towed mortar (barrage / hitch) and Strike Aircraft (gun run)
         // Army Command Center selected (no troops): the army being raised gathers here
@@ -410,6 +411,12 @@ defineGameMethods({
                 }
                 return;
             }
+        }
+
+        // 0. owner request (V15 additions): right-click a finished Training Center -> the eligible units go in and train
+        //    (engineers / mechanics in the selection repair it instead when it is damaged)
+        if (targetEnt && this.isTrainingCenter(targetEnt) && !(targetEnt.hp < targetEnt.maxHp && mobile.some(u => u.type === 'engineer' || u.type === 'mechanic'))) {
+            if (this.orderTraining(mobile, targetEnt, queue)) return;
         }
 
         // 0. Update 5: aircraft selected + right-click a finished Airbase -> fly there, land and store
@@ -619,6 +626,8 @@ defineGameMethods({
 
         // 2. Right-click Hostile (Zombie, Hive, Mercenary or Bandit Structure) -> Attack Target
         //    (the V9 behaviour: the unit heads for the target; a strict target, if set, stays the only thing it fires at)
+        // owner request (V15): an invincible SAM site is never attacked — the click is an ordinary move
+        if (targetEnt && targetEnt.samSite) { this.showRadio('🚀 SAM SITES ARE INVULNERABLE — THEY CANNOT BE DESTROYED.'); targetEnt = null; }
         if (targetEnt && this.areHostile('player', targetEnt.faction)) {
             this.issueOrders(mobile, { kind: 'attack', targetId: targetEnt.id }, queue);
             this.pings.push({ x: targetEnt.x, y: targetEnt.y, color: '#f85149', life: 0.6 });

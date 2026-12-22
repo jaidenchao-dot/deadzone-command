@@ -532,6 +532,10 @@ defineGameMethods({
         this.rebuildWallIndex(); this.resMarkDirty();
         this.gridBuilt = false; this.buildSpatialGrid(); this._navKey = null; this.buildNavGrid(true);
         this.recalcPopulation(); this.updateHUDReadouts();
+        this.endDialogue();   // Dialogue system: the intro conversation is not part of the clean test world
+        this.endTutorial(false);   // Tutorial: nor is the tutorial card
+        if (this.randomEvents) this.randomEvents.nextAt = 1e9;   // Random events: the clean test world has no event director
+        this.strainsAllKnown(); this.resetNotices();   // Infected strains: every type available, no first-sighting messages (as the suites were written)
         return drop.size;
     },
 

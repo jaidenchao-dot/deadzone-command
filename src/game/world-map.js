@@ -277,7 +277,7 @@ defineGameMethods({
                 const tr = Math.floor(zy / TILE_SIZE);
                 if (extra && this.isInSpawnExclusion(zx, zy)) continue;
                 if (this.blockedGrid[tr] && !this.blockedGrid[tr][tc]) {
-                    const zType = pack.mix[i % pack.mix.length];
+                    const zType = this.strainType(pack.mix[i % pack.mix.length]);   // Infected strains: base strains only at the start
                     this.createZombie(zType, zx, zy, false);
                 }
             }
@@ -333,7 +333,7 @@ defineGameMethods({
                 if (!this.isTileOpen(Math.floor(zx / T), Math.floor(zy / T))) continue;
                 let roll = Math.random(), type = 'walker';
                 for (const [t, w] of Object.entries(mix)) { roll -= w; if (roll <= 0) { type = t; break; } }
-                this.createZombie(type, zx, zy, false);
+                this.createZombie(this.strainType(type), zx, zy, false);   // Infected strains
                 count++;
             }
         }

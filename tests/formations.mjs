@@ -63,7 +63,7 @@ await run(1, 'Library & Formation Editor: new, slots, mirror, undo, shapes, capt
     o['the library starts empty'] = g.formLib().length === 0;
     o['the editor opens and creates a first formation'] = g.openFormationEditor() === true && g.formEdOpen && document.getElementById('formation-modal').style.display === 'flex' && g.formLib().length === 1 && !!g.feDef();
     o['nine starting shapes are offered'] = document.querySelectorAll('#fe-templates [data-tpl]').length === 9;
-    o['seven general roles, the specific troops of the open tab (infantry: 8) and three stances in the properties column'] = document.querySelectorAll('#fe-props .fe-general [data-act="role"]').length === 7 && document.querySelectorAll('#fe-props .fe-specific [data-act="role"]').length === 8 && document.querySelectorAll('#fe-props [data-act="stance"]').length === 3;
+    o['seven general roles, the specific troops of the open tab (infantry: 9) and three stances in the properties column'] = document.querySelectorAll('#fe-props .fe-general [data-act="role"]').length === 7 && document.querySelectorAll('#fe-props .fe-specific [data-act="role"]').length === 9 && document.querySelectorAll('#fe-props [data-act="stance"]').length === 3;
     const d = g.feDef(), f = g.feState();
     // placing with MIRROR on adds both sides; on the centre line only one
     f.mirror = true;

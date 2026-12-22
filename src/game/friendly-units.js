@@ -375,6 +375,7 @@ defineGameMethods({
         if ((ent.state === 'hoist' || ent.state === 'hoistwait') && this.updateHoistTrooper(ent, dt)) return;
         if (ent.canFly && this.updateFlight(ent, dt)) return;
         if (ent.state === 'tostore') { this.updateStoreRun(ent, dt); return; }
+        if (ent.state === 'totrain') { this.updateTrainingRun(ent, dt); return; }   // owner request (V15 additions): heading into a Training Center
         if (ent.landed && ent.state === 'move') { ent.state = 'idle'; ent.targetPos = null; }
         // Update 10: fixed-wing aircraft never hover — their own flight model handles move / attack / holding patterns
         // V13 (bomber payloads): altitude, volleys in progress and confirmed bombing missions (Target Location / carpet runs)

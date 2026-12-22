@@ -113,7 +113,17 @@ function initSpritesHD() {
         mechanic:     { uniform: '#4e5a3e', vest: '#e3b341', helmet: '#3b4a32', gun: '#8b949e', gunLen: 0, weapon: 'wrench', pack: '#8c6239', patch: '#e3b341',
                         extra: (ctx) => { r(ctx, 8, 11, 7, 2, '#e3b341'); r(ctx, 3, 9, 3, 1, '#161b22'); } },            // helmet stripe, toolbox clasp
         fooddelivery: { uniform: '#5a6b4e', vest: '#4f5f44', helmet: '#4a5740', cap: true, gun: null, weapon: 'crate', pack: '#8c6239', patch: '#f2cc60',
-                        extra: (ctx) => { r(ctx, 2, 10, 4, 1, '#d29922'); r(ctx, 2, 13, 4, 1, '#d29922'); r(ctx, 8, 11, 7, 1, '#e3b341'); } }
+                        extra: (ctx) => { r(ctx, 2, 10, 4, 1, '#d29922'); r(ctx, 2, 13, 4, 1, '#d29922'); r(ctx, 8, 11, 7, 1, '#e3b341'); } },
+        // owner request (V15 small additions): Field Commander — dark officer's uniform, maroon beret with a gold badge,
+        // radio pack with a whip antenna, gold shoulder boards, sidearm
+        commander:    { uniform: '#3d4a36', vest: '#2e3829', helmet: '#7a2430', cap: true, gun: '#161b22', gunLen: 6, weapon: 'pistol', pack: '#4a5240', patch: '#f2cc60', visor: false,
+                        extra: (ctx) => {
+                            r(ctx, 1, 4, 1, 6, '#0d1117'); r(ctx, 1, 3, 1, 1, '#8b949e');               // radio whip antenna
+                            r(ctx, 3, 10, 2, 1, '#56d364');                                          // radio status lamp
+                            r(ctx, 7, 6, 2, 1, '#f2cc60'); r(ctx, 7, 17, 2, 1, '#f2cc60');           // gold shoulder boards
+                            r(ctx, 12, 11, 2, 2, '#f2cc60'); r(ctx, 12, 11, 1, 1, '#fff1a8');        // beret badge
+                            r(ctx, 14, 11, 1, 2, '#c99a6e');                                         // face under the beret
+                        } }
     };
     for (const [type, cfg] of Object.entries(soldierCfgs)) {
         SpriteBank['unit_' + type] = createPixelCanvas(24, 24, (ctx) => drawSoldier(ctx, cfg, true));
@@ -1002,7 +1012,7 @@ function initSpritesHD() {
         });
     };
     SpriteBank.corpses = {};
-    const corpseKeys = ['unit_engineer', 'unit_rifleman', 'unit_shotgunner', 'unit_sniper', 'unit_heavy', 'unit_medic', 'unit_mechanic', 'unit_fooddelivery',
+    const corpseKeys = ['unit_engineer', 'unit_rifleman', 'unit_shotgunner', 'unit_sniper', 'unit_heavy', 'unit_medic', 'unit_mechanic', 'unit_fooddelivery', 'unit_commander',
         'unit_hz_engineer', 'unit_hz_rifleman', 'unit_hz_shotgunner', 'unit_hz_sniper', 'unit_hz_heavy',   // Fabrication update: Hazmat Squad
         'surv_civilian0', 'surv_civilian1', 'surv_civilian2', 'surv_medic', 'surv_mechanic', 'surv_militia', 'merc_raider', 'merc_gunner', 'merc_marksman',
         'zombie_walker', 'zombie_runner', 'zombie_spitter', 'zombie_brute', 'zombie_bloater', 'zombie_stalker', 'zombie_screamer', 'zombie_abomination',

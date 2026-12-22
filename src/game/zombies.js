@@ -61,7 +61,7 @@ defineGameMethods({
         z.scanTimer = (z.scanTimer === undefined ? Math.random() * 0.5 : z.scanTimer) - dt;
         if (z.scanTimer <= 0 || (z.targetId && !target)) {
             z.scanTimer = target ? 0.25 : (0.4 + Math.random() * 0.3) * (z.esc ? HAVOC_ESCALATION.rescan : 1);
-            target = this.findNearestHostile(z, z.esc ? 250 * HAVOC_ESCALATION.scan : 250, canHitAir);   // V13: modestly wider awareness (never unlimited)
+            target = this.findZombieTarget(z, z.esc ? 250 * HAVOC_ESCALATION.scan : 250, canHitAir);   // V13: modestly wider awareness (never unlimited); owner request: live units before structures
         }
         // Update 4: marching wave hordes stay focused on their objective — they only peel off for
         // bandits/survivors that come close, so they don't trample every camp along the route
@@ -210,6 +210,106 @@ defineGameMethods({
     },
 
     // ========================================================================
+    // Owner request (V15 small additions): the infected go for LIVE targets (soldiers, vehicles, survivors, bandits)
+    // before buildings and walls whenever they can get at them:
+    //   • the nearest live target the zombie can already hit, or can walk to (same zombie-passable region), wins
+    //   • a live target sealed off by a wall → the wall section in the way is attacked
+    //   • otherwise the nearest structure, exactly as before (no live target in sight, or one across water / buildings)
+    // Reachability = connected regions of the nav grid as a zombie sees it (only plain open ground; walls, gates,
+    // structures, rubble and water are solid — the same tiles navPassable refuses a zombie), labelled once per
+    // navVersion with one flood fill and looked up in O(1). Climbers and Burrowers go over / under fortifications, so
+    // for them any live target in sight comes first.
+    zombieRegions() {
+        const nb = this.navBlocked;
+        if (!nb) return null;
+        const N = nb.length;
+        if (this._zReg && this._zRegKey === (this.navVersion || 0) && this._zReg.length === N) return this._zReg;
+        const cols = MAP_COLS;
+        const reg = (this._zReg && this._zReg.length === N) ? this._zReg : new Int32Array(N);
+        const q = (this._zRegQ && this._zRegQ.length === N) ? this._zRegQ : new Int32Array(N);
+        reg.fill(0);
+        let label = 0;
+        for (let s = 0; s < N; s++) {
+            if (reg[s] || nb[s] !== 0) continue;
+            label++;
+            let h = 0, t = 0;
+            q[t++] = s; reg[s] = label;
+            while (h < t) {
+                const i = q[h++], c = i % cols;
+                if (c > 0 && !reg[i - 1] && nb[i - 1] === 0) { reg[i - 1] = label; q[t++] = i - 1; }
+                if (c < cols - 1 && !reg[i + 1] && nb[i + 1] === 0) { reg[i + 1] = label; q[t++] = i + 1; }
+                if (i >= cols && !reg[i - cols] && nb[i - cols] === 0) { reg[i - cols] = label; q[t++] = i - cols; }
+                if (i + cols < N && !reg[i + cols] && nb[i + cols] === 0) { reg[i + cols] = label; q[t++] = i + cols; }
+            }
+        }
+        this._zReg = reg; this._zRegQ = q; this._zRegKey = this.navVersion || 0;
+        return reg;
+    },
+    // region label at a world point (a body standing on the edge of a blocked tile counts for the open tile beside it)
+    zombieRegionAt(x, y) {
+        const reg = this.zombieRegions();
+        if (!reg) return 0;
+        const c = Math.floor(x / TILE_SIZE), r = Math.floor(y / TILE_SIZE);
+        if (c < 0 || r < 0 || c >= MAP_COLS || r >= MAP_ROWS) return 0;
+        const i = r * MAP_COLS + c;
+        if (reg[i]) return reg[i];
+        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+            const cc = c + dc, rr = r + dr;
+            if (cc < 0 || rr < 0 || cc >= MAP_COLS || rr >= MAP_ROWS) continue;
+            const v = reg[rr * MAP_COLS + cc];
+            if (v) return v;
+        }
+        return 0;
+    },
+    // the first wall / gate section a zombie could claw on the straight line toward `ent` (null when none)
+    zombieWallInWay(z, ent) {
+        if (!this.wallTiles || !this.wallTiles.size) return null;
+        const dx = ent.x - z.x, dy = ent.y - z.y, len = Math.hypot(dx, dy);
+        if (len < 1) return null;
+        const ux = dx / len, uy = dy / len;
+        let last = -1;
+        for (let d = 0; d < len; d += 10) {
+            const c = Math.floor((z.x + ux * d) / TILE_SIZE), r = Math.floor((z.y + uy * d) / TILE_SIZE);
+            if (c < 0 || r < 0 || c >= MAP_COLS || r >= MAP_ROWS) return null;
+            const i = r * MAP_COLS + c;
+            if (i === last) continue;
+            last = i;
+            const w = this.wallTiles.get(i);
+            if (!w || w._removed || !(w.hp > 0) || w.ruined || (w.type === 'gate' && w.isOpen)) continue;
+            if (!this.areHostile(z.faction, w.faction)) continue;
+            return w;
+        }
+        return null;
+    },
+    findZombieTarget(z, range, canHitAir) {
+        const lives = [];
+        let sBest = null, sD = range;
+        this.forEachInRadius(z.x, z.y, range, (ent) => {
+            if (!this.hostileCandidateOk(z, ent, canHitAir)) return;
+            const d = Math.hypot(ent.x - z.x, ent.y - z.y);
+            if (d > range) return;
+            if (ZOMBIE_LIVE_CATS.has(ent.category)) lives.push({ ent, d });
+            else if (d <= sD) { sD = d; sBest = ent; }
+        });
+        if (!lives.length) return sBest;
+        lives.sort((a, b) => a.d - b.d);
+        if (INFILTRATORS.has(z.type)) return lives[0].ent;   // over the wall / under it: the living come first
+        const zr = this.zombieRegionAt(z.x, z.y);
+        let wallInWay = null;
+        const n = Math.min(lives.length, ZOMBIE_TARGETING.maxChecks);
+        for (let k = 0; k < n; k++) {
+            const { ent, d } = lives[k];
+            if (d <= (z.range || 0) + (ent.radius || 0) + ZOMBIE_TARGETING.reachPad) return ent;   // already within reach (a Spitter's acid arcs over walls)
+            if (ent.isAir) return ent;                       // a Spitter's acid needs no path to an aircraft
+            if (!zr) return ent;                             // no region data (standing inside something): the old preference
+            if (this.zombieRegionAt(ent.x, ent.y) === zr) return ent;   // there is a way to it
+            if (!wallInWay) wallInWay = this.zombieWallInWay(z, ent);
+        }
+        if (wallInWay) return wallInWay;                     // sealed off behind a wall: claw through it
+        return sBest || lives[0].ent;                        // no way through a wall: the nearest structure, as before
+    },
+
+    // ========================================================================
     // V11.3: HORDE RESPONSE — a zombie that is shot learns where the fire came from.
     //   • a dormant zombie (no target, no wave orders) walks toward the attacker (a `threat` hive goal) and raises a
     //     hive-mind alert there, so the pack around it converges too — nobody stands still while being picked off from
@@ -271,7 +371,7 @@ defineGameMethods({
     },
 
     getUnlockedMutants(waveNum) {
-        return Object.keys(ZOMBIE_DEFS).filter(t => ZOMBIE_DEFS[t].unlockWave && ZOMBIE_DEFS[t].unlockWave <= waveNum && !ZOMBIE_DEFS[t].special);   // V15: + Alphas have their own (rare) roll
+        return Object.keys(ZOMBIE_DEFS).filter(t => ZOMBIE_DEFS[t].unlockWave && ZOMBIE_DEFS[t].unlockWave <= waveNum && !ZOMBIE_DEFS[t].special && this.strainOpen(t));   // V15: + Alphas have their own (rare) roll; Infected strains: emerged ones only
     },
 
     updateHive(hive, dt) {
@@ -307,7 +407,7 @@ defineGameMethods({
                     const sx = hive.x + Math.cos(ang) * (hive.radius + 16), sy = hive.y + Math.sin(ang) * (hive.radius + 16);
                     if (!this.isTileOpen(Math.floor(sx / TILE_SIZE), Math.floor(sy / TILE_SIZE))) continue;
                     const pool = hive.spawnPool || ['walker', 'runner'];
-                    const nz = this.createZombie(pool[Math.floor(Math.random() * pool.length)], sx, sy, false);
+                    const nz = this.createZombie(this.strainType(pool[Math.floor(Math.random() * pool.length)]), sx, sy, false);   // Infected strains
                     nz.hiveGoal = { x: goal.x, y: goal.y };
                     nz.hiveGoalTime = 30;
                     claimOne();
@@ -334,7 +434,7 @@ defineGameMethods({
                 const tr = Math.floor(sy / TILE_SIZE);
                 if (this.blockedGrid[tr] && !this.blockedGrid[tr][tc]) {
                     const pool = hive.spawnPool || ['walker', 'runner'];
-                    let zType = pool[Math.floor(Math.random() * pool.length)];
+                    let zType = this.strainType(pool[Math.floor(Math.random() * pool.length)]);   // Infected strains: a locked strain is born as an older one
                     // Update 3: as the infestation develops, hives increasingly birth mutated strains
                     const wavesDone = this.surgeWave - 1;
                     const mutants = this.getUnlockedMutants(wavesDone).filter(t => t !== 'abomination');

@@ -60,6 +60,7 @@ const FORM_ROLES = [
     { key: 'havoc', label: 'HAVOC', tag: 'HX', tier: 0, col: '#ff9bce', desc: 'HAVOC Marines (any role).', match: u => !!u.havoc },
     // exact unit types (Formation System Additions)
     { key: 'fooddelivery', label: 'FOOD RUNNER', tag: 'FD', tier: -1, col: '#7ee787', desc: 'Food Delivery Personnel.', match: u => u.type === 'fooddelivery', group: 'infantry', unit: 'fooddelivery', icon: 'u_fooddelivery' },
+    { key: 'commander', label: 'COMMANDER', tag: 'CO', tier: -1, col: '#f2cc60', desc: 'Field Commanders (command aura + RALLY).', match: u => u.type === 'commander', group: 'infantry', unit: 'commander', icon: 'u_commander' },   // owner request (V15 small additions)
     ...[['humvee', 'HUMVEE', 'HV'], ['mrap', 'MRAP', 'MR'], ['stryker', 'STRYKER', 'SK'], ['bradley', 'BRADLEY', 'BR'], ['abrams', 'ABRAMS', 'AB'], ['flameapc', 'FLAME APC', 'FA'], ['rockettruck', 'ROCKET TRUCK', 'RT']]
         .map(([t, label, tag]) => ({ key: t, label, tag, tier: -1, col: '#ff7b72', desc: VEHICLE_DEFS[t].name + '.', match: u => u.category === 'vehicle' && u.type === t, group: 'vehicles', unit: t, veh: true, icon: 'v_' + t })),
     ...[['supplytruck', 'SUPPLY TRUCK', 'ST'], ['heavysupply', 'HEAVY SUPPLY', 'HS'], ['trackedsupply', 'TRACKED SUP.', 'TS']]

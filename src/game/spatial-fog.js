@@ -112,7 +112,8 @@ defineGameMethods({
 
     // Update 10: sight range actually granted — an unfinished structure (e.g. a Watchtower blueprint) only sees its
     // immediate surroundings; infantry standing on a wall see further
-    entityVision(ent) {
+    entityVision(ent) { const v = this.entityVisionBase(ent), m = this.fogRangeMult(ent); return m === 1 ? v : v * m; },   // Random events: Foggy Weather cuts the player's sight
+    entityVisionBase(ent) {
         if (ent.category === 'building' && ent.underConstruction) return Math.min(ent.vision, 120);
         if (ent.onWall) return ent.vision * WALL_VISION_BONUS;
         if (ent.roof) return ent.vision * ROOF.visionBonus;   // V14 (world update): rooftop overwatch

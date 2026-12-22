@@ -122,6 +122,7 @@ class DeadzoneRTSGame {
         initSpritesNJ();          // V14 (New Jersey Sector): oil-field / military terrain & decor, SAM sites & missiles, the Oil Rig
         initSpritesArms();        // strike aircraft / towed mortar / rocket truck update: the A-10 Strike Aircraft, the towed mortar, wrecks & icons
         initSpritesArmy();       // Army Command Center: building art & icons
+        initSpritesTraining();   // owner request (V15 additions): Training Center building art & icons
         initSpritesV15();         // V15: mine bomb / planted mine and the V15 icons (protect, mine payload, squads)
         initSpritesFab();         // Fabrication update: Center of Fabrication, Rad Protection Equipment item & icons (Hazmat suits: sprites-hd.js)
         this.bindEvents();
@@ -240,6 +241,11 @@ class DeadzoneRTSGame {
         this.fireZones = []; this.atomicBlasts = []; this.radZones = []; this._nukeQ = null; this.closePayloadManager(); this.closeConfirmDialog();   // V13 bomber payloads
         this.railReset();   // V14: no trains / track index in a new game
         this.havocCoresSpawned = 0;   // V13: HAVOC Cores scattered so far (max HAVOC_CORE.count per world)
+        this.endDialogue(true);   // Dialogue system: a new game starts with no conversation and nothing seen
+        this.endTutorial(false);  // Tutorial: queued again below when the switch is on
+        this.resetRandomEvents();   // Random events: the director starts its clock, no notifications
+        this.resetNotices();        // Notifications: no messages
+        this.resetStrains();        // Infected strains: only the base strains exist (before the world is populated)
         this.dataLogs = { unlocked: {}, read: {} };   // V13: Data Logs archive (saved; empty — no records exist yet)
         this.closeDataLogs(true);
         this.tacOrigin = null; this._tacLayer = null; this._tacPending = null; this._tacSelWeapon = null; this._tacSel = []; this._tacZoomed = false; this.tac = null;
@@ -391,6 +397,8 @@ class DeadzoneRTSGame {
             (this.njLayout() ? ' NEW JERSEY SECTOR (NORTH-WEST, OVER THE GW & RIVERSIDE BRIDGES): 1 MORE HIVE, RADIOACTIVE, SAM-DEFENDED.' : ''));   // V14 (New Jersey Sector)
         this.refreshCityText();
         this.introRadioTimer = 4.5;
+        this.playDialogue('intro');   // Dialogue system: a soldier at the LZ greets the Commander
+        this.startTutorialIfWanted(); // Tutorial: BASIC TRAINING card after the intro (switch on the start screen)
     }
 
     resetFactionState() {
@@ -450,6 +458,8 @@ class DeadzoneRTSGame {
 
         try {
             this.applyInfiniteResources();
+            this.tickDialogue(dt);   // Dialogue system: typing, voice blips, portrait (real time; waits under screens)
+            this.tickTutorial(dt);   // Tutorial: steps tick off when the player does them (real time)
             if (this.running) {
                 this.updateCamera(dt);
                 this.updateShake(dt);
@@ -599,6 +609,8 @@ class DeadzoneRTSGame {
         // Mercenary camps (reinforcements, alert state, discovery) & survivor intel
         this.updateMercCamps(dt);
         this.updateWorldEncounters(dt);   // V14 (world update): rooftop camps, roaming groups, settlements, raids, new outposts
+        this.updateRandomEvents(dt);      // Random events: the director + the running event
+        this.updateStrains(dt);           // Infected strains: new types emerge over time; first sightings are announced
         this.intelTimer -= dt;
         if (this.intelTimer <= 0) {
             this.intelTimer = 0.5;

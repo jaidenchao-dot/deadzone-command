@@ -28,6 +28,8 @@ const CANCEL_STEPS = [
     // Formation System Revamp: the formation bar's CUSTOM ▾ menu and the Formation Editor
     { name: 'form-menu', level: 1, active: g => !!g.formMenuOpen, cancel: g => g.closeFormationMenu() },
     { name: 'group-menu', level: 1, active: g => !!g.groupMenuOpen, cancel: g => g.closeGroupMenu() },   // V15: SQUADS ▾ list
+    { name: 'overlay-menu', level: 1, active: g => !!g.ovlMenuOpen, cancel: g => g.closeOverlayMenu() },   // owner request (V15): OVERLAYS ▾ checklist
+    { name: 'notice-letter', level: 1, active: g => !!g._noticeOpen && !!g.running, cancel: g => g.closeNotice() },   // Notifications: an open message
     // V13 (bomber payloads): a confirmation dialog (cancel button) and the Airbase payload screen
     // (the dialog comes before the editor / army screen: it may have been opened from them)
     { name: 'confirm', level: 1, active: g => !!g.confirmOpen, cancel: g => g.cancelConfirmDialog() },
@@ -212,6 +214,7 @@ defineGameMethods({
     // click on the preview: the formation move with the chosen facing (Shift keeps the preview for more waypoints)
     confirmFormationPreview(wx, wy, queue) {
         const mobile = this.getSelectedMobileForces();
+        if (mobile.length) this._tutRc = (this._tutRc || 0) + 1;   // tutorial: "give an order"
         const fp = this.formPreview;
         if (!mobile.length) { this.formPreview = null; this._formCache = null; return false; }
         this.issueFormationMove(mobile, wx, wy, queue, fp && typeof fp.facing === 'number' ? fp.facing : null);

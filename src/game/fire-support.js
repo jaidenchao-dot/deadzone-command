@@ -424,7 +424,7 @@ defineGameMethods({
         if (!e || e.faction !== 'player' || e.unarmed || !(e.range > 0) || e.underConstruction) return [];
         if (e.category === 'building' && e.type !== 'turret') return [];   // artillery has its own two rings
         const out = [{ r: this.effectiveRange(e), label: (e.weapon || 'weapon').toUpperCase() + ' RANGE', secondary: false }];
-        if (e.secondary && e.secondary.range > 0) out.push({ r: e.secondary.range * (e.onWall ? WALL_RANGE_BONUS : 1), label: (e.secondary.name || 'SECONDARY').toUpperCase(), secondary: true });
+        if (e.secondary && e.secondary.range > 0) out.push({ r: e.secondary.range * (e.onWall ? WALL_RANGE_BONUS : 1) * this.fogRangeMult(e), label: (e.secondary.name || 'SECONDARY').toUpperCase(), secondary: true });
         return out;
     },
 

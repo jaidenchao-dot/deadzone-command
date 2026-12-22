@@ -450,6 +450,7 @@ defineGameMethods({
         this.renderSamOverlays(ctx);      // V14 (New Jersey Sector): lock brackets on threatened aircraft, radar ring of a selected site
         this.renderNjOverlay(ctx);        // V14 (New Jersey Sector): the discovered landmark's tag
         this.renderAtomicBlasts(ctx);   // V13: atomic flash, shock front & mushroom cloud (above everything on the ground)
+        this.renderEventMarkers(ctx);   // Random events: the getaway truck's loot tag
 
         // 12. Pings
         for (const ping of this.pings) {
@@ -609,6 +610,7 @@ defineGameMethods({
         }
 
         ctx.restore();
+        this.renderEventAtmosphere(ctx, cw, ch);   // Random events: fog / Bloodmoon (screen space, render only)
 
         // 16. Screen-Space Selection Drag Box
         if (this.isDragging) {

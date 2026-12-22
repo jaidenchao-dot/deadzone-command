@@ -80,7 +80,9 @@ await run('every soldier has his own random reaction time and marksmanship', `
     o['the roll is stable for a soldier (same id = same profile)'] = g.vetOf(u0).acc === k.acc && g.vetOf(u0).react === k.react;
     o['seven ranks exist'] = VET_LEVELS.length === 7 && VET_LEVELS.every((L, i) => L.lv === i + 1);
     o['higher ranks react faster'] = (() => { const u = us[1]; const t1 = g.vetReactionTime(u); g.vetAddXp(u, 1300); return g.vetReactionTime(u) < t1 * 0.62; })();
-    o['vehicles have no veterancy'] = !g.vetEligible(g.createVehicle('humvee', p.x + 200, p.y)) && g.vetShot(g.createVehicle('abrams', p.x + 260, p.y), 'cannon', null, p, 0, 0) === null;
+    // V15 additions: armed armour / aircraft rank too (HP & damage only — no morale, aim roll or reaction); unarmed vehicles never
+    o['vehicles have no morale profile; only ARMED armour ranks (no aim roll)'] = !g.vetEligible(g.createVehicle('humvee', p.x + 200, p.y)) && !g.vetRanked(g.createVehicle('supplytruck', p.x + 320, p.y)) &&
+        (() => { const s = g.vetShot(g.createVehicle('abrams', p.x + 260, p.y), 'cannon', null, p, 0, 0); return !!s && !s.missed && s.tx === 0 && s.ty === 0; })();
 `);
 
 await run('reaction time when an enemy enters range', `
@@ -154,11 +156,11 @@ await run('seven ranks: health, damage, experience and badges', `
     const lv = [];
     for (let i = 1; i < 7; i++) { g.vetAddXp(u, VET_LEVELS[i].xp - u.vet.xp); lv.push([u.vet.lv, u.maxHp]); }
     o['XP thresholds promote through ranks 2..7'] = lv.map(x => x[0]).join(',') === '2,3,4,5,6,7';
-    o['max HP grows with every rank (Hero ×1.36)'] = lv.every((x, i) => i === 0 || x[1] > lv[i - 1][1]) && u.maxHp === Math.round(hp0 * 1.36);
+    o['max HP grows with every rank (Hero ×1.58)'] = lv.every((x, i) => i === 0 || x[1] > lv[i - 1][1]) && Math.abs(u.maxHp - hp0 * 1.58) <= hp0 * 1.58 * 0.01;   // max HP is rounded at every promotion (within 1%)
     o['a promotion adds the extra HP as health'] = u.hp === u.maxHp;
     g.fireProjectile(u, z.x, z.y, u.weapon, { targetId: z.id });
     const pr = g.projectiles[g.projectiles.length - 1];
-    o['a Hero\\'s rounds deal ×1.40 damage'] = pr.damage === Math.round(d0 * 1.40) && pr._vu === u;
+    o['a Hero\\'s rounds deal ×1.62 damage'] = pr.damage === Math.round(d0 * 1.62) && pr._vu === u;
     o['the soldier\\'s own damage stat is untouched (no compounding)'] = u.damage === d0;
     o['XP stops at rank 7'] = (() => { g.vetAddXp(u, 5000); return u.vet.lv === 7; })();
     o['seven distinct badge sprites (21 x 19)'] = (() => { const s = new Set(); for (let i = 1; i <= 7; i++) { const c = vetBadgeSprite(i); if (c.width !== 21 || c.height !== 19) return false; s.add(c.toDataURL()); } return s.size === 7; })();
@@ -182,14 +184,14 @@ await run('the HAVOC suit keeps the rank', `
     const m = g.havocMarines().find(e => e.havoc === 'assault');
     o['a fresh Marine still has exactly 500 HP (Recruit)'] = m && m.maxHp === 500;
     g.vetAddXp(m, 260);
-    o['a Sergeant Marine has 500 × 1.16 HP'] = m.vet.lv === 4 && m.maxHp === 580;
-    o['REMOVE HAVOC: the rifleman kit gets the rank too (145 × 1.16)'] = g.havocRemove(m, true) === true && m.type === 'rifleman' && m.maxHp === Math.round(145 * 1.16);
+    o['a Sergeant Marine has 500 × 1.25 HP'] = m.vet.lv === 4 && m.maxHp === 625;
+    o['REMOVE HAVOC: the rifleman kit gets the rank too (145 × 1.25)'] = g.havocRemove(m, true) === true && m.type === 'rifleman' && m.maxHp === Math.round(145 * 1.25);
     const rec = g.specialItems.find(r => r.type === 'havoc_box' && r.state === 'ground');
     sync(); g.updateFogOfWar();
     const boxEnt = g.entities.find(e => e.category === 'item' && e.recId === rec.id) || g.entities.find(e => e.category === 'item' && e.itemId === rec.id) || g.entities.find(e => e.category === 'item' && Math.hypot(e.x - rec.x, e.y - rec.y) < 2);
     g.orderPickup([m], boxEnt); step(5);
     m.hp = m.maxHp;
-    o['…and equipping the box again gives 580 HP back (proportional)'] = g.equipItem(m, rec.id) === true && m.havoc === 'assault' && m.maxHp === 580 && m.hp === 580;
+    o['…and equipping the box again gives 625 HP back (proportional)'] = g.equipItem(m, rec.id) === true && m.havoc === 'assault' && m.maxHp === 625 && m.hp === 625;
 `);
 
 await run('interface: card, group card and badge above a selected soldier', `
@@ -201,7 +203,7 @@ await run('interface: card, group card and badge above a selected soldier', `
     const live = document.getElementById('sel-live');
     o['the compact card shows the rank, XP and its badge'] = /VETERAN · 480\\/800 XP/.test(live.textContent) && !!live.querySelector('img.vet-badge');
     o['the compact card shows morale'] = /MORALE \\d+ · STEADY/.test(live.textContent);
-    o['DETAILS lists HP / DMG multipliers, marksmanship and reaction time'] = /RANK 5\\/7 VETERAN/.test(live.textContent) && /HP ×1\\.22/.test(live.textContent) && /MARKSMANSHIP \\d+%/.test(live.textContent) && /REACTION 0\\.\\d\\ds/.test(live.textContent);
+    o['DETAILS lists HP / DMG multipliers, marksmanship and reaction time'] = /RANK 5\\/7 VETERAN/.test(live.textContent) && /HP ×1\\.35/.test(live.textContent) && /MARKSMANSHIP \\d+%/.test(live.textContent) && /REACTION 0\\.\\d\\ds/.test(live.textContent);
     select([u, v]);
     o['each group card carries the soldier\\'s rank badge'] = document.querySelectorAll('#multi-grid .multi-unit-card img.vet-mini').length === 2;
     // the badge is drawn above the soldier only while selected

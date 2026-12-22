@@ -394,8 +394,8 @@ defineGameMethods({
             // Update 10: + Watchtower; every building is placed as a blueprint the engineer walks to and builds (Shift = queue sites)
             // V11.3: + Barracks Housing (the 16th command — the grid grows a sixth column for it)
             // owner request (after the Formation System Revamp): + Airbase and Medic Tent (they used to be HQ commands)
-            const bldTypes = ['collector', 'barracks', 'battalionhq', 'motorpool', 'armory', 'artillery', 'silo', 'turret', 'wall', 'gate', 'watchtower', 'housing', 'storage', 'fabrication', 'airbase', 'medictent', 'armycmd'];   // + Army Command Center
-            const slotOrder = [4, 5, 6, 7, 8, 9, 10, 11, 2, 3, 12, 15, 16, 18, 19, 20, 22];   // V13 (resource storage): + Resource Storage Depot; Fabrication update: + Center of Fabrication
+            const bldTypes = ['collector', 'barracks', 'battalionhq', 'motorpool', 'armory', 'artillery', 'silo', 'turret', 'wall', 'gate', 'watchtower', 'housing', 'storage', 'fabrication', 'airbase', 'medictent', 'armycmd', 'trainingcenter'];   // + Army Command Center + Training Center (owner request, V15 additions)
+            const slotOrder = [4, 5, 6, 7, 8, 9, 10, 11, 2, 3, 12, 15, 16, 18, 19, 20, 22, 24];   // V13 (resource storage): + Resource Storage Depot; Fabrication update: + Center of Fabrication
             bldTypes.forEach((bType, idx) => {
                 const def = BUILDING_DEFS[bType];
                 const techLocked = !!def.requiresTech && !this.upgrades[def.requiresTech];   // Army Command Center: Technology-Tree research first
@@ -403,7 +403,7 @@ defineGameMethods({
                 const labels = {
                     collector: 'COLLECTOR', barracks: 'BARRACKS', battalionhq: 'BATTALION HQ', motorpool: 'MOTORPOOL', armory: 'ARMORY',
                     artillery: 'ARTILLERY', silo: 'MISSILE SILO', turret: 'TURRET', wall: 'WALL (DRAG)', gate: 'GATE (DRAG)', watchtower: 'WATCHTOWER', housing: 'HOUSING (+14 POP)', storage: 'STORAGE DEPOT', fabrication: 'FABRICATION',
-                    airbase: 'AIRBASE', medictent: 'MEDIC TENT', armycmd: 'ARMY COMMAND'
+                    airbase: 'AIRBASE', medictent: 'MEDIC TENT', armycmd: 'ARMY COMMAND', trainingcenter: 'TRAINING CTR'
                 };
                 place(slotOrder[idx], {
                     icon: 'b_' + bType,   // V11.6: pixel-art icon key (ui-icons.js)
@@ -514,7 +514,7 @@ defineGameMethods({
                 });
             } else if (sharedBldType === 'barracks') {
                 // Update 10: + Food Delivery Personnel
-                const troops = ['rifleman', 'shotgunner', 'sniper', 'heavy', 'medic', 'mechanic', 'fooddelivery'];
+                const troops = ['rifleman', 'shotgunner', 'sniper', 'heavy', 'medic', 'mechanic', 'fooddelivery', 'commander'];   // owner request (V15 small additions): + Field Commander [C]
                 troops.forEach((uType, idx) => {
                     const def = UNIT_DEFS[uType];
                     const locked = def.requiresArmory && !hasArmory;
@@ -764,6 +764,8 @@ defineGameMethods({
                 this.fabCommandSlots(selectedPlayerBlds, place);   // Fabrication update: recipes + DEPLOY ITEM
             } else if (sharedBldType === 'armycmd') {
                 this.armyBuildingSlots(selectedPlayerBlds, place);   // Army Command Center
+            } else if (sharedBldType === 'trainingcenter') {
+                this.trainingCommandSlots(selectedPlayerBlds, place);   // owner request (V15 additions): Training Center
             } else if (sharedBldType === 'armory') {
                 // V11.4: the Armory's research moved into the Technology Tree screen (tech-tree.js) — every upgrade that
                 // used to be a button here is a node there, with the same cost, effect and completion state
@@ -852,6 +854,7 @@ defineGameMethods({
         if (hasMobile) this.strikeJetCommandSlots(selected, place);      // Strike Aircraft: GUN RUN [G] / ROCKET STRIKE [T]
         if (hasMobile) this.bomberCommandSlots(selected, place);   // V13: altitude / Auto Drop / Drop Bomb / Target Location
         if (hasMobile) this.havocCommandSlots(selected, place);
+        if (hasMobile) this.commanderCommandSlots(selected, place);   // owner request (V15): Field Commander RALLY [G]
         if (hasMobile) this.armyCommandSlots(selected, place);   // Army Command Center: RESTOCK [0]
         if (hasMobile) this.protectCommandSlots(selected, place);   // V15: PROTECT UNIT [B] (placed late: it never takes an established key)
         this.railCommandSlots(selected, place);   // V14: trains, stations, signals

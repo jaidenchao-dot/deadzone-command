@@ -128,13 +128,14 @@ defineGameMethods({
 
     // target choice: the original nearest-enemy scan; the Sniper prefers the toughest (highest max HP) enemy in range
     findSpecTurretTarget(bld, s) {
-        if (!s.preferTough) return this.findNearestEnemy(bld.x, bld.y, bld.range, false, (e) => this.hasFireLine(bld, e));
+        const R = this.turretRange(bld);   // Random events: Foggy Weather
+        if (!s.preferTough) return this.findNearestEnemy(bld.x, bld.y, R, false, (e) => this.hasFireLine(bld, e));
         let best = null, bestScore = -Infinity;
-        this.forEachInRadius(bld.x, bld.y, bld.range, (e) => {
+        this.forEachInRadius(bld.x, bld.y, R, (e) => {
             if (e.faction !== 'zombie' && e.faction !== 'merc') return;
             if (typeof e.hp !== 'number' || e.hp <= 0) return;
             const d = Math.hypot(e.x - bld.x, e.y - bld.y);
-            if (d > bld.range) return;
+            if (d > R) return;
             const score = (e.maxHp || e.hp) - d * 0.05;
             if (score <= bestScore) return;
             const tc = Math.floor(e.x / TILE_SIZE), tr = Math.floor(e.y / TILE_SIZE);
@@ -148,7 +149,7 @@ defineGameMethods({
     // the specialized turret's per-frame combat (same structure as the V10 turret: keep target, rescan, aim, fire)
     updateSpecTurret(bld, dt, s) {
         let target = bld._autoTid ? this.getEntityById(bld._autoTid) : null;
-        if (target && (target.hp <= 0 || !this.areHostile('player', target.faction) || Math.hypot(target.x - bld.x, target.y - bld.y) > bld.range || !this.isEntityVisible(target) || !this.hasFireLine(bld, target))) target = null;
+        if (target && (target.hp <= 0 || !this.areHostile('player', target.faction) || Math.hypot(target.x - bld.x, target.y - bld.y) > this.turretRange(bld) || !this.isEntityVisible(target) || !this.hasFireLine(bld, target))) target = null;
         if (!target && this.elapsedTime >= (bld._autoScanAt || 0)) {
             bld._autoScanAt = this.elapsedTime + 0.2 + Math.random() * 0.1;
             target = this.findSpecTurretTarget(bld, s);
@@ -178,7 +179,7 @@ defineGameMethods({
             // piercing round: flies on to the weapon's full range and damages what it actually passes through
             const sp = s.speed / Math.max(1, Math.hypot(p.vx, p.vy));
             p.vx *= sp; p.vy *= sp;
-            p.maxDist = bld.range;
+            p.maxDist = this.turretRange(bld);
             p.pierce = s.pierce;
             p.pierceFalloff = s.pierceFalloff;
             p.hitIds = [];

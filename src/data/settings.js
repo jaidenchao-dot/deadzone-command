@@ -74,6 +74,7 @@ const MOVE_PROFILES = {
     surv_mechanic:{ accel: 180, brake: 320 },
     surv_militia: { accel: 210, brake: 350 },
     fooddelivery: { accel: 220, brake: 360 },   // Update 10
+    commander:    { accel: 230, brake: 380 },   // owner request (V15 small additions): Field Commander
     // V13: HAVOC Marines — a heavy mechanized suit: slow to build up speed, slow to stop (stimulant: see havoc.js)
     havoc_commander:   { accel: 150, brake: 290 },
     havoc_medic:       { accel: 155, brake: 295 },

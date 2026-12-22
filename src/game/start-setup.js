@@ -77,6 +77,7 @@ defineGameMethods({
         }
         const cancel = document.getElementById('btn-start-setup-cancel');
         cancel.onclick = () => this.cancelStartSetup();
+        this.bindTutorialToggle();   // Tutorial: TUTORIAL ON / OFF for this game
         modal.style.display = 'flex';
     },
     closeStartSetup() {

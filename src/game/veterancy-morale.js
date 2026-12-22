@@ -28,22 +28,23 @@
 
 const VET_LEVELS = [
     { lv: 1, name: 'Recruit',  xp: 0,    hp: 1.00, dmg: 1.00, col: '#9aa4ae' },
-    { lv: 2, name: 'Private',  xp: 40,   hp: 1.05, dmg: 1.05, col: '#c98a4b' },
-    { lv: 3, name: 'Corporal', xp: 120,  hp: 1.10, dmg: 1.10, col: '#dba46a' },
-    { lv: 4, name: 'Sergeant', xp: 260,  hp: 1.16, dmg: 1.16, col: '#c9d1d9' },
-    { lv: 5, name: 'Veteran',  xp: 480,  hp: 1.22, dmg: 1.23, col: '#eef3f8' },
-    { lv: 6, name: 'Elite',    xp: 800,  hp: 1.29, dmg: 1.31, col: '#f2cc60' },
-    { lv: 7, name: 'Hero',     xp: 1300, hp: 1.36, dmg: 1.40, col: '#ffd166' }
+    // owner request (rank buffs): the steps between ranks were raised (Hero was HP x1.36 / damage x1.40)
+    { lv: 2, name: 'Private',  xp: 40,   hp: 1.08, dmg: 1.08, col: '#c98a4b' },
+    { lv: 3, name: 'Corporal', xp: 120,  hp: 1.16, dmg: 1.17, col: '#dba46a' },
+    { lv: 4, name: 'Sergeant', xp: 260,  hp: 1.25, dmg: 1.27, col: '#c9d1d9' },
+    { lv: 5, name: 'Veteran',  xp: 480,  hp: 1.35, dmg: 1.38, col: '#eef3f8' },
+    { lv: 6, name: 'Elite',    xp: 800,  hp: 1.46, dmg: 1.50, col: '#f2cc60' },
+    { lv: 7, name: 'Hero',     xp: 1300, hp: 1.58, dmg: 1.62, col: '#ffd166' }
 ];
 
 const VET = {
     react: [0.28, 0.80],   // s — a Recruit's reaction time is rolled once inside this band
-    reactLv: 0.07,         // −7% per rank above Recruit (a Hero reacts in ~58% of the time)
+    reactLv: 0.085,        // −8.5% per rank above Recruit (a Hero reacts in ~49% of the time; owner request: was 0.07)
     reactHavoc: 0.8,       // HAVOC suit targeting aids
     switchFrac: 0.25,      // switching to another target mid-fight costs a quarter of the reaction time
     contactGap: 1.2,       // s without an aimed shot → the next enemy is a fresh contact (full reaction time)
     acc: [0.72, 0.93],     // a Recruit's marksmanship (hit chance at the edge of his range)
-    accLv: 0.015,          // + per rank above Recruit
+    accLv: 0.025,          // + per rank above Recruit (owner request: was 0.015)
     accHavoc: 0.05,
     accSurvivor: -0.08,    // civilians who joined shoot worse
     accClose: 0.6,         // share of the remaining miss chance that disappears at point blank
@@ -55,19 +56,26 @@ const VET = {
     xpMerc: 8, xpMercVeh: 24, xpStruct: 10, xpHive: 60,
     xpCombat: 0.15,        // per s fighting (enemies close AND fired or was hit within the last 3 s)
     xpWork: 0.12,          // per s healing / building / repairing
-    msgEvery: 2.5          // s between promotion radio messages
+    msgEvery: 2.5,         // s between promotion radio messages
+    xpVehicle: 0.3         // owner request (V15 additions): vehicles hit far harder than a rifle — they earn 30% of the XP
 };
+
+// owner request (V15 additions — "make armored vehicles that are armed also have veterancy"): the armed armoured
+// vehicles + (judgement call, so the Training Center's aircraft bays mean something) the armed aircraft. Rank only:
+// HP and damage grow with rank exactly like a soldier's; no morale, no reaction time, no hit roll (Recruit = the old
+// stats, so the existing balance is rank 1). Experience from damage dealt and kills (× VET.xpVehicle).
+const VET_VEHICLE_TYPES = new Set(['humvee', 'mrap', 'stryker', 'bradley', 'abrams', 'flameapc', 'rockettruck', 'blackhawk', 'apache', 'bomber', 'strikejet']);
 
 const MOR = {
     tick: 0.5,             // s between evaluations per soldier
     radius: 220,           // px — threat / support scan
     allyRadius: 160,
     base: 80,
-    perRank: 3,
+    perRank: 4,            // owner request (rank buffs): was 3
     perAlly: 2.5, allyMax: 15,
     fortified: 8,          // on a wall / roof, near the HQ or a friendly turret / watchtower / wall
     havoc: 25,             // HAVOC Marines are hard to break
-    commander: 8,          // a HAVOC Commander within commanderRadius
+    // (the HAVOC Commander's old +8 within 260 px is now the Field Commander's aura — owner request, V15 additions)
     commanderRadius: 260,
     medic: 4,
     threatK: 3.2, threatMax: 70,   // threat weight (WAVE_COST: walker 1 … abomination 12) × closeness × threatK
@@ -91,6 +99,9 @@ const MOR_PANIC_TEXT = { flee: 'FALLING BACK', cower: 'FROZEN IN FEAR', wild: 'F
 defineGameMethods({
     // ------------------------------------------------------------------ veterancy -------------------------------
     vetEligible(e) { return !!e && e.category === 'unit' && e.faction === 'player'; },
+    // owner request (V15 additions): armed armoured vehicles / armed aircraft carry a rank too (no morale)
+    vetVehicle(e) { return !!e && e.category === 'vehicle' && e.faction === 'player' && VET_VEHICLE_TYPES.has(e.type); },
+    vetRanked(e) { return this.vetEligible(e) || this.vetVehicle(e); },
 
     // stable per-soldier roll in [0, 1) (never touches Math.random)
     vetHash(id, salt) {
@@ -120,9 +131,9 @@ defineGameMethods({
         return u.vet;
     },
 
-    vetLevel(u) { return this.vetEligible(u) ? this.vetOf(u).lv : 0; },
+    vetLevel(u) { return this.vetRanked(u) ? this.vetOf(u).lv : 0; },
     vetLevelDef(u) { return VET_LEVELS[Math.max(1, Math.min(7, this.vetOf(u).lv)) - 1]; },
-    vetDmgMult(u) { return this.vetEligible(u) ? this.vetLevelDef(u).dmg : 1; },
+    vetDmgMult(u) { return this.vetRanked(u) ? this.vetLevelDef(u).dmg : 1; },
 
     // the soldier behind a shot: HAVOC weapon proxies (Object.create(marine)) and window gunners (`vetUnit`)
     vetShooterUnit(shooter) {
@@ -132,7 +143,7 @@ defineGameMethods({
             const p = Object.getPrototypeOf(shooter);
             if (p && p !== Object.prototype && this.vetEligible(p)) return p;
         }
-        return this.vetEligible(shooter) ? shooter : null;
+        return this.vetRanked(shooter) ? shooter : null;
     },
 
     vetReactionTime(u) {
@@ -141,6 +152,7 @@ defineGameMethods({
         if (u.havoc) t *= VET.reactHavoc;
         if (u.isSurvivor) t *= 1.15;
         if (u.food !== undefined && u.food <= 0) t *= 1.2;
+        if (this.cmdAura(u)) t *= COMMANDER.react;   // owner request (V15): Field Commander's aura
         const P = u.panic;
         if (P && P.k === 'berserk') t *= 0.4;
         else if (!P && this.moraleOn() && typeof u.mor === 'number' && u.mor < MOR.shaken) t *= 1.3;
@@ -155,6 +167,7 @@ defineGameMethods({
         if (u.isSurvivor) a += VET.accSurvivor;
         if (u.onWall || u.roof) a += 0.03;   // braced, elevated
         if (Math.hypot(u.vx || 0, u.vy || 0) > 25) a -= 0.05;   // firing on the move
+        if (this.cmdAura(u)) a += COMMANDER.acc;   // owner request (V15): Field Commander's aura
         if (this.moraleOn()) {
             const P = u.panic;
             if (P) a -= P.k === 'wild' ? 0.25 : 0.1;
@@ -186,6 +199,7 @@ defineGameMethods({
         const u = this.vetShooterUnit(shooter);
         if (!u) return null;
         let missed = false;
+        if (u.category === 'vehicle') return { tx, ty, missed, mult: this.vetLevelDef(u).dmg, unit: u };   // vehicles: rank damage only (no hit roll)
         if (!VET.noRoll.has(weapon) && aimId !== null && aimId !== undefined) {
             const t = this.getEntityById(aimId);
             if (t && !(t.isAir && !t.landed) && (t.category === 'zombie' || t.category === 'merc' || t.category === 'unit' || t.category === 'survivor' || t.category === 'vehicle')) {
@@ -201,11 +215,11 @@ defineGameMethods({
                 }
             }
         }
-        return { tx, ty, missed, mult: this.vetLevelDef(u).dmg, unit: u };
+        return { tx, ty, missed, mult: this.vetLevelDef(u).dmg * (this.cmdAura(u) ? COMMANDER.dmg : 1), unit: u };   // + the Field Commander's aura (owner request, V15)
     },
 
     vetAddXp(u, xp) {
-        if (!this.vetEligible(u) || !(xp > 0)) return;
+        if (!this.vetRanked(u) || !(xp > 0)) return;
         const v = this.vetOf(u);
         v.xp = Math.round((v.xp + xp) * 100) / 100;
         let up = false;
@@ -226,7 +240,7 @@ defineGameMethods({
     // bring maxHp in line with the rank. `proportional`: keep the health fraction (used after the kit changed max HP);
     // otherwise a promotion adds the extra max HP as health.
     vetSyncHp(u, proportional) {
-        if (!this.vetEligible(u)) return;
+        if (!this.vetRanked(u)) return;
         const v = this.vetOf(u);
         const m = this.vetLevelDef(u).hp, hm = v.hm || 1;
         if (Math.abs(m - hm) < 1e-9) return;
@@ -239,7 +253,7 @@ defineGameMethods({
 
     // damage dealt by a player soldier (damageEntity → here, while `_dmgBy` names the soldier)
     vetCredit(u, t, dealt, killed) {
-        if (!this.vetEligible(u) || !t) return;
+        if (!this.vetRanked(u) || !t) return;
         let xp = Math.max(0, dealt) * VET.xpDmg;
         if (killed) {
             if (t.category === 'zombie') xp += VET.xpKill + VET.xpKillPer * ((typeof WAVE_COST !== 'undefined' && WAVE_COST[t.type]) || 1);
@@ -249,6 +263,7 @@ defineGameMethods({
             else xp += VET.xpKill;
             if (typeof u.mor === 'number') u.mor = Math.min(100, u.mor + MOR.killBoost);
         }
+        if (u.category === 'vehicle') xp *= VET.xpVehicle;   // owner request (V15 additions)
         this.vetAddXp(u, xp);
     },
 
@@ -276,14 +291,15 @@ defineGameMethods({
         const v = this.vetOf(u);
 
         // ---- one scan: threats, comrades, support, fortifications
-        let threat = 0, vx = 0, vy = 0, allies = 0, medic = false, commander = false, fort = !!(u.onWall || u.roof);
-        this.forEachInRadius(u.x, u.y, MOR.commanderRadius, (e) => {
+        let threat = 0, vx = 0, vy = 0, allies = 0, medic = false, fort = !!(u.onWall || u.roof);
+        let fieldCmd = null;   // owner request (V15): a Field Commander's aura (field-commander.js)
+        this.forEachInRadius(u.x, u.y, Math.max(MOR.commanderRadius, COMMANDER.radius), (e) => {
             if (e === u || e._removed) return;
             const d = Math.hypot(e.x - u.x, e.y - u.y);
             if (e.faction === 'player') {
                 if (e.category === 'unit') {
                     if (d <= MOR.allyRadius) { allies++; if (e.type === 'medic' || e.havoc === 'medic') medic = true; }
-                    if (e.havoc === 'commander') commander = true;
+                    if (!fieldCmd && this.cmdInspires(e, u, d)) fieldCmd = e;
                 } else if (e.category === 'vehicle') {
                     if (d <= MOR.allyRadius) allies++;
                 } else if (e.category === 'building' && !e.underConstruction && !e.ruined && d <= 140 &&
@@ -303,6 +319,7 @@ defineGameMethods({
         });
         if (!fort) { const hq = this.getHqEntity(); if (hq && Math.hypot(hq.x - u.x, hq.y - u.y) < 300) fort = true; }
         u._morTv = threat > 0 ? { x: vx, y: vy, s: threat } : null;
+        if (fieldCmd) { u._cmdUntil = now + COMMANDER.stay; u._cmdId = fieldCmd.id; }
 
         // ---- experience from fighting under fire / support work
         const fought = threat > 0 && ((u.recoilAt !== undefined && now - u.recoilAt < 3) || (u._morHitAt !== undefined && now - u._morHitAt < 3));
@@ -319,8 +336,10 @@ defineGameMethods({
         eq += add(Math.min(MOR.allyMax, allies * MOR.perAlly), 'COMRADES');
         if (fort) eq += add(MOR.fortified, 'FORTIFIED');
         if (u.havoc) eq += add(MOR.havoc, 'HAVOC SUIT');
-        if (commander && u.havoc !== 'commander') eq += add(MOR.commander, 'COMMANDER NEAR');
         if (medic) eq += add(MOR.medic, 'MEDIC NEAR');
+        if (fieldCmd) eq += add(COMMANDER.morEq, 'COMMANDER');
+        const resolve = this.cmdResolve(u);   // owner request (V15 additions): the commander himself rarely breaks
+        if (resolve) eq += add(resolve.eq, 'COMMAND RESOLVE');
         eq += add(-Math.min(MOR.threatMax, threat * MOR.threatK), 'ENEMIES CLOSE');
         eq += add(-(1 - hpFrac) * MOR.wounds, 'WOUNDED');
         if (u.food !== undefined && this.settings.hunger !== false) {
@@ -338,15 +357,16 @@ defineGameMethods({
         u._morEq = Math.round(eq);
 
         if (typeof u.mor !== 'number') u.mor = Math.min(100, Math.max(eq, 60));
-        if (u.mor > eq) u.mor = Math.max(eq, u.mor - MOR.fall * (u.havoc ? 0.5 : 1) * dt);
+        if (u.mor > eq) u.mor = Math.max(eq, u.mor - MOR.fall * (u.havoc ? 0.5 : 1) * (resolve ? resolve.fall : 1) * dt);
         else u.mor = Math.min(eq, u.mor + (threat > 0 ? MOR.rise : MOR.riseSafe) * dt);
+        if (fieldCmd) u.mor = Math.min(100, u.mor + COMMANDER.morRate * dt);   // the commander's steady encouragement
         u.mor = Math.round(u.mor * 100) / 100;
 
         // ---- panic episodes
         if (u.panic) {
             const P = u.panic;
             if ((u.mor >= MOR.recover && P.t >= MOR.minPanic) || P.t >= MOR.maxPanic) this.endPanic(u);
-        } else if (u.mor < MOR.panicAt && !u.roofClimb && !(u.climbT > 0)) {
+        } else if (u.mor < (resolve ? resolve.panicAt : MOR.panicAt) && !u.roofClimb && !(u.climbT > 0)) {
             this.startPanic(u, threat > 0 && Math.hypot(vx, vy) < threat * 0.35);
         }
     },
@@ -435,7 +455,8 @@ defineGameMethods({
         u._morHitAt = this.elapsedTime;
         if (!this.moraleOn() || !(amount > 0)) return;
         if (typeof u.mor !== 'number') u.mor = 80;
-        u.mor = Math.max(0, u.mor - MOR.hitShock * amount / Math.max(1, u.maxHp || 1) * (u.havoc ? 0.5 : 1));
+        const rs = this.cmdResolve(u);
+        u.mor = Math.max(0, u.mor - MOR.hitShock * amount / Math.max(1, u.maxHp || 1) * (u.havoc ? 0.5 : 1) * (rs ? rs.shock : 1));
     },
 
     // killEntity hook: comrades nearby lose heart (worse when the dead man gets back up as one of the infected)
@@ -447,7 +468,8 @@ defineGameMethods({
             const d = Math.hypot(e.x - dead.x, e.y - dead.y);
             if (d > MOR.lossRadius) return;
             if (typeof e.mor !== 'number') e.mor = 80;
-            e.mor = Math.max(0, e.mor - base * (1 - 0.5 * d / MOR.lossRadius) * (e.havoc ? 0.5 : 1));
+            const rs = this.cmdResolve(e);
+            e.mor = Math.max(0, e.mor - base * (1 - 0.5 * d / MOR.lossRadius) * (e.havoc ? 0.5 : 1) * (rs ? rs.shock : 1));
         });
     },
 
@@ -468,7 +490,7 @@ defineGameMethods({
 
     // ------------------------------------------------------------------ interface -------------------------------
     vetStatusParts(ent) {
-        if (!this.vetEligible(ent)) return [];
+        if (!this.vetRanked(ent)) return [];
         const v = this.vetOf(ent), L = this.vetLevelDef(ent), next = VET_LEVELS[v.lv];
         const img = this.vetBadgeHTML(v.lv);
         const xpTxt = next ? `${Math.floor(v.xp)}/${next.xp} XP` : 'MAX RANK';
@@ -478,6 +500,7 @@ defineGameMethods({
             `<span class="cmp" style="color:${L.col}">${img} ${L.name.toUpperCase()} · ${xpTxt}</span>`,
             `<span class="xd" style="color:${L.col}">${img} RANK ${v.lv}/7 ${L.name.toUpperCase()} · ${xpTxt} · HP ×${L.hp.toFixed(2)} · DMG ×${L.dmg.toFixed(2)}</span>`
         ];
+        if (ent.category === 'vehicle') return parts;   // vehicles / aircraft: rank only (owner request, V15 additions)
         if (!ent.unarmed) parts.push(`<span class="xd" style="color:#8b949e">🎯 MARKSMANSHIP ${acc}% (MID RANGE) · REACTION ${this.vetReactionTime(ent).toFixed(2)}s</span>`);
         return parts;
     },
@@ -497,14 +520,20 @@ defineGameMethods({
 
     // world overlay (unit drawing, after the health bar): rank badge when selected, panic / shaken marker
     renderVetMorale(ctx, ent, lift, isSelected) {
+        if (this.vetVehicle(ent)) {   // owner request (V15 additions): a selected armed vehicle / aircraft shows its rank
+            if (!isSelected || !this.overlayOn('rank')) return;
+            const spr = vetBadgeSprite(this.vetOf(ent).lv);
+            ctx.drawImage(spr, Math.round(ent.x - spr.width / 2), Math.round(ent.y - (ent.radius || 16) - 14 - lift - spr.height));
+            return;
+        }
         if (!this.vetEligible(ent)) return;
         const top = ent.y - (ent.havoc ? 22 : 16) - lift;
-        if (isSelected) {
+        if (isSelected && this.overlayOn('rank')) {   // OVERLAYS ▾ (owner request, V15)
             const spr = vetBadgeSprite(this.vetOf(ent).lv);
             ctx.drawImage(spr, Math.round(ent.x - spr.width / 2), Math.round(top - 8 - spr.height));
         }
         const st = this.moraleState(ent);
-        if (st === 'panic' || (st === 'shaken' && isSelected)) {
+        if ((st === 'panic' || (st === 'shaken' && isSelected)) && this.overlayOn('morale')) {
             const x = Math.round(ent.x + (isSelected ? 16 : 0)), y = Math.round(top - (isSelected ? 18 : 10));
             const on = st === 'shaken' || Math.floor(this.elapsedTime * 4) % 2 === 0;
             ctx.fillStyle = '#0b0f14';
