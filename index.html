@@ -35,6 +35,8 @@
                 <div id="cp-menu" class="cp-menu" role="menu"></div>
             </div>
             <button id="btn-mute" class="tactical-btn" data-px-icon="sfx_on" title="Toggle Tactical Audio"><span class="px-txt">SFX: ON</span></button>
+            <!-- Soundtrack: the 8-bit music on / off (volume in Settings) -->
+            <button id="btn-music" class="tactical-btn" data-px-icon="music_on" title="Toggle the soundtrack (volume: main menu → SETTINGS)"><span class="px-txt">MUSIC: ON</span></button>
             <button id="btn-help" class="tactical-btn icon-only" data-px-icon="help" title="Field Manual — hotkeys &amp; every system"></button>
             <span id="version-tag" title="Game version">DEADZONE COMMAND V13</span>
         </div>
@@ -54,7 +56,7 @@
             <div id="notice-letter" class="off" role="dialog" aria-label="Message">
                 <div class="nl-head"><img class="nl-env" alt=""><span class="nl-topic"></span><span class="nl-hazard"></span><span class="nl-time"></span><button class="nl-x" type="button" title="Close (Q / Esc)">×</button></div>
                 <div class="nl-main"><canvas class="nl-sprite" width="64" height="64"></canvas><div class="nl-body"><div class="nl-title"></div><div class="nl-text"></div><div class="nl-sub"></div><div class="nl-live"></div></div></div>
-                <div class="nl-foot"><button class="nl-btn nl-goto" type="button" title="Centre the camera on it">◎ LOCATE</button><button class="nl-btn nl-close" type="button">CLOSE</button></div>
+                <div class="nl-foot"><button class="nl-btn nl-act" type="button" style="display:none"></button><button class="nl-btn nl-goto" type="button" title="Centre the camera on it">◎ LOCATE</button><button class="nl-btn nl-close" type="button">CLOSE</button></div>
             </div>
             <div id="notice-tray" class="off"></div>
         </div>
@@ -107,6 +109,8 @@
                     </div>
                 </div>
                 <div id="intel-hud">
+                    <!-- Contracts: government missions (contracts.js) — offers waiting = (n) -->
+                    <button id="btn-contracts" class="tactical-btn" data-px-icon="contracts" title="Government contracts: three offers every 5–10 minutes — accept or reject, rewards in Scrap, Oil, special troops and items"><span class="px-txt">CONTRACTS</span></button>
                     <button id="btn-intel" class="tactical-btn" data-px-icon="intel" title="Toggle Survivor Intel Overlay — estimated survivor signal zones [J]"><span class="px-txt">INTEL [J]</span></button>
                     <!-- owner request (V15 small additions): which markers are drawn over the player's units -->
                     <div id="overlay-wrap">
@@ -119,6 +123,8 @@
                 </div>
             </div>
 
+            <!-- Contracts: the active contracts (click = centre the camera) -->
+            <div id="contract-tracker" class="off"></div>
             <div class="hud-spacer"></div>
 
             <!-- compact by default; DETAILS shows everything the old bottom panel showed -->
@@ -236,6 +242,8 @@
                 <div class="set-row"><div><span class="set-label">WEATHER EFFECTS</span><span class="set-help">Rain, storms with lightning, snow and ash fall drift over the city, with cloud shadows and crows. Visual only (ON by default).</span></div><input type="checkbox" id="set-weather"></div>
                 <div class="set-row"><div><span class="set-label">DAY / NIGHT CYCLE</span><span class="set-help">A 16-minute day: dusk, night and dawn, lit by your troops' lights, headlights, base floodlights, fire and muzzle flashes. Visual only (ON by default).</span></div><input type="checkbox" id="set-daynight"></div>
                 <div class="set-row"><div><span class="set-label">REDUCED EFFECTS</span><span class="set-help">For slower computers: no infantry / infected shadows, half the weather particles, a flat night tint instead of the light map (OFF by default).</span></div><input type="checkbox" id="set-lowfx"></div>
+                <div class="set-row"><div><span class="set-label">MUSIC</span><span class="set-help">The original 8-bit soundtrack: calm pieces in quiet times, intense ones during hazardous events and attacks (ON by default; the top-bar MUSIC button toggles it too).</span></div><input type="checkbox" id="set-music"></div>
+                <div class="set-row"><div><span class="set-label">MUSIC VOLUME</span><span class="set-help">How loud the soundtrack plays (sound effects are not affected).</span></div><span class="set-range"><input type="range" id="set-musicvol" min="0" max="100" step="5"><span id="set-musicvol-val">60%</span></span></div>
                 <div class="set-row"><div><span class="set-label">AUTOSAVE</span><span class="set-help">Saves to the Autosave slot every 2 minutes.</span></div><input type="checkbox" id="set-autosave"></div>
                 <div class="set-row"><span class="set-help">Logistics toggles &amp; difficulty apply immediately; map &amp; density apply to the next deployment.</span><button class="home-mini-btn" id="btn-set-default">RESET TO DEFAULT</button></div>
             </div>
@@ -491,6 +499,22 @@
 </div>
 
 <!-- V13: DATA LOGS — intelligence archive (Control Panel). Entries: DATA_LOGS in data-logs.js + (owner request, V15) every past message / transmission. -->
+<!-- Contracts: government missions (contracts.js) — offers (accept / reject), active contracts, record -->
+<div id="contracts-modal" style="display:none;">
+    <div id="contracts-frame">
+        <div id="contracts-head">
+            <span class="ctr-title" data-px-icon="contracts">GOVERNMENT CONTRACTS</span>
+            <span id="ctr-next"></span>
+            <span class="stats-spacer"></span>
+            <button id="btn-contracts-close" class="tactical-btn" data-px-icon="close" title="Close Contracts [Q / Esc]"><span class="px-txt">CLOSE [Q]</span></button>
+        </div>
+        <div id="contracts-body">
+            <div class="ctr-sec"><div class="ctr-sec-h">OFFERS</div><div id="ctr-offers" class="ctr-cards"></div></div>
+            <div class="ctr-sec"><div class="ctr-sec-h">ACTIVE CONTRACTS</div><div id="ctr-active" class="ctr-cards"></div></div>
+            <div class="ctr-sec"><div class="ctr-sec-h">RECORD</div><div id="ctr-history"></div></div>
+        </div>
+    </div>
+</div>
 <div id="logs-modal" style="display:none;">
     <div id="logs-frame">
         <div id="logs-head">
@@ -549,6 +573,7 @@
     <script src="src/data/layouts-nj.js"></script>
     <script src="src/data/definitions.js"></script>
     <script src="src/engine/sound.js"></script>
+    <script src="src/engine/music.js"></script>
     <script src="src/engine/sprites.js"></script>
     <script src="src/engine/sprites-hd.js"></script>
     <script src="src/engine/sprites-v117.js"></script>
@@ -677,6 +702,8 @@
     <script src="src/game/supply-economy.js"></script>
     <script src="src/game/barracks-rest.js"></script>
     <script src="src/game/atmosphere.js"></script>
+    <script src="src/game/soundtrack.js"></script>
+    <script src="src/game/contracts.js"></script>
     <script src="src/main.js"></script>
 </body>
 </html>

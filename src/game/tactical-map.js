@@ -139,7 +139,7 @@ defineGameMethods({
         if (!modal) return;
         this.ensureTacticalOrigin();
         if (this.logsOpen) this.closeDataLogs(true);   // V13: one full screen at a time
-        if (this.statsOpen) this.closeStatistics(true);
+        if (this.statsOpen) this.closeStatistics(true); if (this.contractsOpen) this.closeContracts(true);
         if (this.railnetOpen) this.closeRailNet(true);   // V14
         if (this.guideOpen) this.closeGuidebook(true);
         if (!this.tac) {

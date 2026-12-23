@@ -168,8 +168,8 @@ await run('Section 2: Control Panel dropdown', {}, `
     const items = [...menu.querySelectorAll('.cp-item')];
     o['clicking it opens the dropdown'] = shown(menu) && g.cpOpen === true && cb.getAttribute('aria-expanded') === 'true';
     // V13: Data Logs, then Statistics; V14 (guidebook update): Railway Network and Guidebook -> six screens
-    o['it lists exactly Tactical Map, Tech Tree (and, since V13 / V14, Data Logs, Statistics, Railway Network, Guidebook)'] = items.length === 6 && /TACTICAL MAP/.test(items[0].textContent) && /TECH TREE/.test(items[1].textContent) && /DATA LOGS/.test(items[2].textContent) && /STATISTICS/.test(items[3].textContent) && /RAILWAY NETWORK/.test(items[4].textContent) && /GUIDEBOOK/.test(items[5].textContent);
-    o['entries are on screen, clickable, compact and enabled'] = items.every(i => shown(i) && hits(i) && onScreen(R(i)) && !i.disabled && !i.classList.contains('disabled')) && R(menu).height < 270 && R(menu).width < 320;   // V14: six entries
+    o['it lists exactly Tactical Map, Tech Tree (and, since V13 / V14, Data Logs, Statistics, Railway Network, Guidebook)'] = items.length === 7 && /TACTICAL MAP/.test(items[0].textContent) && /TECH TREE/.test(items[1].textContent) && /CONTRACTS/.test(items[2].textContent) && /DATA LOGS/.test(items[3].textContent) && /STATISTICS/.test(items[4].textContent) && /RAILWAY NETWORK/.test(items[5].textContent) && /GUIDEBOOK/.test(items[6].textContent);   // Contracts: + CONTRACTS (3rd)
+    o['entries are on screen, clickable, compact and enabled'] = items.every(i => shown(i) && hits(i) && onScreen(R(i)) && !i.disabled && !i.classList.contains('disabled')) && R(menu).height < 310 && R(menu).width < 320;   // Contracts: seven entries
     items[0].click();
     o['Tactical Map opens the Tactical Operations Map'] = g.tacOpen === true && $('tacmap-modal').style.display === 'flex';
     o['the dropdown closed and the button shows a screen is open'] = !shown(menu) && g.cpOpen === false && cb.classList.contains('active-tac');
@@ -209,11 +209,11 @@ await run('Section 2: Control Panel dropdown', {}, `
     CONTROL_PANEL_ENTRIES.push({ key: '__test', label: 'TEST SCREEN', icon: 'ops_intel', desc: 'test', open: () => { opened++; }, isOpen: () => false });
     g.buildControlPanelMenu(); cb.click();
     const ti = menu.querySelector('.cp-item[data-entry="__test"]'); ti.click();
-    o['a new entry added to CONTROL_PANEL_ENTRIES appears and works (no handler duplication)'] = !!ti && opened === 1 && menu.querySelectorAll('.cp-item').length === 7;   // V14: 6 entries + the test one
+    o['a new entry added to CONTROL_PANEL_ENTRIES appears and works (no handler duplication)'] = !!ti && opened === 1 && menu.querySelectorAll('.cp-item').length === 8;   // Contracts: 7 entries + the test one
     CONTROL_PANEL_ENTRIES.pop(); g.buildControlPanelMenu();
     o['save / load'] = saveLoad() === true;
     cb.click();
-    o['after a load the menu is the same (6 entries since V14) and opens once per click'] = g.cpOpen === true && menu.querySelectorAll('.cp-item').length === 6;
+    o['after a load the menu is the same (7 entries since the contracts update) and opens once per click'] = g.cpOpen === true && menu.querySelectorAll('.cp-item').length === 7;
     menu.querySelectorAll('.cp-item')[0].click();
     o['and still opens the Tactical Map'] = g.tacOpen === true; g.closeTacticalMap();
     o['the dropdown state is not saved'] = !('cpOpen' in JSON.parse(JSON.stringify(g.serializeGame().state || {})));

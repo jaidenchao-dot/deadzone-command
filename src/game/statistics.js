@@ -16,7 +16,8 @@
 const STAT_KEYS = ['time', 'unitsLost', 'buildingsLost', 'hordes', 'unitsTrained', 'vehiclesBuilt', 'aircraftBuilt', 'havocBattalions',
     'shells', 'missions', 'missiles', 'volleys', 'buildingsBuilt', 'upgrades', 'scrapIn', 'fuelIn', 'scrapOut', 'fuelOut', 'resTransported', 'popPeak',
     'promotions', 'panics',   // Veterancy & morale
-    'events'];                // Random events
+    'events',                 // Random events
+    'contracts', 'contractsFailed'];   // Contracts
 
 defineGameMethods({
     // ------------------------------------------------------------------ counters ---------------------------------
@@ -124,6 +125,7 @@ defineGameMethods({
                 ['Infected Eliminated', n(this.kills)],
                 ['Hordes Defeated', n(S.hordes)],
                 ['Random Events', n(S.events)],   // Random events
+                ['Contracts Completed / Failed', `${n(S.contracts)} / ${n(S.contractsFailed)}`],   // Contracts
                 ['Units & Vehicles Lost', n(S.unitsLost)],
                 ['Structures Lost', n(S.buildingsLost)],
                 ['Command Population (Current / Peak)', `${n(this.popUsed)} / ${n(Math.max(S.popPeak, this.popUsed || 0))}`]

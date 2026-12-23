@@ -41,7 +41,10 @@ const MORSE = {
 
 const DIALOGUE_SPEAKERS = {
     sgt_cole: { name: 'SGT. COLE', role: 'RIFLE SQUAD · BATTERY PARK LZ', color: '#7ee787', pitch: 640,
-        portrait: { skin: 'tan', head: 'helmet', uniform: 'olive', stubble: true, headset: true, dirt: true } }
+        portrait: { skin: 'tan', head: 'helmet', uniform: 'olive', stubble: true, headset: true, dirt: true } },
+    // Contracts: the government's voice — introduces the contracts with the first offers (contracts.js)
+    secretary: { name: 'SEC. HALVERSEN', role: 'SECRETARY OF CONTINUITY · FEDERAL GOVERNMENT', color: '#f2cc60', pitch: 520,
+        portrait: { skin: 'light', head: 'hair', hair: '#8d8f94', uniform: 'suit', headset: true, bg: '#1b2333' } }
 };
 
 const DIALOGUES = {
@@ -53,6 +56,15 @@ const DIALOGUES = {
         { who: 'sgt_cole', text: 'But there are still people out there. Sometimes we catch them on the radio, asking for help.' },
         { who: 'sgt_cole', text: "We've got some scrap, a little fuel, and good people who haven't slept in days. It's not much, but it's a start." },
         { who: 'sgt_cole', text: 'So we dig in, we get stronger, and we take this city back one block at a time. Just tell us where you need us.' }
+    ] },
+    // Contracts: the first government offers arrive
+    contracts_intro: { once: true, delay: 0.6, lines: [
+        { who: 'secretary', text: 'Commander, this is Secretary Halversen, Office of Continuity. What is left of the federal government, anyway.' },
+        { who: 'secretary', text: "We've been watching your work in New York. Frankly, yours is the only functioning command we have left on the coast." },
+        { who: 'secretary', text: "I can't send you troops. What I can send you is work: government contracts, three at a time, every few minutes." },
+        { who: 'secretary', text: 'Each one is a job beyond your walls. People to pull out, cargo to recover, threats to remove. Take the ones you can handle.' },
+        { who: 'secretary', text: 'Finish a job and we pay. Scrap and fuel, mostly. Seasoned troops or rare equipment when the job is worth it.' },
+        { who: 'secretary', text: 'Your first offers are on the wire. Open CONTRACTS from your Control Panel. Good luck, Commander.' }
     ] }
 };
 
@@ -139,7 +151,7 @@ defineGameMethods({
 
     // something covers the battlefield (or nothing is running): the conversation waits where it is
     dialogueHeld() {
-        return !this.running || this.homeOpen || this.gameOver || !!this._startPick || this.tacOpen || this.techOpen || this.logsOpen || this.statsOpen ||
+        return !this.running || this.homeOpen || this.gameOver || !!this._startPick || this.tacOpen || this.techOpen || this.logsOpen || this.statsOpen || this.contractsOpen ||
             this.railOpen || this.railnetOpen || this.guideOpen || this.formEdOpen || this.armyOpen || this.payloadOpen || this.confirmOpen || !!this.transferPair;
     },
 

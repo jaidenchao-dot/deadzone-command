@@ -8,7 +8,7 @@
 //   mortar). UNHITCH [K] (on either) leaves it where it stands; it needs MORTAR.setupTime seconds to set up before it
 //   can fire. A towing vehicle cannot board a transport or a train. If the tow vehicle is destroyed the mortar stays.
 //   Move / attack orders given to the mortar itself are refused (it has no crew to push it around).
-// • Weaker than the Howitzer: 70 damage, 50 px splash (V15 fixes: back to the original after the V15 balance halving), one round every 3.6 s, wider dispersion (×1.3, and unlike the
+// • Weaker than the Howitzer: 70 damage, 25 px splash (contracts update: halved from 50, as the howitzer 76 -> 38), one round every 3.6 s, wider dispersion (×1.3, and unlike the
 //   howitzer's capped curve it keeps growing over its whole range — up to MORTAR.dispersionMax at the mission limit),
 //   local automatic range 680 px (owner fix: doubled from 340; the howitzer: 155mm, 420 px) and LIMITED AMMUNITION — 30 bombs (`ammo.mortar`), refilled by
 //   supply vehicles / the HQ like any other ammunition. No bombs = no fire.

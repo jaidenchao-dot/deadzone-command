@@ -400,7 +400,7 @@ await run('Section 7: depot panel, DETAILS, range overlay only when relevant', {
 await run('Section 8: Statistics — Control Panel screen, real play time, counters', {}, `
     clearAll(); quiet();
     const items = [...document.querySelectorAll('#cp-menu .cp-item')].map(b => b.dataset.entry);
-    o['Control Panel lists Statistics as the 4th entry'] = items.length === 6 && items[3] === 'stats';   // V14: + Railway Network, Guidebook
+    o['Control Panel lists Statistics (5th entry since the contracts update)'] = items.length === 7 && items[4] === 'stats';   // V14: + Railway Network, Guidebook; Contracts: + CONTRACTS
     g.openControlPanel(); document.querySelector('.cp-item[data-entry="stats"]').click();
     o['the entry opens the Statistics screen'] = g.statsOpen === true && shown('stats-modal');
     const secs = [...document.querySelectorAll('#stats-body .stats-sec-head')].map(h => h.textContent.trim());

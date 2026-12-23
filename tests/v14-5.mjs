@@ -535,6 +535,7 @@ await run('9. Save / load', `
 }
 
 await run('12. No survivors in the New Jersey Sector', `
+    g.placeStartingSurvivors();   // Contracts: a new game has no survivors at the start any more — the old start is one call
     const onNj = (x, y, p = 0) => g.inNjSector(x, y, p) || g.inNjAirspace(x, y);
     const census = () => ({
         surv: g.entities.filter(e => e.category === 'survivor' && onNj(e.x, e.y)).length,

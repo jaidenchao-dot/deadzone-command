@@ -185,6 +185,9 @@ defineGameMethods({
         if (g('set-weather')) g('set-weather').checked = st.weather !== false;         // Graphics overhaul
         if (g('set-daynight')) g('set-daynight').checked = st.dayNight !== false;
         if (g('set-lowfx')) g('set-lowfx').checked = !!st.lowFx;
+        if (g('set-music')) g('set-music').checked = st.music !== false;   // Soundtrack
+        if (g('set-musicvol')) g('set-musicvol').value = String(typeof st.musicVol === 'number' ? st.musicVol : MUSIC.defaultVol);
+        if (this.applyMusicSettings) this.applyMusicSettings();
         this.applyFpsSetting();
         this.refreshModeUI();
         const help = { recruit: 'More starting resources, smaller waves, slower hunger & fuel use, fuller magazines.',
@@ -370,7 +373,7 @@ defineGameMethods({
             // V13 (resource storage): network / reservation caches, stash fields & screens (inventories live on the entities,
             // deliveries in resJobs, statistics in stats — all saved)
             '_resNet', '_resNetDirty', '_resResv', '_resVer', '_resJobVer', '_resNetVer', '_resLoose', '_resLegacy', '_resRestoring', '_resDispT',
-            '_placeStat', '_resTot', 'statsOpen', '_statsSig', '_statsBound', '_playTs', '_exploreCache',
+            '_placeStat', '_resTot', 'statsOpen', 'contractsOpen', '_statsSig', '_statsBound', '_playTs', '_exploreCache',
             // V14 (world update): caches / timers rebuilt at runtime (roofCamps, roamGroups, worldEnc, startBase ARE saved)
             'wallVisF', '_hives', '_hivesAt', '_opIdx', '_encT', '_raidT', 'railBoardFx',
             // V14 (New Jersey Sector): radiation / warning / radar caches (njState, samMissiles and the SAM sites' lock ARE saved)
@@ -384,6 +387,7 @@ defineGameMethods({
         for (const key of Object.keys(this)) {
             if (skip.has(key)) continue;
             if (key.startsWith('_tlMsg_')) continue;   // V14 (track layer): radio throttles
+            if (key.startsWith('_music') || key.startsWith('_ctr')) continue;   // Soundtrack mood clock / contract UI caches (contracts themselves ARE saved)
             const v = this[key];
             if (typeof v === 'function' || v === undefined) continue;
             if (v && typeof v === 'object' && (v instanceof Map || v instanceof Set || ArrayBuffer.isView(v) || v instanceof Node)) continue;
@@ -582,6 +586,7 @@ defineGameMethods({
         this.closeTechTree(true);   // V11.4
         this.closeDataLogs(true);   // V13
         this.dialogueAfterLoad();   // Dialogue system: a conversation in progress resumes at its current line
+        this.contractsAfterLoad(data.state.contracts === undefined);   // Contracts: older saves start the director now
         this.randomEventsAfterLoad(data.state.randomEvents === undefined, data.state.impNotes === undefined);   // Random events: older saves start the director now
         this.noticesAfterLoad(data.state.notices === undefined);   // Notifications: unread envelopes come back (older saves: none)
         this.strainsAfterLoad(data.state.strains === undefined);   // Infected strains: older saves already know every strain

@@ -471,6 +471,7 @@ defineGameMethods({
         this.renderNjOverlay(ctx);        // V14 (New Jersey Sector): the discovered landmark's tag
         this.renderAtomicBlasts(ctx);   // V13: atomic flash, shock front & mushroom cloud (above everything on the ground)
         this.renderEventMarkers(ctx);   // Random events: the getaway truck's loot tag
+        this.renderContractMarkers(ctx);   // Contracts: zones, tags, convoy / recon / target markers
 
         // 12. Pings
         for (const ping of this.pings) {
@@ -788,6 +789,10 @@ defineGameMethods({
                     explored = this.terrainChunkExploredCount(k, q);
                     if (explored === -2) { ch.full = true; explored = -1; }
                     else if (ch.cv && ch.part !== explored) { this.dropTerrainChunk(tc, ch); }
+                } else if (reveal && ch.cv && ch.part >= 0) {
+                    // Fix: a frontier chunk cached before the Fog of War cheat was switched on holds only the tiles explored
+                    // back then — with the cheat on every tile must be drawn, so rebuild it complete (it showed as a black block)
+                    this.dropTerrainChunk(tc, ch);
                 }
                 if (!ch.cv && builds < TERRAIN_CHUNK.buildsPerFrame && (reveal || ch.full || explored > 0)) {
                     this.buildTerrainChunk(tc, ch, explored > 0 && !reveal ? explored : -1);

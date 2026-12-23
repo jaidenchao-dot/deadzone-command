@@ -345,7 +345,7 @@ const GUIDE_ARTICLES = [
             'FRIENDLY FIRE [Y]: OFF (default) = the battery skips any automatic shot whose expected blast area (splash + dispersion) would reach your troops, vehicles, train cars, allied survivors or structures. ON = it fires on any valid target even when friendlies are in the blast — faster, but risky.'
         ] },
         'Manual salvos [F] / barrages [G] and radio-directed fire missions are not affected by either switch. UPGRADE [U] improves shells, reload and accuracy; tier 2 adds a second barrel firing alternately.',
-        'A shell\'s blast reaches 76 px (about 2.4 tiles) around the impact — the targeting circle shows it. The towed mortar\'s blast is smaller (50 px) and its bombs spread wider.'
+        'A shell\'s blast reaches 38 px (a little over one tile) around the impact — the targeting circle shows it. The towed mortar\'s blast is smaller (25 px) and its bombs spread wider.'
       ] },
 
     { id: 'def_mortar', cat: 'def', title: 'Towed Mortar', summary: 'A light field gun that has to be towed.',
@@ -470,8 +470,33 @@ const GUIDE_ARTICLES = [
       ] },
 
     // ---------------------------------------------------------------- SURVIVORS & MERCS
+    { id: 'surv_contracts', cat: 'surv', title: 'Government Contracts', summary: 'Three offers every 5–10 minutes: accept, reject, get paid.',
+      body: [
+        'The federal government (Secretary Halversen, Office of Continuity) sends THREE contract offers every 5–10 minutes of game time, the first after about two and a half minutes. Open them from the Control Panel → CONTRACTS, the CONTRACTS button in the left column, or the gold QUEST envelope.',
+        { steps: [
+            'Read an offer: type, RISK (LOW / MODERATE / HIGH / EXTREME), the site (grid + distance), the time limit and the REWARD. ◎ VIEW shows the site.',
+            'ACCEPT it (at most 3 run at once) or REJECT it. Offers you do not answer expire when the next three arrive.',
+            'Go out there: the site is marked with a gold ring on the map and the minimap; the left column tracks every active contract (click = centre the camera).',
+            'Finish the job before its time runs out: the reward goes into your HQ store (troops appear beside the HQ, items in HQ storage). ABANDON ends a contract without pay.'
+        ] },
+        { h: 'Contract types' },
+        { list: [
+            'RESCUE SURVIVORS (most common): stranded civilians, a sealed shelter, a rooftop SOS, a compound under siege or mercenary prisoners. They appear when you accept; the time shown is how long they will last. Reach them with any unit; the more you save, the more you are paid.',
+            'ESCORT CONVOY: a government convoy drives to the edge of your base only while one of your units is within 420 px. Lose every truck and it fails.',
+            'RETRIEVE CARGO: a hard drive, sample case or flight recorder. Pick it up with infantry before the locator dies, then STORE it at the Command Center.',
+            'ASSASSINATION: kill a mercenary boss — your forces must land the killing blow.',
+            'ELIMINATE HORDE: destroy a massing horde (92% counts).',
+            'DEFEND RELAY: get a unit to the tower, then hold it against waves of infected until the upload completes.',
+            'RECONNAISSANCE: get eyes (any unit or aircraft) on three marked points.',
+            'RECOVER AIRDROP: scavenge all three government crates.',
+            'EXTRACT SCIENTIST: make contact, then bring the scientist to the Command Center alive.',
+            'BURN THE NEST (HIGH risk and up): destroy a hive.'
+        ] },
+        { tip: 'Higher risk unlocks with game time (MODERATE after 8 minutes, HIGH after 18, EXTREME after 30): sites lie further out and are better defended, but pay far more. Scrap and Oil are the usual pay; ranked troops and, rarely, special items (radios, rad kits, A-10 flares, HAVOC Cores) come with the bigger jobs.' }
+      ] },
     { id: 'surv_survivors', cat: 'surv', title: 'Survivors', summary: 'Shelters, compounds, rooftops and roaming groups.',
       body: [
+        'Nobody is waiting out there when an operation begins: survivors are found through RESCUE contracts (see Government Contracts), and roaming groups start wandering the streets after about 15 minutes.',
         { list: [
             'Locked shelters hold 5–10 civilians — open them with a unit.',
             'Armed compounds defend themselves until your forces make contact; then the defenders join you.',
@@ -660,7 +685,7 @@ defineGameMethods({
         if (this.tacOpen) this.closeTacticalMap();
         if (this.techOpen) this.closeTechTree(true);
         if (this.logsOpen) this.closeDataLogs(true);
-        if (this.statsOpen) this.closeStatistics(true);
+        if (this.statsOpen) this.closeStatistics(true); if (this.contractsOpen) this.closeContracts(true);
         if (this.railnetOpen) this.closeRailNet(true);
         this.cancelPendingAction();
         WASD_CODES.forEach(k => { this.keys[k] = false; });

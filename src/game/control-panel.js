@@ -20,6 +20,11 @@ const CONTROL_PANEL_ENTRIES = [
         desc: 'Technology Tree — every research and its requirements (also opened from a selected Armory [T]). Researching still needs a finished Armory.',
         open: g => g.openTechTree(), isOpen: g => !!g.techOpen
     },
+    {   // Contracts: government missions — offers, active contracts, record (contracts.js)
+        key: 'contracts', label: 'CONTRACTS', icon: 'contracts', hotkey: null,
+        desc: 'Government Contracts — three offers every 5–10 minutes: accept or reject each, follow the active ones, see your record.',
+        open: g => g.openContracts(), isOpen: g => !!g.contractsOpen
+    },
     {   // V13: the intelligence archive (empty until a future update adds records — see data-logs.js)
         key: 'datalogs', label: 'DATA LOGS', icon: 'data_logs', hotkey: null,
         desc: 'Data Logs — the intelligence archive: recovered records, messages and special information.',

@@ -43,6 +43,7 @@ const CANCEL_STEPS = [
     { name: 'tech-tree', level: 1, active: g => !!g.techOpen, cancel: g => g.closeTechTree() },
     { name: 'data-logs', level: 1, active: g => !!g.logsOpen, cancel: g => g.closeDataLogs() },   // V13
     { name: 'statistics', level: 1, active: g => !!g.statsOpen, cancel: g => g.closeStatistics() },   // V13 (resource storage)
+    { name: 'contracts', level: 1, active: g => !!g.contractsOpen, cancel: g => g.closeContracts() },   // Contracts
     { name: 'rail-modal', level: 1, active: g => !!g.railOpen, cancel: g => g.closeRailModal() },   // V14: railway screen
     // V14 (railway network manager): a pending SEND TO pick first, then the screen
     { name: 'railnet-pick', level: 1, active: g => !!g.railnetOpen && g._rn && g._rn.pickSend != null, cancel: g => { g._rn.pickSend = null; g._rnSig = null; g.refreshRailNetPanel(true); } },

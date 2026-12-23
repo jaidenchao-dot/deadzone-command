@@ -244,6 +244,20 @@ if (want(4)) {
             performance.now = keepP;
             let d = 0; for (let i = 0; i < cached.length; i++) if (cached[i] !== perTile[i]) d++;
             out.partPixDiff = d;
+            // 4d2. Fog of War cheat switched on with frontier chunks already cached: they are rebuilt complete
+            // (they used to keep only their explored tiles and showed as black blocks around the base)
+            for (let i = 0; i < 3; i++) g.render();
+            g.cheats.noFog = true;
+            for (let i = 0; i < 20; i++) g.render();
+            out.revealPartLeft = [...g._terrainChunks.map.values()].filter(ch => ch.cv && ch.part >= 0).length;
+            performance.now = () => 50000;
+            s2 = 7; for (let i = 0; i < 3; i++) g.render(); const revCached = pix();
+            TERRAIN_CHUNK.buildsPerFrame = 0; g._terrainChunks = null;
+            s2 = 7; for (let i = 0; i < 3; i++) g.render(); const revTile = pix(); TERRAIN_CHUNK.buildsPerFrame = keep;
+            performance.now = keepP;
+            let rd = 0; for (let i = 0; i < revCached.length; i++) if (revCached[i] !== revTile[i]) rd++;
+            out.revealPixDiff = rd;
+            g.cheats.noFog = false; g._terrainChunks = null;
         }
         delete g.updateFogOfWar;
         // 4e. corpses: the fast path draws the same pixels as save / translate / rotate / restore
@@ -274,6 +288,7 @@ if (want(4)) {
     check(r.fogLayerDiff === 0, `fog layer: one rect per run paints the same pixels as one per tile (${r.fogLayerDiff} differ)`);
     check(r.partCached && r.partUpdated, `a frontier terrain chunk is cached and redrawn when a tile in it is explored (${r.partCached}/${r.partUpdated})`);
     if (r.partCached) check(r.partPixDiff === 0, `… and paints exactly what the per-tile path painted (${r.partPixDiff} differ)`);
+    if (r.partCached) check(r.revealPartLeft === 0 && r.revealPixDiff === 0, `Fog of War cheat on: no partial terrain chunk survives and the ground matches the per-tile reveal (${r.revealPartLeft} partial, ${r.revealPixDiff} px differ)`);
     check(r.corpseDiff < 24 && Math.abs(r.alphaAfter - 0.55) < 1e-9, `corpse fast path == save / rotate / restore (edge rounding only: ${r.corpseDiff} of 240000 channel values), and leaves the alpha as restore did (${r.alphaAfter})`);
     check(r.noPlayerMem && r.hiveMem, `fog memory skips the player's own structures and still records enemy ones (${r.noPlayerMem}/${r.hiveMem})`);
 }

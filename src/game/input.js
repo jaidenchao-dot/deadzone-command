@@ -37,6 +37,12 @@ defineGameMethods({
         bindSet('set-daynight', 'dayNight', true);
         bindSet('set-lowfx', 'lowFx', true);   // Graphics overhaul: reduced effects for slow machines
         bindSet('set-showfps', 'showFps', true);   // V13: applies at once (applyFpsSetting via refreshSettingsUI)
+        bindSet('set-music', 'music', true);       // Soundtrack: on / off (applyMusicSettings via refreshSettingsUI)
+        {   // Soundtrack: the volume slider applies while it is dragged, and is stored when released
+            const vol = document.getElementById('set-musicvol');
+            vol.addEventListener('input', () => { this.settings.musicVol = Math.max(0, Math.min(100, +vol.value || 0)); this.applyMusicSettings(); });
+            vol.addEventListener('change', () => { this.settings.musicVol = Math.max(0, Math.min(100, +vol.value || 0)); this.saveSettings(); this.applyMusicSettings(); sfx.playRadioAck('select'); });
+        }
 
         document.getElementById('btn-set-default').addEventListener('click', () => {
             const keepMap = this.settings.mapId;
@@ -74,6 +80,7 @@ defineGameMethods({
             sfx.muted = !sfx.muted;
             setPixelLabel(document.getElementById('btn-mute'), sfx.muted ? 'SFX: OFF' : 'SFX: ON', sfx.muted ? 'sfx_off' : 'sfx_on');
         });
+        document.getElementById('btn-music').addEventListener('click', () => this.toggleMusic());   // Soundtrack
 
         document.getElementById('btn-zoom-in').addEventListener('click', () => this.setZoom(this.cam.zoom + 0.15));
         document.getElementById('btn-zoom-out').addEventListener('click', () => this.setZoom(this.cam.zoom - 0.15));
@@ -88,6 +95,7 @@ defineGameMethods({
         applyPixelIcons(document);   // V11.6: pixel-art icons of the static buttons (data-px-icon)
         this.bindControlPanel();     // V11.6: top-right Control Panel dropdown (Tactical Map, Tech Tree; V13: + Data Logs)
         this.bindDialogue();         // Dialogue system: click = next line, SKIP
+        this.applyMusicSettings();   // Soundtrack: settings → engine, MUSIC button label
         this.bindDataLogs();         // V13: Data Logs archive screen (close button, surround click, entry list)
         document.getElementById('btn-xfer-go').addEventListener('click', () => this.executeTransferFromModal());
         document.getElementById('btn-xfer-cancel').addEventListener('click', () => {
@@ -341,7 +349,7 @@ defineGameMethods({
             if (this.groupMenuOpen && (e.code === 'Escape' || e.code === 'KeyQ')) { e.preventDefault(); this.closeGroupMenu(); return; }   // V15: SQUADS ▾ list
             if (this.ovlMenuOpen && (e.code === 'Escape' || e.code === 'KeyQ')) { e.preventDefault(); this.closeOverlayMenu(); return; }   // OVERLAYS ▾ checklist
             if (this._noticeOpen && this.running && (e.code === 'Escape' || e.code === 'KeyQ')) { e.preventDefault(); this.closeNotice(); return; }   // Notifications: the open letter
-            if (this.logsOpen || this.statsOpen || this.railOpen || this.guideOpen || this.armyOpen) {   // V14: + the railway screen (+ the Guidebook)
+            if (this.logsOpen || this.statsOpen || this.railOpen || this.guideOpen || this.armyOpen || this.contractsOpen) {   // (+ Contracts)   // V14: + the railway screen (+ the Guidebook)
                 if (e.code === 'Escape' || e.code === 'KeyQ') { e.preventDefault(); this.cancelActiveAction(); }
                 else if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
                 return;

@@ -24,7 +24,7 @@ const SURV_V14 = {
     roof: { std: 4, min: 2, max: 4, contactR: 120, minHq: 1300, spacing: 900, flareEvery: 7 },
     roam: {
         civCap: 3, milCap: 2,
-        firstAt: 90, spawnEvery: 160,
+        firstAt: 900, spawnEvery: 160,   // Contracts: roaming groups only after 15 min (was 90 s) — no survivors at the start
         civMin: 2, civMax: 6, milMin: 3, milMax: 7,
         civSight: 290, campGap: 900, milSight: 320,        // limited perception (px)
         hordeLimit: 6,                       // militia fall back from this many infected
@@ -535,6 +535,7 @@ defineGameMethods({
         this.endDialogue();   // Dialogue system: the intro conversation is not part of the clean test world
         this.endTutorial(false);   // Tutorial: nor is the tutorial card
         if (this.randomEvents) this.randomEvents.nextAt = 1e9;   // Random events: the clean test world has no event director
+        if (this.contracts) this.contracts.nextAt = 1e9;   // Contracts: nor government offers
         this.strainsAllKnown(); this.resetNotices();   // Infected strains: every type available, no first-sighting messages (as the suites were written)
         return drop.size;
     },
@@ -545,11 +546,8 @@ defineGameMethods({
         this.worldEnc = { v: 1, nextRoamAt: SURV_V14.roam.firstAt, nextOutpostAt: MERC_V14.outpostFirst };
         this.gridBuilt = false;
         this.buildSpatialGrid();   // placement checks query the spatial grid: it must hold the freshly generated world
-        this.placeRoofCampsStandard(SURV_V14.roof.std);
-        for (let k = 0; k < 2; k++) this.spawnRoamGroup('civ', this.findRoamSpawnTile('civ'));
-        this.spawnRoamGroup('militia', this.findRoamSpawnTile('militia'));
+        // Contracts: no rooftop camps, roaming groups or prisoners at the start any more (placeStartingSurvivors has them)
         this.placeMercSettlementsStandard();
-        this.stockMercPrisoners();   // V14 (prisoners): captive survivors in every mercenary site of the new game
     },
     updateWorldEncounters(dt) {
         if (!this.worldEnc) this.worldEnc = { v: 1, nextRoamAt: this.elapsedTime + SURV_V14.roam.firstAt, nextOutpostAt: this.elapsedTime + MERC_V14.outpostFirst };

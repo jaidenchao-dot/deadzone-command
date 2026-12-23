@@ -72,7 +72,8 @@ defineGameMethods({
         }
 
         this.renderRailMinimap(mctx, (x) => ((x - M.ox) / M.W) * mw, (y) => ((y - M.oy) / M.H) * mh, mw / M.W);   // V14: track & trains
-        this.drawRadZoneMarkers(mctx, (x, y) => ({ x: ((x - M.ox) / M.W) * mw, y: ((y - M.oy) / M.H) * mh }), mw / M.W);   // V14 fix: radiation zones until they expire
+        this.drawRadZoneMarkers(mctx, (x, y) => ({ x: ((x - M.ox) / M.W) * mw, y: ((y - M.oy) / M.H) * mh }), mw / M.W);
+        this.drawContractMinimap(mctx, (p) => ({ x: ((p.x - M.ox) / M.W) * mw, y: ((p.y - M.oy) / M.H) * mh }));   // Contracts   // V14 fix: radiation zones until they expire
         // Perf: the infected colour is set once per run of infected dots instead of once per dot (thousands with the
         // Fog of War cheat); every other dot sets its own colour as before and ends the run. Same fillRects, same order.
         let zFill = false;

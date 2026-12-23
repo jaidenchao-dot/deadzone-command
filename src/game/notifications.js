@@ -87,7 +87,7 @@ defineGameMethods({
         const n = {
             id: 'n' + (this.noticeSeq = (this.noticeSeq || 0) + 1), topic, key: o.key || null, word: o.word || '',
             title: o.title || '', text: o.text || '', sub: o.sub || '', level: o.level || 0, sprite: o.sprite || null,
-            x: o.x ?? null, y: o.y ?? null, follow: o.follow || null, at: this.elapsedTime || 0, outcome: ''
+            x: o.x ?? null, y: o.y ?? null, follow: o.follow || null, at: this.elapsedTime || 0, outcome: '', action: o.action || ''
         };
         if (n.key) this.notices = this.notices.filter(m => m.key !== n.key);
         this.notices.push(n);
@@ -142,6 +142,13 @@ defineGameMethods({
         sfx.playRadioAck('select');
         return true;
     },
+    // Contracts: the letter's action button
+    noticeAction(n) {
+        if (!n || !n.action) return false;
+        this.closeNotice();
+        if (n.action === 'contracts') return this.openContracts();
+        return false;
+    },
     // the live state of the random event a message announced (its top-centre status line, random-events.js)
     noticeLive(n) {
         if (!n || !n.key) return '';
@@ -177,6 +184,7 @@ defineGameMethods({
         letter.addEventListener('click', (e) => {
             if (e.target.closest('.nl-close') || e.target.closest('.nl-x')) this.closeNotice();
             else if (e.target.closest('.nl-goto')) this.locateNotice();
+            else if (e.target.closest('.nl-act')) this.noticeAction(this._noticeOpen);   // Contracts: OPEN CONTRACTS
         });
     },
     // from updateHUDReadouts (every frame) and on changes; DOM work only when something visible changed
@@ -241,6 +249,8 @@ defineGameMethods({
         letter.querySelector('.nl-text').textContent = open.text;
         letter.querySelector('.nl-sub').textContent = open.sub || '';
         letter.querySelector('.nl-live').textContent = live;
+        const act = letter.querySelector('.nl-act');   // Contracts: a message can carry one action button
+        if (act) { act.style.display = open.action ? '' : 'none'; act.textContent = open.action === 'contracts' ? '✎ OPEN CONTRACTS' : ''; }
         const cv = letter.querySelector('.nl-sprite');
         const spr0 = open.sprite ? SpriteBank['zombie_' + open.sprite] : null;   // the full art of variant 0 (sprites-hd.js)
         const spr = spr0 && spr0.width ? spr0 : null;

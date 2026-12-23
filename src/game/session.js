@@ -48,6 +48,7 @@ defineGameMethods({
         this.endTutorial(false);    // Tutorial
         this.resetRandomEvents();   // Random events: nothing on the menu
         this.resetNotices();        // Notifications: no envelopes / letter on the menu
+        this.resetContracts();      // Contracts: none on the menu
         this.mines = []; this.nextMineId = 0;   // V15: minefields
         this.burrows = []; this.burrowHoles = []; this.resetAlpha();   // V15 (new infected)
         this.fireZones = []; this.atomicBlasts = []; this.radZones = []; this._nukeQ = null; this._bombUnitIds = null; this._carpetAngle = null;   // V13 bomber payloads
@@ -172,9 +173,9 @@ defineGameMethods({
         }
         // owner request (V15 fixes): a Field Commander from an older save is at least a Veteran (rank 5)
         for (const e of entities) for (const u of [e, ...(Array.isArray(e.passengers) ? e.passengers : [])]) if (u && u.type === 'commander' && u.category === 'unit' && u.faction === 'player') this.commanderStartRank(u);
-        // howitzers saved with another blast radius get the current one (V15 fixes: back to the original 76 — saves made with the halved 38 are restored)
+        // howitzers saved with another blast radius get the current one (contracts update: halved to 38 — saves made with 76 / 57 are migrated)
         for (const e of entities) if (e.category === 'building' && e.type === 'artillery' && e.faction === 'player') e.splash = BUILDING_DEFS.artillery.splash;
-        for (const e of entities) if (e.category === 'vehicle' && e.type === 'mortar' && e.faction === 'player') e.splash = VEHICLE_DEFS.mortar.splash;   // the towed mortar too (25 -> back to 50)
+        for (const e of entities) if (e.category === 'vehicle' && e.type === 'mortar' && e.faction === 'player') e.splash = VEHICLE_DEFS.mortar.splash;   // the towed mortar too (50 -> 25)
         // owner request (V15 supply economy): a Command Center from before it gets its supply store (start stock, once);
         // Barracks Housing from before resting gets an empty room
         for (const e of entities) { this.migrateSupplyEconomy(e); if (e.category === 'building' && e.type === 'housing' && !Array.isArray(e.passengers)) e.passengers = []; }

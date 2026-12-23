@@ -246,6 +246,7 @@ class DeadzoneRTSGame {
         this.endDialogue(true);   // Dialogue system: a new game starts with no conversation and nothing seen
         this.endTutorial(false);  // Tutorial: queued again below when the switch is on
         this.resetRandomEvents();   // Random events: the director starts its clock, no notifications
+        this.resetContracts();      // Contracts: the government's first offers come after CONTRACTS.firstAt
         this.resetNotices();        // Notifications: no messages
         this.resetStrains();        // Infected strains: only the base strains exist (before the world is populated)
         this.dataLogs = { unlocked: {}, read: {} };   // V13: Data Logs archive (saved; empty — no records exist yet)
@@ -466,6 +467,7 @@ class DeadzoneRTSGame {
             this.applyInfiniteResources();
             this.tickDialogue(dt);   // Dialogue system: typing, voice blips, portrait (real time; waits under screens)
             this.tickTutorial(dt);   // Tutorial: steps tick off when the player does them (real time)
+            this.tickMusic(dt);      // Soundtrack: mood (calm / tense / menu) → the music engine (real time)
             if (this.running) {
                 this.updateCamera(dt);
                 this.updateShake(dt);
@@ -482,6 +484,7 @@ class DeadzoneRTSGame {
             if (this.techOpen) this.refreshTechTree();    // V11.4: research screen (only while open, redrawn only on change)
             if (this.payloadOpen) this.refreshPayloadModal();   // V13: Airbase payload screen (job progress, resources; signature-gated)
             if (this.statsOpen) this.refreshStatistics();       // V13 (resource storage): statistics screen (only while open, signature-gated)
+            if (this.contractsOpen) this.refreshContracts();    // Contracts: the contracts screen (only while open, signature-gated)
             if (this.railnetOpen) this.renderRailNet();         // V14 (railway network manager): schematic (only while open, ~20 fps)
         } catch (err) {
             // Safety net only — errors are still reported to the console instead of silently freezing the game.
@@ -496,7 +499,7 @@ class DeadzoneRTSGame {
         // V11.2: edge scrolling removed — the cursor touching a screen edge (or a UI panel beside it) never moves the
         // camera; keyboard, minimap, middle-drag panning and zoom are the camera controls. While the Tactical Map is
         // open its own WASD camera takes the keys.
-        if (!this.tacOpen && !this.techOpen && !this.logsOpen && !this.statsOpen && !this.railnetOpen && !this.guideOpen && !this.railOpen && !this.formEdOpen && !this.armyOpen) {
+        if (!this.tacOpen && !this.techOpen && !this.logsOpen && !this.statsOpen && !this.railnetOpen && !this.guideOpen && !this.railOpen && !this.formEdOpen && !this.armyOpen && !this.contractsOpen) {
             if (this.keys['ArrowUp'] || this.keys['KeyW']) this.cam.y -= camSpeed;
             if (this.keys['ArrowDown'] || this.keys['KeyS']) this.cam.y += camSpeed;
             if (this.keys['ArrowLeft'] || this.keys['KeyA']) this.cam.x -= camSpeed;
@@ -617,6 +620,7 @@ class DeadzoneRTSGame {
         this.updateWorldEncounters(dt);   // V14 (world update): rooftop camps, roaming groups, settlements, raids, new outposts
         this.updateRandomEvents(dt);      // Random events: the director + the running event
         this.updateStrains(dt);           // Infected strains: new types emerge over time; first sightings are announced
+        this.updateContracts(dt);         // Contracts: government offers + the running contracts
         this.intelTimer -= dt;
         if (this.intelTimer <= 0) {
             this.intelTimer = 0.5;

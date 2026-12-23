@@ -753,6 +753,10 @@ html, body {
 .set-row .set-label { color: #c9d1d9; }
 .set-row .set-help { color: #8b949e; font-size: 14px; display: block; }
 .set-row select, .set-row input[type=checkbox] { font-family: 'VT323', monospace; font-size: 17px; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d; border-radius: 4px; padding: 1px 6px; }
+/* Soundtrack: MUSIC VOLUME slider */
+.set-range { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.set-range input[type=range] { width: 150px; accent-color: #f2cc60; }
+#set-musicvol-val { min-width: 42px; text-align: right; color: #f2cc60; font-variant-numeric: tabular-nums; }
 .set-row input[type=checkbox] { width: 18px; height: 18px; accent-color: #3fb950; }
 .save-slot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 4px; border-bottom: 1px dashed #21262d; }
 .save-slot .ss-name { color: #f0f6fc; min-width: 92px; }
@@ -1162,6 +1166,9 @@ html, body {
 
 @media (max-width: 1300px) {
     #top-bar .px-btn:not(.icon-only):not(#btn-control-panel) > .px-ico { display: none; }
+    /* Soundtrack: SFX and MUSIC shrink to their on / off icon so the top bar still fits 1024 px (the label stays the tooltip) */
+    #top-bar #btn-mute > .px-ico, #top-bar #btn-music > .px-ico { display: inline-block; }
+    #top-bar #btn-mute > .px-txt, #top-bar #btn-music > .px-txt { display: none; }
 }
 
 /* V13: DATA LOGS — intelligence archive screen (Control Panel). Same frame family as the Technology Tree, in the
@@ -1691,3 +1698,51 @@ html, body {
 .tut-btns .tut-skip:hover { color: #ff9b94; border-color: #6b2f2b; }
 #game-wrapper:has(#selection-panel.expanded:not(.idle):not(.collapsed)) #tutorial-card { left: 560px; }
 @media (max-width: 860px) { #tutorial-card { left: 278px; right: 216px; } }
+
+/* ===== Contracts: government missions (contracts.js) ===== */
+#contracts-modal { position: fixed; inset: 0; background: rgba(5, 8, 8, 0.9); z-index: 46; display: flex; align-items: center; justify-content: center; padding: 10px; }
+#contracts-frame { width: 100%; max-width: 1100px; max-height: 100%; display: flex; flex-direction: column; background: #0d0e0b; border: 2px solid #8a6f2e; border-radius: 6px; box-shadow: 0 0 0 1px #2a2110, 0 18px 50px rgba(0, 0, 0, 0.85); overflow: hidden; }
+#contracts-head { height: 40px; min-height: 40px; display: flex; align-items: center; gap: 14px; padding: 0 12px; background: linear-gradient(180deg, #2a2414 0%, #18140a 100%); border-bottom: 1px solid #8a6f2e; color: #c7bba9; font-size: 16px; letter-spacing: 1px; white-space: nowrap; }
+#contracts-head .ctr-title { display: inline-flex; align-items: center; gap: 8px; color: #f5ead6; font-size: 20px; letter-spacing: 3px; text-shadow: 0 0 6px rgba(242, 204, 96, 0.35); }
+#contracts-head .stats-spacer { flex: 1; }
+#contracts-head .tactical-btn { border-color: #8a6f2e; color: #f5ead6; }
+#ctr-next { color: #b8a77f; font-size: 15px; overflow: hidden; text-overflow: ellipsis; }
+#contracts-body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+.ctr-sec-h { color: #f2cc60; font-size: 16px; letter-spacing: 3px; border-bottom: 1px solid #3a321c; margin-bottom: 6px; padding-bottom: 2px; }
+.ctr-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px; }
+.ct-card { --risk: #7ee787; background: #13140f; border: 1px solid #3a3424; border-left: 4px solid var(--risk); border-radius: 4px; padding: 7px 9px; display: flex; flex-direction: column; gap: 4px; color: #d6d0c0; }
+.ct-card.active { background: #141710; }
+.ct-head { display: flex; align-items: center; gap: 6px; font-size: 14px; letter-spacing: 1px; color: #b8a77f; }
+.ct-ic { width: 20px; height: 20px; image-rendering: pixelated; }
+.ct-type { flex: 1; }
+.ct-risk { color: var(--risk); border: 1px solid var(--risk); border-radius: 3px; padding: 0 5px; font-size: 13px; }
+.ct-title { color: #f5ead6; font-size: 19px; letter-spacing: 1px; line-height: 1.05; }
+.ct-op { color: #8b949e; font-size: 13px; letter-spacing: 1px; }
+.ct-brief { font-size: 15px; line-height: 1.15; color: #c9c2b0; }
+.ct-reward { color: #f2cc60; font-size: 15px; letter-spacing: 1px; }
+.ct-reward.special { color: #d2a8ff; text-shadow: 0 0 6px rgba(210, 168, 255, 0.35); }
+.ct-status { color: #79c0ff; font-size: 15px; letter-spacing: 1px; }
+.ct-foot { display: flex; gap: 6px; margin-top: 2px; }
+.ct-btn { font-family: 'VT323', monospace; font-size: 16px; letter-spacing: 1px; padding: 1px 10px; cursor: pointer; background: #111614; color: #c9d1d9; border: 1px solid #30363d; border-radius: 3px; }
+.ct-btn.go { color: #7ee787; border-color: #2f6b3a; }
+.ct-btn.go:hover:not(:disabled) { background: #14261a; }
+.ct-btn.no:hover { color: #ff9b94; border-color: #6b2f2b; }
+.ct-btn.view { margin-left: auto; color: #f2cc60; border-color: #5a4a22; }
+.ct-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.ct-empty { color: #7d8a75; font-size: 15px; padding: 4px 2px; }
+.ct-sum { color: #b8a77f; font-size: 15px; letter-spacing: 1px; margin-bottom: 4px; }
+.ct-hrow { font-size: 14px; color: #8b949e; padding: 1px 0; }
+.ct-hrow.done { color: #7ee787; }
+.ct-hrow.failed { color: #ff9b94; }
+#btn-contracts.ct-new { color: #f2cc60; border-color: #8a6f2e; animation: ct-pulse 1.6s ease-in-out infinite; }
+@keyframes ct-pulse { 0%, 100% { box-shadow: 0 0 0 rgba(242, 204, 96, 0); } 50% { box-shadow: 0 0 9px rgba(242, 204, 96, 0.65); } }
+#contract-tracker { width: 176px; background: rgba(16, 15, 9, 0.92); border: 1px solid #5a4a22; border-radius: 5px; padding: 4px 5px; display: flex; flex-direction: column; gap: 3px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55); }
+#contract-tracker.off { display: none; }
+.ctk-head { color: #f2cc60; font-size: 14px; letter-spacing: 2px; cursor: pointer; }
+.ctk-row { --risk: #7ee787; display: flex; align-items: flex-start; gap: 4px; width: 100%; text-align: left; background: #13140f; border: 1px solid #2b2618; border-left: 3px solid var(--risk); border-radius: 3px; padding: 2px 4px; cursor: pointer; font-family: 'VT323', monospace; color: #d6d0c0; }
+.ctk-row:hover { border-color: #8a6f2e; }
+.ctk-ic { width: 16px; height: 16px; image-rendering: pixelated; margin-top: 1px; }
+.ctk-txt { display: flex; flex-direction: column; min-width: 0; }
+.ctk-t { font-size: 13px; line-height: 1; color: #f5ead6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 145px; }
+.ctk-s { font-size: 12px; line-height: 1.05; color: #79c0ff; }
+.nl-act { color: #f2cc60; }

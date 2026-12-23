@@ -10,7 +10,8 @@
 //   skin:    'light' | 'tan' | 'brown' | 'dark'        PORTRAIT_SKIN
 //   head:    'helmet' (combat helmet + goggles) | 'hair' (bare head, short hair)
 //   hair:    hair / brow colour (hex)                  stubble: true = beard shadow on the jaw
-//   uniform: 'olive' | 'navy' | 'tan' | 'civ'          PORTRAIT_CLOTH (the vest is drawn for every uniform but 'civ')
+//   uniform: 'olive' | 'navy' | 'tan' | 'civ' | 'suit' PORTRAIT_CLOTH (the vest is drawn for every uniform but 'civ' / 'suit';
+//                                                      'suit' = dark jacket, white shirt and a tie — Contracts: the Secretary)
 //   headset: true = radio headset + boom mic           dirt: true = smudges on the face
 //   bg:      background tint (hex)
 // A speaker without a portrait spec (or the key 'unknown') gets the static-filled silhouette of an unknown caller.
@@ -25,7 +26,8 @@ const PORTRAIT_CLOTH = {
     olive: ['#151b11', '#263020', '#38452e', '#4d5f3f', '#677c55'],
     navy:  ['#0f1520', '#1c2638', '#2b3a52', '#3e5270', '#566e8f'],
     tan:   ['#2a2216', '#463a26', '#64543a', '#83714f', '#a28f68'],
-    civ:   ['#1d1a1f', '#332f38', '#4a4552', '#625c6c', '#7d7787']
+    civ:   ['#1d1a1f', '#332f38', '#4a4552', '#625c6c', '#7d7787'],
+    suit:  ['#121418', '#1f2229', '#2d313a', '#3f444f', '#575d6a']
 };
 const PORTRAIT_HELMET = ['#1c2212', '#303b1d', '#46542a', '#5e6e39', '#7c8c53'];
 const PORTRAIT_VEST = ['#211e14', '#383222', '#504833', '#6a6046', '#857a5a'];
@@ -100,7 +102,7 @@ function portraitCanvas(spec, mouth = 0, blink = false) {
             if (Math.abs(dx) > w) continue;
             const nx = dx / (w + 2), ny = -0.35 + (y - 45) * 0.02;
             let c = shade(CL, lit(nx * 0.9, ny) * 1.05, x, y);
-            if (spec.uniform !== 'civ' && y >= 51 && Math.abs(dx) < w * 0.7) {   // plate carrier
+            if (spec.uniform !== 'civ' && spec.uniform !== 'suit' && y >= 51 && Math.abs(dx) < w * 0.7) {   // plate carrier
                 c = shade(PORTRAIT_VEST, lit(nx * 0.7, -0.2) * 1.0, x, y);
                 if (y === 51) c = PORTRAIT_VEST[1];
                 // magazine pouches
@@ -110,7 +112,7 @@ function portraitCanvas(spec, mouth = 0, blink = false) {
                     if (y === 57 && (px0 === 7 || px0 === 8)) c = PORTRAIT_VEST[0];
                 }
             }
-            if (y >= 51 && spec.uniform !== 'civ' && Math.abs(Math.abs(dx) - w * 0.7) < 0.8) c = PORTRAIT_VEST[0];   // vest edge
+            if (y >= 51 && spec.uniform !== 'civ' && spec.uniform !== 'suit' && Math.abs(Math.abs(dx) - w * 0.7) < 0.8) c = PORTRAIT_VEST[0];   // vest edge
             put(x, y, c);
         }
     }
@@ -124,6 +126,14 @@ function portraitCanvas(spec, mouth = 0, blink = false) {
         const dx = x + 0.5 - cx;
         if (Math.abs(dx) > 5.5 || (y >= 45 && Math.abs(dx) >= 5)) continue;
         put(x, y, shade(SK, lit(dx / 7, 0) * (y < 44 ? 0.55 : 0.7), x, y));
+    }
+    // Contracts: a suit — white shirt in the jacket's V, lapel edges, a dark red tie
+    if (spec.uniform === 'suit') for (let y = 46; y < S; y++) for (let x = 0; x < S; x++) {
+        const dx = x + 0.5 - cx, half = 6 - (y - 46) * 0.42;
+        if (half <= 0) continue;
+        const ad = Math.abs(dx);
+        if (ad < half) put(x, y, ad < 1.1 + (y - 47) * 0.06 && y >= 47 ? (dx < 0 ? '#a32a30' : '#7a1f24') : (dx < 0 ? '#eef1f4' : '#c9ced6'));
+        else if (ad < half + 1) put(x, y, CL[0]);
     }
     // --- ears
     for (const side of [-1, 1]) for (let y = 29; y <= 37; y++) for (let x = 0; x < S; x++) {

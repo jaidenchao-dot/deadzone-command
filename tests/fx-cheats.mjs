@@ -270,7 +270,7 @@ await run('Interface: version label, collapsible panels, animation & sprite cove
     const z = g.createZombie('walker', hq.x + 300, hq.y + 300);
     o['new zombies get a variant 0-2'] = z.variant >= 0 && z.variant <= 2;
     o['sprite canvas sizes unchanged (hitboxes / pivots preserved)'] = SpriteBank.unit_rifleman.width === 24 && SpriteBank.veh_abrams.width === 54 && SpriteBank.veh_abrams_turret.width === 64 && SpriteBank.zombie_brute.width === 34 && SpriteBank.bld_hq.width === 96 && SpriteBank.bld_silo.width === 64;
-    o['unit stats untouched'] = UNIT_DEFS.rifleman.hp === 145 && VEHICLE_DEFS.abrams.damage === 135 && VEHICLE_DEFS.abrams.splash === 68 && BUILDING_DEFS.artillery.splash === 76 && ZOMBIE_DEFS.walker.speed === 46;
+    o['unit stats untouched'] = UNIT_DEFS.rifleman.hp === 145 && VEHICLE_DEFS.abrams.damage === 135 && VEHICLE_DEFS.abrams.splash === 68 && BUILDING_DEFS.artillery.splash === 38 && ZOMBIE_DEFS.walker.speed === 46;
     // old save without the new fields
     step(1);
     g.openHome('saves'); g.saveToSlot('slot2', false);

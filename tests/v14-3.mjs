@@ -556,7 +556,7 @@ await run('8. Artillery Allow Friendly Fire (per battery, default OFF)', `
 
 await run('9. Guidebook & Control Panel', `
     const ents = CONTROL_PANEL_ENTRIES.map(e => e.label);
-    ${C('cp', "JSON.stringify(ents) === JSON.stringify(['TACTICAL MAP', 'TECH TREE', 'DATA LOGS', 'STATISTICS', 'RAILWAY NETWORK', 'GUIDEBOOK'])", 'the Control Panel lists Tactical Map, Tech Tree, Data Logs, Statistics, Railway Network, Guidebook')}
+    ${C('cp', "JSON.stringify(ents) === JSON.stringify(['TACTICAL MAP', 'TECH TREE', 'CONTRACTS', 'DATA LOGS', 'STATISTICS', 'RAILWAY NETWORK', 'GUIDEBOOK'])", 'the Control Panel lists Tactical Map, Tech Tree, Data Logs, Statistics, Railway Network, Guidebook')}
     g.openControlPanel();
     const item = document.querySelector('.cp-item[data-entry="guide"]');
     ${C('item', "item && /GUIDEBOOK/.test(item.textContent)", 'the GUIDEBOOK entry is in the menu')}

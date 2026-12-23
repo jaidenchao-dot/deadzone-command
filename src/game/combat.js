@@ -286,6 +286,7 @@ defineGameMethods({
         const rises = srcFaction === 'zombie' && ent.faction === 'player' && ent.category === 'unit' && !ent.isAir;
         if (ent.samSite) this.onSamSiteDestroyed(ent);
         if (ent.robbery) this.onRobberLost(ent);   // Random events: the getaway truck spills the stolen cargo   // V14 (New Jersey Sector): a destroyed SAM site stays destroyed
+        if (ent.contractId) this.onContractEntityKilled(ent, byPlayer);   // Contracts: a boss / scientist / relay / convoy vehicle
         if (ent.category === 'traincar') this.onTrainCarLost(ent);   // V14: cargo spills, passengers bail out, the train splits
         else if (ent.category === 'building' && (ent.railGate || ent.type === 'stationmgr')) this.onRailPieceRemoved(ent);
         // Update 10: nobody keeps a queued order that pointed at the dead entity
@@ -399,8 +400,8 @@ defineGameMethods({
                 if (ent.type === 'bunker' || ent.type === 'mbarracks') this.onMercStrongholdDestroyed(ent, byPlayer);   // V14 (world update): + settlement barracks
             }
         } else if (ent.faction === 'survivor') {
-            if (ent.category === 'survivor') this.spawnImpactParticles(ent.x, ent.y, '#a5d6ff', 6);
-            if (ent.category === 'survivor') {
+            if (ent.category === 'survivor' && !ent.vtype) this.spawnImpactParticles(ent.x, ent.y, '#a5d6ff', 6);
+            if (ent.category === 'survivor' && !ent.vtype) {   // (Contracts: a convoy vehicle is no survivor lost)
                 this.survivorsLost++;
                 this.decals.push({ x: ent.x, y: ent.y, radius: ent.radius * 0.55, color: 'rgba(92, 24, 34, 0.45)' });
                 if (this.decals.length > 140) this.decals.shift();

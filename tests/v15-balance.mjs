@@ -116,28 +116,28 @@ await run(3, 'Data Logs keep past messages', `
     o['the archive is saved'] = !!saved.state.dataLogs && Array.isArray(saved.state.dataLogs.msgs) && saved.state.dataLogs.msgs.length === st.msgs.length;
 `);
 
-await run(4, 'Cargo Crash reward, 8-minute mutation gaps, artillery blast back to the original', `
+await run(4, 'Cargo Crash reward, 8-minute mutation gaps, artillery blast halved again (contracts update)', `
     o['Cargo Crash salvage raised (1,200–2,000 Scrap, 450–800 Oil)'] = CARGO_CRASH.scrap[0] === 1200 && CARGO_CRASH.scrap[1] === 2000 && CARGO_CRASH.fuel[0] === 450 && CARGO_CRASH.fuel[1] === 800;
     const ats = STRAIN_PLAN.map(p => p.at);
     o['mutations emerge every 8 minutes'] = ats.every((a, i) => a === (i + 1) * 8);
-    // owner request (V15 fixes): the V15 balance halving was undone — back to the original 76 / 50
-    o['howitzer blast radius back to the original (38 -> 76)'] = BUILDING_DEFS.artillery.splash === 76;
+    // owner request (contracts update): "Halve the artillery blast radius" — 76 -> 38 / mortar 50 -> 25
+    o['howitzer blast radius halved (76 -> 38)'] = BUILDING_DEFS.artillery.splash === 38;
     const a = put('artillery', hq.x + 260, hq.y + 200);
-    o['a new howitzer uses it'] = a.splash === 76;
-    a.splash = 38;
+    o['a new howitzer uses it'] = a.splash === 38;
+    a.splash = 76;
     g.migrateLoadedEntities(g.entities);
-    o['a save made with the halved radius is restored'] = a.splash === 76;
+    o['a save made with the old 76 radius is migrated'] = a.splash === 38;
     a.splash = 57; g.migrateLoadedEntities(g.entities);
-    o['…also a save made with the brief 75% value (57)'] = a.splash === 76;
+    o['…also a save made with the brief 75% value (57)'] = a.splash === 38;
     // the targeting circle shows the real blast (it was a fixed 64 px)
     g.selectedIds = new Set([a.id]); const rt = g.artilleryReticle(a.x, a.y - 600);
-    o['the BARRAGE / SALVO targeting circle is the real blast radius (+ dashed scatter)'] = rt.blast === 76 && rt.scatter > 0 && rt.scatter <= 46;
+    o['the BARRAGE / SALVO targeting circle is the real blast radius (+ dashed scatter)'] = rt.blast === 38 && rt.scatter > 0 && rt.scatter <= 46;
     g.targetingMode = 'artillery_once'; let err = null; try { g.mouseWorld = { x: a.x, y: a.y - 600 }; g.render(); } catch (e) { err = e.message; } g.targetingMode = null;
     o['…and renders without errors'] = err === null ? true : err;
-    o['the towed mortar is back to 50 too and stays weaker than the howitzer'] = VEHICLE_DEFS.mortar.splash === 50 && VEHICLE_DEFS.mortar.splash < BUILDING_DEFS.artillery.splash;
-    const mo = g.createVehicle('mortar', hq.x + 200, hq.y + 260); mo.splash = 25;
+    o['the towed mortar is halved too (50 -> 25) and stays weaker than the howitzer'] = VEHICLE_DEFS.mortar.splash === 25 && VEHICLE_DEFS.mortar.splash < BUILDING_DEFS.artillery.splash;
+    const mo = g.createVehicle('mortar', hq.x + 200, hq.y + 260); mo.splash = 50;
     g.migrateLoadedEntities(g.entities);
-    o['…a save\\'s halved mortar is restored'] = mo.splash === 50;
+    o['…a save\\'s old 50 mortar is migrated'] = mo.splash === 25;
     g.removeEntityQuiet(mo);
 `);
 

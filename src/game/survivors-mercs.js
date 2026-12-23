@@ -37,7 +37,19 @@ defineGameMethods({
         return op;
     },
 
+    // Contracts (owner checklist "Revamp Player Objectives": "Don't spawn the survivors first thing when a game starts"):
+    // a new game places only the mercenary camps (and, via populateWorldEncounters, the mercenary settlements); survivors
+    // arrive through RESCUE contracts (contracts.js) and, later on, roaming groups. The old start placement lives on in
+    // placeStartingSurvivors() (tests / a future option).
     populateSurvivorsAndMercs() {
+        const campSpots = (this.layout || STD_LAYOUTS.classic).camps;
+        campSpots.forEach(sp => this.createMercCamp(sp));
+        this.survivorIntel = [];
+        this.populateWorldEncounters();
+    },
+    // the pre-contracts start: locked shelters, fortified outposts, intel signals (+ false leads), rooftop camps, the first
+    // roaming groups and the prisoners of every mercenary site
+    placeStartingSurvivors() {
         const T = TILE_SIZE;
 
         // ---- A. UNARMED SURVIVORS sealed inside locked rooms (door tile adjacent to a city building)
@@ -72,14 +84,16 @@ defineGameMethods({
         // V14 (world update): every outpost is now a fortified compound (createOutpostAt)
         outpostSpots.forEach(sp => this.createOutpostAt(sp));
 
-        // ---- C. HOSTILE MERCENARY TERRITORIES (fortified bandit camps)
-        const campSpots = (this.layout || STD_LAYOUTS.classic).camps;
-        campSpots.forEach(sp => this.createMercCamp(sp));
-
         // ---- D. ESTIMATED SURVIVOR INTEL (offset zones + false leads)
         this.generateSurvivorIntel(shelters);
-        // ---- E. V14 (world update): rooftop survivors, roaming groups, mercenary fortresses & communities
-        this.populateWorldEncounters();
+        // ---- E. V14 (world update): rooftop survivors, roaming groups, prisoners
+        this.gridBuilt = false;
+        this.buildSpatialGrid();
+        this.placeRoofCampsStandard(SURV_V14.roof.std);
+        for (let k = 0; k < 2; k++) this.spawnRoamGroup('civ', this.findRoamSpawnTile('civ'));
+        this.spawnRoamGroup('militia', this.findRoamSpawnTile('militia'));
+        this.stockMercPrisoners();
+        return shelters.length;
     },
 
     createSurvivor(type, x, y, groupId = null) {
@@ -570,6 +584,7 @@ defineGameMethods({
 
     updateSurvivor(s, dt) {
         if (s.captive) return;   // V14 (prisoners): held in a mercenary pen until freed (merc-prisoners.js)
+        if (s.convoy) { this.updateConvoyVehicle(s, dt); return; }   // Contracts: a government convoy vehicle (escort contract)
         // V14 (world update): compound defenders and roaming groups think as a group
         if (s.outpostId && this.updateCompoundDefender(s, dt)) return;
         if (s.rgroup && this.updateRoamMember(s, dt)) return;

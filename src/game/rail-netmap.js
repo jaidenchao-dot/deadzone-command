@@ -336,7 +336,7 @@ defineGameMethods({
         if (this.tacOpen) this.closeTacticalMap();
         if (this.techOpen) this.closeTechTree(true);
         if (this.logsOpen) this.closeDataLogs(true);
-        if (this.statsOpen) this.closeStatistics(true);
+        if (this.statsOpen) this.closeStatistics(true); if (this.contractsOpen) this.closeContracts(true);
         if (this.guideOpen) this.closeGuidebook(true);
         if (this.railOpen) this.closeRailModal();
         this.cancelPendingAction();

@@ -90,6 +90,7 @@ defineGameMethods({
         }
 
         if (ent.category === 'fort') {
+            if (ent.relay) { this.drawRelayTower(ctx, ent, isSelected); return; }   // Contracts: the federal relay tower
             if (ent.type === 'fwall') {   // V14 (world update): survivor compound wall run (sandbag / scrap panels)
                 const m = this.foreignWallMask(ent);
                 const set = ent.kind === 'scrap' ? SpriteBank.fwall_scrap : SpriteBank.fwall_sandbag;

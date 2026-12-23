@@ -107,6 +107,7 @@ defineGameMethods({
             }
             this.buildEventCheatRow(rows);   // Random events: start an event on demand (testing)
             this.buildStrainCheatRow(rows);  // Infected strains: the next mutation on demand (testing)
+            this.buildContractCheatRow(rows);   // Contracts: three new offers on demand (testing)
         }
         this.refreshStrainCheatRow();
         let active = 0;

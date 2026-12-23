@@ -559,6 +559,8 @@ defineGameMethods({
                     document.getElementById('queue-progress-fill').style.width = `${((ent.missileMaxCooldown - ent.missileCooldown) / ent.missileMaxCooldown) * 100}%`;
                     document.getElementById('queue-count').textContent = 'ARMING';
                 }
+            } else if ((ent.contractId || ent.relay) && this.applyContractCard(ent)) {
+                // Contracts: convoy vehicles, the relay tower, the boss, stranded people, airdrop crates (contracts.js)
             } else if (ent.category === 'depot') {
                 document.getElementById('sel-stats').innerHTML =
                     `<span style="color:#f2cc60">YIELD: +${Math.round(ent.scrapRate * this.getCollectorYieldMult())} SCRAP, +${Math.round(ent.fuelRate * this.getCollectorYieldMult())} FUEL / 5s (WITH A COLLECTOR)</span>` +
