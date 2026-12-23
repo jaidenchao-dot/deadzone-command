@@ -132,13 +132,14 @@ await run('marksmanship: hit rate, rank and distance', `
     const far = rate(400);
     o['…fewer at the edge of his range (' + Math.round(far * 100) + '%)'] = far < r1 && near(far, g.vetAccuracy(u, R * 0.95, R), 0.07);
     z.x = p.x + 92; sync();
+    // V15 balance: a Hero's aim (+5% per rank) reaches the cap, so the shaken penalty is measured on the Recruit
+    u.mor = 30;
+    const rs = rate(400);
+    o['a shaken soldier aims worse (' + Math.round(rs * 100) + '%)'] = rs < r1 - 0.03;
+    u.mor = 100;
     g.vetAddXp(u, 1300);
     const r7 = rate(500);
     o['a Hero hits more often (' + Math.round(r7 * 100) + '%)'] = r7 > r1 + 0.03;
-    u.mor = 30;
-    const rs = rate(400);
-    o['a shaken soldier aims worse (' + Math.round(rs * 100) + '%)'] = rs < r7 - 0.03;
-    u.mor = 100;
     // a miss lands beside the target (it does not vanish)
     const z2 = zombieAt(p.x - 92, p.y); sync(); g.vetOf(u).acc = 0.2; u.vet.lv = 1; g.projectiles.length = 0;
     let missPos = null;
@@ -156,11 +157,11 @@ await run('seven ranks: health, damage, experience and badges', `
     const lv = [];
     for (let i = 1; i < 7; i++) { g.vetAddXp(u, VET_LEVELS[i].xp - u.vet.xp); lv.push([u.vet.lv, u.maxHp]); }
     o['XP thresholds promote through ranks 2..7'] = lv.map(x => x[0]).join(',') === '2,3,4,5,6,7';
-    o['max HP grows with every rank (Hero ×1.58)'] = lv.every((x, i) => i === 0 || x[1] > lv[i - 1][1]) && Math.abs(u.maxHp - hp0 * 1.58) <= hp0 * 1.58 * 0.01;   // max HP is rounded at every promotion (within 1%)
+    o['max HP grows with every rank (Hero ×2.16 since the V15 balance pass)'] = lv.every((x, i) => i === 0 || x[1] > lv[i - 1][1]) && Math.abs(u.maxHp - hp0 * 2.16) <= hp0 * 2.16 * 0.01;   // max HP is rounded at every promotion (within 1%)
     o['a promotion adds the extra HP as health'] = u.hp === u.maxHp;
     g.fireProjectile(u, z.x, z.y, u.weapon, { targetId: z.id });
     const pr = g.projectiles[g.projectiles.length - 1];
-    o['a Hero\\'s rounds deal ×1.62 damage'] = pr.damage === Math.round(d0 * 1.62) && pr._vu === u;
+    o['a Hero\\'s rounds deal ×2.24 damage (V15 balance)'] = pr.damage === Math.round(d0 * 2.24) && pr._vu === u;
     o['the soldier\\'s own damage stat is untouched (no compounding)'] = u.damage === d0;
     o['XP stops at rank 7'] = (() => { g.vetAddXp(u, 5000); return u.vet.lv === 7; })();
     o['seven distinct badge sprites (21 x 19)'] = (() => { const s = new Set(); for (let i = 1; i <= 7; i++) { const c = vetBadgeSprite(i); if (c.width !== 21 || c.height !== 19) return false; s.add(c.toDataURL()); } return s.size === 7; })();
@@ -184,14 +185,14 @@ await run('the HAVOC suit keeps the rank', `
     const m = g.havocMarines().find(e => e.havoc === 'assault');
     o['a fresh Marine still has exactly 500 HP (Recruit)'] = m && m.maxHp === 500;
     g.vetAddXp(m, 260);
-    o['a Sergeant Marine has 500 × 1.25 HP'] = m.vet.lv === 4 && m.maxHp === 625;
-    o['REMOVE HAVOC: the rifleman kit gets the rank too (145 × 1.25)'] = g.havocRemove(m, true) === true && m.type === 'rifleman' && m.maxHp === Math.round(145 * 1.25);
+    o['a Sergeant Marine has 500 × 1.50 HP (V15 balance)'] = m.vet.lv === 4 && m.maxHp === 750;
+    o['REMOVE HAVOC: the rifleman kit gets the rank too (145 × 1.50)'] = g.havocRemove(m, true) === true && m.type === 'rifleman' && m.maxHp === Math.round(145 * 1.5);
     const rec = g.specialItems.find(r => r.type === 'havoc_box' && r.state === 'ground');
     sync(); g.updateFogOfWar();
     const boxEnt = g.entities.find(e => e.category === 'item' && e.recId === rec.id) || g.entities.find(e => e.category === 'item' && e.itemId === rec.id) || g.entities.find(e => e.category === 'item' && Math.hypot(e.x - rec.x, e.y - rec.y) < 2);
     g.orderPickup([m], boxEnt); step(5);
     m.hp = m.maxHp;
-    o['…and equipping the box again gives 625 HP back (proportional)'] = g.equipItem(m, rec.id) === true && m.havoc === 'assault' && m.maxHp === 625 && m.hp === 625;
+    o['…and equipping the box again gives 750 HP back (proportional)'] = g.equipItem(m, rec.id) === true && m.havoc === 'assault' && m.maxHp === 750 && m.hp === 750;
 `);
 
 await run('interface: card, group card and badge above a selected soldier', `
@@ -203,7 +204,7 @@ await run('interface: card, group card and badge above a selected soldier', `
     const live = document.getElementById('sel-live');
     o['the compact card shows the rank, XP and its badge'] = /VETERAN · 480\\/800 XP/.test(live.textContent) && !!live.querySelector('img.vet-badge');
     o['the compact card shows morale'] = /MORALE \\d+ · STEADY/.test(live.textContent);
-    o['DETAILS lists HP / DMG multipliers, marksmanship and reaction time'] = /RANK 5\\/7 VETERAN/.test(live.textContent) && /HP ×1\\.35/.test(live.textContent) && /MARKSMANSHIP \\d+%/.test(live.textContent) && /REACTION 0\\.\\d\\ds/.test(live.textContent);
+    o['DETAILS lists HP / DMG multipliers, marksmanship and reaction time'] = /RANK 5\\/7 VETERAN/.test(live.textContent) && /HP ×1\\.70/.test(live.textContent) && /MARKSMANSHIP \\d+%/.test(live.textContent) && /REACTION 0\\.\\d\\ds/.test(live.textContent);
     select([u, v]);
     o['each group card carries the soldier\\'s rank badge'] = document.querySelectorAll('#multi-grid .multi-unit-card img.vet-mini').length === 2;
     // the badge is drawn above the soldier only while selected
@@ -235,18 +236,41 @@ await run('morale: factors and shocks', `
     zs.forEach(z => g.removeEntityQuiet(z)); g8.forEach(e => g.removeEntityQuiet(e)); sync();
     // a hit shakes the soldier at once
     u.mor = 80; g.damageEntity(u, u.maxHp * 0.2, 'zombie');
-    o['a hit costs morale at once (20% of max HP → −9)'] = near(u.mor, 71, 0.6);
+    o['a hit costs morale at once (20% of max HP → −4.4 since the V15 balance pass)'] = near(u.mor, 80 - 0.2 * MOR.hitShock, 0.6);
     u.hp = u.maxHp;
     // a comrade dying next to him
     const c1 = soldier(p.x + 20, p.y); sync(); u.mor = 80; g.killEntity(c1, 'merc');
     const lostDrop = 80 - u.mor;
-    o['a comrade killed next to him costs about 12 morale (got ' + lostDrop.toFixed(1) + ')'] = lostDrop > 10 && lostDrop <= 12;
+    o['a comrade killed next to him costs about 6 morale (V15 balance; got ' + lostDrop.toFixed(1) + ')'] = lostDrop > 4.5 && lostDrop <= MOR.allyLost;
     const c2 = soldier(p.x + 20, p.y); sync(); u.mor = 80; g.killEntity(c2, 'zombie');
     const riseDrop = 80 - u.mor;
-    o['…more when the comrade rises as one of the infected (got ' + riseDrop.toFixed(1) + ')'] = riseDrop > lostDrop + 5;
+    o['…more when the comrade rises as one of the infected (got ' + riseDrop.toFixed(1) + ')'] = riseDrop > lostDrop + 2.5;
     clearAll(); sync();
     // wounds, hunger, rank
     u.mor = 100; u.hp = u.maxHp * 0.25; u.food = 0; step(1.1);
+    // owner request (V15 fixes): the situation factors
+    {
+        const q = openSpot(-420, -300, 90); const s = soldier(q.x, q.y); sync(); step(1);
+        const front = []; for (let i = 0; i < 30; i++) { const a = -0.9 + i / 30 * 1.8; front.push(zombieAt(q.x + Math.cos(a) * 100, q.y + Math.sin(a) * 100)); }
+        sync(); step(1.2);
+        const eqFront = s._morEq;
+        o['a crowd of 30 on one side: ENEMIES CLOSE no longer drastic (level ' + eqFront + ', was about 11; ' + s._morWhy + ')'] = eqFront >= 25 && !/SURROUNDED/.test(s._morWhy) && /OUTNUMBERED/.test(s._morWhy);
+        const ring = []; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; ring.push(zombieAt(q.x + Math.cos(a) * 120, q.y + Math.sin(a) * 120)); }
+        sync(); step(1.2);
+        o['enemies all around: SURROUNDED lowers the level further (' + eqFront + ' → ' + s._morEq + ')'] = /SURROUNDED/.test(s._morWhy) && s._morEq <= eqFront - 10;
+        const pals = []; for (let i = 0; i < 6; i++) pals.push(soldier(q.x + 18 * (i - 3), q.y - 22));
+        sync(); step(1.2);
+        o['comrades share the pressure (OUTNUMBERED smaller or gone)'] = !/OUTNUMBERED −1[0-2]/.test(s._morWhy) && s._morEq > eqFront;
+        [...front, ...ring, ...pals].forEach(e => g.removeEntityQuiet(e)); sync(); step(1.2);
+        const eqCalm = s._morEq;
+        const c3 = soldier(q.x + 20, q.y); sync(); g.killEntity(c3, 'merc'); step(1.2);
+        o['a comrade\\'s death lingers: COMRADES LOST (' + eqCalm + ' → ' + s._morEq + ')'] = /COMRADES LOST/.test(s._morWhy) && s._morEq < eqCalm && s.morLoss > 0;
+        step(40);
+        o['…and fades after about half a minute'] = !(s.morLoss > 0) && !/COMRADES LOST/.test(s._morWhy);
+        const z1 = zombieAt(q.x + 60, q.y); sync(); g.vetCredit(s, z1, 50, true); step(0.6);
+        o['kills lift him: ON A ROLL'] = s.morWin > 0 && /ON A ROLL/.test(s._morWhy);
+        g.removeEntityQuiet(z1); g.removeEntityQuiet(s); sync();
+    }
     o['wounds and starvation lower the level'] = /WOUNDED/.test(u._morWhy) && /STARVING/.test(u._morWhy) && u._morEq < 70;
     u.hp = u.maxHp; u.food = 100; step(1.1);
     const e1 = u._morEq; g.vetAddXp(u, 1300); step(1.1);
@@ -257,10 +281,11 @@ await run('morale: factors and shocks', `
 await run('panic: behaviours, orders kept, recovery', `
     const p = openSpot(-420, 100, 90);
     const u = soldier(p.x, p.y); u.holdPosition = false; sync(); step(0.6);
-    const zs = []; for (let i = 0; i < 30; i++) { const a = -0.9 + i / 30 * 1.8; zs.push(zombieAt(p.x + Math.cos(a) * 100, p.y + Math.sin(a) * 100)); }
+    // owner request (V15 fixes): a crowd on ONE side no longer breaks him by itself — SURROUNDED alone by 30 does
+    const zs = []; for (let i = 0; i < 30; i++) { const a = i / 30 * Math.PI * 2; zs.push(zombieAt(p.x + Math.cos(a) * 100, p.y + Math.sin(a) * 100)); }
     sync(); g.updateFogOfWar();
-    let panicked = false; for (let i = 0; i < 300 && !panicked; i++) { step(0.05); if (u.panic) panicked = true; }
-    o['outnumbered and alone, the soldier panics (morale < 22)'] = panicked && u.mor < 22;
+    let panicked = false; for (let i = 0; i < 900 && !panicked; i++) { step(0.05); if (u.panic) panicked = true; }   // V15 balance: morale falls about half as fast (was 300 steps)
+    o['surrounded, outnumbered and alone, the soldier panics (morale < 15)'] = panicked && u.mor < MOR.panicAt;
     o['panic episodes are counted'] = g.stats.panics >= 1;
     // FLEE: away from the threat, no shots
     u.panic.k = 'flee'; u.panic.x = null;
@@ -277,7 +302,7 @@ await run('panic: behaviours, orders kept, recovery', `
     g.startPanic(w, false); w.panic.k = 'wild'; w.mor = 5; shots.length = 0; step(2); w.mor = 5;
     o['WILD FIRE: he keeps shooting at whatever is nearest'] = shots.filter(s => s.id === w.id).length >= 3;
     // BERSERK: charges
-    const b = soldier(p.x - 60, p.y); sync(); g.updateFogOfWar(); g.vetAddXp(b, 480);
+    const b = soldier(p.x - 260, p.y); sync(); g.updateFogOfWar(); g.vetAddXp(b, 480);   // V15 fixes: outside the (now full) ring
     g.startPanic(b, false); b.panic.k = 'berserk'; b.mor = 5;
     const zb = zs.reduce((best, z) => Math.hypot(z.x - b.x, z.y - b.y) < Math.hypot(best.x - b.x, best.y - b.y) ? z : best, zs[0]);
     const db = Math.hypot(zb.x - b.x, zb.y - b.y); step(1.5); b.mor = 5;
@@ -293,14 +318,14 @@ await run('panic: behaviours, orders kept, recovery', `
     o['…he does not carry it out while panicking'] = Math.hypot(u.x - dest.x, u.y - dest.y) > before - 30;
     zs.forEach(z => g.removeEntityQuiet(z)); sync();
     let recovered = false; for (let i = 0; i < 400 && !recovered; i++) { step(0.05); if (!u.panic) recovered = true; }
-    o['with the threat gone he recovers (morale ≥ 45 after ≥ 5 s)'] = recovered && u.mor >= 45;
+    o['with the threat gone he recovers (morale ≥ 40 after ≥ 4 s since the V15 balance pass)'] = recovered && u.mor >= MOR.recover;
     step(8);
     o['…and then carries out the stored order'] = Math.hypot(u.x - dest.x, u.y - dest.y) < 60 || u.state === 'idle' && Math.hypot(u.x - dest.x, u.y - dest.y) < before - 100;
-    // a panic never lasts longer than 30 s
+    // a panic never lasts longer than MOR.maxPanic (V15 balance: 20 s, was 30)
     const s2 = soldier(p.x, p.y + 200); sync(); g.startPanic(s2, false); s2.panic.k = 'cower';
     const ps = g.elapsedTime; let pe = null;
-    for (let i = 0; i < 32 * 20 && pe === null; i++) { s2.mor = 5; g.updateSimulation(0.05); if (!s2.panic) pe = g.elapsedTime; }
-    o['a panic ends after 30 s at most, even with morale still at rock bottom'] = pe !== null && pe - ps >= 29.9 && pe - ps <= 30.6;
+    for (let i = 0; i < (MOR.maxPanic + 2) * 20 && pe === null; i++) { s2.mor = 5; g.updateSimulation(0.05); if (!s2.panic) pe = g.elapsedTime; }
+    o['a panic ends after ' + MOR.maxPanic + ' s at most, even with morale still at rock bottom'] = MOR.maxPanic === 20 && pe !== null && pe - ps >= MOR.maxPanic - 0.1 && pe - ps <= MOR.maxPanic + 0.6;
     o['on a wall a panicking soldier never runs (cower / wild only)'] = (() => { const t = soldier(p.x, p.y + 260); t.onWall = 999999; let ok = true; for (let i = 0; i < 20; i++) { delete t.panic; g.startPanic(t, false); if (t.panic.k !== 'cower' && t.panic.k !== 'wild') ok = false; } delete t.onWall; delete t.panic; return ok; })();
 `);
 

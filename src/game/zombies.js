@@ -284,7 +284,8 @@ defineGameMethods({
     findZombieTarget(z, range, canHitAir) {
         const lives = [];
         let sBest = null, sD = range;
-        this.forEachInRadius(z.x, z.y, range, (ent) => {
+        const scan = z.faction === 'zombie' ? this.forEachNonZombieInRadius : this.forEachInRadius;   // Optimization pass: the infected's own side is never a candidate
+        scan.call(this, z.x, z.y, range, (ent) => {
             if (!this.hostileCandidateOk(z, ent, canHitAir)) return;
             const d = Math.hypot(ent.x - z.x, ent.y - z.y);
             if (d > range) return;

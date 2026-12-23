@@ -357,7 +357,7 @@ defineGameMethods({
             // V13 (resource storage): a destroyed storage node spills its stock as salvage, a destroyed truck / engineer
             // drops what it carried; deliveries re-plan; statistics
             this.statLoss(ent);
-            if (ent.category === 'building' && (ent.type === 'storage' || ent.type === 'hq')) this.onStorageNodeLost(ent, 'destroyed');
+            if (ent.category === 'building' && (ent.type === 'storage' || ent.type === 'hq' || ent.type === 'supplydepot')) this.onStorageNodeLost(ent, 'destroyed');
             if (ent.res && ent.category !== 'building') this.onResCarrierLost(ent);
             if (ent.category === 'building') this.resMarkDirty();
             // Update 10: fortification consequences & queue hygiene
@@ -366,7 +366,9 @@ defineGameMethods({
             if (ent.category === 'building' && ent.underConstruction) this.releaseSiteWorkers(ent);
             if (ent.onWall) { const w = this.getEntityById(ent.onWall); if (w && w.occupants) { const k = w.occupants.indexOf(ent.id); if (k !== -1) w.occupants.splice(k, 1); } }
             if (ent.supply && ent.jobs) ent.jobs.forEach(j => { const t = this.getEntityById(j.id); if (t && t._svJob === ent.id) t._svJob = null; });
-            if (ent.category === 'building' && ent.type === 'trainingcenter') this.onTrainingCenterLost(ent);   // owner request (V15 additions): trainees evacuate
+            if (ent.category === 'building' && ent.type === 'trainingcenter') this.onTrainingCenterLost(ent);
+            if (ent.category === 'building' && ent.type === 'housing') this.onRestHouseLost(ent);   // owner request (V15): resting troops evacuate
+            if (ent.category === 'building' && (ent.type === 'supplydepot' || ent.type === 'supplyfactory')) this.onSupplyHolderLost(ent, 'destroyed');   // owner request (V15 additions): trainees evacuate
             if (ent.category === 'building' && ent.type === 'airbase') {
                 const lost = ent.storedHelis.length + ent.storedPlanes.length;
                 if (lost > 0) this.showRadio(`💥 AIRBASE DESTROYED — ${lost} STORED AIRCRAFT LOST!`);
@@ -428,7 +430,7 @@ defineGameMethods({
     // may `src` pick `ent` as a target at all? (the filters of findNearestHostile, shared with the infected's own search
     // findZombieTarget — zombies.js)
     hostileCandidateOk(src, ent, canHitAir) {
-        if (ent === src) return false;
+        if (ent === src || ent.faction === src.faction) return false;   // Optimization pass: same side = never hostile (areHostile(a, a) is false) — the cheap test first
         if (isRailInert(ent)) return false;   // V14: trains and track are never picked as targets
         if (src.robbery && ent.category === 'traincar') return false;   // Random events: train robbers damage the train once, they never shoot it to pieces
         if (!this.areHostile(src.faction, ent.faction)) return false;

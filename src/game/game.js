@@ -123,8 +123,10 @@ class DeadzoneRTSGame {
         initSpritesArms();        // strike aircraft / towed mortar / rocket truck update: the A-10 Strike Aircraft, the towed mortar, wrecks & icons
         initSpritesArmy();       // Army Command Center: building art & icons
         initSpritesTraining();   // owner request (V15 additions): Training Center building art & icons
+        initSpritesSupply();     // owner request (V15): Supply Storage Depot / Supply Factory art, the Uranium Core, icons
         initSpritesV15();         // V15: mine bomb / planted mine and the V15 icons (protect, mine payload, squads)
         initSpritesFab();         // Fabrication update: Center of Fabrication, Rad Protection Equipment item & icons (Hazmat suits: sprites-hd.js)
+        initSpritesPolish();      // Graphics overhaul: one lighting / outline pass over every finished sprite (same keys / sizes) — LAST
         this.bindEvents();
         this.applyVersionLabels();
         this.initPanelToggles();
@@ -216,7 +218,7 @@ class DeadzoneRTSGame {
         this.gridCells = null; this.gridBuilt = false;
         this.alertStr = null;
         this.navBlocked = null; this.navClear = null; this._navKey = null;
-        const dens = [1, 5, 10].includes(+this.settings.density) ? +this.settings.density : 10;
+        const dens = validDensity(this.settings.density);
         ZOMBIE_POP_MULT = dens;
         HIVE_POP_CAP = 130 * dens;
     }
@@ -337,6 +339,7 @@ class DeadzoneRTSGame {
         // V14 (world update): the HQ stands in the ruins of an earlier base (broken walls, a damaged rail yard + train, a working depot)
         this.buildStartingBase(this.getHqEntity(), !!setup.classic);
         if (!setup.classic) this.deployStartSetup(setup, this.getHqEntity());
+        this.placeStartSupplyFactory(this.getHqEntity());   // owner follow-up (V15 supply update): every start has a Supply Factory
 
         // Abandoned Military Supply Crates in NYC Checkpoints & Triage Zones
         LY.crates.forEach(([c, r]) => {
@@ -377,6 +380,9 @@ class DeadzoneRTSGame {
         this.grantAirstrikeFlares();
         // V13: three HAVOC Cores hidden at random on reachable, unexplored ground far from the LZ
         this.placeHavocCores();
+        // owner request (V15): two Uranium Cores — the north of the city and near the New Jersey laboratory
+        this.uraniumPlaced = {};
+        this.placeUraniumCores();
 
         // Update 4: 10x infestation fill (after camps/outposts exist so they aren't overrun at deployment)
         this.populateDenseInfestation();

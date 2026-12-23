@@ -41,7 +41,7 @@ defineGameMethods({
     heliGrabTargets() {
         if (this._hgFrame === this.frameStamp && this._hgList) return this._hgList;
         this._hgFrame = this.frameStamp;
-        this._hgList = this.entities.filter(e => this.heliGrabbable(e));
+        this._hgList = this.nonZombieEntities().filter(e => this.heliGrabbable(e));   // Optimization pass: player helicopters only (non-infected list, same order)
         return this._hgList;
     },
 

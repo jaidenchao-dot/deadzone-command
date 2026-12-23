@@ -64,7 +64,7 @@ const VEHICLE_DEFS = {
         name: 'M120 Heavy Towed Mortar', shortLabel: 'MORTAR',
         hotkey: 'O',
         scrap: 420, fuel: 90, pop: 2, buildTime: 14.0,
-        hp: 380, speed: 0, range: 680, damage: 70, fireRate: 3.6, splash: 50,
+        hp: 380, speed: 0, range: 680, damage: 70, fireRate: 3.6, splash: 50,   // owner request (V15 fixes): blast radius back to the original 50 (the V15 balance halving to 25 was undone; the howitzer 38 -> 76)
         vision: 210, capacity: 0, weapon: 'artillery', radius: 15, requiresArmory: true, towed: true,
         desc: 'Heavy 120mm mortar on a towed carriage — it has NO engine: a Humvee or a supply truck must tow it (select the tow vehicle, HITCH MORTAR [K], click the mortar; right-clicking it works too). Unhitched it needs a few seconds to set up, then fires like a light howitzer battery: automatic fire on visible enemies within 680 px (HOLD FIRE / FRIENDLY FIRE switches), SINGLE SALVO / BARRAGE LOOP on the map and radio-directed Tactical-Map fire missions up to 2800 px. The farther it shoots, the wider its rounds scatter (about 30 px at 680 px, 50 px at 1400 px, 90 px at 2800 px). Weaker than a Howitzer (70 damage, smaller blast, slower, wider spread) and every round comes from its own LIMITED stock (30 bombs) — supply vehicles restock it.'
     },
@@ -210,7 +210,7 @@ const BUILDING_DEFS = {
         name: 'M777 Howitzer Battery',
         hotkey: 'Z',
         scrap: 520, fuel: 190, size: 2, hp: 560, vision: 310, buildTime: 30,
-        range: 920, damage: 125, fireRate: 3.1, splash: 76, requiresArmory: true,
+        range: 920, damage: 125, fireRate: 3.1, splash: 76, requiresArmory: true,   // owner request (V15 fixes): blast radius back to the original 76 (the V15 balance halving to 38 was undone)
         // V11: range = MAXIMUM FIRE MISSION RANGE (Tactical Map + Radio); autoRange = local automatic engagement radius
         autoRange: 420,
         desc: 'Long-range 155mm artillery. Automatically engages visible enemies within 13 tiles (Hold Fire [H] stops that). Beyond that it fires only on radio-directed fire missions from the Tactical Map [TAB] — at any distance a radio operator observes, with slightly growing dispersion. Shells hurt friendly troops and structures too. UPGRADE [U]: better shells & fire control, then a twin-barrel mount firing alternately at double the rate.'
@@ -258,7 +258,7 @@ const BUILDING_DEFS = {
     housing: {
         name: 'Barracks Housing', hotkey: 'C',
         scrap: 220, fuel: 30, size: 2, hp: 700, vision: 240, popBonus: 14, buildTime: 20,
-        desc: 'Troop accommodation block. Raises the Command Population limit by +14 once an engineer has finished it (several stack); UPGRADE HOUSING [U] twice for +8 and +10 more. Trains nothing — build Barracks, Battalion HQ or Motor Pool for that.'
+        desc: 'Troop accommodation block. Raises the Command Population limit by +14 once an engineer has finished it (several stack); UPGRADE HOUSING [U] twice for +8 and +10 more. Up to 30 troops can REST inside (right-click it with troops selected): slow healing, morale recovery and rations, paid in supply points from the supply stores of its storage network or from supply cars of trains standing nearby. Trains nothing — build Barracks, Battalion HQ or Motor Pool for that.'
     },
     // Update 10: Watchtower — elevated observation post with a long sight line (no weapon)
     watchtower: {
@@ -285,7 +285,7 @@ const BUILDING_DEFS = {
     trainingcenter: {
         name: 'Training Center', hotkey: ';',
         scrap: 650, fuel: 180, size: 3, hp: 1400, vision: 300, buildTime: 32,
-        desc: 'Drill ground, firing range and vehicle / helicopter pads. Right-click it with soldiers, armed armoured vehicles or armed aircraft selected to send them in (room for 50 troops, 3 vehicles and 3 aircraft). Inside, each of them trains one veterancy rank at a time — every rank costs a little Scrap / Oil from the storage network and some time — up to Elite. The last rank, Hero, can only be earned in battle.'
+        desc: 'Drill ground, firing range and vehicle / helicopter pads. Right-click it with soldiers, armed armoured vehicles or armed aircraft selected to send them in (room for 50 troops, 3 vehicles and 3 aircraft). Inside, each of them trains one veterancy rank at a time up to Elite — every rank is paid from the storage network when it starts, and higher ranks cost much more and take much longer (vehicles and aircraft more than troops). PROGRAM [K] picks the pace: FIELD DRILL (cheap, slow), STANDARD, INTENSIVE (fast, expensive). The last rank, Hero, can only be earned in battle.'
     },
     // Fabrication update: workshop that crafts special items from Scrap & Oil (fabrication.js — recipes in FAB_RECIPES)
     fabrication: {

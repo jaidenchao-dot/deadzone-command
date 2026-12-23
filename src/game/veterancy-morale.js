@@ -26,25 +26,28 @@
 // Saved: `ent.vet` { xp, lv, hm (HP multiplier baked into maxHp), acc, react }, `ent.mor`, `ent.panic`, `game.vetRngS`.
 // Older saves: soldiers get their veterancy lazily (Recruit, no XP) and full morale.
 
+// owner request (V15 balance — "double the buffs that we have right now"): every rank bonus is twice what it was
+// (HP / damage above x1.00 doubled: Hero x1.58 / x1.62 -> x2.16 / x2.24; the reaction-SPEED gain doubled: `react` = the
+// multiplier on the rolled reaction time, Hero 0.49 -> 0.325; aim +2.5% -> +5% and morale +4 -> +8 per rank)
 const VET_LEVELS = [
-    { lv: 1, name: 'Recruit',  xp: 0,    hp: 1.00, dmg: 1.00, col: '#9aa4ae' },
+    { lv: 1, name: 'Recruit',  xp: 0,    hp: 1.00, dmg: 1.00, react: 1.000, col: '#9aa4ae' },
     // owner request (rank buffs): the steps between ranks were raised (Hero was HP x1.36 / damage x1.40)
-    { lv: 2, name: 'Private',  xp: 40,   hp: 1.08, dmg: 1.08, col: '#c98a4b' },
-    { lv: 3, name: 'Corporal', xp: 120,  hp: 1.16, dmg: 1.17, col: '#dba46a' },
-    { lv: 4, name: 'Sergeant', xp: 260,  hp: 1.25, dmg: 1.27, col: '#c9d1d9' },
-    { lv: 5, name: 'Veteran',  xp: 480,  hp: 1.35, dmg: 1.38, col: '#eef3f8' },
-    { lv: 6, name: 'Elite',    xp: 800,  hp: 1.46, dmg: 1.50, col: '#f2cc60' },
-    { lv: 7, name: 'Hero',     xp: 1300, hp: 1.58, dmg: 1.62, col: '#ffd166' }
+    { lv: 2, name: 'Private',  xp: 40,   hp: 1.16, dmg: 1.16, react: 0.843, col: '#c98a4b' },
+    { lv: 3, name: 'Corporal', xp: 120,  hp: 1.32, dmg: 1.34, react: 0.709, col: '#dba46a' },
+    { lv: 4, name: 'Sergeant', xp: 260,  hp: 1.50, dmg: 1.54, react: 0.594, col: '#c9d1d9' },
+    { lv: 5, name: 'Veteran',  xp: 480,  hp: 1.70, dmg: 1.76, react: 0.493, col: '#eef3f8' },
+    { lv: 6, name: 'Elite',    xp: 800,  hp: 1.92, dmg: 2.00, react: 0.404, col: '#f2cc60' },
+    { lv: 7, name: 'Hero',     xp: 1300, hp: 2.16, dmg: 2.24, react: 0.325, col: '#ffd166' }
 ];
 
 const VET = {
     react: [0.28, 0.80],   // s — a Recruit's reaction time is rolled once inside this band
-    reactLv: 0.085,        // −8.5% per rank above Recruit (a Hero reacts in ~49% of the time; owner request: was 0.07)
+    reactLv: 0.085,        // (before the V15 balance pass: −8.5% per rank; the per-rank multiplier now lives in VET_LEVELS[].react)
     reactHavoc: 0.8,       // HAVOC suit targeting aids
     switchFrac: 0.25,      // switching to another target mid-fight costs a quarter of the reaction time
     contactGap: 1.2,       // s without an aimed shot → the next enemy is a fresh contact (full reaction time)
     acc: [0.72, 0.93],     // a Recruit's marksmanship (hit chance at the edge of his range)
-    accLv: 0.025,          // + per rank above Recruit (owner request: was 0.015)
+    accLv: 0.05,           // + per rank above Recruit (owner request: was 0.015, then 0.025; V15 balance: doubled)
     accHavoc: 0.05,
     accSurvivor: -0.08,    // civilians who joined shoot worse
     accClose: 0.6,         // share of the remaining miss chance that disappears at point blank
@@ -71,23 +74,33 @@ const MOR = {
     radius: 220,           // px — threat / support scan
     allyRadius: 160,
     base: 80,
-    perRank: 4,            // owner request (rank buffs): was 3
+    perRank: 8,            // owner request (rank buffs): was 3, then 4; V15 balance: doubled
     perAlly: 2.5, allyMax: 15,
     fortified: 8,          // on a wall / roof, near the HQ or a friendly turret / watchtower / wall
     havoc: 25,             // HAVOC Marines are hard to break
     // (the HAVOC Commander's old +8 within 260 px is now the Field Commander's aura — owner request, V15 additions)
     commanderRadius: 260,
     medic: 4,
-    threatK: 3.2, threatMax: 70,   // threat weight (WAVE_COST: walker 1 … abomination 12) × closeness × threatK
+    // owner request (V15 balance — "morale drops a little too fast and soldiers desert super quickly"): the threat
+    // weight, the shocks and the downward drift were roughly halved, and a soldier panics only below 15 (was 22)
+    // owner request (V15 fixes — "Morale shouldn't drop so drastically with enemies close. Add a few other factors to
+    // morale: whether the unit feels surrounded, the deaths of comrades, etc"): ENEMIES CLOSE now saturates —
+    // threatMax × (1 − e^(−threat / threatScale)): one walker close ≈ −2 (as before), ten ≈ −16 (was −28), a horde of
+    // 30 ≈ −29 (was −61 / the cap 66). What breaks soldiers now is the SITUATION: SURROUNDED, OUTNUMBERED, COMRADES LOST.
+    threatMax: 48, threatScale: 24,   // threat = Σ WAVE_COST weight (walker 1 … abomination 12) × closeness (was a straight × 2.8, cap 66)
+    surrounded: 18, surroundSec: 0.6, surroundMin: 3,   // − up to 18 when enemies stand in 5 … 8 of the 8 directions around him (each with ≥ 0.6 threat; needs ≥ 3 threat in all)
+    outnumbered: 12, outnumberedAt: 3,   // − (threat per soldier present − 3), up to 12 (comrades share the pressure)
+    lossMax: 16, lossFade: 0.2,          // COMRADES LOST: every death nearby also leaves a memory (= its shock) that fades 0.2/s; − up to 16
+    winPer: 1.5, winMax: 8, winFade: 0.25,   // ON A ROLL: + per kill (× min(3, enemy weight)), up to + 8, fading 0.25/s
     wounds: 30,            // at 0 HP (scales with missing health)
     starving: 12, hungry: 4,
     infected: 10, alone: 8, noAmmo: 15, civilian: 10, radiation: 5,
-    fall: 9, rise: 2.5, riseSafe: 6,   // drift per second toward the evaluated level
-    hitShock: 45,          // × damage / max HP
-    allyLost: 12, allyRisen: 20, lossRadius: 240,
-    killBoost: 1.5, promoteBoost: 15,
-    shaken: 50, panicAt: 22, recover: 45,
-    minPanic: 5, maxPanic: 30,
+    fall: 3.5, rise: 3, riseSafe: 7,   // drift per second toward the evaluated level (was 9 / 2.5 / 6)
+    hitShock: 22,          // × damage / max HP (was 45)
+    allyLost: 6, allyRisen: 10, lossRadius: 240,   // (was 12 / 20)
+    killBoost: 2, promoteBoost: 15,
+    shaken: 45, panicAt: 15, recover: 40,   // (was 50 / 22 / 45)
+    minPanic: 4, maxPanic: 20,              // (was 5 / 30)
     berserkRange: 320, fleeDist: 280, fleeReplan: 1.5,
     msgEvery: 3
 };
@@ -148,7 +161,7 @@ defineGameMethods({
 
     vetReactionTime(u) {
         const v = this.vetOf(u);
-        let t = v.react * (1 - VET.reactLv * (v.lv - 1));
+        let t = v.react * VET_LEVELS[Math.max(1, Math.min(7, v.lv)) - 1].react;   // V15 balance: per-rank table (doubled gain)
         if (u.havoc) t *= VET.reactHavoc;
         if (u.isSurvivor) t *= 1.15;
         if (u.food !== undefined && u.food <= 0) t *= 1.2;
@@ -262,6 +275,10 @@ defineGameMethods({
             else if (t.category === 'mercstruct') xp += VET.xpStruct;
             else xp += VET.xpKill;
             if (typeof u.mor === 'number') u.mor = Math.min(100, u.mor + MOR.killBoost);
+            if (this.vetEligible(u)) {   // owner request (V15 fixes): ON A ROLL — kills steady a soldier for a while
+                const w = t.category === 'zombie' ? ((typeof WAVE_COST !== 'undefined' && WAVE_COST[t.type]) || 1) : 2;
+                u.morWin = Math.min(MOR.winMax * 1.5, (u.morWin || 0) + MOR.winPer * Math.min(3, w));
+            }
         }
         if (u.category === 'vehicle') xp *= VET.xpVehicle;   // owner request (V15 additions)
         this.vetAddXp(u, xp);
@@ -292,6 +309,7 @@ defineGameMethods({
 
         // ---- one scan: threats, comrades, support, fortifications
         let threat = 0, vx = 0, vy = 0, allies = 0, medic = false, fort = !!(u.onWall || u.roof);
+        const sec = [0, 0, 0, 0, 0, 0, 0, 0];   // owner request (V15 fixes): threat per 45° direction (SURROUNDED)
         let fieldCmd = null;   // owner request (V15): a Field Commander's aura (field-commander.js)
         this.forEachInRadius(u.x, u.y, Math.max(MOR.commanderRadius, COMMANDER.radius), (e) => {
             if (e === u || e._removed) return;
@@ -315,7 +333,7 @@ defineGameMethods({
             if (!w) return;
             const k = w * (0.4 + 0.6 * Math.max(0, 1 - d / MOR.radius));
             threat += k;
-            if (d > 1) { vx += (e.x - u.x) / d * k; vy += (e.y - u.y) / d * k; }
+            if (d > 1) { vx += (e.x - u.x) / d * k; vy += (e.y - u.y) / d * k; sec[Math.floor((Math.atan2(e.y - u.y, e.x - u.x) + Math.PI) / (Math.PI / 4)) & 7] += k; }
         });
         if (!fort) { const hq = this.getHqEntity(); if (hq && Math.hypot(hq.x - u.x, hq.y - u.y) < 300) fort = true; }
         u._morTv = threat > 0 ? { x: vx, y: vy, s: threat } : null;
@@ -340,7 +358,16 @@ defineGameMethods({
         if (fieldCmd) eq += add(COMMANDER.morEq, 'COMMANDER');
         const resolve = this.cmdResolve(u);   // owner request (V15 additions): the commander himself rarely breaks
         if (resolve) eq += add(resolve.eq, 'COMMAND RESOLVE');
-        eq += add(-Math.min(MOR.threatMax, threat * MOR.threatK), 'ENEMIES CLOSE');
+        eq += add(-MOR.threatMax * (1 - Math.exp(-threat / MOR.threatScale)), 'ENEMIES CLOSE');
+        // owner request (V15 fixes): the situation — surrounded, outnumbered, comrades lost, kills
+        let dirs = 0;
+        for (let i = 0; i < 8; i++) if (sec[i] >= MOR.surroundSec) dirs++;
+        const surrounded = threat >= MOR.surroundMin && dirs >= 5;   // 5 of 8 directions = more than half way round (a wide front is not 'surrounded')
+        if (surrounded) eq += add(-MOR.surrounded * Math.min(1, (dirs - 4) / 4), 'SURROUNDED');
+        const perMan = threat / (allies + 1);
+        if (perMan > MOR.outnumberedAt) eq += add(-Math.min(MOR.outnumbered, perMan - MOR.outnumberedAt), 'OUTNUMBERED');
+        if (u.morLoss > 0) { u.morLoss = Math.max(0, Math.round((u.morLoss - MOR.lossFade * dt) * 100) / 100); eq += add(-Math.min(MOR.lossMax, u.morLoss), 'COMRADES LOST'); }
+        if (u.morWin > 0) { u.morWin = Math.max(0, Math.round((u.morWin - MOR.winFade * dt) * 100) / 100); eq += add(Math.min(MOR.winMax, u.morWin), 'ON A ROLL'); }
         eq += add(-(1 - hpFrac) * MOR.wounds, 'WOUNDED');
         if (u.food !== undefined && this.settings.hunger !== false) {
             if (u.food <= 0) eq += add(-MOR.starving, 'STARVING');
@@ -367,7 +394,7 @@ defineGameMethods({
             const P = u.panic;
             if ((u.mor >= MOR.recover && P.t >= MOR.minPanic) || P.t >= MOR.maxPanic) this.endPanic(u);
         } else if (u.mor < (resolve ? resolve.panicAt : MOR.panicAt) && !u.roofClimb && !(u.climbT > 0)) {
-            this.startPanic(u, threat > 0 && Math.hypot(vx, vy) < threat * 0.35);
+            this.startPanic(u, surrounded || (threat > 0 && Math.hypot(vx, vy) < threat * 0.35));
         }
     },
 
@@ -469,7 +496,9 @@ defineGameMethods({
             if (d > MOR.lossRadius) return;
             if (typeof e.mor !== 'number') e.mor = 80;
             const rs = this.cmdResolve(e);
-            e.mor = Math.max(0, e.mor - base * (1 - 0.5 * d / MOR.lossRadius) * (e.havoc ? 0.5 : 1) * (rs ? rs.shock : 1));
+            const hit = base * (1 - 0.5 * d / MOR.lossRadius) * (e.havoc ? 0.5 : 1) * (rs ? rs.shock : 1);
+            e.mor = Math.max(0, e.mor - hit);
+            e.morLoss = Math.min(MOR.lossMax * 2, (e.morLoss || 0) + hit);   // owner request (V15 fixes): COMRADES LOST lingers (fades in the morale tick)
         });
     },
 
@@ -514,7 +543,7 @@ defineGameMethods({
         const parts = [`<span class="cmp" style="color:${col}">♥ MORALE ${m} · ${label}</span>`,
             `<span class="xd" style="color:${col}">♥ MORALE ${m}/100 — ${label}${ent._morWhy ? ` (${ent._morWhy})` : ''}</span>`];
         if (st === 'panic') parts.push(`<span style="color:#ff5a4f">⚠ ${MOR_PANIC_TEXT[ent.panic.k]} — NOT OBEYING ORDERS</span>`);
-        else if (st === 'shaken') parts.push('<span class="xd" style="color:#e3b341">⚠ SHAKEN — WORSE AIM AND SLOWER REACTIONS; PANICS BELOW 22</span>');
+        else if (st === 'shaken') parts.push('<span class="xd" style="color:#e3b341">⚠ SHAKEN — WORSE AIM AND SLOWER REACTIONS; PANICS BELOW ' + MOR.panicAt + '</span>');
         return parts;
     },
 

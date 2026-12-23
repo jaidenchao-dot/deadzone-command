@@ -99,8 +99,8 @@ await run(1, 'Infected strains: a slow introduction of new types', `
     // the boost of a late mutation starts at its emergence
     g.surgeWave = 20; atMinute(STRAIN_PLAN.find(p => p.type === 'climber').at);
     o['a late strain starts rare and grows with every surge after it emerged'] = Math.abs(g.strainBoost('climber', 20) - 1) < 1e-9 && g.strainBoost('climber', 24) > 1.9;
-    atMinute(60);
-    o['after an hour every strain is out'] = Object.keys(ZOMBIE_DEFS).every(t => g.strainOpen(t)) && g.nextStrain() === null;
+    atMinute(75);   // V15 balance: a mutation every 8 minutes — the last (Abomination) emerges at 72
+    o['after 75 minutes every strain is out'] = Object.keys(ZOMBIE_DEFS).every(t => g.strainOpen(t)) && g.nextStrain() === null;
     // save / load
     const data = JSON.parse(JSON.stringify(g.serializeGame()));
     o['the progression is saved'] = !!data.state.strains && Object.keys(data.state.strains.emerged).length === Object.keys(ZOMBIE_DEFS).length && !('_strainT' in data.state);

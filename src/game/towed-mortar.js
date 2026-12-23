@@ -8,7 +8,7 @@
 //   mortar). UNHITCH [K] (on either) leaves it where it stands; it needs MORTAR.setupTime seconds to set up before it
 //   can fire. A towing vehicle cannot board a transport or a train. If the tow vehicle is destroyed the mortar stays.
 //   Move / attack orders given to the mortar itself are refused (it has no crew to push it around).
-// • Weaker than the Howitzer: 70 damage, 50 px splash, one round every 3.6 s, wider dispersion (×1.3, and unlike the
+// • Weaker than the Howitzer: 70 damage, 50 px splash (V15 fixes: back to the original after the V15 balance halving), one round every 3.6 s, wider dispersion (×1.3, and unlike the
 //   howitzer's capped curve it keeps growing over its whole range — up to MORTAR.dispersionMax at the mission limit),
 //   local automatic range 680 px (owner fix: doubled from 340; the howitzer: 155mm, 420 px) and LIMITED AMMUNITION — 30 bombs (`ammo.mortar`), refilled by
 //   supply vehicles / the HQ like any other ammunition. No bombs = no fire.
@@ -296,7 +296,7 @@ defineGameMethods({
     // after the coast pass (game.js): every towed mortar follows its vehicle as a trailer — the tow eye sits on the
     // vehicle's rear hitch, the piece trails behind it (no teleport: it swings around the hitch as the vehicle turns)
     updateTowing(dt) {
-        for (const v of this.entities) {
+        for (const v of this.nonZombieEntities()) {   // Optimization pass: only the player's vehicles tow
             if (!v.towId || v.category !== 'vehicle') continue;
             const m = this.getEntityById(v.towId);
             if (!m || m._removed || m.towedBy !== v.id) { v.towId = null; continue; }
@@ -435,7 +435,7 @@ defineGameMethods({
             ctx.beginPath(); ctx.arc(m.x, m.y, this.mortarAutoRange(), 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
             if (m.bombardTarget) {
                 const t = m.bombardTarget;
-                ctx.strokeStyle = '#ffa657'; ctx.beginPath(); ctx.arc(t.x, t.y, m.splash || 50, 0, Math.PI * 2); ctx.stroke();
+                ctx.strokeStyle = '#ffa657'; ctx.beginPath(); ctx.arc(t.x, t.y, m.splash || 25, 0, Math.PI * 2); ctx.stroke();
                 ctx.beginPath(); ctx.moveTo(t.x - 7, t.y); ctx.lineTo(t.x + 7, t.y); ctx.moveTo(t.x, t.y - 7); ctx.lineTo(t.x, t.y + 7); ctx.stroke();
             }
         }

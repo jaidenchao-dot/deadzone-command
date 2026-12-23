@@ -73,13 +73,14 @@ async function run(n, name, body) {
 // ---------------------------------------------------------------------------------------------------------------
 await run(1, 'The commander rarely deserts', `
     g.entities.filter(e => e.faction === 'zombie' || e.faction === 'merc' || (e.category === 'unit' && e.faction === 'player')).forEach(e => g.removeEntityQuiet(e));
-    const crowd = (x, y) => { for (let i = 0; i < 30; i++) { const a = -0.9 + i / 30 * 1.8; const z = g.createZombie('walker', x + Math.cos(a) * 100, y + Math.sin(a) * 100, false); z.speed = 0; z.damage = 0; } };
+    const crowd = (x, y) => { for (let i = 0; i < 30; i++) { const a = i / 30 * Math.PI * 2;   // V15 fixes: all around (a one-sided crowd no longer breaks a lone soldier by itself)
+        const z = g.createZombie('walker', x + Math.cos(a) * 100, y + Math.sin(a) * 100, false); z.speed = 0; z.damage = 0; z.hp = z.maxHp = 1e7; } };   // V15 balance: unkillable, so the pressure lasts while morale falls (slower now)
     const cmd = g.createUnit('commander', hq.x - 700, hq.y - 300), rf = g.createUnit('rifleman', hq.x + 700, hq.y - 300);
     [cmd, rf].forEach(u => { u.speed = 0; u.holdPosition = true; u.mor = 60; });
     crowd(cmd.x, cmd.y); crowd(rf.x, rf.y);
     sync(); g.updateFogOfWar();
     let cp = 0, rp = 0, cMin = 100;
-    for (let i = 0; i < 400; i++) { step(0.05); if (cmd.panic) cp++; if (rf.panic) rp++; cMin = Math.min(cMin, cmd.mor); }
+    for (let i = 0; i < 900; i++) { step(0.05); if (cmd.panic) cp++; if (rf.panic) rp++; cMin = Math.min(cMin, cmd.mor); }   // V15 balance: morale falls about half as fast (was 400)
     o['an ordinary soldier alone in the same crowd panics (' + rp + ' ticks)'] = rp > 0;
     o['the Field Commander holds (min morale ' + Math.round(cMin) + ', panicking ' + cp + ' ticks)'] = cp === 0;
     o['his morale reasons name COMMAND RESOLVE'] = /COMMAND RESOLVE/.test(cmd._morWhy || '');
@@ -224,9 +225,10 @@ await run(4, 'Training Center', `
     step(1);
     o['training costs a little Scrap / Oil (' + spent + ' spent for the first ranks)'] = spent > 0 && spent < 600;
     o['each trainee has a timer'] = sol.every(u => u.trn && u.trn.need > 0);
-    step(TRAINING.cost.unit.t[0] + TRAINING.cost.unit.t[1] + 2);
+    step(g.trainingCostFor('unit', 1, tc).t + 2);   // V15 balance: rank prices / times grow per rank
     o['ranks advance with time (rank ' + g.vetLevel(sol[0]) + ')'] = g.vetLevel(sol[0]) >= 2;
     // the last rank is battle-only
+    g.scrap = 20000; g.fuel = 8000;   // V15 balance: the higher ranks cost a lot more
     g.cheats.instantProduction = true;
     step(4);
     const lvs = sol.map(u => g.vetLevel(u));

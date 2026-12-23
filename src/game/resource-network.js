@@ -41,7 +41,7 @@ defineGameMethods({
             }
             if (e.passengers && e.passengers.length) for (const p of e.passengers) visit(p);
         };
-        for (const e of this.entities) {
+        for (const e of this.nonZombieEntities()) {   // Optimization pass: holders are the player's (the infected carry nothing)
             visit(e);
             if (e.category === 'building' && e.type === 'airbase' && e.faction === 'player') {
                 for (const a of (e.storedHelis || [])) visit(a);
@@ -103,6 +103,7 @@ defineGameMethods({
     // new HQ (new game, infinite start): an empty store that takes any start value assigned before it existed
     initHqStorage(hq) {
         if (!hq.res) hq.res = { scrap: 0, fuel: 0 };
+        if (typeof hq.sup !== 'number') { hq.sup = SUPPLY_ECON.hqStart; hq.supV = 1; }   // owner request (V15): the Command Center's supply store
         if (this._resLoose) {
             const loose = this._resLoose; this._resLoose = null;
             for (const k of RES_KEYS) if (loose[k] > 0) this.resSetTotal(k, this.resTotals()[k] + loose[k]);
@@ -112,11 +113,12 @@ defineGameMethods({
 
     // ================================================================== holders ==================================
     isStorageNode(e) {
-        return !!e && e.category === 'building' && e.faction === 'player' && (e.type === 'hq' || e.type === 'storage') && !e.underConstruction && !e._removed && e.hp > 0;
+        return !!e && e.category === 'building' && e.faction === 'player' && (e.type === 'hq' || e.type === 'storage' || e.type === 'supplydepot') && !e.underConstruction && !e._removed && e.hp > 0;
     },
     storageRange(e) { return e.type === 'hq' ? RES_STORAGE.hqRange : RES_STORAGE.depotRange; },
     storageCap(e) {
         if (e.type === 'hq') return { scrap: RES_STORAGE.hq.scrap, fuel: RES_STORAGE.hq.fuel };
+        if (e.type === 'supplydepot') return { scrap: 0, fuel: 0 };   // owner request (V15): a Supply Storage Depot links the network but holds supply points, not Scrap / Oil
         if (e.type === 'storage') {
             const t = Math.max(0, Math.min(STORAGE_UPGRADES.length, e.tier || 0));
             return t ? { scrap: STORAGE_UPGRADES[t - 1].capScrap, fuel: STORAGE_UPGRADES[t - 1].capFuel } : { scrap: RES_STORAGE.depot.scrap, fuel: RES_STORAGE.depot.fuel };
@@ -303,7 +305,7 @@ defineGameMethods({
         }
         // a refund that does not fit goes back to the nearest node's reserve (the money left that network a moment ago)
         if ((rs > 0 || rf > 0) && opts.reserve) {
-            const n0 = this.resAccessNodes(at)[0];
+            const n0 = this.resAccessNodes(at).find(e => e.type !== 'supplydepot');
             if (n0) {
                 if (!n0.resReserve) n0.resReserve = { scrap: 0, fuel: 0 };
                 n0.resReserve.scrap += rs; n0.resReserve.fuel += rf; rs = 0; rf = 0;
@@ -402,7 +404,7 @@ defineGameMethods({
     // a node is gone: destroyed -> its stock spills on the ground as salvage; dismantled -> moved into the rest of its own
     // network first (only nodes physically linked to it), the remainder dropped. Deliveries planned from it re-plan.
     onStorageNodeLost(ent, how) {
-        if (!ent || (ent.type !== 'hq' && ent.type !== 'storage') || ent._resLost) return;
+        if (!ent || (ent.type !== 'hq' && ent.type !== 'storage' && ent.type !== 'supplydepot') || ent._resLost) return;
         ent._resLost = true;
         let s = this.holderStock(ent, 'scrap'), f = this.holderStock(ent, 'fuel');
         if (how === 'dismantle' && (s > 0 || f > 0)) {
@@ -455,7 +457,7 @@ defineGameMethods({
     // Drawn only while a storage node / collector is selected or while placing a structure: the selected node's range,
     // the rest of its network (faint), link lines, connected collectors (green) and disconnected ones nearby (red)
     renderStorageOverlay(ctx) {
-        const sel = this.selectedIds.size ? this.entities.filter(e => this.selectedIds.has(e.id) && e.faction === 'player' && e.category === 'building') : [];
+        const sel = this.selectedIds.size ? this.nonZombieEntities().filter(e => this.selectedIds.has(e.id) && e.faction === 'player' && e.category === 'building') : [];   // Optimization pass: non-infected list
         const nodesSel = sel.filter(e => this.isStorageNode(e));
         const prodSel = sel.filter(e => this.isResourceProducer(e) && !e.underConstruction);
         const placing = !!this.buildPlacementType;

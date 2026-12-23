@@ -12,6 +12,7 @@ defineGameMethods({
         if (type === 'artillery') return ARTILLERY_UPGRADES;
         if (type === 'housing') return HOUSING_UPGRADES;
         if (type === 'storage') return STORAGE_UPGRADES;   // V13 (resource storage): Resource Storage Depot capacity tiers
+        if (type === 'supplydepot') return SUPPLY_DEPOT_UPGRADES;   // owner request (V15): Supply Storage Depot capacity tiers
         if (type === 'wall' || type === 'gate') return this.fortUpgradeTable(type);
         return null;
     },
@@ -64,6 +65,7 @@ defineGameMethods({
         else if (b.type === 'artillery') this.applyArtilleryTier(b);
         else if (b.type === 'housing') { this.recalcPopulation(); this.updateHUDReadouts(); }
         else if (b.type === 'storage') { this.resMarkDirty(); this.resBump(); }
+        else if (b.type === 'supplydepot') { this._supH = null; }
     },
 
     // ------------------------------------------------------------------ Medic Tent ------------------------------

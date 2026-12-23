@@ -91,6 +91,7 @@ defineGameMethods({
         };
         if (n.key) this.notices = this.notices.filter(m => m.key !== n.key);
         this.notices.push(n);
+        this.archiveNotice(n);   // owner request (V15): a copy goes into the Data Logs
         while (this.notices.length > NOTICES.max) this.notices.shift();
         sfx.playNotice();
         this._noticeSig = null;
@@ -101,6 +102,7 @@ defineGameMethods({
     noticePatch(key, patch) {
         if (!key) return;
         for (const n of this.notices || []) if (n.key === key) Object.assign(n, patch);
+        this.archiveNoticePatch(key, patch);   // owner request (V15): the Data Logs copy gets the outcome too
         if (this._noticeOpen && this._noticeOpen.key === key) Object.assign(this._noticeOpen, patch);
         this._noticeSig = null;
     },

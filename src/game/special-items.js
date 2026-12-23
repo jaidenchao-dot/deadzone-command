@@ -701,6 +701,7 @@ defineGameMethods({
         const bob = ent.isGhost ? 0 : Math.sin(performance.now() * 0.004 + (ent.id || 0)) * 1.5;
         if (ent.isGhost) ctx.globalAlpha = 0.6;
         if (ent.type === 'havoc_core' && !ent.isGhost) this.renderHavocCoreGlow(ctx, ent);   // V13: pulsing plasma aura
+        if (ent.type === 'uranium_core' && !ent.isGhost) this.renderUraniumGlow(ctx, ent);   // owner request (V15): Uranium Core
         ctx.drawImage(spr, Math.round(ent.x - 8), Math.round(ent.y - 9 + bob * 0.3));
         if (!ent.isGhost) {
             // soft pickup glint so dropped gear is noticed on the street

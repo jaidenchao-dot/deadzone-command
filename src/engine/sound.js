@@ -424,6 +424,38 @@ class TacticalSoundEngine {
     }
 
     // V15: the Alpha — a deep, long roar (dying: falling away)
+    // Graphics overhaul (atmosphere.js): a rolling thunderclap (k ≈ loudness 0.5–1.6) and a looping rain bed whose
+    // level follows the weather (0 = silent; the loop is created once, on the first rain)
+    playThunder(k = 1) {
+        if (!this.canPlay('thunder', 1.5)) return;
+        const v = Math.max(0.2, Math.min(1.6, k));
+        try {
+            this.noiseBurst(0.18, 'highpass', 2400, 900, 0.07 * v);
+            this.noiseBurst(2.6, 'lowpass', 420, 45, 0.24 * v, 0.05);
+            this.noiseBurst(1.8, 'lowpass', 260, 40, 0.16 * v, 0.6);
+            this.tone('sine', 48, 26, 2.2, 0.08 * v, 0.1);
+        } catch (e) { /* audio unavailable */ }
+    }
+
+    setRainLevel(level) {
+        const want = this.muted ? 0 : Math.max(0, Math.min(1, level)) * 0.05;
+        if (!this._rain) {
+            if (want <= 0.001 || !this.ctx) return;
+            try {
+                const len = Math.floor(this.ctx.sampleRate * 2), buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate), d = buf.getChannelData(0);
+                for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+                const src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+                const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1600; f.Q.value = 0.5;
+                const g = this.ctx.createGain(); g.gain.value = 0;
+                src.connect(f); f.connect(g); g.connect(this.ctx.destination); src.start();
+                this._rain = { g, level: 0 };
+            } catch (e) { this._rain = null; return; }
+        }
+        if (Math.abs(this._rain.level - want) < 0.002) return;
+        this._rain.level = want;
+        try { this._rain.g.gain.setTargetAtTime(want, this.ctx.currentTime, 0.8); } catch (e) { /* ignore */ }
+    }
+
     playAlphaRoar(dying = false) {
         if (!this.canPlay('alpharoar', 1)) { this.takeAtt(); return; }
         const att = this.takeAtt();

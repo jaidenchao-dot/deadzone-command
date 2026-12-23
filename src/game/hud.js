@@ -90,6 +90,7 @@ defineGameMethods({
         parts.push(...this.vetStatusParts(ent), ...this.moraleStatusParts(ent), ...this.commanderStatusParts(ent), ...this.trainingStatusParts(ent));   // + Training Center (owner request, V15 additions)   // + Field Commander (owner request, V15)   // Veterancy & morale: rank / XP / skill, morale state
         parts.push(...this.worldStatusParts(ent));   // V14 (world update): ruins of the old base, rooftop position, survivor groups
         parts.push(...this.resStatusParts(ent));
+        parts.push(...this.supplyStoreStatusParts(ent), ...this.restStatusParts(ent));   // owner request (V15): supply stores, troops resting in Barracks Housing
         parts.push(...this.armyStatusParts(ent));   // Army Command Center: the army this unit belongs to / every army
         parts.push(...this.trackLayerStatusParts(ent));   // V14 (track layer): rails aboard / job
         parts.push(...this.prisonerStatusParts(ent));     // V14 (prisoners): captives / pens
@@ -184,7 +185,7 @@ defineGameMethods({
             const used = this.cargoWeight(ent);
             const jobs = ent.jobs || [];
             parts.push(`<span style="color:#f2cc60">📦 SUPPLY ${this.fmtSupply(used)}/${this.fmtSupply(ent.cargoCapacity)}</span>`);   // V15: universal supply pool
-            if (ent._hqAuto) parts.push('<span style="color:#f2cc60">🏭 RESTOCKING FROM HQ (AUTOMATIC)</span>');   // V11.3
+            if (ent._hqAuto) parts.push('<span style="color:#f2cc60">🏭 RESTOCKING FROM STORED SUPPLY (AUTOMATIC)</span>');   // V11.3
             parts.push(`<span class="xd" style="color:#f2cc60">🤝 SERVING ${jobs.filter(j => j.kind === 'unit').length}/${SUPPLY_SLOTS.units} TROOPS · ${jobs.filter(j => j.kind === 'vehicle').length}/${SUPPLY_SLOTS.vehicles} VEHICLE${(ent.pending && ent.pending.length) ? ` · ${ent.pending.length} WAITING` : ''}</span>`);
         }
         if (ent.type === 'mechanic') {
@@ -239,7 +240,7 @@ defineGameMethods({
         const hq = this.entities.find(e => e.faction === 'player' && e.type === 'hq');
         let sig = '';
         for (const id of this.selectedIds) {
-            const e = this.entities.find(x => x.id === id);
+            const e = this.entityInList(id);   // Optimization pass: id map instead of a scan per selected unit
             if (!e) continue;
             if (e.isSurvivor && hq) sig += (Math.hypot(hq.x - e.x, hq.y - e.y) <= SURVIVOR_RETURN_RANGE ? 'R' : 'r') +
                 (Math.hypot(hq.x - e.x, hq.y - e.y) > SURVIVOR_RETURN_RANGE ? Math.ceil((Math.hypot(hq.x - e.x, hq.y - e.y) - SURVIVOR_RETURN_RANGE) / TILE_SIZE) : '');
@@ -266,9 +267,10 @@ defineGameMethods({
             if (e.rappelAll) sig += 'A';   // V11.3
             if (e.matJob) sig += 'J';      // V13 (resource storage): delivery pending
             if (e.dismantle) sig += 'D';   // V13 fix: marked for dismantling (DISMANTLE <-> CANCEL DISMANTLE)
+            if (e.supply && e.faction === 'player') sig += this.supplyHolders().some(h => Math.hypot(h.x - e.x, h.y - e.y) <= this.supplyReach(h) + (e.radius || 0)) ? 'n' : 'f';   // owner request (V15): REFILL follows the nearest supply store
             if (e.supply) sig += 'c' + (e.cargoMode === 'resource' ? 'r' + (this.truckResLoad(e) >= 0.5 ? 1 : 0) + (this.truckResRoom(e) >= 0.5 ? 1 : 0) + (e.resMix || 'b')[0] : 's');
             sig += this.havocGridSig(e);   // V13: HAVOC stimulant / Obliteration / equip state
-            sig += this.commanderGridSig(e) + this.trainingGridSig(e);   // + Training Center (owner request, V15 additions)   // owner request (V15): Field Commander RALLY cooldown
+            sig += this.commanderGridSig(e) + this.trainingGridSig(e) + this.restGridSig(e) + (e.type === 'supplyfactory' ? `|sf${(e.queue || []).length}` : '');   // + Training Center (owner request, V15 additions)   // owner request (V15): Field Commander RALLY cooldown
         }
         sig += this.armyGridSig() + !!(this.upgrades && this.upgrades.army1);   // Army Command Center
         sig += '|' + !!(this.upgrades && this.upgrades.havoc) + ':' + this.havocCoresInHq().length;   // V13: HAVOC battalion unlock & cores in HQ
@@ -398,7 +400,7 @@ defineGameMethods({
             pctx.clearRect(0, 0, 56, 56);
             const spKey = ent.category === 'unit' ? this.getUnitSpriteKey(ent) :
                           (ent.category === 'vehicle' ? 'veh_' + ent.type :
-                          (ent.category === 'building' ? (ent.type === 'gate' ? 'bld_gate_closed' : (ent.type === 'storage' ? this.storageSpriteKey(ent) : 'bld_' + ent.type)) :
+                          (ent.category === 'building' ? (ent.type === 'gate' ? 'bld_gate_closed' : (ent.type === 'storage' ? this.storageSpriteKey(ent) : (ent.type === 'supplydepot' ? this.supplyDepotSpriteKey(ent) : 'bld_' + ent.type))) :
                           (ent.category === 'resdrop' ? 'res_drop' :
                           (ent.category === 'zombie' ? 'zombie_' + ent.type :
                           (ent.category === 'depot' ? 'depot_node' :
@@ -543,7 +545,7 @@ defineGameMethods({
                             const d = this.queueDefOf(q);
                             const chip = document.createElement('span');
                             chip.className = 'q-chip' + (i === 0 ? ' first' : '');
-                            chip.title = `${d ? d.name : q.unitType}${i === 0 ? ' — in production' : ' — waiting'} · cancel refunds ${d ? d.scrap : 0} Scrap${d && d.fuel ? ` + ${d.fuel} Fuel` : ''}`;
+                            chip.title = `${d ? d.name : q.unitType}${i === 0 ? ' — in production' : ' — waiting'} · ${q.isSupply && q.grad ? 'paid while it is made — cancel keeps the supply made so far, nothing to refund' : `cancel refunds ${d ? d.scrap : 0} Scrap${d && d.fuel ? ` + ${d.fuel} Fuel` : ''}`}`;   // owner request (V15 fixes): supply batches pay as they go
                             chip.innerHTML = `<span>${i + 1}. ${(d ? (d.shortLabel || d.name) : q.unitType).toUpperCase()}</span>`;
                             const x = document.createElement('span'); x.className = 'q-x'; x.textContent = '✕'; x.title = 'Cancel this order (cost refunded)';
                             x.addEventListener('click', (ev) => { ev.stopPropagation(); this.cancelQueuedProduction(ent, i); });

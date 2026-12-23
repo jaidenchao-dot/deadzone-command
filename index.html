@@ -223,7 +223,7 @@
                 <div class="set-row"><div><span class="set-label">GAME MODE / DIFFICULTY</span><span class="set-help" id="set-diff-help"></span></div>
                     <select id="set-difficulty"><option value="recruit">Recruit (Relaxed)</option><option value="standard">Standard (Default)</option><option value="veteran">Veteran (Hardcore)</option></select></div>
                 <div class="set-row"><div><span class="set-label">ZOMBIE DENSITY</span><span class="set-help">Size of the infestation (new games only).</span></div>
-                    <select id="set-density"><option value="10">Full Outbreak — 10x (Default)</option><option value="5">Reduced — 5x</option><option value="1">Classic — 1x</option></select></div>
+                    <select id="set-density"><option value="15">Full Outbreak — 15x (Default)</option><option value="10">Heavy — 10x</option><option value="5">Reduced — 5x</option><option value="1">Classic — 1x</option></select></div>
                 <div class="set-row"><div><span class="set-label">LIMITED AMMUNITION</span><span class="set-help">Weapons run dry and need supply vehicles.</span></div><input type="checkbox" id="set-ammo"></div>
                 <div class="set-row"><div><span class="set-label">TROOP HUNGER</span><span class="set-help">Human troops need rations or they starve.</span></div><input type="checkbox" id="set-hunger"></div>
                 <div class="set-row"><div><span class="set-label">VEHICLE FUEL</span><span class="set-help">Vehicles burn fuel; aircraft crash when empty.</span></div><input type="checkbox" id="set-fuel"></div>
@@ -233,6 +233,9 @@
                 <div class="set-row"><div><span class="set-label">CONFIRM BUILDING DISMANTLING</span><span class="set-help">Ask "Dismantle this building?" before a structure is taken down (ON by default).</span></div><input type="checkbox" id="set-confirmdismantle"></div>
                 <div class="set-row"><div><span class="set-label">LOCOMOTIVE FUEL</span><span class="set-help">Locomotives burn Oil while moving and refuel at stations from the connected storage network; empty tanks leave only reserve power (ON by default).</span></div><input type="checkbox" id="set-trainfuel"></div>
                 <div class="set-row"><div><span class="set-label">TROOP MORALE</span><span class="set-help">Soldiers lose heart under pressure (outnumbered, wounded, comrades lost, alone) and may panic — flee, freeze, fire wildly or charge — and ignore orders until they recover (ON by default).</span></div><input type="checkbox" id="set-morale"></div>
+                <div class="set-row"><div><span class="set-label">WEATHER EFFECTS</span><span class="set-help">Rain, storms with lightning, snow and ash fall drift over the city, with cloud shadows and crows. Visual only (ON by default).</span></div><input type="checkbox" id="set-weather"></div>
+                <div class="set-row"><div><span class="set-label">DAY / NIGHT CYCLE</span><span class="set-help">A 16-minute day: dusk, night and dawn, lit by your troops' lights, headlights, base floodlights, fire and muzzle flashes. Visual only (ON by default).</span></div><input type="checkbox" id="set-daynight"></div>
+                <div class="set-row"><div><span class="set-label">REDUCED EFFECTS</span><span class="set-help">For slower computers: no infantry / infected shadows, half the weather particles, a flat night tint instead of the light map (OFF by default).</span></div><input type="checkbox" id="set-lowfx"></div>
                 <div class="set-row"><div><span class="set-label">AUTOSAVE</span><span class="set-help">Saves to the Autosave slot every 2 minutes.</span></div><input type="checkbox" id="set-autosave"></div>
                 <div class="set-row"><span class="set-help">Logistics toggles &amp; difficulty apply immediately; map &amp; density apply to the next deployment.</span><button class="home-mini-btn" id="btn-set-default">RESET TO DEFAULT</button></div>
             </div>
@@ -487,7 +490,7 @@
     </div>
 </div>
 
-<!-- V13: DATA LOGS — intelligence archive (Control Panel). Entries come from DATA_LOGS in data-logs.js (none yet). -->
+<!-- V13: DATA LOGS — intelligence archive (Control Panel). Entries: DATA_LOGS in data-logs.js + (owner request, V15) every past message / transmission. -->
 <div id="logs-modal" style="display:none;">
     <div id="logs-frame">
         <div id="logs-head">
@@ -564,6 +567,8 @@
     <script src="src/engine/portraits.js"></script>
 <script src="src/engine/sprites-army.js"></script>
 <script src="src/engine/sprites-training.js"></script>
+<script src="src/engine/sprites-supply.js"></script>
+    <script src="src/engine/sprites-polish.js"></script>
     <script src="src/game/game.js"></script>
     <!-- Update 10 systems -->
     <!-- Update 10.1 systems -->
@@ -668,6 +673,10 @@
     <script src="src/game/training-center.js"></script>
     <script src="src/game/rail-insert.js"></script>
     <script src="src/game/tutorial.js"></script>
+    <script src="src/game/uranium-core.js"></script>
+    <script src="src/game/supply-economy.js"></script>
+    <script src="src/game/barracks-rest.js"></script>
+    <script src="src/game/atmosphere.js"></script>
     <script src="src/main.js"></script>
 </body>
 </html>

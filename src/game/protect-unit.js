@@ -192,11 +192,16 @@ defineGameMethods({
     renderProtectOverlay(ctx) {
         if (!this.selectedIds.size) return;
         const vips = new Set();
+        // Optimization pass: the protected ids are collected ONCE per frame (it used to scan every entity for every selected unit)
+        let guarded = null;
         for (const id of this.selectedIds) {
             const e = this.getEntityById(id);
             if (!e) continue;
-            if (e.state === 'protect' && e.protectId !== null && e.protectId !== undefined) vips.add(e.protectId);
-            else if (this.entities.some(o => o.state === 'protect' && o.protectId === e.id)) vips.add(e.id);
+            if (e.state === 'protect' && e.protectId !== null && e.protectId !== undefined) { vips.add(e.protectId); }
+            else {
+                if (!guarded) { guarded = new Set(); for (const o of this.entities) if (o.state === 'protect') guarded.add(o.protectId); }
+                if (guarded.has(e.id)) vips.add(e.id);
+            }
             if (vips.size > 6) break;
         }
         if (!vips.size) return;

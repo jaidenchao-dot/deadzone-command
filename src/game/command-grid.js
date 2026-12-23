@@ -281,7 +281,7 @@ defineGameMethods({
             }
             if (selSupply.length > 0 && selResTrucks.length < selSupply.length) {
                 const hq = this.getHqEntity();
-                const atHq = hq ? selSupply.filter(v => Math.hypot(v.x - hq.x, v.y - hq.y) <= this.hqResupplyRange()) : [];
+                const atHq = selSupply.filter(v => this.supplySourcesFor(v).length > 0);   // owner request (V15 supply economy): next to ANY supply store
                 slots[9] = {
                     icon: 'resupply', label: 'RESUPPLY', hotkey: 'E',
                     title: 'Resupply Nearby Units',
@@ -317,9 +317,9 @@ defineGameMethods({
                 };
                 slots[11] = {
                     icon: 'refill', label: atHq.length ? 'REFILL AT HQ' : 'REFILL (GO TO HQ)', hotkey: 'M',   // V11.3: was Q (Q only cancels now)
-                    title: 'Refill at Command Center',
-                    cost: atHq.length ? 'Costs Scrap & Fuel per item (missiles/rockets/bombs cost most)' : `Drive within ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles of the Command Center`,
-                    desc: `Restock this supply vehicle to its standard loadout at the Command Center at once, paying Scrap & Fuel for each item added. Rations & fuel first, heavy munitions last; refills partially if resources run short. (V11.3: inside ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles of the HQ supply vehicles also restock automatically, a bit at a time.)`,
+                    title: 'Refill from a Supply Store',
+                    cost: atHq.length ? 'Free — takes supply already STORED (Command Center, Supply Depots, Supply Factories, Station Managers)' : `Drive within ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles of the Command Center or ${Math.round(SUPPLY_ECON.reach / TILE_SIZE)} tiles of a Supply Depot / Supply Factory / Station Manager`,
+                    desc: `Fill this supply vehicle at once from the supply store it stands next to, then from the other supply stores of that store's network. Supply is produced at a SUPPLY FACTORY (Scrap & Oil); refilling itself is free. (Next to a store supply vehicles also restock automatically, a bit at a time.)`,
                     disabled: atHq.length === 0,
                     action: () => atHq.forEach(v => this.refillSupplyVehicle(v))
                 };
@@ -388,14 +388,14 @@ defineGameMethods({
             place(17, {
                 icon: 'railroads', cat: 'build', label: 'RAILROADS', hotkey: 'E',
                 title: 'Railroads & Trains', cost: 'Track, stations, signals, train gates, locomotives & modules',
-                desc: 'Opens the railway construction menu: track (drag), Station Starter / Extender / Manager, Train Gate, Rail & Chain Signals, Locomotive and the Resource / Unit Transport / Ammunition modules. BACK [B] returns.',
+                desc: 'Opens the railway construction menu: track (drag), Station Starter / Extender / Manager, Train Gate, Rail & Chain Signals, Locomotive and the Resource / Unit Transport modules and the Supply Car. BACK [B] returns.',
                 action: () => { this.railMenu = true; this.buildPlacementType = null; this.updateRotateButtonUI(); this.updateCommandGrid(); }
             });
             // Update 10: + Watchtower; every building is placed as a blueprint the engineer walks to and builds (Shift = queue sites)
             // V11.3: + Barracks Housing (the 16th command — the grid grows a sixth column for it)
             // owner request (after the Formation System Revamp): + Airbase and Medic Tent (they used to be HQ commands)
-            const bldTypes = ['collector', 'barracks', 'battalionhq', 'motorpool', 'armory', 'artillery', 'silo', 'turret', 'wall', 'gate', 'watchtower', 'housing', 'storage', 'fabrication', 'airbase', 'medictent', 'armycmd', 'trainingcenter'];   // + Army Command Center + Training Center (owner request, V15 additions)
-            const slotOrder = [4, 5, 6, 7, 8, 9, 10, 11, 2, 3, 12, 15, 16, 18, 19, 20, 22, 24];   // V13 (resource storage): + Resource Storage Depot; Fabrication update: + Center of Fabrication
+            const bldTypes = ['collector', 'barracks', 'battalionhq', 'motorpool', 'armory', 'artillery', 'silo', 'turret', 'wall', 'gate', 'watchtower', 'housing', 'storage', 'fabrication', 'airbase', 'medictent', 'armycmd', 'trainingcenter', 'supplydepot', 'supplyfactory'];   // + Army Command Center + Training Center (owner request, V15 additions) + Supply Storage Depot + Supply Factory (owner request, V15 supply economy)
+            const slotOrder = [4, 5, 6, 7, 8, 9, 10, 11, 2, 3, 12, 15, 16, 18, 19, 20, 22, 24, 25, 26];   // V13 (resource storage): + Resource Storage Depot; Fabrication update: + Center of Fabrication
             bldTypes.forEach((bType, idx) => {
                 const def = BUILDING_DEFS[bType];
                 const techLocked = !!def.requiresTech && !this.upgrades[def.requiresTech];   // Army Command Center: Technology-Tree research first
@@ -403,7 +403,7 @@ defineGameMethods({
                 const labels = {
                     collector: 'COLLECTOR', barracks: 'BARRACKS', battalionhq: 'BATTALION HQ', motorpool: 'MOTORPOOL', armory: 'ARMORY',
                     artillery: 'ARTILLERY', silo: 'MISSILE SILO', turret: 'TURRET', wall: 'WALL (DRAG)', gate: 'GATE (DRAG)', watchtower: 'WATCHTOWER', housing: 'HOUSING (+14 POP)', storage: 'STORAGE DEPOT', fabrication: 'FABRICATION',
-                    airbase: 'AIRBASE', medictent: 'MEDIC TENT', armycmd: 'ARMY COMMAND', trainingcenter: 'TRAINING CTR'
+                    airbase: 'AIRBASE', medictent: 'MEDIC TENT', armycmd: 'ARMY COMMAND', trainingcenter: 'TRAINING CTR', supplydepot: 'SUPPLY DEPOT', supplyfactory: 'SUPPLY FACTORY'
                 };
                 place(slotOrder[idx], {
                     icon: 'b_' + bType,   // V11.6: pixel-art icon key (ui-icons.js)
@@ -451,8 +451,8 @@ defineGameMethods({
                 slots[2] = {
                     icon: 'refill_supply', label: 'REFILL SUPPLY', hotkey: 'M',   // V11.3: was Q (Q only cancels now)
                     title: 'Refill Supply Vehicles',
-                    cost: nearSup ? `${nearSup} supply vehicle(s) within ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles` : `No supply vehicles within ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles of HQ`,
-                    desc: `Restock every supply vehicle within ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles (4 rifle ranges) of the Command Center at once. Costs Scrap & Fuel per item: bullets are cheap, rockets/missiles/bombs are expensive. (V11.3: vehicles inside that radius also restock automatically, a bit at a time.)`,
+                    cost: nearSup ? `${nearSup} supply vehicle(s) within ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles · HQ store ${this.fmtSupply(selectedPlayerBlds[0].sup || 0)} supply` : `No supply vehicles within ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles of HQ`,
+                    desc: `Restock every supply vehicle within ${Math.round(this.hqResupplyRange() / TILE_SIZE)} tiles (4 rifle ranges) of the Command Center at once from its supply store (${this.fmtSupply(SUPPLY_ECON.hqCap)}), then from the other supply stores of its network. Free: supply is produced at a SUPPLY FACTORY. (Vehicles inside that radius also restock automatically, a bit at a time.)`,
                     disabled: nearSup === 0,
                     action: () => this.refillAllSupplyNearHQ()
                 };
@@ -746,6 +746,13 @@ defineGameMethods({
                 // V11.3: two capacity upgrades
                 slots[0] = this.upgradeSlot(selectedPlayerBlds, 'housing', 'BARRACKS HOUSING', (up) => `+${up.pop} Command Population on top of this block's current capacity (counted once, removed if the block is destroyed).`,
                     (b) => `+${this.housingPopBonus(b)} POP NOW`);
+                this.restCommandSlots(selectedPlayerBlds, place);   // owner request (V15): troops resting inside
+            } else if (sharedBldType === 'supplydepot') {
+                // owner request (V15 supply economy): Supply Storage Depot capacity tiers
+                slots[0] = this.upgradeSlot(selectedPlayerBlds, 'supplydepot', 'SUPPLY DEPOT', (up) => `Capacity ${this.fmtSupply(up.cap)} supply (now ${this.fmtSupply(this.supplyStoreCap(selectedPlayerBlds[0]))}). Range and network links unchanged; the supply already stored stays.`,
+                    (b) => `${this.fmtSupply(this.supplyStoreCap(b))} SUPPLY`);
+            } else if (sharedBldType === 'supplyfactory') {
+                this.supplyFactorySlots(selectedPlayerBlds, place);   // owner request (V15 supply economy): batches
             } else if (singleBld && singleBld.type === 'collector') {
                 const maxed = singleBld.level >= 3;
                 const upgScrap = singleBld.level === 1 ? 240 : 380;
@@ -868,7 +875,7 @@ defineGameMethods({
         for (const s of slots) {
             if (!s || !s.hotkey) continue;
             if (seenKeys.has(s.hotkey)) {
-                const free = [...'EFCVXZRTGBYHNUMKLOPI0[];,./'].find(k => !taken.has(k)) || null;   // (0 [ ] ; , . / once every letter is taken — V15: 1-9 select squads, - / = zoom)
+                const free = [...'EFCVXZRTGBYHNUMKLOPI0[];,./\'`'].find(k => !taken.has(k)) || null;   // (0 [ ] ; , . / \' ` once every letter is taken — V15: 1-9 select squads, - / = zoom; V15 balance: , and . are the supply buildings, so \' and ` follow)
                 if (typeof s.cost === 'string') s.cost = s.cost.replace('Hotkey: ' + s.hotkey, free ? 'Hotkey: ' + free : 'No hotkey');
                 s.hotkey = free;
                 if (free) taken.add(free);
@@ -974,7 +981,7 @@ defineGameMethods({
             cost: next ? `${next.scrap} Scrap${next.fuel ? `, ${next.fuel} Fuel` : ''}${nexts.length > 1 ? ` each (${nexts.length} structures)` : ''} · now: ${now(list[0])}` : `Now: ${now(list[0])}`,
             desc: (next ? benefit(next, list[0]) + ' ' : '') + 'Tiers are bought in order, one per structure per click; the upgrade is kept in saves.',
             disabled: !next || !this.canPayAnywhere(next.scrap, next.fuel),
-            action: () => type === 'medictent' ? this.upgradeMedicTents(list) : (type === 'artillery' ? this.upgradeArtillery(list) : (type === 'storage' ? this.upgradeStorage(list) : this.upgradeHousing(list)))
+            action: () => type === 'medictent' ? this.upgradeMedicTents(list) : (type === 'artillery' ? this.upgradeArtillery(list) : (type === 'storage' ? this.upgradeStorage(list) : (type === 'supplydepot' ? this.buyStructureTier(list, 'supplydepot', (b) => this.structureTierApply(b), 'SUPPLY DEPOT') : this.upgradeHousing(list))))
         };
     }
 });

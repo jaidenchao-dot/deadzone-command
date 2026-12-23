@@ -96,7 +96,7 @@ const UNIT_DEFS = {
         scrap: 280, fuel: 60, pop: 1, buildTime: 10.0,
         hp: 170, speed: 94, range: 150, damage: 13, fireRate: 0.55,
         vision: 300, weapon: 'pistol', frontRank: false,
-        desc: 'Officer with a sidearm and a field radio. COMMAND AURA (about 9 tiles): soldiers near him deal +10% damage, aim 5% better, react 15% faster, and their morale rises steadily. RALLY [G] (3-minute cooldown): every soldier in range snaps to 90 morale — panicking troops pull themselves together at once.'
+        desc: 'Officer with a sidearm and a field radio; arrives as a VETERAN (rank 5). COMMAND AURA (about 9 tiles): soldiers near him deal +10% damage, aim 5% better, react 15% faster, and their morale rises steadily. RALLY [G] (3-minute cooldown): every soldier in range snaps to 90 morale — panicking troops pull themselves together at once.'
     },
     // V13: HAVOC MARINES — experimental mechanized super soldiers. Never trained individually (scrap 0, no hotkey):
     // they come only as a complete HAVOC Marine Battalion from the Battalion HQ, or when an ordinary soldier equips a
@@ -210,7 +210,11 @@ function setWorldDimensions(_unused, layout = null) {
 const MAX_ENTITY_RADIUS = 48;
 const COLLECTOR_YIELD_MULT = 1.5;      // V11.2: every Resource Collector's output x1.5 (early-game economy); rescued mechanics stack on top
 const HEAVY_EXPLOSIVE_WEAPONS = new Set(['artillery', 'cannon', 'rockets', 'bomb', 'hellfire']);
-let ZOMBIE_POP_MULT = 10;              // 10x infestation vs. Update 3 (Update 5: adjustable in Game Settings)
+// Owner request (bigger hordes): the density choices and the default (15x — "Full Outbreak"; 10x was the default before)
+const DENSITY_LEVELS = [1, 5, 10, 15];
+const DEFAULT_DENSITY = 15;
+const validDensity = (v) => (DENSITY_LEVELS.includes(+v) ? +v : DEFAULT_DENSITY);
+let ZOMBIE_POP_MULT = DEFAULT_DENSITY; // 15x infestation vs. Update 3 (Update 5: adjustable in Game Settings)
 let HIVE_POP_CAP = 130 * ZOMBIE_POP_MULT;
 const MEDIC_HEAL_RANGE = 150;
 const MEDIC_HEAL_RATE = 7;
@@ -256,6 +260,8 @@ const SUPPLY_PLAN = { pistol: 0.02, rifle: 0.08, shotgun: 0.04, sniper: 0.03, mg
 // = 25, a litre of fuel = 10). Holds were scaled by the same factor (standard truck 750 -> 37,500). Bombs (Bomber),
 // 30mm GAU-8 and Hydra rockets (Strike Aircraft) stay Airbase-only (noSupply). The Command Center sells supply points
 // at the AVERAGE price of the old standard loadout (SUPPLY_COST), so a full truck costs what it did before.
+// V15 balance & supply: the HQ no longer sells supply — it is produced at Supply Factories (supply-economy.js);
+// SUPPLY_COST stays as the reference price the factory batches are measured against.
 const SUPPLY_PER_CARGO = 50;
 for (const t of AMMO_ORDER) AMMO_DEFS[t].supply = Math.round(AMMO_DEFS[t].weight * SUPPLY_PER_CARGO * 100) / 100;
 AMMO_DEFS.bombs.noSupply = true; AMMO_DEFS.gau8.noSupply = true; AMMO_DEFS.hydra.noSupply = true;
@@ -417,6 +423,19 @@ const HORDE_AI = {
     packRadius: 140,        // px — dormant pack-mates this close to a hit zombie move on the shooter with it (one group decision, not six)
     retargetCooldown: 4,    // s between group objective changes
     alertAmount: 0.35       // alert raised at the attacker's position by every hit zombie (throttled per zombie)
+};
+// Owner request (bigger hordes): surges are larger, grow with the density above 10x, and attack the base from several
+// sides at once — every front marches to a staging point on its own side of the base, waits there until the other
+// fronts are in position (or it comes under fire / maxHold runs out), then they all go in together (waves.js)
+const SURGE = {
+    boost: 1.35,            // every surge x1.35 the old size
+    densRef: 10,            // density above this grows every horde proportionally (15x -> x1.5); below it nothing shrinks
+    cap: 520,               // max budget of one surge at densRef (was 380), x the density factor
+    fronts: (w) => Math.min(6, 2 + Math.floor(w / 3)),   // sides attacked: 2 at wave 1, 3 from 3, 4 from 6, 5 from 9, 6 from 12
+    viaR: [720, 620, 860, 1000, 520],   // px from the base: where a front stages (first distance with open ground wins)
+    minSep: 0.42,           // rad — staging points closer than this (seen from the base) count as the same side
+    bearings: 32,           // bearings sampled around the base
+    maxHold: 45             // s the first front waits at most for the others
 };
 // Owner request (V15 small additions): the infected attack live targets before buildings / walls when they can reach
 // them (zombies.js findZombieTarget)

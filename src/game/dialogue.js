@@ -186,6 +186,7 @@ defineGameMethods({
         const line = lines[conv.i];
         if (!line) { this.nextConversation(); return null; }
         const sp = this.dlgSpeaker(line.who), text = line.text;
+        this.archiveDialogueLine(conv, line, sp);   // owner request (V15): the transcript goes into the Data Logs
         const at = new Array(text.length);
         let t = 0;
         for (let i = 0; i < text.length; i++) {

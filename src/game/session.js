@@ -170,6 +170,14 @@ defineGameMethods({
         for (const e of entities) {
             for (const u of [e, ...(Array.isArray(e.passengers) ? e.passengers : [])]) if (u && u.vet && u.vet.hm) this.vetSyncHp(u, true);
         }
+        // owner request (V15 fixes): a Field Commander from an older save is at least a Veteran (rank 5)
+        for (const e of entities) for (const u of [e, ...(Array.isArray(e.passengers) ? e.passengers : [])]) if (u && u.type === 'commander' && u.category === 'unit' && u.faction === 'player') this.commanderStartRank(u);
+        // howitzers saved with another blast radius get the current one (V15 fixes: back to the original 76 — saves made with the halved 38 are restored)
+        for (const e of entities) if (e.category === 'building' && e.type === 'artillery' && e.faction === 'player') e.splash = BUILDING_DEFS.artillery.splash;
+        for (const e of entities) if (e.category === 'vehicle' && e.type === 'mortar' && e.faction === 'player') e.splash = VEHICLE_DEFS.mortar.splash;   // the towed mortar too (25 -> back to 50)
+        // owner request (V15 supply economy): a Command Center from before it gets its supply store (start stock, once);
+        // Barracks Housing from before resting gets an empty room
+        for (const e of entities) { this.migrateSupplyEconomy(e); if (e.category === 'building' && e.type === 'housing' && !Array.isArray(e.passengers)) e.passengers = []; }
         // V13 (bomber payloads): Bombers (flying or parked on a runway) get their payload fields — an older save gets the
         // Default payload with the bombs it had (never anything else, never an atomic); every Airbase gets its own empty
         // bomb storage

@@ -260,7 +260,7 @@ defineGameMethods({
                     ctx.restore();
                 } else {
                     // V11.7: a specialized turret stands on its own mount art (same 32x32 footprint)
-                    const spr = (ent.type === 'turret' && ent.spec && SpriteBank['bld_turret_' + ent.spec]) || (ent.type === 'storage' && SpriteBank[this.storageSpriteKey(ent)]) || (ent.type === 'collector' && ent.oilRig && SpriteBank.bld_oilrig) || (ent.type === 'stationmgr' && SpriteBank.bld_stationmgr_2x2) || SpriteBank['bld_' + ent.type];   // (a 2x2 manager from an older save)   // V13 (resource storage): depot tier art   // V14 (New Jersey Sector): Oil Rig
+                    const spr = (ent.type === 'turret' && ent.spec && SpriteBank['bld_turret_' + ent.spec]) || (ent.type === 'storage' && SpriteBank[this.storageSpriteKey(ent)]) || (ent.type === 'supplydepot' && SpriteBank[this.supplyDepotSpriteKey(ent)]) || (ent.type === 'collector' && ent.oilRig && SpriteBank.bld_oilrig) || (ent.type === 'stationmgr' && SpriteBank.bld_stationmgr_2x2) || SpriteBank['bld_' + ent.type];   // (a 2x2 manager from an older save)   // V13 (resource storage): depot tier art   // V14 (New Jersey Sector): Oil Rig
                     if (spr) {
                         ctx.save();
                         ctx.translate(mounted ? mp.x : ent.x, (mounted ? mp.y : ent.y) - lift);

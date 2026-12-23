@@ -27,7 +27,7 @@ const GUIDE_ARTICLES = [
     // ---------------------------------------------------------------- GETTING STARTED
     { id: 'start_overview', cat: 'start', title: 'Your First Minutes', summary: 'What you start with and what to do first.',
       body: [
-        'You command the last organised force in a New York overrun by the infected. Your Command Center (HQ) stands at the Battery, the southern tip of Manhattan, inside a landing-zone compound, with an empty Resource Storage Depot and a damaged rail yard with one damaged train.',
+        'You command the last organised force in a New York overrun by the infected. Your Command Center (HQ) stands at the Battery, the southern tip of Manhattan, inside a landing-zone compound, with an empty Resource Storage Depot, a Supply Factory (every start has one) and a damaged rail yard with one damaged train.',
         { h: 'Choosing your start' },
         'Every new game asks which start you want. It only decides what you begin with; wave size, resources, hunger and fuel use are set under SETTINGS → Difficulty.',
         { list: [
@@ -68,7 +68,7 @@ const GUIDE_ARTICLES = [
       body: [
         { list: [
             'Top bar: Scrap and Oil as OWNED / TOTAL STORAGE CAPACITY, Command Population, the clock and the CONTROL PANEL button.',
-            'Control Panel: Tactical Map, Tech Tree, Data Logs, Statistics, Railway Network and this Guidebook.',
+            'Control Panel: Tactical Map, Tech Tree, Data Logs (every message, event report and radio conversation you received is kept there to read again), Statistics, Railway Network and this Guidebook.',
             'Left column: minimap, formations (LINE / WEDGE / BOX + your CUSTOM formations and the EDIT button), the SQUADS ▾ dropdown, intel buttons, OVERLAYS ▾, save / load, and the selection card.',
             'Right: the action panel with every command of the selection in two columns (it scrolls when there are many).'
         ] },
@@ -109,7 +109,11 @@ const GUIDE_ARTICLES = [
     { id: 'res_trucks', cat: 'res', title: 'Supply Trucks & Resource Mode', summary: 'Ammunition, rations, fuel — and hauling Scrap / Oil.',
       body: [
         'Supply vehicles carry UNIVERSAL SUPPLY: one pool of supply points (a standard truck holds 37,500) that pays for any ammunition, rations or fuel at the moment it is handed over. Light items cost little and heavy ones a lot — a rifle round 1, a shotgun shell 2.5, a .50 cal round 6, a fuel unit 10, a ration 25, a 120mm tank shell 100, a mortar bomb 60, a 227mm rocket 125, a Hellfire 175. Bomber bombs and the Strike Aircraft\'s 30mm / Hydra rockets come from Airbases only. The card shows the pool and, under DETAILS, roughly how many of each item it would still buy.',
-        'They resupply nearby troops automatically; RESUPPLY [E] hands out to everyone nearby, DIRECT RESUPPLY [J] drives to one unit, TRANSFER [F] moves supply points to another supply vehicle. The HQ restocks supply vehicles inside its resupply radius automatically, selling supply points at one flat price (a full standard truck ≈ 1,075 Scrap and 487 Oil).',
+        'They resupply nearby troops automatically; RESUPPLY [E] hands out to everyone nearby, DIRECT RESUPPLY [J] drives to one unit, TRANSFER [F] moves supply points to another supply vehicle.',
+        { h: 'Where supply comes from' },
+        'Supply is PRODUCED, not bought on the spot. A SUPPLY FACTORY (engineer menu, key .) turns Scrap & Oil into supply in batches you queue like troops: SMALL 5,000 points (130 Scrap / 55 Oil, 18 s) [F], MEDIUM 15,000 (370 / 160, 45 s) [G], LARGE 40,000 (950 / 420, 100 s) [B]. A batch is NOT paid up front: while it is being made the factory draws its Scrap & Oil from its storage network bit by bit and the supply trickles out at the same pace — by the end of the timer you have paid exactly the batch price and received exactly its supply. Short of Scrap / Oil, production pauses until the network has some again; cancelling a batch keeps what was already made (nothing to refund — the rest was never paid). The output goes into the factory\'s own store (40,000); when that is full it pours into the SUPPLY STORAGE DEPOTS of its network.',
+        'A SUPPLY STORAGE DEPOT (engineer menu, key ,) is the supply variant of the Resource Storage Depot: it holds 75,000 supply points instead of Scrap and Oil (UPGRADE [U]: 150,000, then 300,000) and is a node of the storage network like any depot. The Command Center has a built-in store of 40,000 (a new game starts with 20,000).',
+        'Supply trucks REFILL [M] — and restock by themselves while they stand there — next to ANY supply store: the Command Center (within its resupply radius), a Supply Storage Depot, a Supply Factory or a Station Manager (about 10 tiles). They take that store\'s supply first, then the supply of the other stores in its network. Refilling is free; the Scrap & Oil were spent at the factory. The ration runner also collects rations from any supply store in its zone.',
         'RESOURCE MODE [G] turns a truck into a Scrap / Oil hauler with its own hold: LOAD [L] at one storage node, UNLOAD [Y] at another, MIX [O] chooses the ratio. Supplies stay sealed aboard — nothing is converted. Switching back to SUPPLY MODE with Scrap / Oil still in the hold asks first: confirm and that cargo is destroyed, or cancel and unload it. Only Resource Mode trucks recover salvage (right-click it).'
       ] },
     { id: 'res_tutorial_depot', cat: 'res', title: 'Tutorial: Extend Your Storage Network', summary: 'Reach a distant build site without engineer deliveries.',
@@ -162,7 +166,9 @@ const GUIDE_ARTICLES = [
     { id: 'mil_medical', cat: 'mil', title: 'Medics, Infection & Repairs', summary: 'Keeping troops and machines alive.',
       body: [
         'Infected soldiers turn after a timer unless a Medic or a Medic Tent cures them. The Medic Tent heals several patients at once (beds by tier) and holds 10 cures that recharge.',
-        'Mechanics repair vehicles; SET REPAIR ZONE [Z] keeps a mechanic working inside a zone.'
+        'Mechanics repair vehicles; SET REPAIR ZONE [Z] keeps a mechanic working inside a zone.',
+        { h: 'Resting in Barracks Housing' },
+        'Right-click a finished Barracks Housing block with troops selected and up to 30 of them go inside to REST (HAVOC Marines take two places). Inside they slowly heal (about 3 HP/s), eat when hungry and their morale climbs back. Healing and rations are paid in SUPPLY POINTS from the supply stores of the block\'s storage network (Command Center, Supply Storage Depots, Supply Factories, Station Managers) or from the Supply Car of a train standing nearby. They stay inside — healed, fed and kept steady — until you let them out with RELEASE ALL [Y] (AUTO RELEASE [L], off by default, makes them walk out by themselves once healed, fed and steady). They keep counting for Command Population and stay in their squads.'
       ] },
     { id: 'mil_humvee', cat: 'mil', title: 'Humvee Crew & Combat Mode', summary: 'The roof gunner, window gunners and windows up / down.',
       body: [
@@ -204,6 +210,7 @@ const GUIDE_ARTICLES = [
       body: [
         { h: 'Squads' },
         'Select troops and press Ctrl + 1–9 to save them as a squad; 1–9 selects it again (press twice to look at it). Open SQUADS ▾ in the left column for the full list: + ADD GROUP at the bottom turns the selection into a new squad — there is no limit. Squads 10 and up have no key; click them in the list (it scrolls when it gets long). × deletes a squad (the troops stay).',
+        'Troops stay in their squad while they ride in a vehicle or train, train in the Training Center or rest in Barracks Housing — when they come out, selecting the squad selects them again. Only the fallen leave it.',
         'Every squad remembers the formation it last used. Change the formation while the squad is selected and that squad keeps it: selecting the squad later brings it back on the formation bar and it moves in it.',
         { h: 'Protect Unit' },
         { steps: [
@@ -221,33 +228,34 @@ const GUIDE_ARTICLES = [
         { h: 'Ranks' },
         { list: [
             'Recruit — the soldier\'s normal stats. A plain steel dog tag.',
-            'Private (40 XP) — HP and damage ×1.08. One bronze chevron.',
-            'Corporal (120 XP) — HP ×1.16, damage ×1.17. Two bronze chevrons.',
-            'Sergeant (260 XP) — HP ×1.25, damage ×1.27. Three silver chevrons.',
-            'Veteran (480 XP) — HP ×1.35, damage ×1.38. A silver shield with a star.',
-            'Elite (800 XP) — HP ×1.46, damage ×1.50. A gold star between spread wings.',
-            'Hero (1300 XP) — HP ×1.58, damage ×1.62. A gold star medal on a ribbon with a laurel wreath.'
+            'Private (40 XP) — HP ×1.16, damage ×1.16. One bronze chevron.',
+            'Corporal (120 XP) — HP ×1.32, damage ×1.34. Two bronze chevrons.',
+            'Sergeant (260 XP) — HP ×1.50, damage ×1.54. Three silver chevrons.',
+            'Veteran (480 XP) — HP ×1.70, damage ×1.76. A silver shield with a star.',
+            'Elite (800 XP) — HP ×1.92, damage ×2.00. A gold star between spread wings.',
+            'Hero (1300 XP) — HP ×2.16, damage ×2.24. A gold star medal on a ribbon with a laurel wreath.'
         ] },
-        'Experience comes from damage dealt, kills (a Juggernaut or Abomination is worth far more than a walker), fighting under fire, and support work — healing, building and repairing. Each rank also sharpens aim (+2.5%) and reaction time (−8.5%) and steadies morale. The rank badge is shown above a selected soldier and on the selection card (DETAILS lists marksmanship and reaction time).',
+        'Experience comes from damage dealt, kills (a Juggernaut or Abomination is worth far more than a walker), fighting under fire, and support work — healing, building and repairing. Each rank also sharpens aim (+5%), shortens the reaction time (a Hero reacts in about a third of a Recruit\'s time) and steadies morale (+8 per rank). The rank badge is shown above a selected soldier and on the selection card (DETAILS lists marksmanship and reaction time).',
         { h: 'Morale' },
-        'Morale (0–100) rises with comrades nearby, fortifications (walls, roofs, turrets, the HQ), a Field Commander or HAVOC Commander (their aura) or a medic close by, and rank. It falls when enemies are close (dangerous ones count more), when he is wounded, hungry, infected, out of ammunition or alone — and drops at once when he is hit or a comrade dies next to him (worse when that comrade gets back up as one of the infected).',
+        'Morale (0–100) rises with comrades nearby, fortifications (walls, roofs, turrets, the HQ), a Field Commander or HAVOC Commander (their aura) or a medic close by, and rank. It falls when enemies are close (dangerous ones count more, but a big crowd weighs only about twice as much as a handful), when he is wounded, hungry, infected, out of ammunition or alone — and drops at once when he is hit or a comrade dies next to him (worse when that comrade gets back up as one of the infected).',
+        'What really breaks a soldier is his situation: SURROUNDED (enemies on many sides around him — up to −18), OUTNUMBERED (many enemies for every soldier standing with him — comrades share the pressure), and COMRADES LOST (every death nearby stays with him for about half a minute). Kills lift him: a soldier ON A ROLL fights on with more nerve. The selection card (DETAILS) lists the strongest reasons.',
         { list: [
-            'STEADY (50+) — normal.',
-            'SHAKEN (below 50) — worse aim, slower reactions.',
-            'PANICKING (below 22) — the soldier stops obeying: he falls back (white flag), freezes, fires wildly at whatever is nearest, or — veterans and HAVOC Marines — charges the enemy. A flashing red ! marks him. Orders you give meanwhile are kept and carried out once he recovers (morale back above 45, or after 30 s at most).'
+            'STEADY (45+) — normal.',
+            'SHAKEN (below 45) — worse aim, slower reactions.',
+            'PANICKING (below 15) — the soldier stops obeying: he falls back (white flag), freezes, fires wildly at whatever is nearest, or — veterans and HAVOC Marines — charges the enemy. A flashing red ! marks him. Orders you give meanwhile are kept and carried out once he recovers (morale back above 40, or after 20 s at most).'
         ] },
         { tip: 'Keep soldiers together, behind walls and away from the crowd\'s front, and pull wounded men back before they break. Settings → TROOP MORALE switches the morale system off.' }
       ] },
     // owner request (V15 small additions): the Field Commander
     { id: 'mil_commander', cat: 'mil', title: 'Field Commander', summary: 'An officer who makes the soldiers around him fight better and hold together.',
       body: [
-        'The Barracks trains a FIELD COMMANDER [C] (280 Scrap / 60 Oil / 1 Pop). He carries only a pistol: his value is the soldiers around him. Select him to see his aura (a dashed gold ring, reaching about 9 tiles in every direction).',
+        'The Barracks trains a FIELD COMMANDER [C] (280 Scrap / 60 Oil / 1 Pop). He arrives as a VETERAN (rank 5 of 7: more HP and damage, a steadier nerve). He carries only a pistol: his value is the soldiers around him. Select him to see his aura (a dashed gold ring, reaching about 9 tiles in every direction).',
         { list: [
             'Every infantry soldier inside the aura deals 10% more damage, aims 5% better and reacts 15% faster. Several commanders do not add up.',
             'Morale inside the aura is higher and keeps climbing at a steady rate, so soldiers there rarely break.',
             'RALLY [G]: every soldier in the aura (the commander too) jumps to at least 90 morale; a soldier in a panic pulls himself together at once and carries out his orders again. Cooldown 3 minutes.'
         ] },
-        'COMMAND RESOLVE: a commander himself rarely breaks. His morale stays much higher, hits and fallen comrades shake him far less, and he only panics when his morale is almost gone (below 8 instead of 22).',
+        'COMMAND RESOLVE: a commander himself rarely breaks. His morale stays much higher, hits and fallen comrades shake him far less, and he only panics when his morale is almost gone (below 6 instead of 15).',
         'The HAVOC Commander (the leader of a HAVOC Marine Battalion) has the same aura and the same resolve — everything above except RALLY ([G] is his stimulant). A Field Commander and a HAVOC Commander together still do not add up.',
         { tip: 'A panicking commander inspires nobody, and RALLY needs Settings → TROOP MORALE on. Keep him behind the front line, inside the walls or next to a medic.' }
       ] },
@@ -257,7 +265,8 @@ const GUIDE_ARTICLES = [
         'The TRAINING CENTER (engineer menu, key ; — 3x3 tiles, 650 Scrap / 180 Oil) raises the veterancy rank of whatever you send in. It holds 50 troops, 3 vehicles and 3 aircraft at a time.',
         { steps: [
             'Select soldiers, armed armoured vehicles or armed aircraft and right-click the finished Training Center. They walk (or fly) in and wait inside.',
-            'Each rank costs a little Scrap / Oil from the building\'s storage network and some time; higher ranks cost more and take longer (a soldier: 40 Scrap and 20 s for the first rank, up to about 100 Scrap / 25 Oil and 52 s for Elite).',
+            'Each rank is paid from the building\'s storage network when it starts, and every rank costs and takes more than the one before — ranks are worth much more now. A soldier on the STANDARD program: 60 Scrap / 15 Oil and 35 s for Private, rising to about 445 Scrap / 110 Oil and 2m14s for Elite (vehicles and aircraft cost more).',
+            'PROGRAM [K] sets the pace for the whole building: FIELD DRILL (60% of the price, twice the time), STANDARD, or INTENSIVE (220% of the price, 45% of the time). A rank already in progress keeps the price and time it started with; the card shows what a whole course costs.',
             'When a trainee reaches the TARGET RANK [G] he reports back for duty by himself (AUTO RELEASE [L] off keeps him inside). RELEASE ALL [U] lets everybody out at once (a rank in progress is refunded), PAUSE [P] stops the drill.'
         ] },
         'Training stops at ELITE. HERO, the last rank, can only be earned in battle.',
@@ -294,6 +303,14 @@ const GUIDE_ARTICLES = [
       ] },
 
     // ---------------------------------------------------------------- DEFENCE
+    // Owner request (bigger hordes)
+    { id: 'def_surges', cat: 'def', title: 'Surges', summary: 'The regular hordes and why they come from several sides.',
+      body: [
+        'When the SURGE clock at the top runs out, the hives send a surge at your base. Every surge is bigger than the one before it.',
+        'A surge splits into several hordes: two at the start, up to six later on. Each one marches to its own side of your base and waits there until the others are in place, then they all attack at the same time. The radio tells you how many sides they are coming from.',
+        'The ZOMBIE DENSITY setting (15x by default) sets how many infected live in the city, and above 10x it also makes every surge bigger.',
+        { tip: 'Defend every side of your base, not just the one facing the nearest hive. A wall ring with a turret on each side holds much better than a single strong front.' }
+      ] },
     { id: 'def_turrets', cat: 'def', title: 'Turrets & Specializations', summary: 'Normal, Minigun, Sniper, Laser.',
       body: [
         'A finished defence turret can be specialized once: NORMAL [N] (tougher, longer belt), MINIGUN [M] (bursts, weaker against heavy targets), SNIPER [K] (long range, pierces several enemies) or LASER [L] (instant beam that sets targets on fire).',
@@ -327,7 +344,8 @@ const GUIDE_ARTICLES = [
             'HOLD FIRE [H]: ON = no automatic shots at all (Tactical-Map fire missions still fire).',
             'FRIENDLY FIRE [Y]: OFF (default) = the battery skips any automatic shot whose expected blast area (splash + dispersion) would reach your troops, vehicles, train cars, allied survivors or structures. ON = it fires on any valid target even when friendlies are in the blast — faster, but risky.'
         ] },
-        'Manual salvos [F] / barrages [G] and radio-directed fire missions are not affected by either switch. UPGRADE [U] improves shells, reload and accuracy; tier 2 adds a second barrel firing alternately.'
+        'Manual salvos [F] / barrages [G] and radio-directed fire missions are not affected by either switch. UPGRADE [U] improves shells, reload and accuracy; tier 2 adds a second barrel firing alternately.',
+        'A shell\'s blast reaches 76 px (about 2.4 tiles) around the impact — the targeting circle shows it. The towed mortar\'s blast is smaller (50 px) and its bombs spread wider.'
       ] },
 
     { id: 'def_mortar', cat: 'def', title: 'Towed Mortar', summary: 'A light field gun that has to be towed.',
@@ -389,6 +407,7 @@ const GUIDE_ARTICLES = [
         'Helicopters take off by themselves when given a move order, hover, land [O], rappel troops and pick soldiers up by rope. Planes never hover — they orbit and make passes.',
         'Aircraft burn fuel; an empty helicopter cannot take off. The Airbase stores 3 helicopters and 3 planes and services stored and landed aircraft (fuel, ammunition, repairs) — paid from its storage network.',
         'Bombers carry a payload chosen at the Airbase (PAYLOAD [M]): Default, Napalm, Carpet (only at 16,000 m), Mine Layer or Atomic (confirmation every time). Altitude (RAISE [E] / LOWER [C]) trades vision for safety.',
+        'An ATOMIC bomb costs 6,000 Scrap and 3,000 Oil PLUS one URANIUM CORE. Only two exist: one lies somewhere in the north of the city, the other near the laboratory in the New Jersey Sector. A soldier picks it up, carries it home and STORES it at the Command Center; loading an atomic bomb at the Airbase takes the core from HQ storage.',
         'Every aircraft has a radio built in: it can observe targets for fire missions on the Tactical Map without carrying a Radio.',
         'Ground troops and vehicles without anti-air weapons are poor at hitting aircraft in flight — most of their rounds miss — and they shoot at ground targets first. Landed aircraft are hit normally.',
         { h: 'Radiation' },
@@ -497,18 +516,18 @@ const GUIDE_ARTICLES = [
         'A train is LOCOMOTIVE + at least one MODULE + LOCOMOTIVE. Place the pieces next to each other on finished straight track: each becomes a car when it is built and couples with the cars it touches. Two locomotives alone are incomplete.',
         { list: [
             'Resource car: 1,500 Scrap / 500 Oil (UPGRADE CARS [I] up to 4,500 / 1,500).',
-            'Ammunition car: 900 (up to 2,700) — supplies Station Managers and troops.',
+            'Supply car (the former ammunition car): 45,000 supply points (UPGRADE CARS up to 135,000) — loads from the Station Manager, then from the supply stored in its network (it never buys supply), and feeds Station Managers, troops and resting soldiers in Barracks Housing nearby.',
             'Troop car: 12 seats (HAVOC Marines take 2, vehicles take their transport size). Units board at a station by right-clicking the train while it waits there.'
         ] },
         { tip: 'Adding cars to a finished train: stop it (or let it stand), then build new modules on the track right behind either end locomotive. When they are finished the locomotive moves out to the new end and the modules slot in — no need to dismantle. A train that was running its schedule carries on. A finished train never couples with a locomotive or another train.' },
-        'Inserting a car ANYWHERE: with a Resource, Troop or Ammunition car selected for building, hover over a standing complete train. The cars on one side slide a tile apart to show where the new car will go — the front half of a car puts it in front of that car, the back half behind it (never outside the end locomotives). Click and the train really makes room: the shorter part rolls one tile on (the track beyond that end must be free and the gap must be straight). It waits split until the engineers have built the car, then couples into ONE train again with the same name and schedule. Cancel the blueprint and the train closes the gap.',
+        'Inserting a car ANYWHERE: with a Resource, Troop or Supply car selected for building, hover over a standing complete train. The cars on one side slide a tile apart to show where the new car will go — the front half of a car puts it in front of that car, the back half behind it (never outside the end locomotives). Click and the train really makes room: the shorter part rolls one tile on (the track beyond that end must be free and the gap must be straight). It waits split until the engineers have built the car, then couples into ONE train again with the same name and schedule. Cancel the blueprint and the train closes the gap.',
         'With Locomotive Fuel on (Settings), locomotives burn Oil and refuel at stations from network Oil; an empty train crawls at 30% power.'
       ] },
     { id: 'rail_schedule', cat: 'rail', title: 'Schedules & Station Rules', summary: 'Automatic operation.',
       body: [
         'Select a train → SCHEDULE [M]. Add stops, then for each stop choose LOAD / UNLOAD / NONE, a resource filter, unit unloading and a departure condition: FULL, EMPTY, TRANSFER DONE, TIME, AMOUNT or NOW, plus a maximum wait. Keep REPEAT on for a loop, then START [G].',
         'Manual control: PAUSE / RESUME [G], STOP [X], SEND TO [T] (click a station), DEPART NOW [N], UNLOAD [U] (troops), RENAME [E], NETWORK [K].',
-        'A station\'s CONFIGURE [M] decides what that station may load or unload (resources, ammunition, units, refuelling). Loading takes only what is really in the manager\'s network — trains never create resources and never connect two networks.',
+        'A station\'s CONFIGURE [M] decides what that station may load or unload (resources, supply, units, refuelling). Loading takes only what is really in the manager\'s network — trains never create resources and never connect two networks.',
         { tip: 'A train that cannot continue says why on its card: NO ROUTE, PLATFORM TOO SHORT, STORAGE EMPTY / FULL, NO STATION MANAGER, WAITING FOR another train…' }
       ] },
     { id: 'rail_tutorial_scrap', cat: 'rail', title: 'Tutorial: Automatic Scrap Delivery', summary: 'Nine steps from a remote depot to your base.',
@@ -549,7 +568,7 @@ const GUIDE_ARTICLES = [
       ] },
     { id: 'rail_damage', cat: 'rail', title: 'Train Damage, Wrecks & Repairs', summary: 'Trains can be attacked and destroyed.',
       body: [
-        'Every car has its own HP and armour: locomotives are the most durable, troop cars armoured, resource and ammunition cars the most vulnerable. The infected (claws and acid), mercenaries and explosions damage trains. Damaged cars smoke, burn and show hits.',
+        'Every car has its own HP and armour: locomotives are the most durable, troop cars armoured, resource and supply cars the most vulnerable. The infected (claws and acid), mercenaries and explosions damage trains. Damaged cars smoke, burn and show hits.',
         'A car at 0 HP becomes a WRECK that stays on the track: the train is NOT split, it stops, and it blocks the line for other trains. Its cargo spills as salvage (nothing is duplicated) and passengers bail out. A wrecked locomotive makes the train inoperable.',
         { h: 'Repairing' },
         { steps: [

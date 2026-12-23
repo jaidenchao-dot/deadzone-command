@@ -51,6 +51,7 @@ defineGameMethods({
         }
         this.initLogistics(u);
         this.initMagazine(u);
+        if (type === 'commander') this.commanderStartRank(u);   // owner request (V15 fixes): a Field Commander starts as a Veteran
         this.entities.push(u);
         return u;
     },
@@ -163,12 +164,15 @@ defineGameMethods({
         if (type === 'housing') bld.tier = 0;              // V11.3: Barracks Housing capacity upgrades
         if (type === 'storage') { bld.tier = 0; bld.res = { scrap: 0, fuel: 0 }; }   // V13 (resource storage): depot inventory & capacity tier
         if (type === 'hq') bld.res = { scrap: 0, fuel: 0 };                          // V13 (resource storage): the Command Center's built-in store
+        if (type === 'supplydepot') { bld.tier = 0; bld.sup = 0; }                    // owner request (V15 supply economy): supply store & capacity tier
+        if (type === 'supplyfactory') bld.sup = 0;
+        if (type === 'housing') bld.passengers = [];                                  // owner request (V15): troops resting inside
         if (type === 'turret') { bld.mountedOn = null; this.initMagazine(bld); }
         if (type === 'artillery') { bld.holdFire = false; bld.tier = 0; bld.barrel = 0; }   // V11: Hold Fire toggle; V11.3: upgrade tier & next barrel of the twin mount
         if (def.elevated) bld.elevated = true;
         this.entities.push(bld);
         if (type === 'hq') this.initHqStorage(bld);   // takes the starting stock assigned before the HQ existed
-        if (type === 'storage' || type === 'hq') this.resMarkDirty();
+        if (type === 'storage' || type === 'hq' || type === 'supplydepot') this.resMarkDirty();
         return bld;
     },
 

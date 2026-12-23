@@ -68,10 +68,12 @@ const BOMB_PAYLOADS = {
         limits: 'Triggered only by the infected; the blast never hurts your own units. Auto Drop OFF by default. No mines on water.' },
     atomic: { key: 'atomic', name: 'Atomic Bomb', short: 'ATOMIC', icon: 'pl_atomic', sprite: 'bomb_atomic',
         cap: 1, perAttack: 1, spacing: 0, interval: 5, dmgMult: 1, splash: 5 * CITY_BLOCK_PX, speed: 150, fx: 'atomic', ff: 'atomic',
-        autoDefault: false, confirm: true, scrap: 6000, fuel: 3000, loadPer: 90, unloadPer: 45,
+        // owner request (V15): an atomic bomb also needs ONE URANIUM CORE from HQ storage, on top of its 6,000 Scrap /
+        // 3,000 Oil (owner follow-up: "keep its old price in addition to the required uranium core")
+        autoDefault: false, confirm: true, scrap: 6000, fuel: 3000, core: 'uranium_core', loadPer: 90, unloadPer: 45,
         pattern: 'Single bomb — every release needs a confirmation',
         effect: 'Destroys everything within 5 city blocks (1,600 px): units, vehicles, structures — yours too. Leaves a 5-minute radiation zone that enhances the infected.',
-        limits: 'The Bomber must be at 10,000 m or higher to survive its own blast. 1 per Bomber, 90 s to load.' }
+        limits: 'Costs 6,000 Scrap / 3,000 Oil AND one URANIUM CORE from HQ storage per bomb (only two exist). The Bomber must be at 10,000 m or higher to survive its own blast. 1 per Bomber, 90 s to load.' }
 };
 const BOMBER_CMD = { up: 'E', down: 'C', auto: 'N', drop: 'B', target: 'T', payload: 'M' };
 
@@ -329,7 +331,7 @@ defineGameMethods({
 
     // ------------------------------------------------------------------ manual commands ------------------------
     selectedBombers() {
-        return this.entities.filter(e => this.selectedIds.has(e.id) && e.faction === 'player' && this.isBomber(e) && this.bomberAirborne(e));
+        return (this.selectedIds.size ? this.nonZombieEntities() : []).filter(e => this.selectedIds.has(e.id) && e.faction === 'player' && this.isBomber(e) && this.bomberAirborne(e));
     },
 
     toggleBomberAutoDrop(bombers, confirmed = false) {
@@ -604,7 +606,17 @@ defineGameMethods({
         const room = Math.max(0, P.cap - Math.floor(b.ammo.bombs || 0));
         const fromStore = Math.min(room, store[P.key] || 0);
         const buy = storedOnly ? 0 : room - fromStore;
-        return { P, room, fromStore, buy, scrap: buy * P.scrap, fuel: buy * P.fuel, afford: this.canAffordAt(ab, buy * P.scrap, buy * P.fuel) };   // V13: the Airbase's storage network
+        return this.payloadPlanPrice({ P, room, fromStore, buy }, ab);
+    },
+    // the price of `plan.buy` bombs: Scrap / Oil from the Airbase's storage network (V13); an atomic bomb also takes
+    // one Uranium Core from HQ storage (owner request, V15)
+    payloadPlanPrice(plan, ab) {
+        const P = plan.P, buy = plan.buy;
+        plan.scrap = buy * P.scrap; plan.fuel = buy * P.fuel;
+        plan.cores = P.core ? buy : 0;
+        plan.coresHave = P.core ? this.uraniumCoresInHq().length : 0;
+        plan.afford = this.canAffordAt(ab, plan.scrap, plan.fuel) && plan.coresHave >= plan.cores;
+        return plan;
     },
 
     bomberStartLoad(ab, b, storedOnly = false) {
@@ -615,17 +627,19 @@ defineGameMethods({
         if (plan.P.rect) {
             const want = Math.floor(plan.room / plan.P.perAttack) * plan.P.perAttack || plan.room;
             const fromStore = Math.min(want, plan.fromStore), buy = storedOnly ? 0 : want - fromStore;
-            plan = Object.assign(plan, { fromStore, buy, scrap: buy * plan.P.scrap, fuel: buy * plan.P.fuel, afford: this.canAffordAt(ab, buy * plan.P.scrap, buy * plan.P.fuel) });
+            plan = this.payloadPlanPrice(Object.assign(plan, { fromStore, buy }), ab);
         }
         if (plan.fromStore + plan.buy <= 0) { sfx.playRadioAck('alert'); this.showRadio(`🛠 NO ${plan.P.short} IN THIS AIRBASE'S STORAGE.`); return false; }
+        if (plan.coresHave < plan.cores) { sfx.playRadioAck('alert'); this.showRadio(`☢ AN ATOMIC BOMB NEEDS A URANIUM CORE IN HQ STORAGE — ${plan.coresHave} STORED. FIND ONE (NORTH OF THE CITY / NEAR THE NEW JERSEY LABORATORY) AND STORE IT AT THE COMMAND CENTER.`); return false; }
         if (!plan.afford) { sfx.playRadioAck('alert'); this.showRadio(this.payBlockAt(ab, plan.scrap, plan.fuel) === 'nostorage' ? this.payBlockText('nostorage', 'THE AIRBASE') : `🛠 NOT ENOUGH RESOURCES IN THE AIRBASE'S STORAGE NETWORK — ${plan.buy} ${plan.P.short} COST ${plan.scrap} SCRAP & ${plan.fuel} FUEL.`); return false; }
         // pay for the purchased bombs and take the stored ones out of storage NOW: from here on they are in the job
         if (!this.spendAt(ab, plan.scrap, plan.fuel)) return false;
+        for (let i = 0; i < plan.cores; i++) this.takeUraniumCore();   // owner request (V15): one Uranium Core per atomic bomb bought
         this.airbaseBombStore(ab)[plan.P.key] -= plan.fromStore;
         const n = plan.fromStore + plan.buy;
         b.plJob = { kind: 'load', type: plan.P.key, left: n, per: plan.P.loadPer, t: 0, total: n, bought: plan.buy, stored: plan.fromStore };
         sfx.playRadioAck('build');
-        this.showRadio(`🛠 ${b.name.toUpperCase()}: LOADING ${n} ${plan.P.short} (${plan.fromStore} FROM STORAGE${plan.buy ? `, ${plan.buy} PURCHASED FOR ${plan.scrap} SCRAP / ${plan.fuel} FUEL` : ''}) — ~${Math.ceil(n * plan.P.loadPer)}s.`);
+        this.showRadio(`🛠 ${b.name.toUpperCase()}: LOADING ${n} ${plan.P.short} (${plan.fromStore} FROM STORAGE${plan.buy ? `, ${plan.buy} ${plan.cores ? `PURCHASED FOR ${plan.scrap} SCRAP / ${plan.fuel} FUEL + ${plan.cores} URANIUM CORE${plan.cores > 1 ? 'S' : ''} FROM HQ STORAGE` : `PURCHASED FOR ${plan.scrap} SCRAP / ${plan.fuel} FUEL`}` : ''}) — ~${Math.ceil(n * plan.P.loadPer)}s.`);
         if (this.cheatOn('instantProduction')) this.updateBomberPayloadJobs(ab, 0);   // cheat: done on the click
         this.refreshPayloadModal(true);
         this.updateCommandGrid();
@@ -770,15 +784,15 @@ defineGameMethods({
             row.appendChild(info);
             const st = el('div', 'pl-stock');
             st.appendChild(el('div', 'pl-stored', `STORED HERE: ${store[k]}`));
-            st.appendChild(el('div', 'pl-price', `BUY: ${Q.scrap} SCRAP + ${Q.fuel} FUEL / BOMB`));
+            st.appendChild(el('div', 'pl-price', Q.core ? `BUY: ${Q.scrap} SCRAP + ${Q.fuel} FUEL + 1 URANIUM CORE / BOMB (${this.uraniumCoresInHq().length} IN HQ)` : `BUY: ${Q.scrap} SCRAP + ${Q.fuel} FUEL / BOMB`));
             st.appendChild(el('div', 'pl-price', `LOAD TIME ${Q.loadPer}s / BOMB`));
             row.appendChild(st);
             const acts = el('div', 'pl-acts');
             if (isCur) {
                 const plan = this.payloadLoadPlan(ab, b, false);
-                const lb = el('button', 'deploy-btn', plan.room <= 0 ? 'FULL' : `LOAD TO ${Q.cap}: ${plan.fromStore} STORED + ${plan.buy} BOUGHT (${plan.scrap} S / ${plan.fuel} F)`);
+                const lb = el('button', 'deploy-btn', plan.room <= 0 ? 'FULL' : `LOAD TO ${Q.cap}: ${plan.fromStore} STORED + ${plan.buy} BOUGHT (${plan.scrap} S / ${plan.fuel} F${plan.cores ? ` + ${plan.cores} URANIUM CORE${plan.cores > 1 ? 'S' : ''}` : ''})`);
                 lb.dataset.plAct = 'load'; lb.disabled = !!j || plan.room <= 0 || !plan.afford || ab.underConstruction;
-                if (!plan.afford && plan.room > 0) lb.title = 'Not enough Scrap / Fuel for the bombs that must be purchased';
+                if (!plan.afford && plan.room > 0) lb.title = plan.coresHave < plan.cores ? 'An atomic bomb needs a Uranium Core in HQ storage' : 'Not enough Scrap / Fuel for the bombs that must be purchased';
                 acts.appendChild(lb);
                 const sb = el('button', 'tactical-btn', `LOAD STORED ONLY (${plan.fromStore}, FREE)`);
                 sb.dataset.plAct = 'loadstored'; sb.disabled = !!j || plan.fromStore <= 0;

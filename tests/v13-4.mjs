@@ -84,7 +84,7 @@ await run('Section 1: version, payload table & a new Bomber', {}, `
     o['Default: 45 bombs, 3 per volley, 2 s between volleys, damage unchanged'] = S.cap === 45 && S.perAttack === 3 && S.interval === 2 && S.dmgMult === 1 && S.splash === null;
     o['Napalm: 12 bombs, 1 per 2 s, friendly fire, more expensive than Default'] = N.cap === 12 && N.perAttack === 1 && N.interval === 2 && N.ff === 'napalm' && N.scrap > S.scrap && N.fuel > S.fuel;
     o['Carpet: 7 attacks x 20 = 140 bombs at 50% damage, only at 16,000 m, Auto Drop OFF'] = C.cap === 140 && C.perAttack === 20 && C.cap / C.perAttack === 7 && C.dmgMult === 0.5 && C.altReq === 16000 && C.autoDefault === false;
-    o['Atomic: 1 bomb, 5 city blocks radius, confirmation, Auto Drop OFF, extremely expensive'] = A.cap === 1 && A.splash === 5 * CITY_BLOCK_PX && CITY_BLOCK_PX === 10 * TILE_SIZE && A.confirm === true && A.autoDefault === false && A.scrap >= 5000 && A.fuel >= 2500;
+    o['Atomic: 1 bomb, 5 city blocks radius, confirmation, Auto Drop OFF, extremely expensive + a Uranium Core'] = A.cap === 1 && A.splash === 5 * CITY_BLOCK_PX && CITY_BLOCK_PX === 10 * TILE_SIZE && A.confirm === true && A.autoDefault === false && A.core === 'uranium_core' && A.scrap >= 5000 && A.fuel >= 2500;   // V15: 6000 / 3000 AND a Uranium Core
     o['Auto Drop defaults: ON for Default / Napalm, OFF for Atomic / Carpet'] = S.autoDefault && N.autoDefault && !A.autoDefault && !C.autoDefault;
     o['no new resource types (prices in Scrap & Fuel only)'] = BOMB_PAYLOAD_ORDER.every(k => Object.keys(BOMB_PAYLOADS[k]).filter(f => /cost|price|ammoRes/.test(f)).length === 0 && typeof BOMB_PAYLOADS[k].scrap === 'number' && typeof BOMB_PAYLOADS[k].fuel === 'number');
     o['Bomber stats & factory loadout unchanged'] = VEHICLE_DEFS.bomber.damage === 170 && VEHICLE_DEFS.bomber.splash === 80 && LOADOUTS.bomber.ammo.bombs === 12;
@@ -146,11 +146,15 @@ await run('Section 2: Airbase payload manager — switching, storage, loading ti
     // atomic: extremely expensive, very slow, refused without the money
     g.bomberEquipPayload(ab, b, 'atomic'); runJobs(ab, 30);
     o['Atomic: racks for one bomb'] = b.payload === 'atomic' && b.ammoMax.bombs === 1 && b.autoDrop === false;
+    // V15: an atomic bomb takes one Uranium Core from HQ storage on top of its Scrap / Oil price
+    for (const r of g.uraniumCoresInHq()) g.consumeItem(r);
+    o['an atomic bomb cannot be loaded without a Uranium Core in HQ storage'] = g.bomberStartLoad(ab, b, false) === false && b.ammo.bombs === 0 && !b.plJob;
+    { const rec = g.createSpecialItem('uranium_core'); rec.state = 'hq'; g.hqItems.push(rec.id); }
     g.scrap = 100; g.fuel = 100;
-    o['an atomic bomb cannot be loaded without the resources'] = g.bomberStartLoad(ab, b, false) === false && b.ammo.bombs === 0 && !b.plJob;
+    o['…nor with a core but without the resources'] = g.bomberStartLoad(ab, b, false) === false && g.uraniumCoresInHq().length === 1 && !b.plJob;
     g.scrap = 100000; g.fuel = 100000;
     const s3 = g.scrap; g.bomberStartLoad(ab, b, false);
-    o['an atomic bomb costs ' + BOMB_PAYLOADS.atomic.scrap + ' Scrap'] = s3 - g.scrap === BOMB_PAYLOADS.atomic.scrap;
+    o['an atomic bomb costs ' + BOMB_PAYLOADS.atomic.scrap + ' Scrap and the core'] = s3 - g.scrap === BOMB_PAYLOADS.atomic.scrap && g.uraniumCoresInHq().length === 0 && !!b.plJob;
     runJobs(ab, 45);
     o['…and is still being loaded after 45 s'] = b.ammo.bombs === 0 && !!b.plJob;
     runJobs(ab, 50);

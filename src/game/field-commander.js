@@ -23,13 +23,23 @@ const COMMANDER = {
     stay: 0.8,          // s the aura lasts after the last scan that saw the commander (scans every 0.5 s)
     rallyCd: 180,       // s
     rallyMorale: 90,
+    startRank: 5,       // owner request (V15 fixes): a new Field Commander is a Veteran (rank 5 of 7)
     fx: 1.4,            // s of the RALLY shock-ring
     // owner request (V15 additions — "the commander themselves should rarely desert"): a commander (Field Commander or
     // HAVOC Commander) keeps his nerve: higher morale level, a third of the shocks, slower fall, panics only below 8
-    resolve: { eq: 22, shock: 0.35, fall: 0.5, panicAt: 8 }
+    resolve: { eq: 22, shock: 0.35, fall: 0.5, panicAt: 6 }   // V15 balance: 8 -> 6 (ordinary soldiers now panic below 15, was 22)
 };
 
 defineGameMethods({
+    // owner request (V15 fixes — "Make the commander start off with veterancy at stage 5"): a new Field Commander is
+    // a Veteran (rank 5 of 7: its XP, HP and damage multipliers); one from an older save below that is raised on load
+    commanderStartRank(u) {
+        if (!u || u.type !== 'commander' || u.category !== 'unit') return;
+        const v = this.vetOf(u), L = VET_LEVELS[COMMANDER.startRank - 1];
+        if (v.lv >= L.lv) return;
+        v.lv = L.lv; v.xp = Math.max(v.xp || 0, L.xp);
+        this.vetSyncHp(u, false);   // the extra max HP comes as health (a new commander stays at full health)
+    },
     isFieldCommander(e) { return !!e && e.type === 'commander' && e.faction === 'player' && e.category === 'unit' && !e._removed && e.hp > 0; },
 
     // the aura on a soldier right now (null = none). Refreshed by the soldier's morale scan.

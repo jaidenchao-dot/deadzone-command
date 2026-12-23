@@ -70,11 +70,22 @@ defineGameMethods({
     railDrawTrackTile(ctx, t, ghost) {
         const e = t.rail;
         if (e.ruined) {   // V14 (world update): broken track of the old base — its own bits, rusted, sleepers missing
-            ctx.drawImage(railTrackSprite(e.conn || 0, e.axis0 || 'h'), t.c * TILE_SIZE, t.r * TILE_SIZE);
-            ctx.drawImage(ruinOverlay(32, 32, t.c * 13 + t.r * 7), t.c * TILE_SIZE, t.r * TILE_SIZE);
-            ctx.fillStyle = 'rgba(58,55,51,0.85)';
-            const k = (t.c * 5 + t.r * 3) % 4;
-            ctx.fillRect(t.c * TILE_SIZE + 6 + k * 4, t.r * TILE_SIZE + 8, 6, 16);   // a missing stretch of rail
+            // Optimization pass: the three layers are composited once per tile look (same pixels, one draw per frame)
+            const conn = e.conn || 0, ax = e.axis0 || 'h', seed = t.c * 13 + t.r * 7, k = (t.c * 5 + t.r * 3) % 4;
+            const cache = this._railRuinCv || (this._railRuinCv = new Map());
+            const key = conn + ax + ':' + seed + ':' + k;
+            let cv = cache.get(key);
+            if (!cv) {
+                cv = document.createElement('canvas'); cv.width = TILE_SIZE; cv.height = TILE_SIZE;
+                const c2 = cv.getContext('2d');
+                c2.drawImage(railTrackSprite(conn, ax), 0, 0);
+                c2.drawImage(ruinOverlay(32, 32, seed), 0, 0);
+                c2.fillStyle = 'rgba(58,55,51,0.85)';
+                c2.fillRect(6 + k * 4, 8, 6, 16);   // a missing stretch of rail
+                if (cache.size > 400) cache.clear();
+                cache.set(key, cv);
+            }
+            ctx.drawImage(cv, t.c * TILE_SIZE, t.r * TILE_SIZE);
             return;
         }
         const mask = ghost ? (e.conn || 0) : t.m;

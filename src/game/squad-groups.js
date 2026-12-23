@@ -14,20 +14,36 @@ const SQUAD_GROUPS = { keyed: 9 };
 
 defineGameMethods({
     // ------------------------------------------------------------------ data -------------------------------------
-    // the squad's members that are still in the world (same rule as before: dead or embarked members drop out)
+    // the squad's members that are in the world right now (what selecting the squad selects)
     groupLiveIds(slot) {
         const ids = this.controlGroups && this.controlGroups[slot];
         if (!Array.isArray(ids) || !ids.length) return [];
         return ids.filter(id => !!this.getEntityById(id));
     },
-    // every squad with live members, ascending (prunes dead members and empty squads above the keyed slots)
+    // owner request (V15 — "when troops that are in a group get in a building or vehicle, they become ungrouped after
+    // exiting"): a member riding in a vehicle / train, parked at an Airbase, training or resting inside a building is
+    // NOT dropped from his squad any more — only members that no longer exist are. (armyLive = every player unit /
+    // vehicle anywhere, cached for the frame.)
+    groupMemberMap() {
+        const key = (this.frameStamp || 0) + ':' + this.entities.length;
+        if (!this._grpLive || this._grpLive.key !== key) this._grpLive = { key, m: this.armyLive() };
+        return this._grpLive.m;
+    },
+    groupKeepIds(slot) {
+        const ids = this.controlGroups && this.controlGroups[slot];
+        if (!Array.isArray(ids) || !ids.length) return [];
+        const L = this.groupMemberMap();
+        return ids.filter(id => L.has(id) || !!this.getEntityById(id));
+    },
+    // every squad with members, ascending (prunes dead members and empty squads above the keyed slots; members aboard a
+    // vehicle / inside a building stay in the squad — V15 fix)
     groupSlots() {
         if (!this.controlGroups || typeof this.controlGroups !== 'object') this.controlGroups = {};
         const out = [];
         for (const k of Object.keys(this.controlGroups)) {
             const n = Math.floor(+k);
             if (!(n >= 1)) { delete this.controlGroups[k]; continue; }
-            const live = this.groupLiveIds(n);
+            const live = this.groupKeepIds(n);
             this.controlGroups[n] = live;
             if (live.length) out.push(n);
             else if (n > SQUAD_GROUPS.keyed && !this.armyOfGroup(n)) { delete this.controlGroups[n]; if (this.groupForms) delete this.groupForms[n]; }

@@ -45,7 +45,7 @@ const r = await page.evaluate(`(() => { localStorage.clear(); const g = window.g
     g.cheats.noFog = false; g.setZoom(0.5); g.panCameraToWorld(hq.x - 1100, hq.y - 500); g._terrainChunks = null;
     for (let i = 0; i < 30; i++) frame();
     let badCache = 0, partial = 0;
-    for (const ch of g._terrainChunks.map.values()) { const ex = g.terrainChunkExplored(ch.k, ch.q); if (!ex) partial++; if (ch.cv && !ex) badCache++; }
+    for (const ch of g._terrainChunks.map.values()) { const ex = g.terrainChunkExplored(ch.k, ch.q); if (!ex) partial++; if (ch.cv && !ex && ch.part !== g.terrainChunkExploredCount(ch.k, ch.q)) badCache++; }   // optimization pass: frontier chunks may be cached, holding exactly their explored tiles
     out.partial = partial; out.badCache = badCache;
     // zoomed out with the Fog of War cheat: every chunk cached, no per-tile draws, cache bounded
     g.cheats.noFog = true; g.setZoom(0.5); g.panCameraToWorld(hq.x - 600, hq.y - 6000);
@@ -72,7 +72,7 @@ const r = await page.evaluate(`(() => { localStorage.clear(); const g = window.g
 })()`);
 console.log('\nTerrain chunk cache');
 for (const [k, v] of Object.entries(r.same)) check(v, `chunk cache paints exactly what the per-tile path painted (${k}, zoom 1)`);
-check(r.partial > 0 && r.badCache === 0, `chunks touching unexplored ground stay on the per-tile path (${r.partial} partial, ${r.badCache} cached)`);
+check(r.partial > 0 && r.badCache === 0, `chunks touching unexplored ground are cached only with exactly their explored tiles (${r.partial} partial, ${r.badCache} stale)`);
 check(r.tilesAfterWarm === 0 && r.built > 0, `zoomed out with the Fog of War cheat: no per-tile terrain draws once warm (${r.tilesAfterWarm} tiles, ${r.built} chunks)`);
 check(r.builtAfterPan < r.chunksTotal && r.builtAfterPan <= 120, `cached chunk canvases stay bounded after panning the whole map (${r.builtAfterPan} of ${r.chunksTotal})`);
 check(r.reset, 'a new terrain array resets the cache');

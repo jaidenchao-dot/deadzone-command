@@ -1,4 +1,4 @@
-// Performance probe: average ms per updateSimulation() over a 3-minute simulated battle (standard map, 10x density).
+// Performance probe: average ms per updateSimulation() over a 3-minute simulated battle (standard map, default density — 15x since the bigger-hordes update).
 //   node tests/perf.mjs [path/to/index.html]
 import { chromium } from 'playwright';
 import path from 'path';

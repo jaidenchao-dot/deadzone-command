@@ -52,10 +52,13 @@ function initSpritesHD() {
         // backpack / kit behind the torso (-X)
         if (cfg.pack) { r(ctx, 2, 8, 4, 8, dk(cfg.pack, 0.45)); r(ctx, 3, 9, 3, 6, cfg.pack); r(ctx, 3, 11, 3, 1, dk(cfg.pack, 0.3)); }
         // torso: uniform with dark outline, shoulders, belt
-        r(ctx, 6, 5, 10, 14, dk(cfg.uniform, 0.5));
-        r(ctx, 7, 6, 8, 12, cfg.uniform);
-        r(ctx, 7, 6, 3, 2, lt(cfg.uniform, 0.18)); r(ctx, 7, 16, 3, 2, lt(cfg.uniform, 0.18));   // shoulder pads
+        // Graphics overhaul: rounded shoulders (an outlined oval) instead of a box, lit on the leading shoulder
+        e(ctx, 11, 12, 5.6, 7.6, dk(cfg.uniform, 0.55));
+        e(ctx, 11, 12, 4.7, 6.7, cfg.uniform);
+        e(ctx, 12, 11, 2.6, 5.2, lt(cfg.uniform, 0.07));
+        r(ctx, 8, 6, 3, 2, lt(cfg.uniform, 0.2)); r(ctx, 8, 16, 3, 2, lt(cfg.uniform, 0.12));   // shoulder pads
         r(ctx, 7, 11, 8, 1, dk(cfg.uniform, 0.35));                                            // belt
+        r(ctx, 6, 10, 1, 4, dk(cfg.uniform, 0.3));                                             // back in shadow
         // plate carrier / vest with pouches
         r(ctx, 8, 7, 6, 10, cfg.vest);
         r(ctx, 9, 8, 1, 8, lt(cfg.vest, 0.14));
@@ -89,7 +92,11 @@ function initSpritesHD() {
             r(ctx, 14, 10, 3, 4, dk(h, 0.15));                         // cap peak
         } else {
             c(ctx, 11, 12, 5.5, dk(h, 0.5)); c(ctx, 11, 12, 5, h);
+            // Graphics overhaul: helmet cover — a band, mottled cloth and a domed crown light
+            ctx.strokeStyle = dk(h, 0.28); ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(11, 12, 3.6, Math.PI * 0.55, Math.PI * 1.45); ctx.stroke();
+            { const hr = seeded(h.length * 17 + (cfg.gunLen || 3)); fleck(ctx, 8, 9, 6, 6, dk(h, 0.18), 5, hr); fleck(ctx, 8, 9, 6, 6, lt(h, 0.1), 4, hr); }
             c(ctx, 10, 11, 2.2, lt(h, 0.16));                          // highlight
+            r(ctx, 9, 10, 1, 1, lt(h, 0.38));
             r(ctx, 7, 10, 1, 4, dk(h, 0.3));                           // nape rim
             r(ctx, 13, 15, 2, 1, dk(h, 0.5));                          // chin strap
             if (cfg.goggles !== false) { r(ctx, 12, 8, 3, 1, '#0d1117'); }   // goggle strap / NVG mount
@@ -216,7 +223,83 @@ function initSpritesHD() {
     // =====================================================================
     SpriteBank.zombieVariants = {};
     const ZFEET = {};   // sprite-local foot anchors for the walking animation (facing +X, feet behind the body)
+    // Graphics overhaul: the common infected are drawn as hunched, organic figures — rounded shoulders under a torn
+    // shirt, one arm reaching further than the other, bony hands, a lolling skull with sunken sockets, bite wounds and
+    // blood. Same canvas sizes, radii and foot anchors (ZFEET) as before, so the walk cycle, hit boxes and corpses fit.
+    const zombieOrganic = (ctx, sz, cfg, v, withFeet) => {
+        const rnd = seeded(cfg.seed + v * 131);
+        const mid = sz / 2, R = cfg.r;
+        const skin = cfg.skins[v % cfg.skins.length], shirt = cfg.shirts[v % cfg.shirts.length];
+        const bw = (R + 2) * 2, bh = (R + 3) * 2, bx = mid - R - 2, by = mid - R - 3;
+        const pants = cfg.pants || shirt, OUT = '#14100f';
+        if (withFeet) { r(ctx, bx - 2, by + 3, 3, 3, dk(pants, 0.5)); r(ctx, bx - 2, by + bh - 6, 3, 3, dk(pants, 0.5)); }
+        // arms first (under the shoulders): bony forearms reaching forward, the lower one bent shorter
+        const aw = cfg.armLen || 7, reach = [aw, Math.max(4, aw - 2 - (v % 2))];
+        [-1, 1].forEach((s, i) => {
+            const y0 = mid + s * (R + 2.2), len = reach[i], x0 = mid - 0.5;
+            const yEnd = y0 - s * (i === 1 ? 1.5 : 0.5);
+            ctx.strokeStyle = OUT; ctx.lineWidth = 3.6; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + len + 1, yEnd); ctx.stroke();
+            ctx.strokeStyle = dk(skin, 0.12); ctx.lineWidth = 2.2;
+            ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + len + 1, yEnd); ctx.stroke();
+            ctx.strokeStyle = lt(skin, 0.14); ctx.lineWidth = 0.9;
+            ctx.beginPath(); ctx.moveTo(x0 + 1, y0 - s * 0.6); ctx.lineTo(x0 + len, yEnd - s * 0.6); ctx.stroke();
+            // sleeve stump torn at the elbow
+            r(ctx, Math.round(x0), Math.round(y0 - 1.5), 3, 3, dk(shirt, 0.15));
+            // hand: knuckles + three claw-like fingers
+            const hx = Math.round(x0 + len + 1), hy = Math.round(yEnd);
+            r(ctx, hx - 1, hy - 2, 3, 4, OUT); r(ctx, hx - 1, hy - 1, 2, 2, lt(skin, 0.1));
+            const cl = cfg.claw || lt(skin, 0.32);
+            ctx.fillStyle = cl; ctx.fillRect(hx + 2, hy - 2, 1, 1); ctx.fillRect(hx + 2, hy, 1, 1); ctx.fillRect(hx + 2, hy + 1 - (s > 0 ? 0 : 2), 1, 1);
+        });
+        ctx.lineCap = 'butt';
+        // hunched shoulders & back: an outlined oval, darker toward the back (−X), torn shirt over grey skin
+        const cx = mid - 1.5, rx = R + 1.3, ry = R + 3.4;
+        e(ctx, cx, mid, rx + 1, ry + 1, OUT);
+        e(ctx, cx, mid, rx, ry, dk(skin, 0.25));
+        e(ctx, cx + 0.4, mid, rx - 0.8, ry - 0.8, shirt);
+        e(ctx, cx + 1.2, mid - 0.6, rx * 0.55, ry * 0.62, lt(shirt, 0.12));         // lit shoulder blades
+        e(ctx, cx - rx * 0.55, mid, rx * 0.35, ry * 0.8, dk(shirt, 0.28));            // hunched back in shadow
+        ctx.fillStyle = dk(shirt, 0.35); for (let y = Math.round(mid - ry + 2); y < mid + ry - 2; y += 3) ctx.fillRect(Math.round(cx - 1), y, 1, 2);   // spine ridge under the cloth
+        // rips (skin shows through) and a torn hem
+        for (let i = 0; i < 5; i++) {
+            const px = Math.round(cx - rx * 0.6 + rnd() * rx * 1.2), py = Math.round(mid - ry * 0.7 + rnd() * ry * 1.4);
+            r(ctx, px, py, 1 + Math.floor(rnd() * 2), 1, skin); r(ctx, px, py + 1, 1, 1, dk(skin, 0.3));
+        }
+        // wounds, bites and blood soaked into the cloth
+        const wound = cfg.wound || '#5c1828';
+        for (let i = 0; i < 4; i++) {
+            const px = Math.round(cx - rx * 0.5 + rnd() * rx), py = Math.round(mid - ry * 0.6 + rnd() * ry * 1.2);
+            r(ctx, px, py, 2, 1, wound); r(ctx, px, py + 1, 1, 1, '#3a0d16'); if (rnd() < 0.5) r(ctx, px + 1, py - 1, 1, 1, '#8a2232');
+        }
+        if (cfg.ribs) { ctx.fillStyle = '#d8d0c0'; for (let i = 0; i < 3; i++) ctx.fillRect(Math.round(cx - 2), Math.round(mid - 3 + i * 3), 4, 1); }
+        if (cfg.extra) cfg.extra(ctx, rnd, v, mid);
+        // head: lolling slightly forward, sunken sockets, glowing pupils, slack jaw with blood
+        const hx = mid + R * 0.5, hy = mid + (v === 1 ? 0.5 : (v === 2 ? -0.5 : 0));
+        const R0 = R; { const R = R0 * 0.84;
+        c(ctx, hx, hy, R + 0.9, OUT);
+        c(ctx, hx, hy, R, cfg.head);
+        c(ctx, hx - R * 0.25, hy - R * 0.2, R * 0.62, lt(cfg.head, 0.13));
+        c(ctx, hx - R * 0.35, hy - R * 0.35, R * 0.25, lt(cfg.head, 0.28));
+        if (cfg.hair) {   // patchy, matted hair on the back of the skull (a bald spot per variant)
+            ctx.fillStyle = cfg.hair; ctx.beginPath(); ctx.arc(hx - 0.8, hy, R, Math.PI * 0.62, Math.PI * 1.38); ctx.fill();
+            ctx.fillStyle = cfg.head; ctx.fillRect(Math.round(hx - R + 1 + v), Math.round(hy - 1 + (v - 1)), 2, 1);
+            ctx.fillStyle = lt(cfg.hair, 0.18); ctx.fillRect(Math.round(hx - R + 1), Math.round(hy - 2), 1, 1); ctx.fillRect(Math.round(hx - R + 2), Math.round(hy + 2), 1, 1);
+        }
+        const eye = cfg.eyes || '#ffd166';
+        r(ctx, Math.round(hx + 1), Math.round(hy - 2.5), 3, 2, dk(cfg.head, 0.55)); r(ctx, Math.round(hx + 1), Math.round(hy + 0.5), 3, 2, dk(cfg.head, 0.55));   // sockets
+        r(ctx, Math.round(hx + 2), Math.round(hy - 2), 2, 1, eye); r(ctx, Math.round(hx + 2), Math.round(hy + 1), 2, 1, eye);
+        r(ctx, Math.round(hx + 3), Math.round(hy - 2), 1, 1, lt(eye, 0.6)); r(ctx, Math.round(hx + 3), Math.round(hy + 1), 1, 1, lt(eye, 0.6));
+        r(ctx, Math.round(hx + R - 2), Math.round(hy - 0.5), 2, 2, '#2b0d0d');   // slack jaw
+        r(ctx, Math.round(hx + R - 1), Math.round(hy - 0.5), 1, 1, '#d8d0c0');
+        r(ctx, Math.round(hx + R - 2), Math.round(hy + 1.5), 1, 1, '#7a1a22');   // blood at the mouth
+        if (v === 2) r(ctx, Math.round(hx - 1), Math.round(hy - R + 1), 2, 1, '#7a1a22');   // a scalp wound on one variant
+        }
+        if (cfg.headExtra) cfg.headExtra(ctx, rnd, v, mid);
+        ZFEET[cfg.key] = { x: bx - 2, y1: by + 3, y2: by + bh - 6, color: dk(pants, 0.5) };
+    };
     const zombieBase = (ctx, sz, cfg, v, withFeet) => {
+        if (cfg.organic !== false) return zombieOrganic(ctx, sz, cfg, v, withFeet);
         const rnd = seeded(cfg.seed + v * 131);
         const mid = sz / 2, R = cfg.r;
         const skin = cfg.skins[v % cfg.skins.length], shirt = cfg.shirts[v % cfg.shirts.length];

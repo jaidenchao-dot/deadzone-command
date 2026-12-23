@@ -461,6 +461,9 @@ defineGameMethods({
     renderCorpses(ctx, x0, y0, x1, y1) {
         const now = this.elapsedTime;
         const tileOk = (x, y) => { const row = this.fog[Math.floor(y / TILE_SIZE)]; return !!(row && row[Math.floor(x / TILE_SIZE)]); };
+        // Optimization pass: a body lying still (the common case) is drawn with one setTransform instead of
+        // save / translate / rotate / restore — same matrix, and the alpha / transform are put back exactly as restore did
+        let base = null, outerA = ctx.globalAlpha;
         for (const c of this.corpses) {
             if (c.x < x0 || c.x > x1 || c.y < y0 || c.y > y1 || !tileOk(c.x, c.y)) continue;
             const set = SpriteBank.corpses[c.k];
@@ -468,7 +471,17 @@ defineGameMethods({
             const spr = set[c.p];
             const age = now - c.t0;
             const fade = c.life - age < FX.FADE ? Math.max(0, (c.life - age) / FX.FADE) : 1;
-            if (c.gore) { ctx.globalAlpha = 0.55 * fade; ctx.fillStyle = '#5c1828'; ctx.beginPath(); ctx.ellipse(c.x + 2, c.y + 3, spr.width * 0.32, spr.height * 0.22, c.a, 0, Math.PI * 2); ctx.fill(); }
+            if (c.gore) { ctx.globalAlpha = outerA = 0.55 * fade; ctx.fillStyle = '#5c1828'; ctx.beginPath(); ctx.ellipse(c.x + 2, c.y + 3, spr.width * 0.32, spr.height * 0.22, c.a, 0, Math.PI * 2); ctx.fill(); }
+            if (!(c.z > 0) && !(c.fall > 0)) {
+                if (!base) base = ctx.getTransform();
+                const co = Math.cos(c.a), si = Math.sin(c.a);
+                ctx.setTransform(base.a * co + base.c * si, base.b * co + base.d * si, -base.a * si + base.c * co, -base.b * si + base.d * co,
+                    base.a * c.x + base.c * c.y + base.e, base.b * c.x + base.d * c.y + base.f);
+                ctx.globalAlpha = fade;
+                ctx.drawImage(spr, -spr.width / 2, -spr.height / 2);
+                ctx.setTransform(base); ctx.globalAlpha = outerA;
+                continue;
+            }
             ctx.save();
             if (c.z > 0) {
                 ctx.globalAlpha = 0.3 * fade; ctx.fillStyle = '#000';

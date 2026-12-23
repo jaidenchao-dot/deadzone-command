@@ -375,7 +375,8 @@ defineGameMethods({
         if ((ent.state === 'hoist' || ent.state === 'hoistwait') && this.updateHoistTrooper(ent, dt)) return;
         if (ent.canFly && this.updateFlight(ent, dt)) return;
         if (ent.state === 'tostore') { this.updateStoreRun(ent, dt); return; }
-        if (ent.state === 'totrain') { this.updateTrainingRun(ent, dt); return; }   // owner request (V15 additions): heading into a Training Center
+        if (ent.state === 'totrain') { this.updateTrainingRun(ent, dt); return; }
+        if (ent.state === 'torest') { this.updateRestRun(ent, dt); return; }   // owner request (V15): heading into Barracks Housing to rest   // owner request (V15 additions): heading into a Training Center
         if (ent.landed && ent.state === 'move') { ent.state = 'idle'; ent.targetPos = null; }
         // Update 10: fixed-wing aircraft never hover — their own flight model handles move / attack / holding patterns
         // V13 (bomber payloads): altitude, volleys in progress and confirmed bombing missions (Target Location / carpet runs)
@@ -388,8 +389,9 @@ defineGameMethods({
 
         // Update 3: infected passengers keep turning inside vehicles
         if (ent.passengers && ent.passengers.length > 0) {
-            // Update 5: passengers get hungry too
-            for (let pi = ent.passengers.length - 1; pi >= 0; pi--) {
+            // Update 5: passengers get hungry too — owner request (V15 fixes): except inside a Humvee, whose crew (gunner and
+            // window gunners) is immune to starvation while aboard (no hunger drain, the starvation clock stops)
+            if (ent.type !== 'humvee') for (let pi = ent.passengers.length - 1; pi >= 0; pi--) {
                 const hp = ent.passengers[pi];
                 if (this.updateHunger(hp, dt)) {
                     ent.passengers.splice(pi, 1);

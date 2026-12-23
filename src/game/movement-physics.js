@@ -109,7 +109,10 @@ defineGameMethods({
         const startX = ent.x, startY = ent.y;
         let px = 0, py = 0;
         if (separate) {
+            const ex = ent.x, ey = ent.y, er = ent.radius;
             this.forEachInRadius(ent.x, ent.y, ent.radius + MAX_ENTITY_RADIUS, (other) => {
+                const sep = er + other.radius;   // Optimization pass: exact box pre-check — |dx| or |dy| ≥ the separation can never push
+                if (!(Math.abs(ex - other.x) < sep && Math.abs(ey - other.y) < sep)) return;
                 if (other.id === ent.id || other.category === 'item' || other.railFlat) return;   // V11: items on the ground are walked over (V14: so is track)
                 if ((ent.towId && other.id === ent.towId) || (other.towId && other.id === ent.towedBy) || other.towedBy) return;   // towed mortar: the trailer never pushes (it follows the hitch)
                 if (ent.isAir && !other.isAir) return;
@@ -198,7 +201,10 @@ defineGameMethods({
         const startX = ent.x, startY = ent.y;
 
         // Soft separation & entity collision avoidance (Update 4: neighbours from the spatial grid)
+        const ex = ent.x, ey = ent.y, er = ent.radius;
         this.forEachInRadius(ent.x, ent.y, ent.radius + MAX_ENTITY_RADIUS, (other) => {
+            const sep = er + other.radius;   // Optimization pass: exact box pre-check — |dx| or |dy| ≥ the separation can never push
+            if (!(Math.abs(ex - other.x) < sep && Math.abs(ey - other.y) < sep)) return;
             if (other.id === ent.id || other.category === 'item' || other.railFlat) return;   // V11 (V14: track)
             if (ent.isAir && !other.isAir) return;
             if ((ent.roof || null) !== (other.roof || null) || other.roofClimb || other.topWall || other.climb) return;   // V14 (world update): rooftop units (V15: + Climbers on a wall)

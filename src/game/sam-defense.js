@@ -109,7 +109,7 @@ defineGameMethods({
     samAircraft() {
         if (this._samAirAt === this.elapsedTime && this._samAir) return this._samAir;
         const out = [];
-        for (const e of this.entities) if ((e.isAir || e.canFly) && e.category === 'vehicle' && e.faction === 'player' && e.hp > 0 && !e._removed) out.push(e);
+        for (const e of this.nonZombieEntities()) if ((e.isAir || e.canFly) && e.category === 'vehicle' && e.faction === 'player' && e.hp > 0 && !e._removed) out.push(e);   // Optimization pass: non-infected list
         this._samAir = out; this._samAirAt = this.elapsedTime;
         return out;
     },
@@ -265,7 +265,7 @@ defineGameMethods({
     // threats per player aircraft: { lock (0..1, the strongest site), inbound (missiles guided at it) }
     samThreats() {
         const out = new Map();
-        for (const e of this.entities) {
+        for (const e of this.nonZombieEntities()) {   // Optimization pass: SAM sites are never of the infected's faction
             if (!e.samSite || !e.lockId || !(e.lockT > 0) || !(e.hp > 0)) continue;
             const r = out.get(e.lockId) || { lock: 0, inbound: 0 };
             r.lock = Math.max(r.lock, e.lockT / SAM.lockTime);

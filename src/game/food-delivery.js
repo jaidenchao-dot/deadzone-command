@@ -97,14 +97,15 @@ defineGameMethods({
         return true;
     },
 
-    // Food sources inside the zone: supply vehicles carrying rations, and the Command Center (buys rations for scrap)
+    // Food sources inside the zone: supply vehicles carrying rations, and (owner request, V15 supply economy) any supply
+    // store — Command Center, Supply Storage Depot, Supply Factory, Station Manager — paying rations in stored supply points
+    // (the Command Center no longer buys rations with Scrap)
     fdSources(u) {
         const out = [];
         for (const e of this.entities) {
             if (e.faction !== 'player' || e._removed) continue;
             if (e.supply && e.cargoMode !== 'resource' && this.supplyAvail(e) >= AMMO_DEFS.food.supply && this.inZone(u.zone, e.x, e.y)) out.push(e);   // V15: rations paid from the universal supply   // V13: Resource Mode keeps its supplies sealed
-            else if (e.category === 'building' && e.type === 'hq' && !e.underConstruction && this.inZone(u.zone, e.x, e.y) &&
-                this.canAffordAt(e, AMMO_DEFS.food.scrap, 0)) out.push(e);   // V13: paid from the HQ's storage network
+            else if (this.isSupplyHolder(e) && this.inZone(u.zone, e.x, e.y) && (this.infiniteResources || this.supplyAvail(e) >= AMMO_DEFS.food.supply)) out.push(e);
         }
         return out;
     },
@@ -149,10 +150,9 @@ defineGameMethods({
                 if (src.supply) {
                     n = Math.min(room, Math.floor(this.supplyAvail(src) / AMMO_DEFS.food.supply));   // V15: universal supply
                     src.sup -= n * AMMO_DEFS.food.supply;
-                } else if (src.type === 'hq') {
-                    const price = AMMO_DEFS.food.scrap;
-                    n = this.infiniteResources ? room : Math.min(room, Math.floor(this.resAvailAt(src).scrap / price));
-                    if (n > 0 && !this.spendAt(src, n * price, 0)) n = 0;
+                } else if (this.isSupplyHolder(src)) {   // owner request (V15 supply economy): stored supply points
+                    n = this.infiniteResources ? room : Math.min(room, Math.floor(this.supplyAvail(src) / AMMO_DEFS.food.supply));
+                    if (!this.infiniteResources) src.sup -= n * AMMO_DEFS.food.supply;
                 }
                 u.foodCargo += n;
                 if (n > 0) {

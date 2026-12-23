@@ -65,7 +65,7 @@ defineGameMethods({
     currentFormationKey() { return this.formationKeyFor(this.getSelectedMobileForces()); },   // V15: squads have their own formation too
 
     armyCentres() {
-        return this.entities.filter(e => e.type === 'armycmd' && e.category === 'building' && e.faction === 'player' && !e.underConstruction && !e.ruined && !e._removed);
+        return this.nonZombieEntities().filter(e => e.type === 'armycmd' && e.category === 'building' && e.faction === 'player' && !e.underConstruction && !e.ruined && !e._removed);
     },
     // which unit a blueprint slot is raised as: { type, veh, hz } — null for a HAVOC slot
     armySlotSpec(role) {
@@ -102,13 +102,14 @@ defineGameMethods({
     // every living unit of the player: id -> { e, field } (field = standing in the world, not aboard / parked)
     armyLive() {
         const m = new Map();
-        const add = (e, field) => { if (!e || e._removed || !(e.hp > 0)) return; m.set(e.id, { e, field }); if (e.passengers) e.passengers.forEach(p => add(p, false)); };
+        // (a unit aboard a vehicle / train or inside a building carries `_removed` — it is out of the world, not gone)
+        const add = (e, field) => { if (!e || (field && e._removed) || !(e.hp > 0)) return; m.set(e.id, { e, field }); if (e.passengers) e.passengers.forEach(p => add(p, false)); };
         for (const e of this.entities) {
             if (e.faction !== 'player') continue;
             if (e.category === 'unit' || e.category === 'vehicle') add(e, true);
             else if (e.category === 'traincar') (e.passengers || []).forEach(p => add(p, false));
             else if (e.type === 'airbase') (e.storedHelis || []).concat(e.storedPlanes || []).forEach(a => add(a, false));
-            else if (e.type === 'trainingcenter') (e.passengers || []).forEach(p => add(p, false));   // owner request (V15 additions): in training
+            else if (e.category === 'building' && Array.isArray(e.passengers)) e.passengers.forEach(p => add(p, false));   // owner request (V15 additions): in training; V15: resting in Barracks Housing
         }
         return m;
     },
@@ -275,7 +276,8 @@ defineGameMethods({
     // keeps the army's squad slot equal to its members in the field
     syncArmyGroup(a, live) {
         if (!a.group) return;
-        const ids = this.armyField(a, live).map(u => u.id);
+        const L = live || this.armyLive();
+        const ids = a.slots.filter(s => s.uid && L.has(s.uid)).map(s => s.uid);   // V15 fix: members aboard a vehicle / inside a building stay in the squad
         const cur = this.controlGroups[a.group] || [];
         if (cur.length === ids.length && ids.every((id, i) => cur[i] === id)) return;
         this.controlGroups[a.group] = ids;

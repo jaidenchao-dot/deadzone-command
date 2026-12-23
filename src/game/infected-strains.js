@@ -21,16 +21,18 @@
 
 const STRAIN_BASE = ['walker', 'runner'];
 // at: game minutes after the start; mutate: share of the unwatched `from` infected that turn into it on emergence
+// owner request (V15 balance): one new strain every 8 minutes (the gaps used to be 4–6 minutes: 5, 9, 13 … 42)
+const STRAIN_GAP = 8;
 const STRAIN_PLAN = [
-    { type: 'spitter',     at: 5,  mutate: 0.07,  from: 'walker' },
-    { type: 'bloater',     at: 9,  mutate: 0.025, from: 'walker' },
-    { type: 'brute',       at: 13, mutate: 0.035, from: 'walker' },
-    { type: 'climber',     at: 17, mutate: 0.04,  from: 'runner' },
-    { type: 'stalker',     at: 21, mutate: 0.06,  from: 'runner' },
-    { type: 'screamer',    at: 26, mutate: 0.012, from: 'walker' },
-    { type: 'burrower',    at: 31, mutate: 0.01,  from: 'walker' },
-    { type: 'alpha',       at: 36, mutate: 0 },     // leads surges / is born asleep (alpha-horde.js rolls), never a mutation
-    { type: 'abomination', at: 42, mutate: 0 }      // surges only
+    { type: 'spitter',     at: 1 * STRAIN_GAP, mutate: 0.07,  from: 'walker' },
+    { type: 'bloater',     at: 2 * STRAIN_GAP, mutate: 0.025, from: 'walker' },
+    { type: 'brute',       at: 3 * STRAIN_GAP, mutate: 0.035, from: 'walker' },
+    { type: 'climber',     at: 4 * STRAIN_GAP, mutate: 0.04,  from: 'runner' },
+    { type: 'stalker',     at: 5 * STRAIN_GAP, mutate: 0.06,  from: 'runner' },
+    { type: 'screamer',    at: 6 * STRAIN_GAP, mutate: 0.012, from: 'walker' },
+    { type: 'burrower',    at: 7 * STRAIN_GAP, mutate: 0.01,  from: 'walker' },
+    { type: 'alpha',       at: 8 * STRAIN_GAP, mutate: 0 },     // leads surges / is born asleep (alpha-horde.js rolls), never a mutation
+    { type: 'abomination', at: 9 * STRAIN_GAP, mutate: 0 }      // surges only
 ];
 // what a locked type is replaced by (followed until an emerged strain is reached; walkers always exist)
 const STRAIN_FALLBACK = { spitter: 'walker', bloater: 'walker', brute: 'walker', climber: 'runner', stalker: 'runner', screamer: 'walker', burrower: 'walker', alpha: 'brute', abomination: 'brute', runner: 'walker' };

@@ -32,26 +32,31 @@ defineGameMethods({
             [sources[i], sources[j]] = [sources[j], sources[i]];
         }
 
-        // Escalating budget, softened if the city is already crawling with infected
-        const active = this.zombieCount !== undefined ? this.zombieCount : this.entities.filter(e => e.category === 'zombie').length;
-        // Update 4: hordes scale with the 10x infestation — ramping from ~1.75x at wave 1 to 4x by wave 10
-        const waveMult = Math.min(4, 1.5 + 0.25 * w);
-        let budget = Math.min(380, Math.round((14 + (w - 1) * 5 + Math.floor(w * w * 0.15)) * waveMult));
+        // Escalating budget, softened if the city is already crawling with infected (New Jersey's own infected do not count)
+        const active = (this.zombieCount !== undefined ? this.zombieCount : this.entities.filter(e => e.category === 'zombie').length) - (this._njZ || 0);
+        let budget = this.surgeBudget(w, true);
         if (active > HIVE_POP_CAP * 2) budget = Math.round(budget * 0.5);
         budget = Math.max(4, Math.round(budget * this.diffMult('wave')));
-        const groupsN = Math.max(1, Math.min(4, sources.length, 1 + Math.floor((w - 1) / 3)));
 
         const hq = this.entities.find(e => e.faction === 'player' && e.type === 'hq');
+        const base = hq || this.entities.find(e => e.faction === 'player' && e.category === 'building' && !e.railFlat) || this.entities.find(e => e.faction === 'player');
+        if (!base) return;
+        // Owner request (bigger hordes): the surge splits into FRONTS, each staging on its own side of the base; the fronts
+        // hold there until all of them are in position, then hit the base together (see SURGE in config.js)
+        const plan = this.surgeFrontPlan(base, sources, SURGE.fronts(w));
         const led = this.rollWaveAlpha(w);   // V15: rarely an Alpha leads the first group (it takes its share of the budget)
-        let total = 0;
-        for (let gi = 0; gi < groupsN; gi++) {
-            const src = sources[gi];
-            const types = this.composeWave(theme, Math.max(4, budget / groupsN - (led && gi === 0 ? WAVE_COST.alpha : 0)), w);
+        const sync = 'surge' + w + '_' + Math.round(this.elapsedTime || 0);
+        let total = 0, sides = 0;
+        for (let gi = 0; gi < plan.length; gi++) {
+            const { src, via } = plan[gi];
+            const alpha = led && gi === 0;
+            const types = this.composeWave(theme, Math.max(4, budget / plan.length - (alpha ? WAVE_COST.alpha : 0)), w);
             if (types.length === 0) continue;
-            if (led && gi === 0) types.unshift('alpha');
-            // Targets: mostly the HQ; some groups flank the nearest player structure to their source
-            let target = hq;
-            if (gi > 0 || Math.random() < 0.35) {
+            if (alpha) types.unshift('alpha');
+            // Target: the player's structure on that front's side of the base (walls / gates only when nothing else stands)
+            // — without a staging point the old rule: the HQ, or the structure nearest the hive
+            let target = via ? this.evNearestStructure(via.x, via.y) : hq;
+            if (!via && (gi > 0 || Math.random() < 0.35)) {
                 let best = null, bestD = Infinity;
                 for (const e of this.entities) {
                     if (e.faction !== 'player' || e.category !== 'building' || e.type === 'wall' || e.type === 'gate' || e.railFlat) continue;
@@ -60,14 +65,84 @@ defineGameMethods({
                 }
                 if (best) target = best;
             }
-            if (!target) target = this.entities.find(e => e.faction === 'player');
-            if (!target) return;
-            this.createWaveGroup(theme, src, types, target, w);
+            if (!target) target = base;
+            const g = this.createWaveGroup(theme, src, types, target, w);
+            // an Alpha plans its own route (alpha-horde.js), so its horde gets no staging point and never holds the others
+            if (via && !alpha) { g.via = { x: via.x, y: via.y }; g.syncHold = true; g.sync = sync; g.maxHold = SURGE.maxHold; sides++; }
             total += types.length;
         }
+        if (!total) return;
 
         sfx.playZombieGroan();
-        this.showRadio(`⚠️ WAVE #${w}: ${theme.name} — ${groupsN} ASSAULT GROUP(S), ~${total} INFECTED MUSTERING!${led ? ' ☠ AN ALPHA IS LEADING THEM!' : ''}`);
+        const fromSides = sides >= 2 ? ` — CLOSING IN FROM ${sides + (led && plan.length > sides ? 1 : 0)} SIDES AT ONCE` : '';
+        this.showRadio(`⚠️ WAVE #${w}: ${theme.name} — ~${total} INFECTED MUSTERING${fromSides}!${led ? ' ☠ AN ALPHA IS LEADING THEM!' : ''}`);
+    },
+
+    // The budget of one surge at wave w (also the yardstick of the random-event hordes — random-events.js evWaveBudget).
+    // Owner request (bigger hordes): x SURGE.boost, and the density above 10x grows it (15x = x1.5), cap included.
+    surgeDensityScale() { return Math.max(1, ZOMBIE_POP_MULT / SURGE.densRef); },
+    surgeBudget(w, raw) {
+        const dens = this.surgeDensityScale();
+        // Update 4: hordes scale with the infestation — ramping from ~1.75x at wave 1 to 4x by wave 10
+        const waveMult = Math.min(4, 1.5 + 0.25 * w);
+        const b = Math.min(SURGE.cap * dens, Math.round((14 + (w - 1) * 5 + Math.floor(w * w * 0.15)) * waveMult * SURGE.boost * dens));
+        return raw ? Math.round(b) : Math.max(4, Math.round(b * this.diffMult('wave')));
+    },
+
+    // Owner request (bigger hordes): up to `want` fronts = { src, via } — staging points on open ground around the base,
+    // as far apart (seen from the base) as the ground allows, each reachable from its source on the ground (the infected's
+    // region map, player walls closed); every front marches from the source nearest its staging point (a source already
+    // used costs more, so the fronts come from different hives where possible). No staging point anywhere = the old
+    // plan: one group per source, straight at the base.
+    surgeFrontPlan(base, sources, want) {
+        const regs = this.zombieRegions && this.zombieRegions();
+        const srcs = sources.map(s => {
+            const ang = Math.atan2(base.y - s.y, base.x - s.x);
+            const p = this.evGroundPoint(s.x + Math.cos(ang) * (s.r + 70), s.y + Math.sin(ang) * (s.r + 70), 4) || this.evGroundPoint(s.x, s.y, 6);
+            return { s, reg: p ? p.reg : -1, uses: 0 };
+        });
+        const regOk = new Set(srcs.filter(x => x.reg > 0).map(x => x.reg));
+        const cands = [];
+        if (regs && regOk.size) {
+            const rot = Math.random() * Math.PI * 2;
+            for (let i = 0; i < SURGE.bearings; i++) {
+                const ang = rot + i / SURGE.bearings * Math.PI * 2;
+                const p = this.evPointOnBearing(base.x, base.y, ang, SURGE.viaR);
+                if (p && regOk.has(p.reg)) cands.push(Object.assign(p, { ang }));
+            }
+        }
+        const fallback = () => sources.slice(0, Math.max(1, Math.min(4, sources.length, want))).map(src => ({ src, via: null }));
+        if (!cands.length) return fallback();
+        const angGap = (a, b) => { const d = Math.abs(a - b) % (Math.PI * 2); return Math.min(d, Math.PI * 2 - d); };
+        // the first front comes from the side of the nearest source (the natural approach), the others spread out
+        let near = null, nd = Infinity;
+        for (const x of srcs) { if (x.reg <= 0) continue; const d = Math.hypot(x.s.x - base.x, x.s.y - base.y); if (d < nd) { nd = d; near = x; } }
+        const out = [];
+        const pool = cands.slice();
+        while (out.length < want && pool.length) {
+            let bi = -1, bs = -Infinity;
+            for (let i = 0; i < pool.length; i++) {
+                const p = pool[i];
+                const s = out.length ? Math.min(...out.map(o => angGap(o.ang, p.ang))) + Math.random() * 0.05
+                    : (near ? -angGap(p.ang, Math.atan2(near.s.y - base.y, near.s.x - base.x)) : Math.random());
+                if (s > bs) { bs = s; bi = i; }
+            }
+            if (out.length && bs < SURGE.minSep) break;   // the remaining open ground is all on sides already taken
+            out.push(pool.splice(bi, 1)[0]);
+        }
+        const plan = [];
+        for (const via of out) {
+            let best = null, bd = Infinity;
+            for (const x of srcs) {
+                if (x.reg !== via.reg) continue;
+                const d = Math.hypot(x.s.x - via.x, x.s.y - via.y) * (1 + 0.6 * x.uses);
+                if (d < bd) { bd = d; best = x; }
+            }
+            if (!best) continue;
+            best.uses++;
+            plan.push({ src: best.s, via });
+        }
+        return plan.length ? plan : fallback();
     },
 
     composeWave(theme, budget, w) {

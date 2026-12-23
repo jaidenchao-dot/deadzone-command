@@ -519,7 +519,7 @@ defineGameMethods({
         const sb = this.startBase;
         const drop = new Set();
         for (const e of this.entities) {
-            if (e.oldBase || e.roofCampId || e.rgroup || e.captive || (e.category === 'mercstruct' && e.type === 'mpen') || (sb && e.id === sb.depotId)) drop.add(e);   // V14 (prisoners): + captives & pens
+            if (e.oldBase || e.roofCampId || e.rgroup || e.captive || (e.category === 'mercstruct' && e.type === 'mpen') || (sb && e.id === sb.depotId) || e.startFactory) drop.add(e);   // + the starting Supply Factory (V15)   // V14 (prisoners): + captives & pens
             else if (e.campId && this.isSettlement(this.mercCamps.find(c => c.id === e.campId))) drop.add(e);
         }
         if (sb && sb.trainId) this.trains = this.trains.filter(t => t.id !== sb.trainId);

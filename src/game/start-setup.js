@@ -6,16 +6,19 @@
 //                 a supply truck, 2 full Humvees
 //   experienced — the classic start (the squad in startNewGame + the ruined perimeter in starting-base.js), unchanged
 // The front is north (the city side), the back is south (the harbour). Independent of Settings -> Campaign Difficulty
-// (waves, economy). The working depot and the damaged rail yard of starting-base.js exist in every start.
+// (waves, economy). The working depot and the damaged rail yard of starting-base.js exist in every start, and (owner
+// follow-up to the V15 supply update) so does a finished, empty SUPPLY FACTORY beside the Command Center
+// (START_SUPPLY_FACTORY, placeStartSupplyFactory).
 // All positions are tile offsets from the HQ tile; a 2x2 structure at (dc, dr) covers dc-1..dc x dr-1..dr.
 
 const START_SETUP_ORDER = ['easy', 'medium', 'experienced'];
+const START_SUPPLY_FACTORY = [5, 3];   // planned tile offset of the 2x2 Supply Factory (covers 4..5 x 2..3), every start
 const START_RING = { c0: -12, c1: 13, front: -12, back: 9 };
 const START_SETUPS = {
     easy: {
         name: 'EASY', color: '#3fb950',
         blurb: 'A finished fortress and a strong army.',
-        list: ['Walls all around the base, gates at the back', '6 turrets on the front wall, 2 howitzers', 'Barracks, Armory, storage depot, Barracks Housing', '20-man battalion', '1 Abrams tank, 2 full Humvees, 1 supply truck'],
+        list: ['Walls all around the base, gates at the back', '6 turrets on the front wall, 2 howitzers', 'Barracks, Armory, storage depot, Barracks Housing', 'Supply Factory', '20-man battalion', '1 Abrams tank, 2 full Humvees, 1 supply truck'],
         ring: true, gates: [-7, -6, -5, 6, 7, 8],
         turrets: [-10, -6, -2, 3, 7, 11],
         // housing is fully upgraded (+32 Command Pop) so this army fits under the command limit
@@ -26,7 +29,7 @@ const START_SETUPS = {
     medium: {
         name: 'MEDIUM', color: '#d29922',
         blurb: 'A defended front line. The sides and the back are open.',
-        list: ['Walls at the front only', '4 turrets on the front wall, 1 howitzer', 'Barracks, Armory, storage depot', '10-man battalion', '2 full Humvees, 1 supply truck'],
+        list: ['Walls at the front only', '4 turrets on the front wall, 1 howitzer', 'Barracks, Armory, storage depot', 'Supply Factory', '10-man battalion', '2 full Humvees, 1 supply truck'],
         ring: false, gates: [],
         turrets: [-8, -3, 4, 9],
         blds: [['artillery', 1, -9], ['barracks', -6, -2], ['armory', 7, -2]],
@@ -36,7 +39,7 @@ const START_SETUPS = {
     experienced: {
         name: 'EXPERIENCED', color: '#f85149',
         blurb: 'The classic start: a small squad in the ruins of an old base.',
-        list: ['Broken walls you have to repair', 'No turrets, no howitzers', 'Storage depot only', '4 soldiers', '2 Humvees with a gunner each, 1 supply truck'],
+        list: ['Broken walls you have to repair', 'No turrets, no howitzers', 'Storage depot and Supply Factory', '4 soldiers', '2 Humvees with a gunner each, 1 supply truck'],
         classic: true
     }
 };
@@ -106,6 +109,7 @@ defineGameMethods({
         box(-1.5, -1.5, 3, 3, '#58a6ff');
         const [sc, sr] = START_BASE_PLAN.depot[0];
         box(sc - 1, sr - 1, 2, 2, '#a88b5a');
+        box(START_SUPPLY_FACTORY[0] - 1, START_SUPPLY_FACTORY[1] - 1, 2, 2, '#56d4dd');   // the Supply Factory (every start)
         if (S.classic) {
             for (const [c, r, k] of START_BASE_PLAN.walls) box(c + 0.15, r + 0.15, 0.7, 0.7, k === 's' ? '#8b949e' : '#484f58');
             for (const [px, py] of [[66, 18], [46, -46], [76, -40], [94, -12]]) dot(px / 32, py / 32, 1.5, '#7ee787');
@@ -132,6 +136,27 @@ defineGameMethods({
         for (let d = 0; d <= 5; d++) for (let y = -d; y <= d; y++) for (let x = -d; x <= d; x++) {
             if (Math.max(Math.abs(x), Math.abs(y)) !== d) continue;
             if (this.sbGround(hc + dc + x - 1, hr + dr + y - 1, 2)) return { x: (hc + dc + x) * TILE_SIZE, y: (hr + dr + y) * TILE_SIZE };
+        }
+        return null;
+    },
+    // owner follow-up (V15 supply update): every start has a finished Supply Factory beside the Command Center. It
+    // starts EMPTY (the HQ already holds its 20,000 starting supply); nearest free 2x2 ground that no unit / vehicle
+    // stands on, so nobody has to be moved (no random numbers drawn).
+    placeStartSupplyFactory(hq) {
+        if (!hq) return null;
+        const T = TILE_SIZE, hc = Math.floor(hq.x / T), hr = Math.floor(hq.y / T), [dc, dr] = START_SUPPLY_FACTORY;
+        const clearOfMobiles = (x, y) => !this.entities.some(e => !e._removed && (e.category === 'unit' || e.category === 'vehicle' || e.category === 'zombie' || e.category === 'survivor' || e.category === 'merc')
+            && Math.abs(e.x - x) < T + (e.radius || 12) && Math.abs(e.y - y) < T + (e.radius || 12));
+        for (let d = 0; d <= 8; d++) for (let y = -d; y <= d; y++) for (let x = -d; x <= d; x++) {
+            if (Math.max(Math.abs(x), Math.abs(y)) !== d) continue;
+            const c = hc + dc + x, r = hr + dr + y;
+            if (!this.sbGround(c - 1, r - 1, 2) || !clearOfMobiles(c * T, r * T)) continue;
+            const b = this.createBuilding('supplyfactory', c * T, r * T, true);
+            b.startFactory = true;   // (the harness's clearWorldUpdate() takes it away with the rest of the starting base)
+            const sb = this.startBase;
+            if (sb && sb.decor) sb.decor = sb.decor.filter(o => !(Math.abs(o.x - b.x) < T + 24 && Math.abs(o.y - b.y) < T + 24));
+            this.resMarkDirty(); this._supH = null;
+            return b;
         }
         return null;
     },

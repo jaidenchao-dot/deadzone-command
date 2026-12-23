@@ -3,6 +3,19 @@
 // Perf: terrain chunk cache — tiles per chunk side, chunk paints per frame, cached canvases kept (at least / beyond the view)
 const TERRAIN_CHUNK = { tiles: 16, buildsPerFrame: 8, minCache: 48, spare: 24 };
 defineGameMethods({
+    // owner request (V15 balance): the howitzer targeting circle shows the REAL blast (the largest splash among the
+    // selected batteries — tier upgrades never change it) and, dashed, blast + the scatter at the farthest battery's
+    // distance. It used to be a fixed 64 px circle (close to the old 76 px blast).
+    artilleryReticle(x, y) {
+        const bats = [...this.selectedIds].map(id => this.getEntityById(id)).filter(e => e && e.category === 'building' && e.type === 'artillery' && e.faction === 'player' && !e.underConstruction);
+        if (!bats.length) return { blast: BUILDING_DEFS.artillery.splash, scatter: 0 };
+        let blast = 0, scatter = 0;
+        for (const b of bats) {
+            blast = Math.max(blast, b.splash || BUILDING_DEFS.artillery.splash);
+            scatter = Math.max(scatter, this.artilleryDispersion(Math.hypot(x - b.x, y - b.y), b) || 0);
+        }
+        return { blast, scatter };
+    },
     // ========================================================================
     // 11. PIXEL-ART CANVAS & RADAR MINIMAP RENDERING (NYC URBAN ENVIRONMENT)
     // ========================================================================
@@ -52,6 +65,8 @@ defineGameMethods({
             ctx.fillStyle = this.mapDef.tint;
             ctx.fillRect(startCol * TILE_SIZE, startRow * TILE_SIZE, (endCol - startCol + 1) * TILE_SIZE, (endRow - startRow + 1) * TILE_SIZE);
         }
+        // Graphics overhaul: wet streets, settling snow, ash dust (atmosphere.js — render-only)
+        this.renderGroundWeather(ctx, startCol * TILE_SIZE, startRow * TILE_SIZE, (endCol - startCol + 1) * TILE_SIZE, (endRow - startRow + 1) * TILE_SIZE);
 
         // 2. District Boundary Dashed Tactical Lines & Subtle Ground Labels
         ctx.save();
@@ -208,6 +223,7 @@ defineGameMethods({
         const sortY = (e) => e.isAir ? 99999 : (e.category === 'item' ? 99998 : ((e.onWall || e.climbT > 0 || e.topWall || e.climb) ? e.y + 24 : (e.category === 'building' && e.mountedOn ? e.y + 0.5 : e.y)));   // V11: ground items draw above crowds, below aircraft
         visibleEntities.sort((a, b) => sortY(a) - sortY(b));
 
+        this.renderEntityShadows(ctx, visibleEntities, z);   // Graphics overhaul: drop shadows under everything (one pass, below every entity)
         for (const ent of visibleEntities) {
             // V14 (world update): units on a roof (or on its stairwell) are drawn at the roof's height
             const lift = ent.category === 'zombie' ? (ent.climb || ent.topWall || ent.roof ? this.climberLift(ent) : null)   // V15: Climbers
@@ -216,6 +232,7 @@ defineGameMethods({
             this.renderEntity(ctx, ent);
             if (lift) ctx.restore();
         }
+        // (Graphics overhaul: the drifting cloud shadows are painted into the grade layer — renderNightLighting, below)
 
         // 7. Projectiles & Tracers
         for (const p of this.projectiles) {
@@ -445,6 +462,9 @@ defineGameMethods({
             this.renderParticle(ctx, pt);
         }
         ctx.globalAlpha = 1.0;
+        // Graphics overhaul: rain splashes & crows, then night / storm darkness with lights (atmosphere.js)
+        this.renderAtmosphereWorld(ctx, this.cam.x, this.cam.y, viewW, viewH);
+        this.renderNightLighting(ctx, visibleEntities, cw, ch);   // Graphics overhaul: ONE grade layer = night + light holes, cloud shadows, dusk / storm grading, vignette
         this.renderSamMissiles(ctx);      // V14 (New Jersey Sector): guided SAM missiles (smoke trails are particles)
         this.renderRadiationMarks(ctx);   // V14 fix: ☢ markers on the player's units losing health to radiation
         this.renderSamOverlays(ctx);      // V14 (New Jersey Sector): lock brackets on threatened aircraft, radar ring of a selected site
@@ -537,22 +557,32 @@ defineGameMethods({
             const rad = this.targetingMode === 'missile' ? 155 : ((this.targetingMode === 'treat' || this.targetingMode === 'repair' || this.targetingMode === 'strict' || this.targetingMode === 'protect' || this.targetingMode === 'installitem' || this.targetingMode === 'supplyrun') ? 18 : (this.targetingMode === 'deployitem' ? 12 : 64));
             ctx.strokeStyle = this.targetingMode === 'missile' ? '#f85149' : (this.targetingMode === 'treat' ? '#7ee787' : (this.targetingMode === 'repair' || this.targetingMode === 'installitem' ? '#58a6ff' : (this.targetingMode === 'strict' ? '#ff7b72' : (this.targetingMode === 'deployitem' ? '#d2a8ff' : (this.targetingMode === 'supplyrun' ? '#f2cc60' : (this.targetingMode === 'protect' ? '#79c0ff' : '#ffa657'))))));
             ctx.lineWidth = 2;
+            const art = (this.targetingMode === 'artillery_loop' || this.targetingMode === 'artillery_once') ? this.artilleryReticle(this.mouseWorld.x, this.mouseWorld.y) : null;
             ctx.beginPath();
-            ctx.arc(this.mouseWorld.x, this.mouseWorld.y, rad, 0, Math.PI * 2);
+            ctx.arc(this.mouseWorld.x, this.mouseWorld.y, art ? art.blast : rad, 0, Math.PI * 2);
             ctx.stroke();
+            if (art && art.scatter > 1) {   // where a shell may actually land and still reach: blast + scatter at this distance
+                ctx.save(); ctx.globalAlpha = 0.55; ctx.lineWidth = 1; ctx.setLineDash([5, 5]);
+                ctx.beginPath(); ctx.arc(this.mouseWorld.x, this.mouseWorld.y, art.blast + art.scatter, 0, Math.PI * 2); ctx.stroke();
+                ctx.restore();
+            }
         }
 
         // 15. Fog of War Layer (V11.2: skipped while the Fog of War cheat reveals the map)
+        // Optimization pass: one rect per horizontal run of equal fog state (same pixels — the rects never overlapped —
+        // at a fraction of the calls; tile-by-tile it was ~14% of the frame)
         for (let r = reveal ? endRow + 1 : startRow; r <= endRow; r++) {
-            for (let c = startCol; c <= endCol; c++) {
-                const state = this.fog[r][c];
-                if (state === 0) {
-                    ctx.fillStyle = '#070a0e';
-                    ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-                } else if (state === 1) {
-                    ctx.fillStyle = 'rgba(7, 10, 14, 0.56)';
-                    ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+            const fRow = this.fog[r];
+            let c = startCol;
+            while (c <= endCol) {
+                const state = fRow[c];
+                let e = c + 1;
+                while (e <= endCol && fRow[e] === state) e++;
+                if (state === 0 || state === 1) {
+                    ctx.fillStyle = state === 0 ? '#070a0e' : 'rgba(7, 10, 14, 0.56)';
+                    ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, (e - c) * TILE_SIZE, TILE_SIZE);
                 }
+                c = e;
             }
         }
 
@@ -610,6 +640,7 @@ defineGameMethods({
         }
 
         ctx.restore();
+        this.renderWeatherScreen(ctx, cw, ch);      // Graphics overhaul: rain / snow / ash, lightning
         this.renderEventAtmosphere(ctx, cw, ch);   // Random events: fog / Bloodmoon (screen space, render only)
 
         // 16. Screen-Space Selection Drag Box
@@ -734,7 +765,7 @@ defineGameMethods({
 
     // Perf: terrain layer. Static ground art is cached per TERRAIN_CHUNK.tiles² chunk once every tile of the chunk is
     // drawn (all explored, or the Fog of War cheat on) — the same tiles, painted in the same order, so the picture is
-    // unchanged. Chunks touching unexplored ground keep the original per-tile path (the fog edge looks exactly as before).
+    // unchanged. Chunks touching unexplored ground (optimization pass) cache only their explored tiles and are redrawn when that count changes; while a rebuild waits for the per-frame budget they use the original per-tile path (the fog edge looks exactly as before).
     renderTerrain(ctx, startCol, endCol, startRow, endRow, reveal) {
         const N = TERRAIN_CHUNK.tiles, S = N * TILE_SIZE;
         let tc = this._terrainChunks;
@@ -748,10 +779,18 @@ defineGameMethods({
             for (let k = k0; k <= k1; k++) {
                 const key = q * 65536 + k;
                 let ch = tc.map.get(key);
-                if (!ch) { ch = { k, q, cv: null, full: false, used: 0 }; tc.map.set(key, ch); }
+                if (!ch) { ch = { k, q, cv: null, full: false, used: 0, part: -1 }; tc.map.set(key, ch); }
                 ch.used = frame;
-                if (!ch.cv && builds < TERRAIN_CHUNK.buildsPerFrame && (reveal || ch.full || (ch.full = this.terrainChunkExplored(k, q)))) {
-                    this.buildTerrainChunk(tc, ch);
+                // Optimization pass: a chunk at the fog frontier is cached too — its canvas holds only the explored tiles
+                // (exactly what the per-tile path draws) and is redrawn when that count changes (fog never goes back to 0)
+                let explored = -1;
+                if (!reveal && !ch.full) {
+                    explored = this.terrainChunkExploredCount(k, q);
+                    if (explored === -2) { ch.full = true; explored = -1; }
+                    else if (ch.cv && ch.part !== explored) { this.dropTerrainChunk(tc, ch); }
+                }
+                if (!ch.cv && builds < TERRAIN_CHUNK.buildsPerFrame && (reveal || ch.full || explored > 0)) {
+                    this.buildTerrainChunk(tc, ch, explored > 0 && !reveal ? explored : -1);
                     builds++;
                 }
                 if (ch.cv) { ctx.drawImage(ch.cv, k * S, q * S); continue; }
@@ -783,20 +822,41 @@ defineGameMethods({
         return true;
     },
 
-    buildTerrainChunk(tc, ch) {
+    // Optimization pass: explored tiles of a chunk (-2 = all of them, i.e. the chunk is complete for good)
+    terrainChunkExploredCount(k, q) {
+        const N = TERRAIN_CHUNK.tiles;
+        let n = 0, all = true;
+        for (let r = q * N; r < Math.min(MAP_ROWS, q * N + N); r++) {
+            const fRow = this.fog[r];
+            if (!fRow) { all = false; continue; }
+            for (let c = k * N; c < Math.min(MAP_COLS, k * N + N); c++) { if (fRow[c]) n++; else all = false; }
+        }
+        return all ? -2 : n;
+    },
+    dropTerrainChunk(tc, ch) { if (ch.cv) { tc.spareCv = ch.cv; ch.cv = null; tc.built--; } },
+
+    // `part` ≥ 0: a frontier chunk — only the explored tiles are drawn (the per-tile path's rule), `part` = their count
+    buildTerrainChunk(tc, ch, part = -1) {
         const N = TERRAIN_CHUNK.tiles, T = TILE_SIZE;
         const cols = Math.max(0, Math.min(N, MAP_COLS - ch.k * N)), rows = Math.max(0, Math.min(N, MAP_ROWS - ch.q * N));
         if (!cols || !rows) return;
-        const cv = document.createElement('canvas');
-        cv.width = cols * T; cv.height = rows * T;
+        let cv = tc.spareCv;   // reuse the canvas of a dropped frontier chunk of the same size
+        if (cv && cv.width === cols * T && cv.height === rows * T) { tc.spareCv = null; cv.getContext('2d').setTransform(1, 0, 0, 1, 0, 0); cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); }
+        else { cv = document.createElement('canvas'); cv.width = cols * T; cv.height = rows * T; }
         const cctx = cv.getContext('2d');
         cctx.imageSmoothingEnabled = false;
-        cctx.translate(-ch.k * N * T, -ch.q * N * T);
+        cctx.setTransform(1, 0, 0, 1, -ch.k * N * T, -ch.q * N * T);
         for (let r = ch.q * N; r < ch.q * N + rows; r++) {
             if (!this.terrain[r]) continue;
-            for (let c = ch.k * N; c < ch.k * N + cols; c++) this.drawTerrainTile(cctx, c, r);
+            const fRow = part >= 0 ? this.fog[r] : null;
+            if (part >= 0 && !fRow) continue;
+            for (let c = ch.k * N; c < ch.k * N + cols; c++) {
+                if (fRow && !fRow[c]) continue;
+                this.drawTerrainTile(cctx, c, r);
+            }
         }
         ch.cv = cv;
+        ch.part = part;
         tc.built++;
     },
 

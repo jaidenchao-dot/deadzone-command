@@ -15,16 +15,28 @@
 // • TARGET RANK [G] (per building, 2..6; default Elite), AUTO RELEASE [L] (default ON: a trainee that reaches the target
 //   rank steps out by himself), PAUSE / RESUME [P], RELEASE ALL [U] (a rank in progress is refunded). A destroyed or
 //   dismantled Training Center lets everybody out first.
-// • Saved: `bld.passengers`, `bld.trnGoal`, `bld.trnAuto`, `bld.trnPaused`, each trainee's `trn` { lv, t, need, s, f }.
+// • Saved: `bld.passengers`, `bld.trnGoal`, `bld.trnAuto`, `bld.trnPaused`, `bld.trnProg`, each trainee's `trn` { lv, t, need, s, f }.
+// owner request (V15 balance — "the training center trains the troops too fast for no price. Add a pricing system …
+// different prices for different training speeds … the higher the veterancy, the more the training costs and the longer
+// it takes", because the rank buffs were doubled): every rank costs base × growth^(rank − 1) Scrap / Oil and takes
+// base × timeGrowth^(rank − 1) seconds, and the building runs one of three PROGRAMS (PROGRAM [K]): FIELD DRILL (cheap,
+// slow), STANDARD, INTENSIVE (fast, expensive). A rank keeps the price / time it was started with.
 const TRAINING = {
     cap: { unit: 50, veh: 3, air: 3 },
     maxLv: 6,                       // Elite — Hero (7) only in battle
-    // per rank (from rank lv to lv + 1): Scrap / Oil / seconds = base + per × lv
+    // per rank (from rank lv to lv + 1): Scrap / Oil / seconds = base × growth^(lv − 1), then × the program
     cost: {
-        unit: { s: [25, 15], f: [0, 5], t: [12, 8] },      // Recruit→Private 40 / 5 / 20 s … Veteran→Elite 100 / 25 / 52 s
-        veh:  { s: [80, 40], f: [30, 15], t: [20, 10] },
-        air:  { s: [100, 50], f: [40, 20], t: [25, 12] }
+        unit: { s: 60,  f: 15,  t: 35 },    // STANDARD: Recruit→Private 60 / 15 / 35 s … Veteran→Elite 445 / 110 / 134 s
+        veh:  { s: 200, f: 80,  t: 50 },
+        air:  { s: 240, f: 100, t: 60 }
     },
+    growth: 1.65, timeGrowth: 1.4,
+    programs: {
+        drill:     { key: 'drill',     name: 'FIELD DRILL', cost: 0.6, time: 2.0,  icon: 'trn_prog_drill',     desc: 'cheap but slow (60% of the price, twice the time)' },
+        standard:  { key: 'standard',  name: 'STANDARD',    cost: 1.0, time: 1.0,  icon: 'trn_prog_standard',  desc: 'the regular course' },
+        intensive: { key: 'intensive', name: 'INTENSIVE',   cost: 2.2, time: 0.45, icon: 'trn_prog_intensive', desc: 'fast but expensive (220% of the price, 45% of the time)' }
+    },
+    programOrder: ['drill', 'standard', 'intensive'],
     reach: 18,                      // px beyond the footprint that counts as "at the door"
     msgEvery: 3
 };
@@ -34,10 +46,21 @@ defineGameMethods({
     trainClass(u) { return u.category === 'unit' ? 'unit' : (AIRCRAFT_TYPES.has(u.type) ? 'air' : 'veh'); },
     trainGoal(b) { return Math.max(2, Math.min(TRAINING.maxLv, b.trnGoal || TRAINING.maxLv)); },
     trainCount(b, cls) { return (b.passengers || []).filter(p => this.trainClass(p) === cls).length; },
-    trainingCost(u, lv) {
-        const K = TRAINING.cost[this.trainClass(u)];
-        return { s: K.s[0] + K.s[1] * lv, f: K.f[0] + K.f[1] * lv, t: K.t[0] + K.t[1] * lv };
+    trainProgram(b) { return TRAINING.programs[b && b.trnProg] || TRAINING.programs.standard; },
+    // the price of training from rank `lv` to lv + 1 (`b` = the building: its program; none = STANDARD)
+    trainingCostFor(cls, lv, b) {
+        const K = TRAINING.cost[cls], P = this.trainProgram(b), k = Math.max(0, (lv || 1) - 1);
+        const g = Math.pow(TRAINING.growth, k), gt = Math.pow(TRAINING.timeGrowth, k);
+        return { s: Math.round(K.s * g * P.cost), f: Math.round(K.f * g * P.cost), t: Math.round(K.t * gt * P.time) };
     },
+    trainingCost(u, lv, b) { return this.trainingCostFor(this.trainClass(u), lv, b); },
+    // the whole course from rank `from` to `to` (card / tooltip)
+    trainingCourse(cls, from, to, b) {
+        const out = { s: 0, f: 0, t: 0 };
+        for (let lv = from; lv < to; lv++) { const c = this.trainingCostFor(cls, lv, b); out.s += c.s; out.f += c.f; out.t += c.t; }
+        return out;
+    },
+    fmtTrainTime(t) { t = Math.round(t); return t >= 60 ? `${Math.floor(t / 60)}m${String(t % 60).padStart(2, '0')}s` : `${t}s`; },
 
     // why unit `u` cannot go into Training Center `b` ('' = it can). `arriving`: counted again at the door.
     trainingAdmitBlock(b, u) {
@@ -150,7 +173,7 @@ defineGameMethods({
             if (b.trnPaused) continue;
             let T = u.trn;
             if (!T || T.lv !== v.lv) {
-                const c = this.trainingCost(u, v.lv);
+                const c = this.trainingCost(u, v.lv, b);
                 const blk = this.payBlockAt(b, c.s, c.f);
                 if (blk || !this.spendAt(b, c.s, c.f)) { why = blk || 'funds'; continue; }
                 T = u.trn = { lv: v.lv, t: 0, need: c.t, s: c.s, f: c.f };
@@ -232,6 +255,21 @@ defineGameMethods({
         if (!B.length) return;
         const b = B[0], goal = this.trainGoal(b), L = VET_LEVELS[goal - 1];
         const inside = B.reduce((n, x) => n + (x.passengers || []).length, 0);
+        const prog = this.trainProgram(b);
+        const priceList = (P) => [1, 2, 3, 4, 5].map(lv => { const c = this.trainingCostFor('unit', lv, { trnProg: P.key }); return `${VET_LEVELS[lv].name} ${c.s}S/${c.f}O/${this.fmtTrainTime(c.t)}`; }).join(' · ');
+        place(4, {
+            icon: prog.icon, cat: 'train', label: prog.name, hotkey: 'K',
+            title: `Training Program: ${prog.name}`,
+            cost: `Troops, per rank: ${priceList(prog)} · click: ${TRAINING.programs[TRAINING.programOrder[(TRAINING.programOrder.indexOf(prog.key) + 1) % TRAINING.programOrder.length]].name}`,
+            desc: `How hard the trainees are drilled — ${TRAINING.programOrder.map(k => `${TRAINING.programs[k].name}: ${TRAINING.programs[k].desc}`).join('; ')}. Every rank is paid when it starts, from the storage network; higher ranks cost much more and take much longer (vehicles and aircraft more than troops). A rank already in progress keeps the price and time it started with.`,
+            action: () => {
+                const i = TRAINING.programOrder.indexOf(prog.key), nk = TRAINING.programOrder[(i + 1) % TRAINING.programOrder.length];
+                B.forEach(x => { x.trnProg = nk; });
+                sfx.playRadioAck('select');
+                this.showRadio(`🎖 TRAINING PROGRAM: ${TRAINING.programs[nk].name} — ${TRAINING.programs[nk].desc.toUpperCase()}.`);
+                this.updateCommandGrid(); this.updateSelectionUI();
+            }
+        });
         place(0, {
             icon: 'trn_rank', cat: 'train', label: `TARGET ${L.name.toUpperCase()}`, hotkey: 'G',
             title: 'Target Rank',
@@ -268,7 +306,7 @@ defineGameMethods({
     },
     trainingGridSig(b) {
         if (!b || b.type !== 'trainingcenter') return '';
-        return 'T' + this.trainGoal(b) + (b.trnPaused ? 'p' : '') + (b.trnAuto === false ? 'k' : '') + (b.passengers || []).length;
+        return 'T' + this.trainGoal(b) + (b.trnPaused ? 'p' : '') + (b.trnAuto === false ? 'k' : '') + (b.passengers || []).length + this.trainProgram(b).key;
     },
 
     trainingStatusParts(ent) {
@@ -279,11 +317,15 @@ defineGameMethods({
             `<span class="cmp" style="color:${L.col}">→ ${L.name.toUpperCase()}${ent.trnPaused ? ' · PAUSED' : ''}</span>`,
             `<span class="xd" style="color:${L.col}">TARGET RANK ${goal}/7 ${L.name.toUpperCase()}${ent.trnPaused ? ' · PAUSED' : ''} · AUTO RELEASE ${ent.trnAuto === false ? 'OFF' : 'ON'} · ${VET_LEVELS[6].name.toUpperCase()} ONLY IN BATTLE</span>`
         ];
+        // V15 balance: the program and what a whole course costs
+        const prog = this.trainProgram(ent), crs = this.trainingCourse('unit', 1, goal, ent);
+        parts.push(`<span class="cmp" style="color:#d2a8ff">📋 ${prog.name}</span>`);
+        parts.push(`<span class="xd" style="color:#d2a8ff">📋 PROGRAM ${prog.name} — ${prog.desc.toUpperCase()} · A RECRUIT TO ${L.name.toUpperCase()}: ${crs.s} SCRAP, ${crs.f} OIL, ${this.fmtTrainTime(crs.t)}</span>`);
         if (ent._trnWhy) parts.push(`<span style="color:#ff7b72">⚠ WAITING — ${ent._trnWhy === 'nostorage' ? 'NO STORAGE CONNECTION' : 'NOT ENOUGH SCRAP / OIL'}</span>`);
         if (!list.length) { parts.push('<span class="xd" style="color:#8b949e">EMPTY — RIGHT-CLICK THE TRAINING CENTER WITH SOLDIERS, ARMED VEHICLES OR ARMED AIRCRAFT SELECTED TO SEND THEM IN.</span>'); return parts; }
         const rows = list.slice(0, 14).map(u => {
             const v = this.vetOf(u), lvL = VET_LEVELS[v.lv - 1];
-            const st = v.lv >= goal ? 'DONE' : (u.trn ? `${Math.floor(Math.min(1, u.trn.t / u.trn.need) * 100)}% → ${VET_LEVELS[v.lv].name.toUpperCase()}` : (ent.trnPaused ? 'PAUSED' : 'WAITING'));
+            const st = v.lv >= goal ? 'DONE' : (u.trn ? `${Math.floor(Math.min(1, u.trn.t / u.trn.need) * 100)}% → ${VET_LEVELS[v.lv].name.toUpperCase()} (${this.fmtTrainTime(Math.max(0, u.trn.need - u.trn.t))} LEFT)` : (ent.trnPaused ? 'PAUSED' : `WAITING — NEXT RANK ${this.trainingCost(u, v.lv, ent).s} SCRAP`));
             return `${this.vetBadgeHTML(v.lv, 'vet-mini')}${(u.name || u.type).toUpperCase()} · ${lvL.name.toUpperCase()} · ${st}`;
         });
         parts.push(`<span class="xd" style="color:#c9d1d9">${rows.join('<br>')}${list.length > 14 ? `<br>… +${list.length - 14} MORE` : ''}</span>`);

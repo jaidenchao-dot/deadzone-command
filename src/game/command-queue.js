@@ -238,6 +238,8 @@ defineGameMethods({
                 return this.applyHitchOrder(u, o);
             case 'train':     // owner request (V15 additions): go into a Training Center (training-center.js)
                 return this.applyTrainOrder(u, o);
+            case 'rest':      // owner request (V15): go into Barracks Housing and rest (barracks-rest.js)
+                return this.applyRestOrder(u, o);
             case 'protect':   // V15: follow / surround a friendly unit (protect-unit.js)
                 return this.applyProtectOrder(u, o);
             case 'gunrun':    // Strike Aircraft: GAU-8 gun run along a strip

@@ -326,100 +326,81 @@ defineGameMethods({
         return this.entities.find(e => e.faction === 'player' && e.type === 'hq') || null;
     },
 
-    // Refill a supply vehicle at the Command Center toward its standard loadout; cheapest essentials first,
-    // partially if the player can't afford everything. Missiles/rockets/bombs cost far more than bullets.
-    // V11.3: `budget` (cargo-weight points) limits how much this call may load — the automatic refill hands the stock
-    // over gradually at HQ_AUTO_REFILL.rate per second; the manual REFILL buttons pass no budget (instant, as before).
-    // The HQ radius is hqResupplyRange() = 4 Rifleman weapon ranges for every refill path.
+    // Refill a supply vehicle toward its capacity.
+    // owner request (V15 supply economy): supply is no longer bought from Scrap / Oil on the spot — the truck takes points
+    // that are already STORED: from the supply holder it stands next to (the Command Center within hqResupplyRange(), a
+    // Supply Storage Depot / Supply Factory / Station Manager within SUPPLY_ECON.reach), then from the other supply holders
+    // of that holder's storage network. Free (the supply was paid for when the factory produced it). Infinite Resources:
+    // the stores are not drawn down (as before, the cheat made refilling free).
+    // `budget` (points) limits how much this call may load — the automatic refill hands the stock over gradually at
+    // HQ_AUTO_REFILL.rate per second; the manual REFILL buttons pass no budget (instant, as before).
     refillSupplyVehicle(sv, quiet = false, budget = Infinity) {
         if (sv.cargoMode === 'resource') { if (!quiet) this.showRadio(`${sv.name.toUpperCase()} IS IN RESOURCE MODE — SWITCH TO SUPPLY MODE [G] TO REFILL SUPPLIES.`); return null; }   // V13
-        const hq = this.getHqEntity();
-        if (!hq || hq.underConstruction || Math.hypot(hq.x - sv.x, hq.y - sv.y) > this.hqResupplyRange()) {
-            if (!quiet) this.showRadio(`${sv.name.toUpperCase()} MUST BE WITHIN ${Math.round(this.hqResupplyRange() / TILE_SIZE)} TILES OF THE COMMAND CENTER TO REFILL.`);
+        const src = this.supplySourcesFor(sv);
+        if (!src.length) {
+            if (!quiet) this.showRadio(`${sv.name.toUpperCase()} MUST BE NEXT TO A SUPPLY STORE TO REFILL: WITHIN ${Math.round(this.hqResupplyRange() / TILE_SIZE)} TILES OF THE COMMAND CENTER OR ${Math.round(SUPPLY_ECON.reach / TILE_SIZE)} TILES OF A SUPPLY DEPOT, SUPPLY FACTORY OR STATION MANAGER.`);
             return null;
         }
-        // V15: the Command Center sells UNIVERSAL SUPPLY points (SUPPLY_COST each = the old standard loadout's average)
         const added = {};
-        // fractions of a point owed from earlier automatic transfers: whole points are charged as they add up, so many small
-        // transfers cost the same as one big one (rounding every transfer up overcharged)
-        let costS = sv._hqOweS || 0, costF = sv._hqOweF || 0, short = false;
-        const av = this.resAvailAt(hq);   // V13 (resource storage): paid from the Command Center's storage network
         const want = Math.floor((sv.cargoCapacity || 0) - (sv.sup || 0) + 1e-6);
         let q = Math.max(0, want);
         if (isFinite(budget)) q = Math.min(q, Math.floor(budget));
-        const byS = SUPPLY_COST.scrap > 0 ? Math.floor(Math.max(0, av.scrap - costS) / SUPPLY_COST.scrap) : Infinity;
-        const byF = SUPPLY_COST.fuel > 0 ? Math.floor(Math.max(0, av.fuel - costF) / SUPPLY_COST.fuel) : Infinity;
-        const afford = Math.min(q, byS, byF);
-        if (afford < q) short = true;
-        q = Math.max(0, afford);
-        if (q > 0) {
-            sv.sup = (sv.sup || 0) + q;
-            added.supply = q;
-            costS += q * SUPPLY_COST.scrap;
-            costF += q * SUPPLY_COST.fuel;
+        let short = false;
+        if (!this.infiniteResources) {
+            const got = this.supplyTakeFrom(src, q);
+            if (got < q - 1e-6) short = true;
+            q = got;
         }
-        if (isFinite(budget)) {
-            const s = costS, f = costF;
-            costS = Math.floor(s + 1e-6); costF = Math.floor(f + 1e-6);
-            sv._hqOweS = Math.max(0, s - costS); sv._hqOweF = Math.max(0, f - costF);
-        } else {
-            costS = Math.ceil(costS - 1e-6); costF = Math.ceil(costF - 1e-6);
-            sv._hqOweS = 0; sv._hqOweF = 0;
-        }
-        if (costS > 0 || costF > 0) this.spendAt(hq, Math.min(costS, av.scrap), Math.min(costF, av.fuel));
+        if (q > 0) { sv.sup = (sv.sup || 0) + q; added.supply = q; }
         if (!quiet) {
-            if (!q) {
-                this.showRadio(short ? `INSUFFICIENT SCRAP/FUEL TO REFILL ${sv.name.toUpperCase()}.` : `${sv.name.toUpperCase()} IS ALREADY FULLY STOCKED.`);
+            if (!(q > 0)) {
+                this.showRadio(short ? `📦 NO SUPPLY STORED NEARBY TO REFILL ${sv.name.toUpperCase()} — PRODUCE SUPPLY AT A SUPPLY FACTORY.` : `${sv.name.toUpperCase()} IS ALREADY FULLY STOCKED.`);
             } else {
                 sfx.playResupply();
-                this.showRadio(`🏭 ${sv.name.toUpperCase()} REFILLED +${this.fmtSupply(q)} SUPPLY (−${costS} SCRAP, −${costF} FUEL)${short ? ' — PARTIAL, LOW RESOURCES' : ''}: ${this.fmtSupply(sv.sup)}/${this.fmtSupply(sv.cargoCapacity)}.`);
+                this.showRadio(`📦 ${sv.name.toUpperCase()} REFILLED +${this.fmtSupply(q)} SUPPLY FROM ${src[0].name.toUpperCase()}${src.length > 1 ? ' & ITS NETWORK' : ''}${short ? ' — PARTIAL, THE STORES RAN DRY' : ''}: ${this.fmtSupply(sv.sup)}/${this.fmtSupply(sv.cargoCapacity)}.`);
             }
         }
         if (this.selectedIds.has(sv.id)) this.refreshLiveStatus();
-        return { added, costS, costF, short };
+        return { added, costS: 0, costF: 0, short, from: src[0] };
     },
 
-    // is this supply vehicle short of a full load? (what the automatic HQ refill would top up)
+    // is this supply vehicle short of a full load? (what the automatic refill would top up)
     supplyVehicleNeedsRefill(sv) {
         return (sv.cargoCapacity || 0) - (sv.sup || 0) >= 1;
     },
 
-    // V11.3: AUTOMATIC HQ RESUPPLY — a friendly supply vehicle inside the Command Center's resupply radius (4 Rifleman
-    // ranges) refills toward its standard loadout by itself, gradually (HQ_AUTO_REFILL.rate cargo points per second),
-    // paying the same Scrap & Fuel per item as the manual refill (free with Infinite Resources). It stops when the vehicle
-    // leaves the radius, resumes when it is back and stock is missing, retries after a shortfall, and never re-announces
-    // a completed top-up: once full, nothing happens until the vehicle has handed something out again. Several vehicles
-    // refill independently — every item is paid for exactly once by whoever loads it. The vehicle keeps driving / serving
-    // its own recipients meanwhile.
+    // V11.3: AUTOMATIC RESUPPLY — a friendly supply vehicle next to a supply store (owner request (V15 supply economy): the
+    // Command Center within its resupply radius, or a Supply Storage Depot / Supply Factory / Station Manager) refills
+    // toward its capacity by itself, gradually (HQ_AUTO_REFILL.rate points per second), from the stored supply. It stops
+    // when the vehicle leaves, resumes when it is back and stock is missing, retries when the stores ran dry, and never
+    // re-announces a completed top-up. The vehicle keeps driving / serving its own recipients meanwhile.
     updateHqAutoResupply(sv, dt) {
         if (!sv.supply || sv.faction !== 'player' || sv._removed) return;
-        const hq = this.getHqEntity();
-        const R = this.hqResupplyRange();
-        if (!hq || hq.underConstruction || Math.hypot(hq.x - sv.x, hq.y - sv.y) > R) {
+        sv._hqT = (sv._hqT || 0) - dt;
+        if (sv._hqT > 0) return;
+        sv._hqT = HQ_AUTO_REFILL.interval;
+        if (sv.cargoMode === 'resource' || !this.supplySourcesFor(sv).length) {
             if (sv._hqAuto) { sv._hqAuto = false; if (this.selectedIds.has(sv.id)) this.refreshLiveStatus(); }
             sv._hqT = 0;
             return;
         }
-        sv._hqT = (sv._hqT || 0) - dt;
-        if (sv._hqT > 0) return;
-        sv._hqT = HQ_AUTO_REFILL.interval;
         if (!this.supplyVehicleNeedsRefill(sv)) {
-            if (sv._hqAuto) { sv._hqAuto = false; this.showRadio(`🏭 ${sv.name.toUpperCase()} FULLY RESTOCKED BY THE COMMAND CENTER.`); if (this.selectedIds.has(sv.id)) this.refreshLiveStatus(); }
+            if (sv._hqAuto) { sv._hqAuto = false; this.showRadio(`📦 ${sv.name.toUpperCase()} FULLY RESTOCKED.`); if (this.selectedIds.has(sv.id)) this.refreshLiveStatus(); }
             return;
         }
         const r = this.refillSupplyVehicle(sv, true, HQ_AUTO_REFILL.rate * HQ_AUTO_REFILL.interval);
         if (r && Object.keys(r.added).length) {
             if (!sv._hqAuto) {
                 sv._hqAuto = true;
-                this.showRadio(`🏭 ${sv.name.toUpperCase()} INSIDE HQ RESUPPLY RANGE — RESTOCKING AUTOMATICALLY (SCRAP & FUEL PER ITEM).`);
+                this.showRadio(`📦 ${sv.name.toUpperCase()} AT ${r.from.name.toUpperCase()} — RESTOCKING FROM THE STORED SUPPLY.`);
                 if (this.isWorldPointVisible(sv.x, sv.y)) sfx.playResupply();
             }
             sv._hqFx = (sv._hqFx || 0) + HQ_AUTO_REFILL.interval;
             if (sv._hqFx >= 1.5) { sv._hqFx = 0; this.particles.push({ x: sv.x - 8, y: sv.y - sv.radius - 6, vy: -14, text: '📦 +', color: '#f2cc60', life: 1.0, maxLife: 1.0 }); }
-            if (!this.supplyVehicleNeedsRefill(sv)) { sv._hqAuto = false; this.showRadio(`🏭 ${sv.name.toUpperCase()} FULLY RESTOCKED BY THE COMMAND CENTER.`); }   // done this very tick
+            if (!this.supplyVehicleNeedsRefill(sv)) { sv._hqAuto = false; this.showRadio(`📦 ${sv.name.toUpperCase()} FULLY RESTOCKED.`); }   // done this very tick
         } else {
-            // the HQ could not provide anything right now (no Scrap / Fuel for the next item): try again in a while
-            if (sv._hqAuto) { sv._hqAuto = false; this.showRadio(`🏭 ${sv.name.toUpperCase()}: HQ RESTOCK PAUSED — NOT ENOUGH SCRAP / FUEL FOR THE REMAINING ITEMS.`); }
+            // nothing stored nearby right now: try again in a while
+            if (sv._hqAuto) { sv._hqAuto = false; this.showRadio(`📦 ${sv.name.toUpperCase()}: RESTOCK PAUSED — NO SUPPLY STORED NEARBY (PRODUCE SOME AT A SUPPLY FACTORY).`); }
             sv._hqT = HQ_AUTO_REFILL.retry;
         }
         if (this.selectedIds.has(sv.id)) this.refreshLiveStatus();
@@ -434,10 +415,10 @@ defineGameMethods({
             this.showRadio(`NO SUPPLY VEHICLES WITHIN ${Math.round(this.hqResupplyRange() / TILE_SIZE)} TILES OF THE COMMAND CENTER.`);
             return;
         }
-        let s2 = 0, f2 = 0, n = 0;
-        svs.forEach(sv => { const r = this.refillSupplyVehicle(sv, true); if (r && Object.keys(r.added).length) { n++; s2 += r.costS; f2 += r.costF; } });
+        let pts = 0, n = 0;
+        svs.forEach(sv => { const r = this.refillSupplyVehicle(sv, true); if (r && r.added.supply) { n++; pts += r.added.supply; } });
         if (n > 0) sfx.playResupply();
-        this.showRadio(n > 0 ? `🏭 REFILLED ${n} SUPPLY VEHICLE(S) AT THE COMMAND CENTER (−${s2} SCRAP, −${f2} FUEL).` : 'SUPPLY VEHICLES ARE FULL — OR NOT ENOUGH SCRAP/FUEL.');
+        this.showRadio(n > 0 ? `📦 REFILLED ${n} SUPPLY VEHICLE(S) AT THE COMMAND CENTER (+${this.fmtSupply(pts)} SUPPLY FROM STORAGE; HQ STORE ${this.fmtSupply(hq.sup || 0)}/${this.fmtSupply(SUPPLY_ECON.hqCap)}).` : 'SUPPLY VEHICLES ARE FULL — OR NO SUPPLY IS STORED (PRODUCE SOME AT A SUPPLY FACTORY).');
         this.updateSelectionUI();
     },
 

@@ -268,9 +268,10 @@ defineGameMethods({
             if (!this.railInView(d.x, d.y, 60)) continue;
             const c = Math.floor(d.x / TILE_SIZE), r = Math.floor(d.y / TILE_SIZE);
             if (!this.cheatOn('noFog') && !(this.fog[r] && this.fog[r][c])) continue;
+            if (!d.a) { ctx.drawImage(spr, d.x - spr.width / 2, d.y - spr.height / 2); continue; }   // Optimization pass: no state save for an unrotated piece
             ctx.save();
             ctx.translate(d.x, d.y);
-            if (d.a) ctx.rotate(d.a);
+            ctx.rotate(d.a);
             ctx.drawImage(spr, -spr.width / 2, -spr.height / 2);
             ctx.restore();
         }

@@ -48,7 +48,8 @@ const RANDOM_EVENT_DEFS = {
 };
 const RANDOM_EVENT_ORDER = ['cargo_crash', 'large_horde', 'train_robbery', 'fog', 'bloodmoon'];
 
-const CARGO_CRASH = { dist: [700, 1500], scrap: [220, 420], fuel: [80, 180], pack: [8, 14], packDist: [240, 420], alert: 4, dur: 180, smokeEvery: 0.7 };
+// owner request (V15 balance — "the cargo crash gives too little reward, up the reward a lot"): ~5x (was 220–420 Scrap / 80–180 Oil)
+const CARGO_CRASH = { dist: [700, 1500], scrap: [1200, 2000], fuel: [450, 800], pack: [8, 14], packDist: [240, 420], alert: 4, dur: 180, smokeEvery: 0.7 };
 const LARGE_HORDE = { mult: 5, cap: 480, fourthAt: 200, viaR: [760, 640, 900, 1040], viaReach: 140, maxHold: 90, maxT: 540, hiveMin: 1200 };
 const TRAIN_ROBBERY = {
     minScrap: 300, minFuel: 100,   // "a decent amount of scrap and oil on board"
@@ -159,11 +160,7 @@ defineGameMethods({
 
     // ================================================================== shared helpers ==========================
     // the budget of one ordinary surge at wave w (same formula as triggerZombieSurge)
-    evWaveBudget(w) {
-        const waveMult = Math.min(4, 1.5 + 0.25 * w);
-        const b = Math.min(380, Math.round((14 + (w - 1) * 5 + Math.floor(w * w * 0.15)) * waveMult));
-        return Math.max(4, Math.round(b * this.diffMult('wave')));
-    },
+    evWaveBudget(w) { return this.surgeBudget(w); },   // owner request (bigger hordes): one formula, waves.js
     evTheme(w) {
         const pool = WAVE_TYPES.filter(t => t.minWave <= w && !t.subways);
         return pool[Math.floor(Math.random() * pool.length)] || WAVE_TYPES[0];
@@ -271,7 +268,7 @@ defineGameMethods({
         const src = pool[Math.floor(Math.random() * pool.length)];
         const w = this.surgeWave || 1;
         const groupsN = Math.max(1, Math.min(4, hives.length, 1 + Math.floor((w - 1) / 3)));
-        const budget = Math.min(LARGE_HORDE.cap, Math.round(this.evWaveBudget(w) / groupsN * LARGE_HORDE.mult));
+        const budget = Math.min(LARGE_HORDE.cap * this.surgeDensityScale(), Math.round(this.evWaveBudget(w) / groupsN * LARGE_HORDE.mult));   // owner request (bigger hordes): the cap grows with the density above 10x
         const fronts = budget >= LARGE_HORDE.fourthAt ? 4 : 3;
         const th0 = Math.atan2(src.y - T.y, src.x - T.x);
         const offs = fronts === 4 ? [0, 1.2, -1.2, Math.random() < 0.5 ? 2.2 : -2.2] : [0, 1.2, -1.2];
@@ -307,11 +304,13 @@ defineGameMethods({
     },
     // a front waiting at its staging point: true (for all of them at once) when every front of the event is in position
     // or gone, or the first one has waited LARGE_HORDE.maxHold seconds
+    // (owner request, bigger hordes: the fronts of an ordinary surge use it too — they share `sync` instead of `event`)
     evReleaseHold(g) {
-        const all = this.waveGroups.filter(x => x.event === g.event);
+        const key = g.event ?? g.sync;
+        const all = this.waveGroups.filter(x => (x.event ?? x.sync) === key);
         const ready = all.every(x => x.hold || x.phase === 'assault' || (x.phase === 'march' && !x.via && !x.syncHold) || (x.members === 0 && x.queue.length === 0));
         const waited = Math.max(0, ...all.filter(x => x.hold).map(x => this.elapsedTime - (x.holdAt || 0)));
-        if (!ready && waited < LARGE_HORDE.maxHold) return false;
+        if (!ready && waited < (g.maxHold || LARGE_HORDE.maxHold)) return false;
         for (const x of all) { x.hold = false; x.syncHold = false; x.released = this.elapsedTime; }
         return true;
     },
@@ -685,7 +684,7 @@ defineGameMethods({
         const w = this.surgeWave || 1;
         let alive = 0;
         for (const g of this.waveGroups) if (g.event === ev.id) alive += (g.members || 0) + g.queue.length;
-        const room = BLOODMOON.maxAlive - alive;
+        const room = Math.round(BLOODMOON.maxAlive * this.surgeDensityScale()) - alive;   // owner request (bigger hordes): grows with the density above 10x
         if (room < BLOODMOON.minFront) return;
         const total = Math.min(room, Math.round(this.evWaveBudget(w) * BLOODMOON.perPulse));
         const per = Math.max(BLOODMOON.minFront, total / D.fronts.length);

@@ -321,10 +321,12 @@ defineGameMethods({
             // moves its stock into the rest of its network (the remainder is left as salvage); the refund goes into the
             // network covering the structure (no room -> salvage on the spot)
             if (bld.matJob) { const j = this.resJob(bld.matJob); if (j) this.dropJobTarget(j, bld.id); bld.matJob = null; }
-            if (bld.type === 'storage' || bld.type === 'hq') this.onStorageNodeLost(bld, 'dismantle');
+            if (bld.type === 'storage' || bld.type === 'hq' || bld.type === 'supplydepot') this.onStorageNodeLost(bld, 'dismantle');
             if (r.scrap > 0 || r.fuel > 0) refunds.push([bld.x, bld.y, r.scrap, r.fuel]);
             if (bld.type === 'wall') this.onWallDestroyed(bld);
             if (bld.type === 'trainingcenter') this.onTrainingCenterLost(bld);   // owner request (V15 additions): trainees step out first
+            if (bld.type === 'housing') this.onRestHouseLost(bld);               // owner request (V15): resting troops step out first
+            if (bld.type === 'supplydepot' || bld.type === 'supplyfactory') this.onSupplyHolderLost(bld, 'dismantle');
             if (bld.railFlat || bld.railGate || (BUILDING_DEFS[bld.type] && BUILDING_DEFS[bld.type].rail)) this._railRemoved = (this._railRemoved || []).concat([bld]);   // V14
             if (bld.type === 'turret' && bld.mountedOn) { const w = this.getEntityById(bld.mountedOn); if (w && w.mountedTurret === bld.id) w.mountedTurret = null; }
             this.spawnImpactParticles(bld.x, bld.y, '#d29922', 12);
@@ -466,6 +468,7 @@ defineGameMethods({
     queueDefOf(q) {
         if (!q) return null;
         if (q.isCraft) return FAB_RECIPES[q.unitType] || null;
+        if (q.isSupply) return SUPPLY_BATCHES[q.unitType] || null;   // owner request (V15 supply economy): a Supply Factory batch
         if (q.isArmy) return this.armyUnitDef(q.unitType, q.isVehicle, q.hz);   // Army Command Center: the reduced price (also what a cancel refunds)
         return q.isBattalion ? BATTALION_DEFS[q.unitType] : (q.isVehicle ? VEHICLE_DEFS[q.unitType] : UNIT_DEFS[q.unitType]);
     },
@@ -478,9 +481,17 @@ defineGameMethods({
         const [item] = bld.queue.splice(index, 1);
         const def = this.queueDefOf(item);
         const army = item.isArmy ? this.armyItemCancelled(item) : null;   // Army Command Center: its order is paused, not restarted at once
-        if (def && !item.refunded) { item.refunded = true; this.refundAt(bld, def.scrap || 0, def.fuel || 0); if (item.coreUsed) this.returnHavocCore(); }   // V13: the HAVOC Core goes back to HQ storage
+        // owner request (V15 fixes): a Supply Factory batch pays while it is made — what was paid became supply, so a cancel
+        // refunds nothing; an older save's prepaid batch refunds the share not made yet
+        let rs = def ? def.scrap || 0 : 0, rf = def ? def.fuel || 0 : 0;
+        if (def && item.isSupply) {
+            if (item.grad) rs = rf = 0;
+            else { const left = Math.max(0, 1 - (item.made || 0) / Math.max(1, def.amount || 1)); rs = Math.floor(rs * left); rf = Math.floor(rf * left); }
+        }
+        if (def && !item.refunded) { item.refunded = true; if (rs > 0 || rf > 0) this.refundAt(bld, rs, rf); if (item.coreUsed) this.returnHavocCore(); }   // V13: the HAVOC Core goes back to HQ storage
         sfx.playRadioAck('select');
-        this.showRadio(`❎ PRODUCTION CANCELLED: ${def ? def.name.toUpperCase() : 'ORDER'}${def ? ` — +${def.scrap} SCRAP${def.fuel ? `, +${def.fuel} FUEL` : ''} REFUNDED` : ''}.${army ? ` ARMY "${army.name}" IS PAUSED.` : ''}`);
+        const refTxt = def ? (rs > 0 || rf > 0 ? ` — +${rs} SCRAP${rf ? `, +${rf} FUEL` : ''} REFUNDED` : (item.isSupply ? ' — THE SUPPLY ALREADY MADE IS KEPT, NOTHING ELSE WAS PAID' : '')) : '';
+        this.showRadio(`❎ PRODUCTION CANCELLED: ${def ? def.name.toUpperCase() : 'ORDER'}${refTxt}.${army ? ` ARMY "${army.name}" IS PAUSED.` : ''}`);
         this.recalcPopulation();
         this.updateHUDReadouts();
         this.updateSelectionUI();
@@ -490,6 +501,7 @@ defineGameMethods({
     // Update 10.1: every queued item is produced now (one spawn per item, each paid for exactly once at queue time)
     flushProductionQueue(bld) {
         if (!bld || bld._removed || bld.underConstruction || !bld.queue) return 0;
+        if (bld.type === 'supplyfactory') return 0;   // owner request (V15): batches finish in updateSupplyFactory (only as many as there is room for)
         let n = 0;
         while (bld.queue.length > 0) {
             const item = bld.queue.shift();
@@ -503,7 +515,8 @@ defineGameMethods({
 
     // Deploys one finished production item next to its building (`k` spreads simultaneous spawns apart)
     spawnQueuedItem(bld, item, k = 0) {
-        if (item.isCraft) { this.finishFabrication(bld, item); return; }   // Fabrication update: a crafted item goes into the workshop's storage
+        if (item.isCraft) { this.finishFabrication(bld, item); return; }
+        if (item.isSupply) { this.finishSupplyBatch(bld, item); return; }   // owner request (V15 supply economy)   // Fabrication update: a crafted item goes into the workshop's storage
         this.statProduced(item.unitType);   // V13: statistics (one count per item that comes off the line)
         if (item.isArmy) { this.spawnArmyUnit(bld, item, k); return; }   // Army Command Center: into its slot of the army
         // V11.3 fix: simultaneous (instant) spawns take fixed 24 px lanes (k = 1 left, 2 right, 3 further left …) with only a
@@ -648,6 +661,8 @@ defineGameMethods({
         // Update 6: Medic Tent treats one wounded friendly soldier at a time
         if (bld.type === 'medictent') this.updateMedicTent(bld, dt);
         if (bld.type === 'trainingcenter') this.updateTrainingCenter(bld, dt);   // owner request (V15 additions): ranks trained inside
+        if (bld.type === 'housing') this.updateBarracksRest(bld, dt);            // owner request (V15): troops resting inside
+        if (bld.type === 'supplyfactory') { this.updateSupplyFactory(bld, dt); return; }   // owner request (V15 supply economy): batches, pouring
         // Update 5: stored aircraft refuel gradually at the Airbase
         // V13: ... and are rearmed and fully repaired; helicopters LANDED on the Airbase are serviced too (paid, gradual)
         if (bld.type === 'airbase') { this.updateAirbaseService(bld, dt); this.updateBomberPayloadJobs(bld, dt); }   // V13: payload loading / unloading
@@ -755,7 +770,7 @@ defineGameMethods({
                 else if (def.popBonus && ent.type !== 'hq' && !ent.underConstruction) max += def.popBonus;
                 // Stored aircraft still count against the command limit
                 if (ent.type === 'airbase') ent.storedHelis.concat(ent.storedPlanes).forEach(a => { used += VEHICLE_DEFS[a.type].pop; });
-                if (ent.type === 'trainingcenter' && ent.passengers) used += this.popOfPassengers(ent.passengers);   // owner request (V15 additions): trainees
+                if ((ent.type === 'trainingcenter' || ent.type === 'housing') && ent.passengers) used += this.popOfPassengers(ent.passengers);   // + troops resting in Barracks Housing (owner request, V15)   // owner request (V15 additions): trainees
                 if (ent.queue) {
                     ent.queue.forEach(q => {
                         const qDef = this.queueDefOf(q);

@@ -748,7 +748,7 @@ defineGameMethods({
         const P = [], n = (v) => Math.floor(v || 0);
         if (!ent || ent.faction !== 'player') return P;
         // a storage node: its own stock / capacity, its network's totals, collectors, reservations
-        if (this.isStorageNode(ent)) {
+        if (this.isStorageNode(ent) && ent.type !== 'supplydepot') {   // owner request (V15): a Supply Storage Depot shows its supply instead (supply-economy.js)
             const cap = this.storageCap(ent), net = this.netOfNode(ent), T = net ? this.netTotals(net) : null;
             const resv = this.resReservedOn(ent);
             const tierTxt = ent.type === 'storage' ? this.tierChip(ent.tier || 0, STORAGE_UPGRADES.length) : '';
@@ -810,7 +810,7 @@ defineGameMethods({
             this.showRadio('SALVAGE CAN ONLY BE RECOVERED BY A SUPPLY TRUCK IN RESOURCE MODE.');
             return false;   // the other units just move there
         }
-        if (this.isStorageNode(target)) {
+        if (this.isStorageNode(target) && target.type !== 'supplydepot') {   // owner request (V15): a Supply Storage Depot holds no Scrap / Oil
             let used = false;
             if (resTrucks.length) {
                 const unl = resTrucks.filter(t => this.truckResLoad(t) >= 0.5), load = resTrucks.filter(t => this.truckResLoad(t) < 0.5);

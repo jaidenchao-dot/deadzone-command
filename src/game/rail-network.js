@@ -79,8 +79,9 @@ Object.assign(BUILDING_DEFS, {
         desc: 'Freight car for Scrap and Oil: 1,500 Scrap / 500 Oil (UPGRADE: 2,250 / 750 → 3,000 / 1,000 → 4,500 / 1,500). Loaded and unloaded by Station Managers from their storage network — nothing is created or lost.' },
     car_unit: { name: 'Unit Transport Module', hotkey: 'U', scrap: 280, fuel: 40, size: 1, hp: 1000, vision: 0, buildTime: 12, rail: true, module: true,
         desc: 'Troop car: ' + RAIL.unitSeats + ' seats (HAVOC Marines 2, one vehicle by its transport seats). Units board only a train stopped at a station, when ordered to (right-click the train).' },
-    car_ammo: { name: 'Ammunition Storage Module', hotkey: 'Y', scrap: 260, fuel: 40, size: 1, hp: 900, vision: 0, buildTime: 10, rail: true, module: true,
-        desc: 'Ammunition / ration car (900 cargo, a little more than a Supply Truck; UPGRADE x1.5 / x2 / x3). Loaded at a Station Manager (its store first, then bought with network Scrap) and unloaded into a Station Manager store.' }
+    // owner request (V15): renamed from the Ammunition Storage Module ("Rename the ammo car into a supply car") — same type key car_ammo
+    car_ammo: { name: 'Supply Car', hotkey: 'Y', scrap: 260, fuel: 40, size: 1, hp: 900, vision: 0, buildTime: 10, rail: true, module: true,
+        desc: 'Supply car for universal SUPPLY points (ammunition, rations, fuel — a little more than a Supply Truck; UPGRADE x1.5 / x2 / x3). Loaded at a Station Manager (its store first, then the supply stored in its network: Command Center, Supply Storage Depots, Supply Factories) and unloaded into the Station Manager store (overflow into the network\'s supply depots). Barracks Housing nearby draws rations from a standing supply car.' }
 });
 
 defineGameMethods({

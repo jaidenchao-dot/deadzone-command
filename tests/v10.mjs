@@ -199,7 +199,7 @@ await run('Supply: slots, progressive hand-over, fullness, cargo', {}, `
     const hq = g.getHqEntity();
     g.entities.filter(e => e.faction === 'zombie' && Math.hypot(e.x - hq.x, e.y - hq.y) < 1200).forEach(z => g.removeEntityQuiet(z));
     const sv = g.entities.find(e => e.type === 'supplytruck');
-    g.infiniteResources = false; g.scrap = 0; g.fuel = 0; g.entities.filter(e => e.type === 'collector').forEach(c => g.removeEntityQuiet(c));   // V11.3: the HQ restocks parked trucks automatically (paid) — this test needs a fixed stock
+    g.infiniteResources = false; g.scrap = 0; g.fuel = 0; hq.sup = 0; g.entities.filter(e => e.type === 'collector').forEach(c => g.removeEntityQuiet(c));   // V11.3: the HQ restocks parked trucks automatically (paid) — this test needs a fixed stock
     o['supply truck starts with 750 cargo (V15: 37,500 supply) and a full load within capacity'] = sv.cargoCapacity === 750 * SUPPLY_PER_CARGO && g.cargoWeight(sv) <= sv.cargoCapacity + 1;
     const sup0 = sv.sup;
     const troops = []; for (let i = 0; i < 9; i++) { const t = g.createUnit('rifleman', sv.x + 60 + (i % 3) * 30, sv.y - 60 + Math.floor(i / 3) * 30); t.ammo.rifle = 0; t.mag = 0; t.food = 30; troops.push(t); }

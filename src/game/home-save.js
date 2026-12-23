@@ -172,7 +172,7 @@ defineGameMethods({
         const g = (id) => document.getElementById(id);
         if (!g('set-difficulty')) return;
         g('set-difficulty').value = DIFFICULTY_PRESETS[st.difficulty] ? st.difficulty : 'standard';
-        g('set-density').value = String([1, 5, 10].includes(+st.density) ? +st.density : 10);
+        g('set-density').value = String(validDensity(st.density));
         g('set-ammo').checked = !!st.ammo;
         g('set-hunger').checked = !!st.hunger;
         g('set-fuel').checked = !!st.fuel;
@@ -182,6 +182,9 @@ defineGameMethods({
         if (g('set-confirmdismantle')) g('set-confirmdismantle').checked = st.confirmDismantle !== false;   // V13 (bomber payloads update)
         if (g('set-trainfuel')) g('set-trainfuel').checked = st.trainFuel !== false;   // V14: locomotive Oil
         if (g('set-morale')) g('set-morale').checked = st.morale !== false;            // Veterancy & morale
+        if (g('set-weather')) g('set-weather').checked = st.weather !== false;         // Graphics overhaul
+        if (g('set-daynight')) g('set-daynight').checked = st.dayNight !== false;
+        if (g('set-lowfx')) g('set-lowfx').checked = !!st.lowFx;
         this.applyFpsSetting();
         this.refreshModeUI();
         const help = { recruit: 'More starting resources, smaller waves, slower hunger & fuel use, fuller magazines.',
@@ -329,7 +332,7 @@ defineGameMethods({
             'chunks', 'chunkRT', 'activeChunks', 'renderChunks', '_loadQueue', '_fogVis', '_districtIndex', '_navLastRT', '_navLastK', '_infT', '_navDirty',
             'entities', 'projectiles', 'particles', 'pings', 'selectedIds', 'keys', 'mouseScreen', 'mouseWorld', 'isDragging', 'dragStart',
             'dragEnd', 'isPanningMiddle', 'lastPanMouse', 'buildPlacementType', 'placementRotation', 'isDragBuilding', 'dragBuildStart',
-            'dragBuildTiles', 'targetingMode', 'lastClickTime', 'lastClickedEntType', 'gridBuilt', 'gridCells', 'entityById', 'lastGridSig',
+            'dragBuildTiles', 'targetingMode', 'lastClickTime', 'lastClickedEntType', 'gridBuilt', 'gridCells', '_gridNZ', '_usedNZ', '_usedCells', '_nzList', '_railRuinCv', 'entityById', 'lastGridSig',
             '_baseBlds', 'settings', 'running', 'paused', 'gameOver', 'lastFrameTime', 'knownStructures', 'alertStr', 'alertX', 'alertY',
             'alertRecruits', 'alertCols', 'alertRows', 'mapDef', 'homeOpen', '_pendingConfirm', 'frameStamp', 'radioTimer',
             'wallTiles', 'wallVis', 'wallVersion', 'zoneDrag', 'shiftDown', 'endModalPending', 'transferPair', '_hqCache', '_hqCacheFrame', '_endMenuConfirm',
@@ -349,6 +352,8 @@ defineGameMethods({
             '_impSig', '_fogTex', '_bmGrad', '_bmGradKey', '_fogVisT', '_bmVisT',   // Random events: notification / atmosphere caches (randomEvents and impNotes ARE saved)
             '_noticeOpen', '_noticeSig', '_strainT',   // Notifications: the open letter & DOM signature; Infected strains: tick timer (notices, noticeSeq and strains ARE saved)
             '_tutEl', '_tutSig', '_tutOk', '_tutWant', '_tutRc', '_railInsPv',   // Tutorial card / switch / order counter (tut IS saved); rail car insertion preview
+            '_grpLive', '_supH', '_restMsgAt', '_restInAt', '_restOutAt',   // owner request (V15): squad member cache, supply-holder cache, resting radio throttles
+            '_atm',   // Graphics overhaul: weather / day-night / lighting state (render-only, derived from elapsedTime)
             '_dv', '_dlgEl',   // Dialogue system: the view of the line being typed & DOM handles (dlg — conversation, line, seen — IS saved)
             // V11.7: laser beams are render-only (burning state — game.burning + enemy fields — IS saved)
             'beams',
@@ -494,7 +499,7 @@ defineGameMethods({
         // settings travel with the save (map, density, logistics toggles, difficulty)
         this.settings = Object.assign({}, DEFAULT_SETTINGS, this.settings, data.settings || {});
         this.saveSettings();
-        ZOMBIE_POP_MULT = data.popMult || (+this.settings.density) || 10;
+        ZOMBIE_POP_MULT = data.popMult || (+this.settings.density) || 10;   // a save keeps the density it was started with
         HIVE_POP_CAP = 130 * ZOMBIE_POP_MULT;
         this.mapId = data.mapId;
         this.mapDef = MAP_DEFS[this.mapId];
@@ -524,7 +529,7 @@ defineGameMethods({
         this.dataLogs = { unlocked: {}, read: {} };
         this.dlg = null; this._dv = null;   // Dialogue system: a save without dialogue state (every older save) has none
         // V13: a save without Project HAVOC (every older save) has no research, no clock and no escalation
-        this.havocState = { unlockedAt: null, escalated: false, bnSeq: 0 }; this.havocZaps = []; this._oblitUnitId = null; this.havocCoresSpawned = undefined;
+        this.havocState = { unlockedAt: null, escalated: false, bnSeq: 0 }; this.havocZaps = []; this._oblitUnitId = null; this.havocCoresSpawned = undefined; this.uraniumPlaced = undefined;
         // V13 (bomber payloads): a save without them has no fires, blasts or radiation
         this.fireZones = []; this.atomicBlasts = []; this.radZones = []; this._nukeQ = null; this._bombUnitIds = null; this._carpetAngle = null;
         this.closePayloadManager(); this.closeConfirmDialog();
@@ -571,6 +576,8 @@ defineGameMethods({
         if (!data.state.armsV) this.specialItems.filter(r => r.type === 'airstrike' && !r.pkgId).forEach(r => this.consumeItem(r));
         // V13: a save from before the HAVOC Cores gets its three cores scattered now (infinite worlds: in chunks generated from now on)
         if (typeof this.havocCoresSpawned !== 'number') { this.havocCoresSpawned = this.specialItems.filter(r => r.type === 'havoc_core').length; this.placeHavocCores(); }
+        // owner request (V15): a save from before the Uranium Cores gets them now
+        if (!this.uraniumPlaced || typeof this.uraniumPlaced !== 'object') this.placeUraniumCores();
         this.ensureTacticalOrigin();
         this.closeTechTree(true);   // V11.4
         this.closeDataLogs(true);   // V13
@@ -667,6 +674,9 @@ defineGameMethods({
         let st = {};
         try { st = JSON.parse(localStorage.getItem('deadzone_settings') || '{}') || {}; } catch (e) { st = {}; }
         const out = Object.assign({}, DEFAULT_SETTINGS, st);
+        // Owner request (bigger hordes): 15x became the default — a stored 10x from before is the old default, not a choice
+        if (!st.densityV) { if (+out.density === 10) out.density = DEFAULT_DENSITY; out.densityV = 2; }
+        out.density = validDensity(out.density);
         out.mapId = selectableMapId(out.mapId);   // V11.6: a remembered Brooklyn / Chicago choice falls back to New York
         return out;
     },

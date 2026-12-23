@@ -236,7 +236,7 @@ await run('Section 6: command grid never overlaps — helicopter with a flare ke
     const live = all.filter(b => !b.classList.contains('empty'));
     // V11.5: the action panel lists commands in exactly two columns (no filler buttons) and scrolls when needed
     const nCols = (el) => getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length;
-    o['engineer: 25 commands (18 structures incl. ARMY COMMAND, TRAINING CTR, HOUSING and, since V13, STORAGE DEPOT, since V14 RAILROADS, FABRICATION, since the small-additions checklist AIRBASE / MEDIC TENT + REPAIR, since V15 PROTECT + stop / hold / pursue / strict) in the two-column action panel'] = live.length === 25 && all.length === 25 && nCols(grid) === 2;
+    o['engineer: 27 commands (20 structures incl. ARMY COMMAND, TRAINING CTR, HOUSING and, since V13, STORAGE DEPOT, since V14 RAILROADS, FABRICATION, since the small-additions checklist AIRBASE / MEDIC TENT + REPAIR, since V15 PROTECT + stop / hold / pursue / strict, + SUPPLY DEPOT / SUPPLY FACTORY) in the two-column action panel'] = live.length === 27 && all.length === 27 && nCols(grid) === 2;
     o['HOUSING [C] is among them with its population bonus in the label'] = !!document.querySelector('.cmd-btn[data-hotkey="C"]') && document.querySelector('.cmd-btn[data-hotkey="C"]').textContent.includes('HOUSING');
     o['every engineer command of V11.2 is still there (collector, barracks, battalion HQ, motor pool, armory, artillery, silo, turret, wall, gate, watchtower)'] = ['R', 'B', 'N', 'M', 'Y', 'Z', 'I', 'T', 'L', 'G', 'O'].every(k => !!document.querySelector('.cmd-btn[data-hotkey="' + k + '"]'));
     const r2 = live.map(b => b.getBoundingClientRect());
@@ -579,17 +579,18 @@ await run('Sections 13-14: heavy ammunition capacity & automatic HQ resupply', {
     g.scrap = 100000; g.fuel = 100000;
     sv.x = hq.x + 500; sv.y = hq.y - 300; sync();   // inside the radius (583 px), well outside the old 280 px
     sv.sup = 0;   // an empty truck: the full 37,500 points take several seconds to restock
-    const s0 = g.scrap, f0 = g.fuel, w0 = g.cargoWeight(sv);
+    hq.sup = SUPPLY_ECON.hqCap;   // V15 supply economy: the HQ hands out its STORED supply (no Scrap / Oil any more)
+    const s0 = g.scrap, f0 = g.fuel, w0 = g.cargoWeight(sv), h0 = hq.sup;
     for (let i = 0; i < 20; i++) g.updateSupplyVehicle(sv, 0.05);
-    o['inside the radius the truck starts restocking by itself — gradually, not all at once'] = sv._hqAuto === true && g.cargoWeight(sv) > w0 && g.cargoWeight(sv) < sv.cargoCapacity - 1 && g.scrap < s0;
+    o['inside the radius the truck starts restocking by itself — gradually, not all at once'] = sv._hqAuto === true && g.cargoWeight(sv) > w0 && g.cargoWeight(sv) < sv.cargoCapacity - 1 && hq.sup < h0;
     for (let i = 0; i < 1200 && g.supplyVehicleNeedsRefill(sv); i++) g.updateSupplyVehicle(sv, 0.05);
     const spent = s0 - g.scrap, spentF = f0 - g.fuel;
-    o['it continues until the truck is full and pays Scrap & Fuel per supply point (SUPPLY_COST)'] = !g.supplyVehicleNeedsRefill(sv) && sv.sup === sv.cargoCapacity && Math.abs(spent - sv.cargoCapacity * SUPPLY_COST.scrap) <= 2 && Math.abs(spentF - sv.cargoCapacity * SUPPLY_COST.fuel) <= 2 && sv._hqAuto === false;
+    o['it continues until the truck is full, drawing exactly that from the HQ store (V15: no Scrap / Oil)'] = !g.supplyVehicleNeedsRefill(sv) && sv.sup === sv.cargoCapacity && spent === 0 && spentF === 0 && Math.abs((h0 - hq.sup) - sv.cargoCapacity) < 1e-6 && sv._hqAuto === false;
     const s1 = g.scrap;
     for (let i = 0; i < 100; i++) g.updateSupplyVehicle(sv, 0.05);
     o['a full truck is left alone (no repeated transfers, no further deductions)'] = g.scrap === s1 && sv._hqAuto === false;
     o['the automatic restock costs the same as one manual refill (no rounding surcharge)'] = (() => {
-        const zero = () => { sv.sup = 0; sv._hqOweS = 0; sv._hqOweF = 0; sv._hqT = 0; g.scrap = 100000; g.fuel = 100000; };
+        const zero = () => { sv.sup = 0; sv._hqOweS = 0; sv._hqOweF = 0; sv._hqT = 0; g.scrap = 100000; g.fuel = 100000; hq.sup = SUPPLY_ECON.hqCap; };
         zero(); g.refillSupplyVehicle(sv, true); const ms = 100000 - g.scrap, mf = 100000 - g.fuel;
         zero(); for (let i = 0; i < 1200 && g.supplyVehicleNeedsRefill(sv); i++) g.updateSupplyVehicle(sv, 0.05);
         const r = [ms - (100000 - g.scrap), mf - (100000 - g.fuel)]; return r.every(v => v >= 0 && v <= 1) || r; })();
@@ -598,16 +599,17 @@ await run('Sections 13-14: heavy ammunition capacity & automatic HQ resupply', {
     for (let i = 0; i < 100; i++) g.updateSupplyVehicle(sv, 0.05);
     o['outside the radius nothing is restocked'] = sv.sup === sv.cargoCapacity - 3000 && g.scrap === s2 && !sv._hqAuto;
     sv.x = hq.x + 500; sv.y = hq.y - 300; sync();
+    hq.sup = SUPPLY_ECON.hqCap; const h2 = hq.sup;
     for (let i = 0; i < 400 && g.supplyVehicleNeedsRefill(sv); i++) g.updateSupplyVehicle(sv, 0.05);
-    o['back inside, the missing 3,000 points are restocked (resume) and charged exactly once'] = sv.sup === sv.cargoCapacity && Math.abs((s2 - g.scrap) - 3000 * SUPPLY_COST.scrap) <= 1;
+    o['back inside, the missing 3,000 points are restocked (resume) and taken from the store exactly once'] = sv.sup === sv.cargoCapacity && Math.abs((h2 - hq.sup) - 3000) < 1e-6 && g.scrap === s2;
     // two trucks at once: no double deduction
-    const sv2 = g.createVehicle('supplytruck', hq.x - 400, hq.y - 200); sv2.sup = 0; sv.sup = sv.cargoCapacity - 4000; sync();
-    const s3 = g.scrap;
+    const sv2 = g.createVehicle('supplytruck', hq.x - 400, hq.y - 200); sv2.sup = 10000; sv.sup = sv.cargoCapacity - 4000; sync();   // (V15 balance: the HQ store holds 40,000)
+    hq.sup = SUPPLY_ECON.hqCap; const h3 = hq.sup;
     for (let i = 0; i < 1200 && (g.supplyVehicleNeedsRefill(sv) || g.supplyVehicleNeedsRefill(sv2)); i++) { g.updateSupplyVehicle(sv, 0.05); g.updateSupplyVehicle(sv2, 0.05); }
-    const expect = (4000 + sv2.cargoCapacity) * SUPPLY_COST.scrap;
-    o['two vehicles restock side by side; the total charged equals the sum of what each one loaded'] = !g.supplyVehicleNeedsRefill(sv) && !g.supplyVehicleNeedsRefill(sv2) && Math.abs((s3 - g.scrap) - expect) <= 6;
+    const expect = 4000 + sv2.cargoCapacity - 10000;
+    o['two vehicles restock side by side; the total drawn equals the sum of what each one loaded'] = !g.supplyVehicleNeedsRefill(sv) && !g.supplyVehicleNeedsRefill(sv2) && Math.abs((h3 - hq.sup) - expect) < 1e-6;
     o['with Infinite Resources the restock is free'] = (() => { const sInf = g.scrap; g.infiniteResources = true; g.applyInfiniteResources(); sv2.sup = sv2.cargoCapacity - 3000; sv2._hqT = 0; for (let i = 0; i < 100; i++) { g.applyInfiniteResources(); g.updateSupplyVehicle(sv2, 0.05); } g.applyInfiniteResources(); const ok = sv2.sup === sv2.cargoCapacity && Math.abs(g.scrap - sInf) < 1e-6; g.infiniteResources = false; g.scrap = 100000; return ok; })();
-    o['when the HQ cannot pay, the restock pauses and retries instead of creating supplies'] = (() => { g.scrap = 0; g.fuel = 0; sv2.sup = sv2.cargoCapacity - 3000; sv2._hqT = 0; sv2._hqOweS = 0; sv2._hqOweF = 0; for (let i = 0; i < 100; i++) g.updateSupplyVehicle(sv2, 0.05); const ok = sv2.sup === sv2.cargoCapacity - 3000 && g.scrap === 0; g.scrap = 100000; g.fuel = 100000; return ok; })();
+    o['when the HQ store is empty, the restock pauses and retries instead of creating supplies'] = (() => { g.scrap = 0; g.fuel = 0; hq.sup = 0; sv2.sup = sv2.cargoCapacity - 3000; sv2._hqT = 0; sv2._hqOweS = 0; sv2._hqOweF = 0; for (let i = 0; i < 100; i++) g.updateSupplyVehicle(sv2, 0.05); const ok = sv2.sup === sv2.cargoCapacity - 3000 && g.scrap === 0; g.scrap = 100000; g.fuel = 100000; return ok; })();
     // manual refill buttons use the same radius
     g.selectedIds.clear(); g.selectedIds.add(sv.id); g.updateCommandGrid();
     o['the manual REFILL AT HQ [M] button is enabled inside the new radius'] = (() => { const b = document.querySelector('.cmd-btn[data-hotkey="M"]'); return !!b && !b.classList.contains('disabled') && b.textContent.includes('REFILL AT HQ'); })();

@@ -568,7 +568,7 @@ defineGameMethods({
             row('CONDITION', `${cond.pct}%${cond.wrecked ? ` · ${cond.wrecked} WRECKED` : ''}${cond.damaged ? ` · ${cond.damaged} DAMAGED` : ''}`, cond.wrecked ? '#ff7b72' : (cond.pct < 70 ? '#ffa657' : '#7ee787'));
             const cargo = [];
             if (cg.nRes) cargo.push(`SCRAP ${Math.round(cg.scrap)}/${cg.capScrap} · OIL ${Math.round(cg.fuel)}/${cg.capFuel}`);
-            if (cg.nAmmo) cargo.push(`AMMO ${Math.round(cg.ammo)}/${cg.ammoCap}`);
+            if (cg.nAmmo) cargo.push(`SUPPLY ${Math.round(cg.ammo)}/${cg.ammoCap}`);
             if (cg.seats) cargo.push(`TROOPS ${cg.units}/${cg.seats}`);
             const tl = cars.find(c => c.type === 'tracklayer');
             if (tl) cargo.push(`RAILS ${tl.rails || 0}/${this.trackLayerCap ? this.trackLayerCap(tl) : 30}`);

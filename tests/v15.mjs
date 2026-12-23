@@ -395,10 +395,10 @@ await run('Universal supply on supply vehicles', `
     const sv2 = g.createVehicle('supplytruck', hq.x + 80, hq.y + 80); sv2.sup = 0; sync();
     g.scrap = 2500; g.fuel = 1100; g.updateHUDReadouts();
     const sc0 = g.scrap, fu0 = g.fuel;
+    hq.sup = SUPPLY_ECON.hqCap; g._supH = null;   // V15 balance: the HQ hands out its STORED supply (produced at Supply Factories)
     const res = g.refillSupplyVehicle(sv2, true);
     o['the HQ refills the pool'] = res && sv2.sup === sv2.cargoCapacity;
-    const ps = Math.ceil(37500 * SUPPLY_COST.scrap - 1e-6), pf = Math.ceil(37500 * SUPPLY_COST.fuel - 1e-6);
-    o['a full truck costs the old standard-loadout price (~1075 Scrap / ~487 Fuel)'] = sc0 - g.scrap === ps && fu0 - g.fuel === pf && ps > 1000 && ps < 1150;
+    o['a full truck takes 37,500 stored supply from the HQ and no Scrap / Fuel (V15 balance)'] = SUPPLY_ECON.hqCap - hq.sup === 37500 && sc0 === g.scrap && fu0 === g.fuel;
     // transfers move supply points
     sv2.sup = 5000; const sv3 = g.createVehicle('supplytruck', hq.x + 140, hq.y + 80); sv3.sup = 37000; sync();
     const mv = g.transferSupplies(sv2, sv3, { supply: 3000 });

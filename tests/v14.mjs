@@ -97,7 +97,7 @@ await run('1. Version label & engineer Railroads submenu', `
     const L = labels().join('|');
     out.L = L;
     const keys = Array.from(document.querySelectorAll('#command-grid .cmd-btn[data-hotkey]')).map(b => b.dataset.hotkey);
-    ${C('sub', "['TRACK','STATION','EXTENDER','STATION MGR','TRAIN GATE','RAIL SIGNAL','CHAIN SIGNAL','LOCOMOTIVE','RESOURCE CAR','TROOP CAR','AMMO CAR','BACK'].every(x => L.includes(x))", 'submenu lists track, station starter / extender / manager, train gate, both signals, locomotive and the three modules + BACK')}
+    ${C('sub', "['TRACK','STATION','EXTENDER','STATION MGR','TRAIN GATE','RAIL SIGNAL','CHAIN SIGNAL','LOCOMOTIVE','RESOURCE CAR','TROOP CAR','SUPPLY CAR','BACK'].every(x => L.includes(x))", 'submenu lists track, station starter / extender / manager, train gate, both signals, locomotive and the three modules + BACK')}
     ${C('keys', "!keys.some(k => 'WASDQ'.includes(k)) && new Set(keys).size === keys.length", 'no W/A/S/D/Q hotkeys and no duplicates in the submenu')}
     ${C('nobld', "!L.includes('BARRACKS')", 'the ordinary build buttons are replaced while the submenu is open')}
     g.cancelActiveAction();
@@ -457,8 +457,10 @@ await run('8. Boarding & unloading, ammunition & resource modules, upgrades, fue
     const sc0 = g.resTotals().scrap;
     const S = g.railStation(tr.dwell ? tr.dwell.st : B.id);
     const why = [];
+    // V15 balance: supply is PRODUCED and stored — the car loads the network's stored supply (here the HQ's), never buys it
+    S.mgr.sup = 0; const hqS = g.getHqEntity(); hqS.sup = 20000; g._supH = null; const am0 = g.cargoWeight(am);
     for (let i = 0; i < 40; i++) g.railAmmoLoad(am, S.mgr, 0.1, why);
-    ${C('ammoload', "g.cargoWeight(am) > 100 && g.resTotals().scrap < sc0", 'loading ammunition buys rounds with network Scrap')}
+    ${C('ammoload', "g.cargoWeight(am) > am0 + 100 && Math.abs((20000 - hqS.sup) - (g.cargoWeight(am) - am0)) < 1 && g.resTotals().scrap === sc0", 'loading the supply car takes stored network supply (HQ store), no Scrap spent')}
     const w0 = g.cargoWeight(am);
     for (let i = 0; i < 80; i++) g.railAmmoUnload(am, S.mgr, 0.1, why);
     ${C('ammounl', "g.cargoWeight(am) < w0 && Math.abs(g.cargoWeight(S.mgr) - (w0 - g.cargoWeight(am))) < 1", 'unloading moves the rounds into the manager store (nothing lost)')}

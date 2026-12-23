@@ -34,7 +34,7 @@ defineGameMethods({
 
     selectControlGroup(slot) {
         const aliveIds = this.groupLiveIds(slot);
-        if (this.controlGroups[slot]) this.controlGroups[slot] = aliveIds;
+        if (this.controlGroups[slot]) this.controlGroups[slot] = this.groupKeepIds(slot);   // V15 fix: embarked members stay in the squad
         this.renderControlGroupsBar();
         if (aliveIds.length === 0) return;
 
@@ -73,7 +73,8 @@ defineGameMethods({
         container.innerHTML = '';
         const slots = this.groupSlots();   // prunes dead ids, only squads with live members, ascending
         for (const g of slots) {
-            const validIds = this.controlGroups[g];
+            const validIds = this.groupLiveIds(g);   // V15 fix: in the field (members aboard a vehicle / inside a building are listed apart)
+            const aboard = this.controlGroups[g].length - validIds.length;
             const chip = document.createElement('div');
             const isActive = validIds.some(id => this.selectedIds.has(id));
             const army = this.armyOfGroup(g), ac = army ? this.armyCount(army) : null;   // Army Command Center
@@ -84,7 +85,7 @@ defineGameMethods({
             chip.title = keyed
                 ? `Click (or press ${g}) to select Squad [${g}] (${validIds.length} units) | Again to center the camera | Ctrl+${g} overwrites it`
                 : `Click to select Squad #${g} (${validIds.length} units) | Again to center the camera | squads above 9 have no hotkey`;
-            const name = army ? `⚑ ${army.name} ${ac.n}/${ac.total}` : `GRP ${g} (${validIds.length})`;
+            const name = army ? `⚑ ${army.name} ${ac.n}/${ac.total}` : `GRP ${g} (${validIds.length}${aboard > 0 ? ` +${aboard} ABOARD` : ''})`;
             chip.innerHTML = `<span class="grp-key">${keyed ? `[${g}]` : `#${g}`}</span><span class="grp-name">${name}</span>` +
                 (fk ? `<span class="grp-form">${this.formationLabel(fk)}</span>` : '') +
                 `<span class="grp-clear" title="Clear Group ${g}">×</span>`;
@@ -417,6 +418,10 @@ defineGameMethods({
         //    (engineers / mechanics in the selection repair it instead when it is damaged)
         if (targetEnt && this.isTrainingCenter(targetEnt) && !(targetEnt.hp < targetEnt.maxHp && mobile.some(u => u.type === 'engineer' || u.type === 'mechanic'))) {
             if (this.orderTraining(mobile, targetEnt, queue)) return;
+        }
+        // owner request (V15): right-click a finished Barracks Housing block -> the troops go inside and rest (barracks-rest.js)
+        if (targetEnt && this.isRestHouse(targetEnt) && !(targetEnt.hp < targetEnt.maxHp && mobile.some(u => u.type === 'engineer' || u.type === 'mechanic'))) {
+            if (this.orderRest(mobile, targetEnt, queue)) return;
         }
 
         // 0. Update 5: aircraft selected + right-click a finished Airbase -> fly there, land and store

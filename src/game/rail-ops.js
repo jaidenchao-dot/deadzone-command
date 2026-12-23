@@ -114,8 +114,8 @@ defineGameMethods({
                     }
                     this.resBump();
                 } else if (car.type === 'car_ammo' && act !== 'none') {
-                    if (act === 'load') { if (!cfg.ammoLoad) why.push('AMMO LOADING DISABLED AT THIS STATION'); else moved += this.railAmmoLoad(car, mgr, dt, why); }
-                    else { if (!cfg.ammoUnload) why.push('AMMO UNLOADING DISABLED AT THIS STATION'); else moved += this.railAmmoUnload(car, mgr, dt, why); }
+                    if (act === 'load') { if (!cfg.ammoLoad) why.push('SUPPLY LOADING DISABLED AT THIS STATION'); else moved += this.railAmmoLoad(car, mgr, dt, why); }
+                    else { if (!cfg.ammoUnload) why.push('SUPPLY UNLOADING DISABLED AT THIS STATION'); else moved += this.railAmmoUnload(car, mgr, dt, why); }
                 } else if (car.type === 'car_unit' && stop && stop.units === 'unload' && car.passengers.length && !d.unitsDone) {
                     if (cfg.units) { moved += this.railUnloadUnits(car, true); } else why.push('UNIT UNLOADING DISABLED AT THIS STATION');
                 } else if (car.type === 'locomotive' && cfg.refuel && this.railFuelOn() && car.fuel < car.maxFuel - 0.01) {
@@ -183,8 +183,9 @@ defineGameMethods({
         if (why) t.status = '';
         this.railPlanRoute(t);
     },
-    // V15: universal supply — the manager's own store first, then supply points bought with network Scrap / Oil
-    // (SUPPLY_COST, the Command Center's price) up to the car's capacity; unloading moves points into the manager's store
+    // V15: universal supply — the manager's own store first, then (owner request, V15 supply economy) the supply stored in
+    // the manager's storage network (Command Center, Supply Storage Depots, Supply Factories); nothing is bought from Scrap /
+    // Oil any more. Unloading moves points into the manager's store, then into the network's supply stores.
     railAmmoLoad(car, mgr, dt, why) {
         let budget = RAIL.ammoRate * dt, moved = 0;
         if (typeof car.sup !== 'number') car.sup = 0;
@@ -194,19 +195,10 @@ defineGameMethods({
         const fromStore = Math.min(need, budget, this.supplyAvail(mgr));
         if (fromStore > 0) { mgr.sup -= fromStore; car.sup += fromStore; need -= fromStore; budget -= fromStore; moved += fromStore; }
         if (need < 1 || budget <= 0) return moved;
-        let q = Math.floor(Math.min(need, budget));
-        const ps = SUPPLY_COST.scrap, pf = SUPPLY_COST.fuel;
-        mgr._owS = mgr._owS || 0; mgr._owF = mgr._owF || 0;
-        while (q > 0) {
-            const s = Math.ceil(mgr._owS + q * ps - 1e-9), f = Math.ceil(mgr._owF + q * pf - 1e-9);
-            if (this.infiniteResources || this.cheatOn('infiniteResources') || this.canAffordAt(mgr, s, f)) break;
-            q = Math.floor(q / 2);
-        }
-        if (q <= 0) { why.push('NOT ENOUGH SCRAP TO BUY SUPPLY'); return moved; }
-        mgr._owS += q * ps; mgr._owF += q * pf;
-        const s = Math.floor(mgr._owS), f = Math.floor(mgr._owF);
-        if (s > 0 || f > 0) { this.spendAt(mgr, s, f); mgr._owS -= s; mgr._owF -= f; }
-        car.sup += q; moved += q;
+        const q = Math.min(need, budget);
+        const got = this.supplyTakeFrom(this.supplyHoldersAt(mgr, { not: mgr, noMgr: true }), q);
+        if (got <= 0) { if (!moved) why.push("NO SUPPLY STORED IN THE STATION'S NETWORK"); return moved; }
+        car.sup += got; moved += got;
         return moved;
     },
     railAmmoUnload(car, mgr, dt, why) {
@@ -215,10 +207,12 @@ defineGameMethods({
         const room = (mgr.cargoCapacity || RAIL.mgrAmmoCap) - mgr.sup;
         const have = this.supplyAvail(car);
         if (have <= 0) return 0;
-        if (room < 1) { why.push('STATION SUPPLY STORE FULL'); return 0; }
-        const q = Math.min(have, budget, room);
-        car.sup -= q; mgr.sup += q;
-        return q;
+        let q = Math.min(have, budget), put = 0;
+        if (room >= 1) { const a = Math.min(q, room); mgr.sup += a; put += a; }
+        if (q - put > 0) put += this.supplyPutInto(this.supplyHoldersAt(mgr, { not: mgr, noMgr: true }).filter(h => h.type !== 'supplyfactory'), q - put);   // owner request (V15): overflow into the network's supply stores
+        if (put <= 0) { why.push('STATION & NETWORK SUPPLY STORES FULL'); return 0; }
+        car.sup -= put;
+        return put;
     },
 
 
@@ -422,7 +416,7 @@ defineGameMethods({
     // ---- command buttons ---------------------------------------------------------------------------------------
     railEngineerSlots(place) {
         const items = [['rail', 'TRACK (DRAG)'], ['station', 'STATION'], ['station_ext', 'EXTENDER'], ['stationmgr', 'STATION MGR'], ['traingate', 'TRAIN GATE'],
-            ['rail_signal', 'RAIL SIGNAL'], ['chain_signal', 'CHAIN SIGNAL'], ['locomotive', 'LOCOMOTIVE'], ['car_res', 'RESOURCE CAR'], ['car_unit', 'TROOP CAR'], ['car_ammo', 'AMMO CAR'], ['tracklayer', 'TRACK LAYER']];   // V14 (track layer)
+            ['rail_signal', 'RAIL SIGNAL'], ['chain_signal', 'CHAIN SIGNAL'], ['locomotive', 'LOCOMOTIVE'], ['car_res', 'RESOURCE CAR'], ['car_unit', 'TROOP CAR'], ['car_ammo', 'SUPPLY CAR'], ['tracklayer', 'TRACK LAYER']];   // V14 (track layer)
         items.forEach(([type, label], i) => {
             const def = BUILDING_DEFS[type];
             place(2 + i, {
@@ -466,7 +460,7 @@ defineGameMethods({
                 const c0 = ups.slice().sort((a, b) => (a.tier || 0) - (b.tier || 0))[0];
                 const up = c0 ? RAIL_CAR_UPGRADES[c0.type][c0.tier || 0] : null;
                 mk(up ? 'upgrade' : 'max_tier', up ? 'UPGRADE CARS' : 'CARS MAX TIER', 'I', 'Upgrade freight modules',
-                    'One tier per module per click: Resource 2,250 / 750 → 3,000 / 1,000 → 4,500 / 1,500; Ammunition x1.5 / x2 / x3. Paid from the storage network at the train.', () => this.railUpgradeModules(t), { disabled: !up, cost: up ? `next: ${up.scrap} Scrap, ${up.fuel} Fuel per module (${ups.length} upgradable)` : 'All modules at tier 3', cat: 'upgrade' });
+                    'One tier per module per click: Resource 2,250 / 750 → 3,000 / 1,000 → 4,500 / 1,500; Supply car x1.5 / x2 / x3. Paid from the storage network at the train.', () => this.railUpgradeModules(t), { disabled: !up, cost: up ? `next: ${up.scrap} Scrap, ${up.fuel} Fuel per module (${ups.length} upgradable)` : 'All modules at tier 3', cat: 'upgrade' });
             }
             mk('rail_network', 'NETWORK', 'K', 'Railway Network map', 'Opens the Railway Network screen centred on this train: every track, station, signal and train, with their states and controls.', () => this.openRailNet(t.id));
             mk('rail_rename', 'RENAME', 'E', 'Rename the train', 'Opens the schedule screen with the name field.', () => this.openRailModal('schedule', t.id, true));
@@ -517,7 +511,7 @@ defineGameMethods({
             const parts = [`<span>${t.valid ? 'TRAIN' : (cond.wrecked ? 'WRECKED' : 'INCOMPLETE')}: ${t.cars.length} CARS</span>`];
             parts.push(`<span style="color:${cond.pct >= 70 ? '#3fb950' : (cond.pct >= 40 ? '#f2cc60' : '#ff7b72')}">CONDITION ${cond.pct}%</span>`);
             if (cg.nRes) parts.push(`<span style="color:#f2cc60">SCRAP ${Math.round(cg.scrap)}/${cg.capScrap} · OIL ${Math.round(cg.fuel)}/${cg.capFuel}</span>`);
-            if (cg.nAmmo) parts.push(`<span style="color:#79c0ff">AMMO ${Math.round(cg.ammo)}/${cg.ammoCap}</span>`);
+            if (cg.nAmmo) parts.push(`<span style="color:#79c0ff">SUPPLY ${Math.round(cg.ammo)}/${cg.ammoCap}</span>`);
             if (cg.seats) parts.push(`<span style="color:#7ee787">SEATS ${cg.units}/${cg.seats}</span>`);
             const locos = this.railCars(t).filter(c => c.type === 'locomotive');
             if (locos.length && this.railFuelOn()) parts.push(`<span class="xd">LOCO FUEL ${locos.map(l => Math.round(l.fuel)).join(' / ')} OF ${RAIL.fuelTank}</span>`);
@@ -697,7 +691,7 @@ defineGameMethods({
                 el('div', 'rail-info', `Station Manager: ${this.resConnected(m) ? 'connected to a storage network' : 'NOT connected to any storage network (build a depot in range)'} · supply store ${Math.round(this.cargoWeight(m))} / ${m.cargoCapacity || RAIL.mgrAmmoCap}.`);
                 el('div', 'rail-sec', 'STATION RULES');
                 const cfg = m.rcfg || (m.rcfg = this.railDefaultCfg());
-                const rules = [['resLoad', 'LOAD SCRAP / OIL INTO TRAINS'], ['resUnload', 'UNLOAD SCRAP / OIL FROM TRAINS'], ['ammoLoad', 'LOAD AMMUNITION'], ['ammoUnload', 'UNLOAD AMMUNITION'], ['units', 'UNLOAD UNITS'], ['refuel', 'REFUEL LOCOMOTIVES']];
+                const rules = [['resLoad', 'LOAD SCRAP / OIL INTO TRAINS'], ['resUnload', 'UNLOAD SCRAP / OIL FROM TRAINS'], ['ammoLoad', 'LOAD SUPPLY'], ['ammoUnload', 'UNLOAD SUPPLY'], ['units', 'UNLOAD UNITS'], ['refuel', 'REFUEL LOCOMOTIVES']];
                 const g = el('div', 'rail-rules');
                 for (const [k, label] of rules) {
                     const lb = el('label', 'rail-chk', null, g);

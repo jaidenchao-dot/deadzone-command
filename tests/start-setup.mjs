@@ -26,6 +26,8 @@ async function open(viewport = { width: 1400, height: 860 }) {
         window.mine = (type) => g.entities.filter(e => e.faction === 'player' && !e.underConstruction && !e.oldBase && e.type === type);
         window.at = (e) => { const hq = g.getHqEntity(); return [Math.floor(e.x / 32) - Math.floor(hq.x / 32), Math.floor(e.y / 32) - Math.floor(hq.y / 32)]; };
         window.troops = () => g.entities.filter(e => e.faction === 'player' && e.category === 'unit');
+        // owner follow-up (V15 supply update): every start has ONE finished, empty Supply Factory beside the HQ
+        window.factoryOk = () => { const f = mine('supplyfactory'), hq = g.getHqEntity(); return f.length === 1 && !f[0].underConstruction && f[0].sup === 0 && Math.hypot(f[0].x - hq.x, f[0].y - hq.y) < 400 && g.isSupplyHolder(f[0]) ? true : f.map(e => [e.sup, at(e)]); };
         // structure footprints (walls + their own turret excepted) and vehicles / soldiers must not overlap
         window.overlaps = () => {
             const bad = [], B = g.entities.filter(e => (e.category === 'building' && !e.mountedOn && !e.railFlat) || e.category === 'traincar');
@@ -102,6 +104,7 @@ console.log('\n2. EASY');
         o['no broken walls of the old base'] = !g.entities.some(e => e.ruined && e.type === 'wall');
         o['the damaged rail yard is still there'] = !!g.startBase.trainId;
         o['nothing overlaps'] = overlaps().length ? overlaps() : true;
+        o['a finished, empty Supply Factory beside the HQ'] = factoryOk();
         o['no infected inside the walls'] = !g.entities.some(e => e.faction === 'zombie' && at(e)[0] >= R.c0 && at(e)[0] <= R.c1 && at(e)[1] >= R.front && at(e)[1] <= R.back);
         o['the battalion is squad 1 (selected), the vehicles squad 2'] = g.selectedIds.size === 20 && g.groupLiveIds(1).length === 20 && g.groupLiveIds(2).length === 4;
         o['3 HAVOC Cores placed'] = g.havocCoresSpawned === 3;
@@ -146,6 +149,7 @@ console.log('\n3. MEDIUM');
         o['10-man battalion'] = troops().length === 10;
         o['2 full Humvees, 1 supply truck, no tank'] = mine('humvee').length === 2 && mine('humvee').every(h => h.passengers.length === h.capacity) && mine('supplytruck').length === 1 && mine('abrams').length === 0;
         o['nothing overlaps'] = overlaps().length ? overlaps() : true;
+        o['a finished, empty Supply Factory beside the HQ'] = factoryOk();
         console.log('POP', g.popUsed, g.popMax);
         step(5);
         return o;
@@ -162,6 +166,10 @@ console.log('\n4. EXPERIENCED (the classic start)');
         const g = game, o = {};
         o['4 soldiers, 2 Humvees with one gunner, 1 supply truck'] = troops().map(u => u.type).sort().join() === 'engineer,rifleman,rifleman,shotgunner' && mine('humvee').length === 2 && mine('humvee').every(h => h.passengers.length === 1) && mine('supplytruck').length === 1;
         o['ruined perimeter, working depot, damaged train'] = g.entities.filter(e => e.ruined && e.type === 'wall').length > 20 && mine('storage').length === 1 && !!g.startBase.trainId;
+        // (the classic start always had a rifleman at the HQ's edge — only the new factory is checked here)
+        o['nothing overlaps the Supply Factory'] = overlaps().filter(p => p.includes('supplyfactory')).length ? overlaps() : true;
+        o['a finished, empty Supply Factory beside the HQ'] = factoryOk();
+        o['every start card lists the Supply Factory'] = START_SETUP_ORDER.every(k => START_SETUPS[k].list.some(l => /Supply Factory/.test(l)));
         o['no turret, howitzer, Barracks, Armory or Housing'] = ['turret', 'artillery', 'barracks', 'armory', 'housing', 'gate'].every(t => mine(t).length === 0);
         o['everything selected as squad 1'] = g.selectedIds.size === 7 && g.groupLiveIds(1).length === 7;
         return o;

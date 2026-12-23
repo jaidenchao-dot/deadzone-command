@@ -463,14 +463,22 @@ defineGameMethods({
         // V11.3: the Command Center's automatic resupply radius (4 Rifleman ranges) while the HQ or a supply vehicle is selected
         {
             let showHq = false;
-            for (const id of this.selectedIds) { const e = this.getEntityById(id); if (e && e.faction === 'player' && (e.type === 'hq' || e.supply)) { showHq = true; break; } }
+            let showSup = false;   // owner request (V15 supply economy): every supply store's refill radius
+            for (const id of this.selectedIds) { const e = this.getEntityById(id); if (e && e.faction === 'player' && (e.type === 'hq' || e.supply)) { showHq = true; showSup = true; break; } if (e && this.isSupplyHolder(e)) showSup = true; }
+            if (showSup) for (const h of this.supplyHolders()) {
+                if (h.type === 'hq') continue;
+                ctx.strokeStyle = 'rgba(242, 204, 96, 0.35)'; ctx.lineWidth = 1.2; ctx.setLineDash([6, 8]);
+                ctx.beginPath(); ctx.arc(h.x, h.y, SUPPLY_ECON.reach, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+                ctx.font = 'bold 12px VT323, monospace'; ctx.fillStyle = 'rgba(242, 204, 96, 0.75)';
+                ctx.fillText(`📦 ${this.fmtSupply(h.sup || 0)} SUPPLY — TRUCKS REFILL HERE`, h.x - 70, h.y - SUPPLY_ECON.reach + 14);
+            }
             const hq = showHq ? this.getHqEntity() : null;
             if (hq && !hq.underConstruction) {
                 const R = this.hqResupplyRange();
                 ctx.strokeStyle = 'rgba(242, 204, 96, 0.45)'; ctx.lineWidth = 1.5; ctx.setLineDash([10, 8]);
                 ctx.beginPath(); ctx.arc(hq.x, hq.y, R, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
                 ctx.font = 'bold 13px VT323, monospace'; ctx.fillStyle = 'rgba(242, 204, 96, 0.85)';
-                ctx.fillText(`📦 HQ RESUPPLY RANGE ${Math.round(R / TILE_SIZE)} TILES — SUPPLY VEHICLES RESTOCK AUTOMATICALLY`, hq.x - 150, hq.y - R + 16);
+                ctx.fillText(`📦 HQ RESUPPLY RANGE ${Math.round(R / TILE_SIZE)} TILES — SUPPLY VEHICLES RESTOCK FROM STORED SUPPLY (${this.fmtSupply(hq.sup || 0)})`, hq.x - 150, hq.y - R + 16);
             }
         }
         if (this.targetingMode === 'deployitem') {
