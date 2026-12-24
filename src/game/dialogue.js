@@ -151,7 +151,7 @@ defineGameMethods({
 
     // something covers the battlefield (or nothing is running): the conversation waits where it is
     dialogueHeld() {
-        return !this.running || this.homeOpen || this.gameOver || !!this._startPick || this.tacOpen || this.techOpen || this.logsOpen || this.statsOpen || this.contractsOpen ||
+        return !this.running || this.homeOpen || this.gameOver || !!this._startPick || this.tacOpen || this.techOpen || this.logsOpen || this.statsOpen || this.contractsOpen || this.labOpen || !!this.cutscene ||
             this.railOpen || this.railnetOpen || this.guideOpen || this.formEdOpen || this.armyOpen || this.payloadOpen || this.confirmOpen || !!this.transferPair;
     },
 

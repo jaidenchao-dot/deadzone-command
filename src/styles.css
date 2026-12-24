@@ -325,6 +325,16 @@ html, body {
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
 }
 
+/* owner request: weather & time strip under the minimap */
+#env-hud { width: 176px; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 4px; padding: 0 5px; background: rgba(13, 17, 23, 0.9); border: 1px solid #30363d; border-radius: 4px; font-size: 14px; line-height: 1; color: #c9d1d9; white-space: nowrap; overflow: hidden; }
+#env-hud img { width: 16px; height: 16px; image-rendering: pixelated; flex-shrink: 0; }
+#env-hud .env-w { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#env-hud .env-w.fog { color: #ffa657; }
+#env-hud .env-t { color: #f0f6fc; }
+#env-hud .env-p { color: #f2cc60; }
+#env-hud .env-p.night { color: #79a8ff; }
+#env-hud .env-p.dusk, #env-hud .env-p.dawn { color: #ff9e6b; }
+
 #minimap-canvas {
     width: 172px;
     height: 172px;
@@ -783,6 +793,8 @@ html, body {
     #minimap-frame { width: 128px; height: 128px; }
     #minimap-canvas { width: 124px; height: 124px; }
     #squad-dock { width: 128px; }
+    #env-hud { width: 128px; }
+    #env-hud .env-p { display: none; }
     #selection-panel { width: 260px; }
     #selection-panel.expanded { width: 420px; }
     #action-panel { width: 200px; }
@@ -1721,6 +1733,10 @@ html, body {
 .ct-brief { font-size: 15px; line-height: 1.15; color: #c9c2b0; }
 .ct-reward { color: #f2cc60; font-size: 15px; letter-spacing: 1px; }
 .ct-reward.special { color: #d2a8ff; text-shadow: 0 0 6px rgba(210, 168, 255, 0.35); }
+/* owner request (contracts fixes): the optional bonus objective */
+.ct-bonus { color: #79c0ff; font-size: 14px; letter-spacing: 0.5px; border-left: 2px solid #1f6feb; padding-left: 6px; }
+.ct-bonus.met { color: #7ee787; border-color: #2ea043; }
+.ct-bonus.failed { color: #8b949e; border-color: #484f58; text-decoration: line-through; }
 .ct-status { color: #79c0ff; font-size: 15px; letter-spacing: 1px; }
 .ct-foot { display: flex; gap: 6px; margin-top: 2px; }
 .ct-btn { font-family: 'VT323', monospace; font-size: 16px; letter-spacing: 1px; padding: 1px 10px; cursor: pointer; background: #111614; color: #c9d1d9; border: 1px solid #30363d; border-radius: 3px; }
@@ -1744,5 +1760,90 @@ html, body {
 .ctk-ic { width: 16px; height: 16px; image-rendering: pixelated; margin-top: 1px; }
 .ctk-txt { display: flex; flex-direction: column; min-width: 0; }
 .ctk-t { font-size: 13px; line-height: 1; color: #f5ead6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 145px; }
+.ctk-convoy { display: flex; gap: 3px; }
+.ctk-cv { flex: 1 1 0; font-family: 'VT323', monospace; font-size: 13px; line-height: 1; padding: 3px 0; background: #1a1b14; color: #d6d0c0; border: 1px solid #4a3f22; border-radius: 3px; cursor: pointer; }
+.ctk-cv:hover { border-color: #f2cc60; }
+.ctk-cv.on { background: #3a3114; border-color: #f2cc60; color: #ffe9a8; }
 .ctk-s { font-size: 12px; line-height: 1.05; color: #79c0ff; }
 .nl-act { color: #f2cc60; }
+
+/* owner request (contracts update 2): short windows — the left column got a weather strip and convoy buttons, so its
+   general buttons go in two columns and the contract tracker stands beside the column; the selection card stays visible */
+@media (max-height: 760px) {
+    #intel-hud { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+    #intel-hud .tactical-btn, #intel-hud .res-pill { width: 100%; box-sizing: border-box; font-size: 12px; padding: 3px 2px; margin: 0; white-space: nowrap; overflow: hidden; letter-spacing: 0; justify-content: center; text-align: center; }
+    #intel-hud .tactical-btn > img { display: none; }
+    #contract-tracker { position: absolute; left: 182px; top: 62px; }
+}
+@media (max-height: 760px) and (max-width: 860px) { #contract-tracker { left: 134px; } }
+
+/* Story (owner request "main storyline missions"): the main-mission tracker (left column, above the contract tracker) */
+#story-tracker { width: 176px; background: rgba(22, 9, 9, 0.93); border: 1px solid #7a2e2a; border-radius: 5px; padding: 4px 5px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55); }
+#story-tracker.off { display: none; }
+.stk-head { color: #ff6b6b; font-size: 14px; letter-spacing: 2px; cursor: pointer; text-shadow: 0 0 6px rgba(255, 107, 107, 0.35); }
+.stk-title { color: #ffe1dc; font-size: 17px; letter-spacing: 1px; line-height: 1; }
+.stk-part { color: #ffa198; font-size: 13px; letter-spacing: 1px; border-bottom: 1px solid #3a1714; padding-bottom: 2px; margin-bottom: 1px; }
+.stk-line { display: block; width: 100%; text-align: left; background: transparent; border: 0; padding: 0 1px; cursor: pointer; font-family: 'VT323', monospace; font-size: 13px; line-height: 1.05; color: #e6d6d3; }
+.stk-line:hover { color: #fff; background: rgba(255, 107, 107, 0.08); }
+.stk-line.done { color: #7ee787; }
+.stk-line.fail { color: #ff9b94; cursor: default; }
+@media (max-height: 760px) {
+    #story-tracker { position: absolute; left: 182px; top: 62px; }
+    #story-tracker:not(.off) ~ #contract-tracker { left: 364px; }
+}
+@media (max-height: 760px) and (max-width: 860px) { #story-tracker { left: 134px; } #story-tracker:not(.off) ~ #contract-tracker { left: 316px; } }
+
+/* Story (lab): the Meridian Laboratory overlay */
+#lab-modal { position: fixed; inset: 0; background: rgba(4, 7, 9, 0.88); z-index: 47; display: flex; align-items: center; justify-content: center; padding: 10px; }
+#lab-frame { width: 100%; max-width: 980px; max-height: 100%; display: flex; flex-direction: column; background: #0a0e10; border: 2px solid #2f5f7a; border-radius: 6px; box-shadow: 0 0 0 1px #10232e, 0 18px 50px rgba(0, 0, 0, 0.85); overflow: hidden; }
+#lab-head { height: 40px; min-height: 40px; display: flex; align-items: center; gap: 14px; padding: 0 12px; background: linear-gradient(180deg, #13242e 0%, #0b151b 100%); border-bottom: 1px solid #2f5f7a; color: #a9c1cf; font-size: 15px; letter-spacing: 1px; white-space: nowrap; }
+#lab-head .lab-title { display: inline-flex; align-items: center; gap: 8px; color: #e1f1fb; font-size: 20px; letter-spacing: 3px; text-shadow: 0 0 6px rgba(121, 192, 255, 0.35); }
+#lab-head .stats-spacer { flex: 1; }
+#lab-head .tactical-btn { border-color: #2f5f7a; color: #e1f1fb; }
+#lab-crew { color: #7ee787; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#lab-crew.none { color: #ff9b94; }
+#lab-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; gap: 12px; padding: 12px; }
+#lab-plan { display: grid; grid-template-columns: repeat(2, 204px); grid-auto-rows: min-content; gap: 8px; padding: 8px; background: repeating-linear-gradient(0deg, #0d1316 0 15px, #10181c 15px 16px), repeating-linear-gradient(90deg, transparent 0 15px, rgba(47, 95, 122, 0.12) 15px 16px); border: 1px solid #1f3a48; border-radius: 4px; align-self: flex-start; }
+.lab-room { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 5px; background: #0f1519; border: 1px solid #24414f; border-radius: 3px; cursor: pointer; font-family: 'VT323', monospace; text-align: left; color: #c9d6dd; }
+.lab-room:hover { border-color: #4f8fb0; }
+.lab-room.sel { border-color: #79c0ff; box-shadow: 0 0 0 1px #79c0ff inset, 0 0 10px rgba(121, 192, 255, 0.25); }
+.lab-art { width: 192px; height: 112px; image-rendering: pixelated; border: 1px solid #1b2a33; }
+.lab-rname { color: #e1f1fb; font-size: 16px; letter-spacing: 2px; }
+.lab-rstate { font-size: 13px; letter-spacing: 1px; }
+.lab-rstate.big { font-size: 16px; margin-bottom: 4px; }
+.lab-rstate.ok { color: #7ee787; }
+.lab-rstate.bad { color: #ff7b72; }
+.lab-rstate.warn { color: #f2cc60; }
+.lab-rstate.idle { color: #8b949e; }
+#lab-detail { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; color: #c9d6dd; }
+.lab-dh { color: #e1f1fb; font-size: 22px; letter-spacing: 3px; border-bottom: 1px solid #1f3a48; padding-bottom: 2px; }
+.lab-desc { margin: 0 0 4px 0; font-size: 16px; line-height: 1.15; color: #b7c6ce; }
+.lab-desc.dim { color: #7d8a92; font-style: italic; }
+.lab-reqs { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; padding: 6px 8px; background: #0d1316; border: 1px solid #1f3a48; border-radius: 3px; }
+.lab-req { font-size: 15px; color: #e6c3bf; }
+.lab-req.ok { color: #7ee787; }
+.lab-btns { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; margin-top: 4px; }
+.lab-btn { font-family: 'VT323', monospace; font-size: 18px; letter-spacing: 2px; padding: 3px 16px; cursor: pointer; background: #10181c; color: #e1f1fb; border: 1px solid #2f5f7a; border-radius: 3px; }
+.lab-btn.go { color: #7ee787; border-color: #2f6b3a; }
+.lab-btn.go:hover:not(:disabled) { background: #14261a; }
+.lab-btn.danger { color: #ff9b94; border-color: #8a2e2a; background: #1e0d0c; }
+.lab-btn.danger:hover:not(:disabled) { background: #2e1210; box-shadow: 0 0 10px rgba(255, 80, 70, 0.35); }
+.lab-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.lab-why { font-size: 13px; color: #ff9b94; letter-spacing: 0.5px; }
+@media (max-width: 760px) { #lab-body { flex-direction: column; } #lab-plan { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lab-art { width: 100%; height: auto; } }
+
+/* Story (biomass): the breach cutscene — letterbox, captions, the STAGE TWO banner, SKIP */
+#cutscene { position: absolute; inset: 0; z-index: 44; display: none; pointer-events: auto; cursor: default; }
+#cutscene .cs-bar { position: absolute; left: 0; right: 0; height: 11%; background: #000; }
+#cutscene .cs-bar.top { top: 0; }
+#cutscene .cs-bar.bot { bottom: 0; }
+#cutscene .cs-cap { position: absolute; left: 50%; bottom: 14%; transform: translateX(-50%); text-align: center; padding: 6px 18px; background: rgba(0, 0, 0, 0.55); border-left: 3px solid #ff6b6b; transition: opacity 0.4s; }
+#cutscene .cs-cap.off { opacity: 0; }
+#cutscene .cs-t { color: #ffe1dc; font-size: 26px; letter-spacing: 4px; text-shadow: 0 0 8px rgba(255, 80, 70, 0.5); }
+#cutscene .cs-s { color: #c9a7a2; font-size: 17px; letter-spacing: 2px; }
+#cutscene .cs-banner { position: absolute; left: 0; right: 0; top: 38%; text-align: center; opacity: 0; transform: scale(1.3); transition: opacity 0.9s, transform 1.2s; pointer-events: none; }
+#cutscene.banner .cs-banner { opacity: 1; transform: scale(1); }
+#cutscene .cs-b1 { color: #ff3b4e; font-size: 64px; letter-spacing: 14px; text-shadow: 0 0 18px rgba(255, 40, 70, 0.75), 3px 3px 0 #2a0008; }
+#cutscene .cs-b2 { color: #ffd0d4; font-size: 22px; letter-spacing: 8px; }
+#cutscene .cs-skip { position: absolute; right: 14px; bottom: calc(11% + 10px); font-family: 'VT323', monospace; font-size: 17px; letter-spacing: 2px; padding: 2px 12px; background: rgba(0, 0, 0, 0.6); color: #c9d1d9; border: 1px solid #484f58; border-radius: 3px; cursor: pointer; }
+#cutscene .cs-skip:hover { color: #fff; border-color: #ff6b6b; }

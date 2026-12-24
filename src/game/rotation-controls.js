@@ -43,7 +43,8 @@ const CANCEL_STEPS = [
     { name: 'tech-tree', level: 1, active: g => !!g.techOpen, cancel: g => g.closeTechTree() },
     { name: 'data-logs', level: 1, active: g => !!g.logsOpen, cancel: g => g.closeDataLogs() },   // V13
     { name: 'statistics', level: 1, active: g => !!g.statsOpen, cancel: g => g.closeStatistics() },   // V13 (resource storage)
-    { name: 'contracts', level: 1, active: g => !!g.contractsOpen, cancel: g => g.closeContracts() },   // Contracts
+    { name: 'contracts', level: 1, active: g => !!g.contractsOpen, cancel: g => g.closeContracts() },
+    { name: 'lab-modal', level: 1, active: g => !!g.labOpen, cancel: g => g.closeLabModal() },   // Story (lab): the laboratory overlay   // Contracts
     { name: 'rail-modal', level: 1, active: g => !!g.railOpen, cancel: g => g.closeRailModal() },   // V14: railway screen
     // V14 (railway network manager): a pending SEND TO pick first, then the screen
     { name: 'railnet-pick', level: 1, active: g => !!g.railnetOpen && g._rn && g._rn.pickSend != null, cancel: g => { g._rn.pickSend = null; g._rnSig = null; g.refreshRailNetPanel(true); } },
@@ -52,12 +53,13 @@ const CANCEL_STEPS = [
     // --- level 1: pending targeting / placement / preview on the main map
     { name: 'formation-preview', level: 1, active: g => !!g.formPreview, cancel: g => { g.formPreview = null; g._formCache = null; sfx.playRadioAck('select'); } },
     { name: 'targeting', level: 1, active: g => !!g.targetingMode || !!g.zoneDrag, cancel: g => {
+        const shaping = g.targetingMode === 'zone' && g._zoneAdd; g._zoneAdd = false;   // owner request (V15): ADD TO ZONE ends, the shape stays
         g.targetingMode = null; g.zoneDrag = null; g._airstrikeAngle = null; g._oblitUnitId = null;   // V13: Obliteration targeting
         g._bombUnitIds = null; g._carpetAngle = null;   // V13: Bomber TARGET LOCATION / carpet strip
         g._rsUnitIds = null; g._mortarIds = null; g._hitchIds = null; g._jetIds = null; g._jetAngle = null; g._armyPlace = null; g._armyAngle = null;   // rocket truck / mortar / Strike Aircraft targeting
         if (g.cancelTrackLayTargeting) g.cancelTrackLayTargeting();   // V14 (track layer): LAY RAILROAD preview
         g._useItemId = null; g._useUnitId = null; g._deployItemId = null; g._installItemId = null; g._installMechId = null;
-        g.showRadio('TARGETING CANCELLED.');
+        g.showRadio(shaping ? 'ZONE SHAPE FINISHED.' : 'TARGETING CANCELLED.');
         g.updateSelectionUI();
     } },
     { name: 'placement', level: 1, active: g => !!g.buildPlacementType || !!g.isDragBuilding, cancel: g => {

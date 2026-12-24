@@ -293,6 +293,8 @@ defineGameMethods({
             if (m.infected) { u.infected = true; u.infectionTimer = m.infectionTimer; }
             if (m.roof) u.roof = m.roof;
             if (u.armed) u.holdPosition = true;
+            if (m.ctHold) this.ctGrace(u);   // owner request (contracts fixes): a short grace after a contract contact
+            if (m.storyVip) { u.storyVip = true; u.name = m.name; }   // Story: Dr. Voss stays Dr. Voss
             this.removeEntityQuiet(m);
         });
         this.recalcPopulation();
@@ -536,6 +538,10 @@ defineGameMethods({
         this.endTutorial(false);   // Tutorial: nor is the tutorial card
         if (this.randomEvents) this.randomEvents.nextAt = 1e9;   // Random events: the clean test world has no event director
         if (this.contracts) this.contracts.nextAt = 1e9;   // Contracts: nor government offers
+        if (this.story) { this.story.nextAt = 1e9; this.story.st = -1; this.story.d = {}; this.story.retryAt = null; }   // Story: nor main missions
+        // owner request (V15): nor Paratrooper Flares, nor the midnight rain the suites' pixel checks were not written for
+        (this.specialItems || []).filter(r => r.type === 'paraflare' && r.state === 'ground').forEach(r => this.consumeItem(r));
+        this.sky = null;
         this.strainsAllKnown(); this.resetNotices();   // Infected strains: every type available, no first-sighting messages (as the suites were written)
         return drop.size;
     },

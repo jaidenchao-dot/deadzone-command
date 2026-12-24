@@ -79,15 +79,29 @@ defineGameMethods({
                 desc: onlyMech
                     ? 'Inside the zone the mechanic automatically repairs every damaged friendly vehicle and building (most damaged first) and walks back into the zone when idle. Shift-drag queues the zone change. Right-click while dragging cancels.'
                     : 'Inside the zone the runner collects rations from supply vehicles (or buys them at the Command Center for scrap) and feeds up to 5 hungry troops at a time, automatically. Shift-drag queues the zone change. Right-click while dragging cancels.',
-                active: this.targetingMode === 'zone',
+                active: this.targetingMode === 'zone' && !this._zoneAdd,
                 action: () => {
                     this.buildPlacementType = null;
                     this.updateRotateButtonUI();
-                    this.targetingMode = (this.targetingMode === 'zone') ? null : 'zone';
+                    this.targetingMode = (this.targetingMode === 'zone' && !this._zoneAdd) ? null : 'zone';
+                    this._zoneAdd = false;
                     if (this.targetingMode) this.showRadio(onlyMech ? '🔧 CLICK AND DRAG A RECTANGLE TO SET THE REPAIR ZONE.' : '🍖 CLICK AND DRAG A RECTANGLE TO SET THE DELIVERY ZONE.');
                     this.updateCommandGrid();
                 }
             };
+            // owner request (V15): build a shaped zone out of several connected rectangles
+            if (hasZone) {
+                const adding = this.targetingMode === 'zone' && this._zoneAdd;
+                const n = Math.max(...selRunners.map(u => u.zone ? this.zoneRects(u.zone).length : 0));
+                place(11, {
+                    icon: onlyMech ? 'zone_repair' : 'zone_food', label: adding ? 'FINISH ZONE' : 'ADD TO ZONE', hotkey: 'E',
+                    title: adding ? 'Finish the zone shape' : 'Add a rectangle to the zone',
+                    cost: `${n} rectangle${n === 1 ? '' : 's'} so far · drag as many as you like, then press again (or Q)`,
+                    desc: 'Drag more rectangles to give the zone any shape you need. Each new one must overlap the zone or share an edge with it (at least one tile wide); it snaps to the tile grid. The preview is green when it connects and red when it does not. SET ZONE [Z] starts over with a new rectangle.',
+                    active: adding,
+                    action: () => this.toggleZoneAdd(onlyMech)
+                });
+            }
         }
 
         if (loadedVehicles.length > 0) {
@@ -234,6 +248,21 @@ defineGameMethods({
                     disabled: cd > 0 && this.targetingMode !== 'airstrike',
                     action: () => this.startAirstrikeTargeting(fl.owner, fl.rec)
                 });
+            }
+
+            // owner request (V15): Paratrooper Flare — no targeting, the drop zone is the carrier itself
+            for (const e of selected) {
+                if (e.faction !== 'player') continue;
+                const own = e.category === 'unit' ? (e.itemIds || []).map(id => ({ owner: e, rec: this.getItem(id) })) : (e.category === 'vehicle' && e.passengers && e.passengers.length ? this.passengerItemEntries(e) : []);
+                const pf = own.find(o => o.rec && o.rec.type === 'paraflare');
+                if (!pf) continue;
+                place(9, {
+                    icon: 'paradrop', label: 'PARATROOPERS', hotkey: 'F',
+                    title: 'Call Paratroopers (single-use flare)', cost: '20 troops drop on the soldier with the flare · the flare is used up',
+                    desc: SPECIAL_ITEM_DEFS.paraflare.desc,
+                    action: () => { this.callParatroopers(pf.owner, pf.rec); this.updateCommandGrid(); }
+                });
+                break;
             }
 
             // Update 5: supply vehicle commands
@@ -864,6 +893,7 @@ defineGameMethods({
         if (hasMobile) this.commanderCommandSlots(selected, place);   // owner request (V15): Field Commander RALLY [G]
         if (hasMobile) this.armyCommandSlots(selected, place);   // Army Command Center: RESTOCK [0]
         if (hasMobile) this.protectCommandSlots(selected, place);   // V15: PROTECT UNIT [B] (placed late: it never takes an established key)
+        this.convoyCommandSlots(selected, place);   // owner request (contracts update 2): STOP / FOLLOW / DRIVE ON of a selected contract convoy
         this.railCommandSlots(selected, place);   // V14: trains, stations, signals
         { const ch = selected.filter(e => e.category === 'vehicle' && e.faction === 'player' && e.type === 'chinook' && !e._removed); if (ch.length && ch.length === selected.length) this.heliRailSlots(ch, place); }   // V14 (track layer): Supply Chinook TRACK / SUPPLY MODE
 

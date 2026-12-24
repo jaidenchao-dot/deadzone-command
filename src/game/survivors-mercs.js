@@ -452,6 +452,7 @@ defineGameMethods({
             const u = this.createUnit('surv_' + type, spots[i].x, spots[i].y);
             u.groupId = sh.groupId;
             u.angle = spots[i].a;
+            if (sh.contractId) this.ctGrace(u);   // owner request (contracts fixes): a short grace for a contract shelter's people
         });
         sh.occupants = [];
         sfx.playGateToggle(true);
@@ -476,6 +477,7 @@ defineGameMethods({
             }
             // Militia keep defending their barricades until you give them orders
             if (u.armed) u.holdPosition = true;
+            if (m.ctHold) this.ctGrace(u);   // owner request (contracts fixes): a short grace after a contract contact
             this.removeEntityQuiet(m);
         });
         this.recalcPopulation();
@@ -484,6 +486,7 @@ defineGameMethods({
 
     deliverSurvivor(s, x, y) {
         this.survivorsRescued++;
+        this.ctNoteDelivered(s);   // owner request (contracts update 2): a rescue contract counts everyone who joins the HQ
         this.depositIncome(x, y, 25, 0);   // V13: into storage
         let msg;
         const kind = String(s.type).replace('surv_', '');

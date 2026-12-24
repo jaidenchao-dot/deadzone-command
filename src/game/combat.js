@@ -253,6 +253,9 @@ defineGameMethods({
         if (!ent || typeof ent.hp !== 'number' || ent.hp <= 0) return;
         if (ent.railFlat) return;   // V14: track / platforms / signals are indestructible infrastructure
         if (ent.samSite) return;    // owner request (V15): the New Jersey anti-air (SAM sites) is invincible — nothing damages it, atomic blasts included
+        if (ent.biomass) return;   // Story (biomass): the heart cannot be harmed (yet)
+        if (ent.storyVip && (ent.downed || ent.hp - amount <= 0)) { if (ent.category === 'unit') { if (!ent.downed) this.storyVipDowned(ent); } else ent.hp = Math.max(1, ent.hp); return; }   // Story: Dr. Voss goes down, she is not killed
+        if ((ent.ctHold || ent.ctSafeUntil) && this.ctProtected(ent)) return;   // owner request (contracts fixes): contract survivors / convoy hold out until you arrive (+ a short grace)
         if (ent.category === 'traincar') { amount = this.trainDamageTaken(ent, amount); if (!(amount > 0)) return; }   // V14 (train damage): armour; wrecks take no more
         if (ent.havoc) amount = this.havocAbsorb(ent, amount);
         else if (ent.category === 'zombie' && ent.radUntil > this.elapsedTime) amount *= RADIATION.taken;   // V13: irradiated infected shrug off some damage   // V13: stimulant / Bulwark shield / 200 HP belt shield first, the excess carries over
@@ -286,7 +289,9 @@ defineGameMethods({
         const rises = srcFaction === 'zombie' && ent.faction === 'player' && ent.category === 'unit' && !ent.isAir;
         if (ent.samSite) this.onSamSiteDestroyed(ent);
         if (ent.robbery) this.onRobberLost(ent);   // Random events: the getaway truck spills the stolen cargo   // V14 (New Jersey Sector): a destroyed SAM site stays destroyed
+        this.storyOnKill(ent, byPlayer);   // Story: kill counts, Dr. Voss, Commander Rourke
         if (ent.contractId) this.onContractEntityKilled(ent, byPlayer);   // Contracts: a boss / scientist / relay / convoy vehicle
+        if (ent.faction === 'player' && (ent.category === 'unit' || ent.category === 'vehicle')) this.ctNoteLoss(ent);   // owner request (contracts fixes): NO CASUALTIES bonus
         if (ent.category === 'traincar') this.onTrainCarLost(ent);   // V14: cargo spills, passengers bail out, the train splits
         else if (ent.category === 'building' && (ent.railGate || ent.type === 'stationmgr')) this.onRailPieceRemoved(ent);
         // Update 10: nobody keeps a queued order that pointed at the dead entity
@@ -347,10 +352,14 @@ defineGameMethods({
                 this.applyBlastKnockback(ent.x, ent.y, bdef.burstRadius, 'bloater', burstHits);
             }
 
-            if (ent.category === 'hive') {
+            if (ent.category === 'hive' && ent.biomassNode) {   // Story (biomass): a growth, not a hive
+                this.spawnExplosion(ent.x, ent.y, ent.radius * 1.5, 'building', { quiet: true });
+                sfx.playExplosion(1.2);
+                this.onBiomassNodeKilled(ent);
+            } else if (ent.category === 'hive') {
                 this.spawnExplosion(ent.x, ent.y, ent.radius * 1.5, 'building', { quiet: true });
                 sfx.playExplosion(1.4);
-                const remHives = this.entities.filter(e => e.category === 'hive').length;
+                const remHives = this.entities.filter(e => e.category === 'hive' && !e.biomass && !e.biomassNode).length;
                 this.showRadio(`🔥 ${ent.name.toUpperCase()} ERADICATED! (${remHives} HIVES REMAINING)`);
                 this.updateDistrictStates(false);
             }
@@ -436,6 +445,7 @@ defineGameMethods({
         if (src.robbery && ent.category === 'traincar') return false;   // Random events: train robbers damage the train once, they never shoot it to pieces
         if (!this.areHostile(src.faction, ent.faction)) return false;
         if (typeof ent.hp !== 'number') return false;
+        if (ent.downed || ent.biomass) return false;   // Story: Dr. Voss while down; the invulnerable biomass heart
         if (src.faction === 'zombie' && ent.isAir && !canHitAir) return false;
         if (src.faction === 'zombie' && ent.isAir && ent.type === 'bomber' && this.bomberHiddenFromZombies(ent)) return false;   // V13: above 6,000 m the infected cannot detect a Bomber
         // Update 10: melee attackers cannot reach soldiers standing on top of a wall (they go for the wall instead)
@@ -446,6 +456,7 @@ defineGameMethods({
         if (ent.ruined) return false;   // V14 (world update): abandoned ruins of the old base are nobody's target
         if (ent.samSite) return false;  // owner request (V15): invincible SAM sites are not worth a round
         if (ent.captive) return false;   // V14 (prisoners): captives in a pen are nobody's target
+        if ((ent.ctHold || ent.ctSafeUntil) && this.ctProtected(ent)) return false;   // owner request (contracts fixes): holding out — not a target
         if ((ent.roof || ent.roofClimb) && !this.roofTargetable(src, ent)) return false;   // V14 (world update): rooftop concealment
         if (src.faction === 'merc' && src.category === 'merc' && !this.hasFireLine(src, ent)) return false;
         return true;

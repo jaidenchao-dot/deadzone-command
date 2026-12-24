@@ -29,13 +29,14 @@ defineGameMethods({
         document.getElementById('ui-pop').textContent = `${this.popUsed}/${this.cheatOn('infinitePop') ? '∞' : this.popMax}`;
         this.refreshRadWarning();   // V14 fix: radiation zone warning (location + time left) until every zone is gone
         this.refreshImportantNotes();   // Random events: the important notifications (signature-gated)
+        this.refreshEnvHud();           // owner request: weather & time of day (top left)
         this.refreshNotices();          // Notifications: envelopes + the open letter (signature-gated)
         document.getElementById('ui-survivors').textContent = this.survivorsRescued;
 
         const reclaimedCount = this.districts.filter(d => d.status === 'reclaimed').length;
         document.getElementById('ui-districts').textContent = `${reclaimedCount}/${this.districts.length}`;
 
-        const hivesLeft = this.entities.filter(e => e.category === 'hive').length;
+        const hivesLeft = this.entities.filter(e => e.category === 'hive' && !e.biomass && !e.biomassNode).length;   // (Story: the biomass is not a hive objective)
         document.getElementById('ui-hives').textContent = hivesLeft;
 
         const mins = Math.floor(this.surgeTimer / 60);
@@ -88,6 +89,7 @@ defineGameMethods({
             else parts.push(`<span style="color:#d29922">⛏ MARKED FOR DISMANTLING ${pct}% — ${this.dismantleAssigned(ent) ? 'ENGINEER ON THE WAY' : 'AWAITING AN ENGINEER'} · CANCEL [X]</span>`);
         }
         parts.push(...this.vetStatusParts(ent), ...this.moraleStatusParts(ent), ...this.commanderStatusParts(ent), ...this.trainingStatusParts(ent));   // + Training Center (owner request, V15 additions)   // + Field Commander (owner request, V15)   // Veterancy & morale: rank / XP / skill, morale state
+        parts.push(...this.empStatusParts(ent));     // random event EMP BURST
         parts.push(...this.worldStatusParts(ent));   // V14 (world update): ruins of the old base, rooftop position, survivor groups
         parts.push(...this.resStatusParts(ent));
         parts.push(...this.supplyStoreStatusParts(ent), ...this.restStatusParts(ent));   // owner request (V15): supply stores, troops resting in Barracks Housing
@@ -252,7 +254,8 @@ defineGameMethods({
             if (e.autoPursue) sig += 'P';
             if (e.strictTargetId) sig += 'S';
             if (e.formMove) sig += 'f'; else if (e.formEngage) sig += 'e'; else if (e.holdPosition) sig += 'h';   // Formation System Revamp
-            if (e.zone) sig += 'Z';
+            if (e.zone) sig += 'Z' + (e.zone.rects ? e.zone.rects.length : 1);
+            if (e.itemIds && e.itemIds.length) sig += 'i' + e.itemIds.length;
             if (e.landed) sig += 'L';
             if (e.mountedTurret) sig += 'T';
             // V11
@@ -504,13 +507,14 @@ defineGameMethods({
                     const as = this.artillerySpec(ent);   // V11.3
                     document.getElementById('sel-stats').innerHTML =
                         `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
-                        `<span style="color:#ffa657">MODE: ${mode}</span>` +
+                        `<span style="color:#ffa657">MODE: ${mode}</span><span id="sel-live"></span>` +
                         this.tierChip(as.tier, ARTILLERY_UPGRADES.length, as.dual ? 'TWIN BARREL' : '') +
                         `<span class="xd" style="color:#f2cc60">⬆ TIER ${as.tier}/${ARTILLERY_UPGRADES.length}${as.dual ? ' — TWIN BARREL (ALTERNATING, x2 RATE)' : (as.tier ? ' — FIRE CONTROL' : '')} · DMG ${ent.damage} · ${ent.fireRate}s${as.dual ? ' PER BARREL' : ''} · DISPERSION x${as.dispersion.toFixed(2)}${as.tier < ARTILLERY_UPGRADES.length ? ` · UPGRADE [U]: ${ARTILLERY_UPGRADES[as.tier].name.toUpperCase()}` : ''}</span>` +
                         `<span class="xd" style="color:#ffb547">AUTO RANGE ${Math.round(this.artilleryAutoRange(ent) / TILE_SIZE)} TILES · FIRE MISSIONS: ANY RADIO-OBSERVED TARGET (DISPERSION GROWS SLIGHTLY WITH DISTANCE)</span>` +
                         `<span style="color:${ent.holdFire ? '#ff7b72' : '#8b949e'}">${ent.holdFire ? '🛑 HOLD FIRE ON' : '💣 HOLD FIRE OFF'}</span>` +
                         `<span style="color:${ent.allowFF ? '#ff7b72' : '#7ee787'}">${ent.allowFF ? '⚠ FRIENDLY FIRE: ON — FRIENDLIES AT RISK' : '🛡 FRIENDLY FIRE: OFF'}</span>`;   // V14
                     document.getElementById('sel-desc').textContent = BUILDING_DEFS.artillery.desc;
+                    this.refreshLiveStatus();
                 } else {
                     const ms = ent.type === 'medictent' ? this.medicTentSpec(ent) : null;
                     document.getElementById('sel-stats').innerHTML = `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
@@ -582,7 +586,8 @@ defineGameMethods({
                 const dist = this.getDistrictAtWorld(ent.x, ent.y);
                 document.getElementById('sel-stats').innerHTML =
                     `<span style="color:#ff7b72">HIVE BIOMASS HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` +
-                    `<span style="color:#ffa657">DISTRICT: ${dist ? dist.name.toUpperCase() : (this.mapDef || MAP_DEFS.manhattan).city}</span>`;
+                    `<span style="color:#ffa657">DISTRICT: ${dist ? dist.name.toUpperCase() : (this.mapDef || MAP_DEFS.manhattan).city}</span>` +
+                    this.biomassStatusParts(ent).join('');   // Story (biomass)
                 document.getElementById('sel-desc').textContent = ent.desc || 'Mutated zombie hive nest. Destroy all hives and clear hostiles to reclaim this district.';
             } else if (ent.category === 'merc') {
                 const camp = this.mercCamps.find(c => c.id === ent.campId);

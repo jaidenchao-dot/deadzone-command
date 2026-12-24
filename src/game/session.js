@@ -49,7 +49,10 @@ defineGameMethods({
         this.resetRandomEvents();   // Random events: nothing on the menu
         this.resetNotices();        // Notifications: no envelopes / letter on the menu
         this.resetContracts();      // Contracts: none on the menu
+        this.resetBiomass();        // Story (biomass)
+        this.resetStory();          // Story: none on the menu
         this.mines = []; this.nextMineId = 0;   // V15: minefields
+        this.paraDrops = []; this.paraPlaced = 0; this.sky = null;   // owner request (V15)
         this.burrows = []; this.burrowHoles = []; this.resetAlpha();   // V15 (new infected)
         this.fireZones = []; this.atomicBlasts = []; this.radZones = []; this._nukeQ = null; this._bombUnitIds = null; this._carpetAngle = null;   // V13 bomber payloads
         this._nukeArt = null; this.refreshRadWarning();   // V14 fix: no radiation warning on the menu

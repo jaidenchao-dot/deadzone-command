@@ -193,7 +193,7 @@ defineGameMethods({
             }
             case 'setzone':
                 if (!this.hasZoneDuty(u) || !o.zone) return false;
-                this.setDeliveryZone(u, o.zone, true);
+                if (o.add) this.addZoneRect(u, o.zone, true); else this.setDeliveryZone(u, o.zone, true);   // owner request (V15): ADD TO ZONE
                 return false; // completes instantly — carry on with the next queued order
             // V11: special items — walk to a ground item and take it / carry an item to the Command Center
             case 'roof': {   // V14 (world update): climb onto a city building's roof through its stairwell access

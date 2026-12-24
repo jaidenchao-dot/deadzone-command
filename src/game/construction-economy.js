@@ -64,6 +64,7 @@ defineGameMethods({
                 if (!this.fog[r] || (this.fog[r][c] === 0 && !this.cheatOn('noFog'))) return false;
                 if (this.blockedGrid[r] && this.blockedGrid[r][c]) return false;
                 if (!this.bridgeBuildAllowed(c, r)) return false;   // V11.2: nothing past the midpoint of a bridge
+                if (this._bioCells && this.biomassBlocksTile(c, r)) return false;   // Story (biomass): nothing is built on the creep
             }
         }
 
@@ -705,6 +706,7 @@ defineGameMethods({
                 const w = this.getEntityById(bld.mountedOn);
                 if (!w || w._removed) { this.showRadio('💥 WALL-MOUNTED TURRET LOST ITS WALL AND COLLAPSED!'); this.killEntity(bld, 'collapse'); return; }
             }
+            if (this.empDisabled(bld)) return;   // owner request (EMP burst): dead until its systems restart
             // V11.7: a specialized turret (Normal / Minigun / Sniper / Laser) fires through turret-specs.js; the
             // original turret below is unchanged
             const tSpec = this.turretSpec(bld);
@@ -730,6 +732,7 @@ defineGameMethods({
 
         if (bld.type === 'artillery') {
             // V11: fire missions, local bombardment, Hold Fire & building-safe automatic engagement (fire-support.js)
+            if (this.empDisabled(bld)) return;   // owner request (EMP burst): a running mission / barrage carries on afterwards
             this.updateArtillery(bld, dt);
             return;
         }

@@ -42,11 +42,13 @@ const RANDOM_EVENTS = {
 const RANDOM_EVENT_DEFS = {
     cargo_crash:   { level: 1, name: 'CARGO CRASH' },
     large_horde:   { level: 2, name: 'LARGE HORDE' },
+    tunnel_assault: { level: 2, name: 'TUNNEL ASSAULT' },
     train_robbery: { level: 3, name: 'TRAIN ROBBERY' },
+    emp:           { level: 3, name: 'EMP BURST' },
     fog:           { level: 4, name: 'FOGGY WEATHER' },
     bloodmoon:     { level: 5, name: 'BLOODMOON' }
 };
-const RANDOM_EVENT_ORDER = ['cargo_crash', 'large_horde', 'train_robbery', 'fog', 'bloodmoon'];
+const RANDOM_EVENT_ORDER = ['cargo_crash', 'large_horde', 'tunnel_assault', 'train_robbery', 'emp', 'fog', 'bloodmoon'];
 
 // owner request (V15 balance — "the cargo crash gives too little reward, up the reward a lot"): ~5x (was 220–420 Scrap / 80–180 Oil)
 const CARGO_CRASH = { dist: [700, 1500], scrap: [1200, 2000], fuel: [450, 800], pack: [8, 14], packDist: [240, 420], alert: 4, dur: 180, smokeEvery: 0.7 };
@@ -67,6 +69,19 @@ const FOG_WEATHER = {
     dur: [150, 240], fade: 5
 };
 const BLOODMOON = { dur: 240, pulseEvery: 48, fronts: 6, ringR: [1300, 1100, 1550, 900, 1800], perPulse: 1.25, maxAlive: 420, minFront: 10, fade: 6 };
+
+// owner request: "a new random event difficulty II where multiple burrowing zombies dig into the players base … spawn them
+// in their digging process and have them emerge in the players walls … the amount depends on how far the player is"
+const TUNNEL_ASSAULT = {
+    base: 3, perMin: 1 / 7, min: 3, max: 24,   // Burrowers = base + game minutes / 7
+    minBuildings: 3, baseR: 1100,              // structures (no walls / track) that make a base; exits only around those near the HQ
+    ring: [26, 100], apart: 60,                // px from the building's edge / between two exits
+    lead: [60, 400],                           // px of tunnel still to dig when the event starts: 1–7 s, then the 3.2 s tremor
+    maxT: 240
+};
+// owner request: "a new random event difficulty III where an emp burst causes half of the players turrets/artillery to be
+// disabled for a set amount of time"
+const EMP_BURST = { dur: 60, share: 0.5, min: 2 };
 
 defineGameMethods({
     // ================================================================== state ===================================
@@ -155,6 +170,8 @@ defineGameMethods({
         const ev = this.randomEvents && this.randomEvents.active;
         if (!ev) return;
         if (ev.key === 'train_robbery') this.robberyVanish(ev, true);
+        if (ev.key === 'tunnel_assault') this.burrows = this.burrows.filter(b => b.z.evId !== ev.id);
+        if (ev.key === 'emp') this.empRestore(ev);
         this.endRandomEvent(ev, 'ENDED (CHEAT MENU).');
     },
 
@@ -618,6 +635,7 @@ defineGameMethods({
         const w = h >= 1.5 ? [1, 2, 2] : (h >= 1 ? [2, 2, 1] : [3, 1, 0.3]);
         let roll = Math.random() * (w[0] + w[1] + w[2]), tier = 0;
         for (let i = 0; i < 3; i++) { roll -= w[i]; if (roll <= 0) { tier = i; break; } }
+        if (typeof this._cheatFogTier === 'number' && FOG_WEATHER.tiers[this._cheatFogTier]) tier = this._cheatFogTier;   // Cheat Menu → WEATHER picks the strength
         const T = FOG_WEATHER.tiers[tier];
         const dur = FOG_WEATHER.dur[0] + Math.random() * (FOG_WEATHER.dur[1] - FOG_WEATHER.dur[0]) + tier * 20;
         ev.until = this.elapsedTime + dur;
@@ -635,6 +653,113 @@ defineGameMethods({
         return 1 - a.data.red;
     },
     turretRange(bld) { return bld.range * this.fogRangeMult(bld); },
+
+    // ================================================================== II: TUNNEL ASSAULT ======================
+    tunnelTargets() {
+        const hq = this.evBase();
+        if (!hq) return [];
+        return this.entities.filter(e => e.faction === 'player' && e.category === 'building' && !e.railFlat && !e.ruined && !e._removed && !e.underConstruction && !e.mountedOn &&
+            e.type !== 'wall' && e.type !== 'gate' && Math.hypot(e.x - hq.x, e.y - hq.y) <= TUNNEL_ASSAULT.baseR);
+    },
+    tunnelCount() { const T = TUNNEL_ASSAULT; return Math.max(T.min, Math.min(T.max, Math.round(T.base + this.elapsedTime / 60 * T.perMin))); },
+    evElig_tunnel_assault(forced) { return this.tunnelTargets().length >= (forced ? 1 : TUNNEL_ASSAULT.minBuildings); },
+    evStart_tunnel_assault(ev) {
+        const T = TUNNEL_ASSAULT, blds = this.tunnelTargets(), want = this.tunnelCount(), exits = [];
+        if (!blds.length) return false;
+        // the exits: open ground beside random buildings, on the building's own side of the walls, spread over the base
+        for (let k = 0; k < want * 40 && exits.length < want; k++) {
+            const b = blds[Math.floor(Math.random() * blds.length)], a = Math.random() * 6.283;
+            const d = (b.radius || 24) + T.ring[0] + Math.random() * (T.ring[1] - T.ring[0]);
+            const x = b.x + Math.cos(a) * d, y = b.y + Math.sin(a) * d, apart = k > want * 25 ? 24 : T.apart;
+            if (!this.burrowExitOk(x, y) || this.fortOnLine(x, y, b.x, b.y) || exits.some(q => Math.hypot(q.x - x, q.y - y) < apart)) continue;
+            exits.push({ x, y });
+        }
+        if (!exits.length) return false;
+        for (const p of exits) {
+            const z = this.createZombie('burrower', p.x, p.y);
+            z.evId = ev.id;
+            this.removeEntityQuiet(z);   // it is already underground: a record of burrower.js, never a target before it surfaces
+            z.targetId = null; z.nav = null; z.hiveGoal = null;
+            let sx = p.x, sy = p.y;
+            const lead = T.lead[0] + Math.random() * (T.lead[1] - T.lead[0]);
+            for (let k = 0; k < 10; k++) {
+                const a = Math.random() * 6.283, x = p.x + Math.cos(a) * lead, y = p.y + Math.sin(a) * lead;
+                if (this.burrowGroundOk(x, y, p.x, p.y)) { sx = x; sy = y; break; }
+            }
+            this.burrows.push({ z, x: sx, y: sy, ex: p.x, ey: p.y, foe: 'player', warn: -1, tick: 0 });
+        }
+        const hq = this.evBase();
+        ev.until = this.elapsedTime + T.maxT;
+        Object.assign(ev.data, { n: exits.length, x: hq.x, y: hq.y });
+        sfx.playTremor(1.4);
+        this.addShake(1, hq.x, hq.y);
+        this.notifyImportant({ key: 'ev' + ev.id, level: 2, title: 'TUNNEL ASSAULT', x: hq.x, y: hq.y, until: ev.until,
+            text: `The ground is shaking: about ${exits.length} Burrowers have dug under your defences and are coming up INSIDE your base, all over it. Watch for the tremors and get troops to them.` });
+        return true;
+    },
+    evTick_tunnel_assault(ev) {
+        const under = this.burrows.some(b => b.z.evId === ev.id);
+        if (!under && !this.entities.some(e => e.evId === ev.id && e.category === 'zombie' && !e._removed && e.hp > 0)) return this.endRandomEvent(ev, 'EVERY BURROWER IS DEAD — THE BASE IS SECURE.');
+        if (this.elapsedTime >= ev.until) this.endRandomEvent(ev, 'THE TREMORS HAVE STOPPED — HUNT DOWN WHAT CAME UP.');
+    },
+
+    // ================================================================== III: EMP BURST ==========================
+    empTargets() { return this.entities.filter(e => e.faction === 'player' && e.category === 'building' && (e.type === 'turret' || e.type === 'artillery') && !e.underConstruction && !e.ruined && !e._removed && e.hp > 0); },
+    empDisabled(b) { return !!b && b.empUntil !== undefined && b.empUntil > this.elapsedTime; },
+    evElig_emp(forced) { return this.empTargets().length >= (forced ? 1 : EMP_BURST.min); },
+    evStart_emp(ev) {
+        const pool = this.empTargets(), hq = this.evBase();
+        if (!pool.length || !hq) return false;
+        const n = Math.ceil(pool.length * EMP_BURST.share), ids = [];
+        ev.until = this.elapsedTime + EMP_BURST.dur;
+        for (let i = 0; i < n; i++) {
+            const b = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+            b.empUntil = ev.until; b._autoTid = null; b.muzzleFlash = 0;
+            ids.push(b.id);
+        }
+        Object.assign(ev.data, { ids, x: hq.x, y: hq.y });
+        sfx.playThunder(1.3);
+        this.addShake(0.8, hq.x, hq.y);
+        this.lastGridSig = null;
+        this.notifyImportant({ key: 'ev' + ev.id, level: 3, title: 'EMP BURST', x: hq.x, y: hq.y, until: ev.until,
+            text: `An electromagnetic pulse has knocked out ${n} of your ${n + pool.length} turrets and howitzers for ${EMP_BURST.dur} seconds. They cannot fire until their systems restart: cover the gaps with troops and vehicles.` });
+        return true;
+    },
+    empRestore(ev) { for (const id of ev.data.ids || []) { const b = this.getEntityById(id); if (b) delete b.empUntil; } this.lastGridSig = null; },
+    evTick_emp(ev) {
+        if (this.elapsedTime < ev.until) return;
+        this.empRestore(ev);
+        this.endRandomEvent(ev, 'ALL TURRETS AND HOWITZERS ARE BACK ONLINE.');
+    },
+    empStatusParts(ent) { return this.empDisabled(ent) ? [`<span style="color:#79c0ff">⚡ DISABLED BY EMP — BACK ONLINE IN ${Math.ceil(ent.empUntil - this.elapsedTime)}s</span>`] : []; },
+    // blue arcs + a timer over every dead gun, and the pulse itself (render only, no Math.random)
+    renderEmp(ctx, ev) {
+        const now = this.elapsedTime, D = ev.data, age = now - ev.at;
+        ctx.save();
+        if (age < 1.4) {
+            ctx.globalAlpha = (1 - age / 1.4) * 0.8;
+            ctx.strokeStyle = '#a5d6ff'; ctx.lineWidth = 6;
+            ctx.beginPath(); ctx.arc(D.x, D.y, 40 + age * 900, 0, Math.PI * 2); ctx.stroke();
+            ctx.globalAlpha = 1;
+        }
+        ctx.font = 'bold 12px VT323, monospace'; ctx.textAlign = 'center';
+        for (const id of D.ids || []) {
+            const b = this.getEntityById(id);
+            if (!b || b._removed || !this.empDisabled(b) || !this.fxNearView(b.x, b.y, 60)) continue;
+            const f = Math.floor(now * 9) + id * 7;
+            ctx.strokeStyle = f % 3 ? '#58a6ff' : '#cfe8ff'; ctx.lineWidth = 1.5;
+            for (let k = 0; k < 2; k++) {
+                let a = ((f * 37 + k * 173) % 360) / 57.3;
+                ctx.beginPath(); ctx.moveTo(b.x + Math.cos(a) * 5, b.y + Math.sin(a) * 5);
+                for (let s = 1; s <= 3; s++) { a += (((f * 13 + s * 71 + k * 29) % 100) / 100 - 0.5) * 1.1; ctx.lineTo(b.x + Math.cos(a) * (5 + s * 5), b.y + Math.sin(a) * (5 + s * 5)); }
+                ctx.stroke();
+            }
+            const t = `EMP ${Math.ceil(b.empUntil - now)}s`;
+            ctx.fillStyle = 'rgba(6, 14, 28, 0.8)'; ctx.fillRect(b.x - 21, b.y - 34, 42, 12);
+            ctx.fillStyle = '#79c0ff'; ctx.fillText(t, b.x, b.y - 25);
+        }
+        ctx.restore();
+    },
 
     // ================================================================== V: BLOODMOON ===========================
     evElig_bloodmoon() { return !!this.evBase(); },
@@ -866,6 +991,7 @@ defineGameMethods({
     renderEventMarkers(ctx) {
         const a = this.randomEvents && this.randomEvents.active;
         if (!a) return;
+        if (a.key === 'emp') { this.renderEmp(ctx, a); return; }
         if (a.key === 'train_robbery' && a.data.truckId) {
             const t = this.getEntityById(a.data.truckId);
             if (!t || t._removed || !this.isEntityVisible(t)) return;

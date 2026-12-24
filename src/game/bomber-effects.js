@@ -77,6 +77,7 @@ defineGameMethods({
             if (z.t <= 0) { zones.splice(i, 1); continue; }
             const k = Math.min(1, z.t / NAPALM.fade);   // burning down at the end
             if (doTick) {
+                if (this._bioCells) this.biomassBurn(z.x, z.y, z.r);   // Story (biomass): napalm burns the creep away
                 this.forEachInRadius(z.x, z.y, z.r + MAX_ENTITY_RADIUS, (e) => {
                     if (hit.has(e.id) || e._removed || typeof e.hp !== 'number' || e.hp <= 0 || e.isAir) return;
                     if (!this.inNapalm(z, e.x, e.y)) return;

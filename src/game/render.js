@@ -151,6 +151,7 @@ defineGameMethods({
         this.renderMines(ctx);       // V15: planted mines (Mine Layer)   // V13: napalm fire on the ground
         this.renderBaseDecor(ctx);   // V14 (world update): debris & abandoned equipment of the old base (ground layer)
         this.renderNjGround(ctx, reveal, this.cam.x, this.cam.y, this.cam.x + viewW, this.cam.y + viewH);   // V14 (New Jersey Sector): haze, oil-field / base decor, SAM ruins
+        this.renderBiomassGround(ctx, reveal, this.cam.x, this.cam.y, this.cam.x + viewW, this.cam.y + viewH);   // Story (biomass): the creep
         this.renderRailGround(ctx);  // V14: track, platforms, module blueprints
         this.renderTrains(ctx);      // V14: trains on the track
 
@@ -183,6 +184,7 @@ defineGameMethods({
             // V13: detailed facades / roofs, weathering and localised damage, painted once into a cached canvas
             this.renderCityStructure(ctx, b, z);
         }
+        this.renderBiomassGround(ctx, reveal, this.cam.x, this.cam.y, this.cam.x + viewW, this.cam.y + viewH, true);   // Story (biomass): creep over collapsed buildings
 
         // 5b. V14 (world update): survivor compound platforms (under the defenders) and rooftop survivor camps (on the roofs)
         this.renderCompoundPlatforms(ctx);
@@ -362,6 +364,7 @@ defineGameMethods({
         this.renderStorageOverlay(ctx);   // V13 (resource storage): storage ranges / links / collector connections (selection or placement only)
         // 9c. V11: A-10 gun runs (jet, tracers, strafed strip) and the strike-point preview
         this.renderAirstrikes(ctx);
+        this.renderParaDrops(ctx);       // owner request (V15): paratroopers under their canopies, the transport
         this.renderHavocOverlays(ctx);   // V13: Bulwark discharges, Obliteration targeting sheaf
         this.renderBomberTargeting(ctx); // V13: Bomber missions, TARGET LOCATION marker / carpet strip preview
         this.renderArmyOverlay(ctx);     // Army Command Center: gathering place & open slots
@@ -435,7 +438,7 @@ defineGameMethods({
             }
             if (ent.zone && this.hasZoneDuty(ent)) this.renderDeliveryZone(ctx, ent.zone, false, ent.type === 'mechanic');
         }
-        if (this.zoneDrag) this.renderDeliveryZone(ctx, this.zoneDrag, true);
+        if (this.zoneDrag) this.renderZoneDrag(ctx);
 
         // 10b. Update 3: RETURN TO HQ range ring when rescued survivors are selected
         if (this.entities.some(e => this.selectedIds.has(e.id) && e.isSurvivor && e.faction === 'player')) {
@@ -472,6 +475,7 @@ defineGameMethods({
         this.renderAtomicBlasts(ctx);   // V13: atomic flash, shock front & mushroom cloud (above everything on the ground)
         this.renderEventMarkers(ctx);   // Random events: the getaway truck's loot tag
         this.renderContractMarkers(ctx);   // Contracts: zones, tags, convoy / recon / target markers
+        this.renderStoryMarkers(ctx);      // Story: the current main-mission objective
 
         // 12. Pings
         for (const ping of this.pings) {
@@ -884,6 +888,7 @@ defineGameMethods({
     // Update 10: Food Delivery operating zone (shown while the runner is selected or while it is being drawn)
     renderDeliveryZone(ctx, z, editing, repair = false) {
         const x1 = Math.min(z.x1, z.x2), y1 = Math.min(z.y1, z.y2), x2 = Math.max(z.x1, z.x2), y2 = Math.max(z.y1, z.y2);
+        if (z.rects) { this.renderShapedZone(ctx, z, repair); return; }   // owner request (V15): several connected rectangles
         ctx.save();
         if (repair) {   // Update 10.1 fix: mechanic repair zone (blue)
             ctx.strokeStyle = 'rgba(88, 166, 255, 0.6)'; ctx.fillStyle = 'rgba(88, 166, 255, 0.06)';

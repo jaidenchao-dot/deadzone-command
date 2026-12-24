@@ -80,11 +80,11 @@ defineGameMethods({
 
     navC(i) { return this.navClear[i]; },
 
-    navIsBig(ent) { return (ent.category === 'vehicle' || !!ent.vtype) && (ent.radius || 0) >= 16; },
+    navIsBig(ent) { return (ent.category === 'vehicle' || !!ent.vtype) && (ent.radius || 0) >= 16 && !(ent.navSlim > this.elapsedTime); },   // navSlim: a contract convoy in a spot without a wide way out (contracts.js)
 
     navPassable(i, ent, big) {
         // V11.2: a mover locked into an operating zone (mechanic repair zone) treats every tile outside it as solid
-        if (ent._bnd) { const b = ent._bnd, c = i % MAP_COLS, r = (i - c) / MAP_COLS; if (c < b.c0 || c > b.c1 || r < b.r0 || r > b.r1) return false; }
+        if (ent._bnd) { const b = ent._bnd, c = i % MAP_COLS, r = (i - c) / MAP_COLS; if (c < b.c0 || c > b.c1 || r < b.r0 || r > b.r1 || (b.rs && !b.rs.some(q => c >= q[0] && r >= q[1] && c <= q[2] && r <= q[3]))) return false; }   // rs: a zone made of several rectangles
         const v = this.navV(i);
         if (v === 1 || v === 3) return false;
         if (v === 2 && !ent.tracked) return false;

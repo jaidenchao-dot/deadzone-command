@@ -1,0 +1,40 @@
+// Main story screenshots: the lab overlay (reactor / vault), the breach cutscene (blast, STAGE TWO banner), the biomass, the tracker
+//   run:  npm run build && node tests/shots-story.mjs   → dist/shot_story_lab.png, _vault, _blast, _banner, _biomass, _tracker
+import { chromium } from 'playwright';
+import path from 'path';
+import { fileURLToPath, pathToFileURL } from 'url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const url = pathToFileURL(path.join(root, 'dist', 'index.html')).href;
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1400, height: 860 } });
+page.on('pageerror', e => console.log('ERR', e.message));
+await page.goto(url, { waitUntil: 'load' });
+await page.waitForFunction(() => window.game);
+await page.evaluate(() => { localStorage.clear(); document.getElementById('btn-deploy').click(); document.querySelector('.ss-card[data-start="experienced"]').click(); });
+await page.evaluate(() => { const g = window.game; g.paused = true; g.endDialogue(); g.endTutorial(false);
+    for (const row of g.fog) if (row) for (let c = 0; c < row.length; c++) if (row[c] === 0) row[c] = 1;
+    g.setWeather('clear'); g.setTimeOfDay(0.5);
+    g.cheatStoryJump(STORY_MISSIONS.findIndex(m => m.id === 'lab'));
+    const L = g.labInfo(); const sq = [];
+    for (let i = 0; i < 4; i++) { const u = g.createUnit('rifleman', L.door.x - 45 + i * 30, L.door.y + 30); u.holdPosition = true; sq.push(u); }
+    g.buildSpatialGrid(); g._stT = 0; g.updateStory(0); g.endDialogue();
+    g.panCameraToWorld(L.door.x, L.door.y - 120); g.openLabModal(); g._labRoom = 'reactor'; g.refreshLabModal(true); g.render(); });
+await page.waitForTimeout(300);
+await page.screenshot({ path: path.join(root, 'dist', 'shot_story_lab.png') });
+await page.evaluate(() => { const g = window.game; g._labRoom = 'vault'; g.njState.reactorFixed = 1; g.refreshLabModal(true); });
+await page.screenshot({ path: path.join(root, 'dist', 'shot_story_vault.png') });
+await page.evaluate(() => { const g = window.game; g.closeLabModal(true); g.njState.keycardUsed = 1; g.startLabBreach(); g.tickCutscene = g.tickCutscene.bind(g);
+    const orig = g.tickCutscene; window.__ct = orig; g.tickCutscene = () => {}; for (let i = 0; i < 40; i++) orig(0.1); g.render(); });
+await page.waitForTimeout(100);
+await page.screenshot({ path: path.join(root, 'dist', 'shot_story_blast.png') });
+await page.evaluate(() => { const g = window.game; for (let i = 0; i < 90; i++) window.__ct(0.1); g.render(); });
+await page.waitForTimeout(500);
+await page.screenshot({ path: path.join(root, 'dist', 'shot_story_banner.png') });
+await page.evaluate(() => { const g = window.game; for (let i = 0; i < 60; i++) window.__ct(0.1); g.forceEndRandomEvent();
+    for (let i = 0; i < 2400; i++) g.updateSimulation(0.05); g.biomass.nextNodeAt = g.elapsedTime; g.updateSimulation(0.6);
+    const h = g.biomassHeart(); g.setZoom(1); g.panCameraToWorld(h.x, h.y); g.selectedIds = new Set([h.id]); g.render(); g.renderMinimap(); });
+await page.waitForTimeout(300);
+await page.screenshot({ path: path.join(root, 'dist', 'shot_story_biomass.png') });
+await page.evaluate(() => { const g = window.game; g.selectedIds = new Set(); g.cheatStoryJump(1); g.endDialogue(); g.render(); });
+await page.screenshot({ path: path.join(root, 'dist', 'shot_story_tracker.png') });
+await browser.close();

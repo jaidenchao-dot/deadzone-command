@@ -3,10 +3,14 @@
 // ---------------------------------------------------------------------------------------------------------------
 // "The overall goal is to give the player an objective and incentive to go outside of their defenses and venture beyond
 // the walls." — NORMAL quests: government missions / contracts (story quests come in a later update).
-// • Every 5–10 minutes of game time the government offers THREE contracts (CONTRACTS.gap). Each can be ACCEPTED or
-//   REJECTED on the CONTRACTS screen (Control Panel → CONTRACTS, or the CONTRACTS button in the left column). Unanswered
-//   offers expire when the next three arrive. At most CONTRACTS.maxActive run at once; an active contract can be
-//   ABANDONED (no penalty but no pay).
+// • The government offers THREE contracts at a time. Each can be ACCEPTED or REJECTED on the CONTRACTS screen (Control
+//   Panel → CONTRACTS, or the CONTRACTS button in the left column). The next three come only when the 5–10 minute timer
+//   (CONTRACTS.gap) has run out AND nothing is left to do: no offer waiting, no contract active (`ctBoardClear`). Offers
+//   never expire. At most CONTRACTS.maxActive run at once; an active contract can be ABANDONED (no penalty, no pay).
+// • People and cargo have to be BROUGHT HOME: a rescue pays only for the survivors that reach the Command Center
+//   (CONTRACTS.homeR, or RETURN TO HQ), an airdrop only when its three crates are there (they are carried like cargo).
+// • The opposition of every contract follows the THREAT LEVEL 1–10 (`c.lvl`, game time when it was offered): half
+//   strength at the start, more than double late in the game (`ctFoes`, `ctFoeTypes`).
 // • The first batch is introduced by the Secretary of Continuity (dialogue `contracts_intro`, dialogue.js format).
 // • A contract has a RISK (LOW / MODERATE / HIGH / EXTREME — higher tiers unlock with game time, sites lie further from
 //   the base, more enemies) and a REWARD rolled when it is offered: Scrap & Oil always (scaled by risk and type), now and
@@ -29,15 +33,56 @@ const CONTRACTS = {
     riskNames: ['LOW', 'MODERATE', 'HIGH', 'EXTREME'],
     riskColor: ['#7ee787', '#f2cc60', '#ffa657', '#ff7b72'],
     riskAt: [0, 480, 1080, 1800],    // game seconds when each risk tier can be offered (8 / 18 / 30 min)
-    riskMult: [1, 1.75, 2.7, 4.0],   // reward multiplier
+    riskMult: [1, 1.5, 2.1, 2.8],    // reward multiplier per risk tier (also of the floors below)
     dist: [[900, 1800], [1400, 2600], [2000, 3400], [2600, 4300]],   // site distance from the HQ (px)
-    scrap: 300, oil: 100,            // base reward at LOW risk before the type multiplier
+    // owner request (contracts update 2): "the rewards for scrap and oil are way too high … the lowest for an easy mission
+    // should be 200 oil and increases as the difficulty gets higher. Use that minimum value to scale the rest" —
+    // everything hangs on minOil: base = floor of a LOW contract, × riskMult per tier (floor of that tier), × type, +4% per
+    // threat level (was 900 / 480 base, floors 500 / 300)
+    minScrap: 350, minOil: 200,
+    payLvl: 0.04, paySpread: 0.15,
+    // THREAT LEVEL (contract difficulty follows the game): level 1 at the start, +1 every lvlEvery s of game time, max 10;
+    // enemies × (foeBase + foeLvl × (level − 1)) = ×0.5 … ×2.3
+    lvlEvery: 450, lvlMax: 10, foeBase: 0.5, foeLvl: 0.2, foeCap: 220,
     troopChance: [0.06, 0.12, 0.17, 0.22],
     itemChance: [0.02, 0.04, 0.07, 0.10],
+    paraChance: [0, 0.05, 0.06, 0.07],   // owner request (V15): a Paratrooper Flare, rolled on its own (the items above are unchanged; items as a whole stay rarer than troops)
     specialCut: 0.7,                 // Scrap / Oil of a contract that also pays troops / an item
     contactR: 140,                   // a unit this close makes contact with stranded people / a scientist
     escortR: 420,                    // a convoy drives only while one of the player's units is this close
-    homeR: 520                       // "back at the Command Center"
+    homeR: 320,                      // "back at the Command Center": survivors / the scientist this close to the HQ are home
+    handR: 200,                      // government cargo carried this close to the HQ is handed over
+    homeBase: 240, homePerPx: 12,    // s to bring rescued people home: homeBase + distance / homePerPx
+    convoyPace: 62,                  // px/s of a convoy driving on its own (a rifleman walks 96)
+    convoyNear: 300,                 // … and only while one of your units is this close
+    convoyGap: 92,                   // distance the lead keeps to the unit it follows
+    // owner request (contracts fixes): the people / convoy a contract asks you to help HOLD OUT until your forces arrive
+    // (`ent.ctHold`: no enemy targets them, nothing hurts or infects them) — the time limit is how long they last; when
+    // it runs out they are overrun as before. On contact they get `grace` seconds of the same protection (`ctSafeUntil`)
+    // so your escort can deal with the infected around them.
+    grace: 15,
+    // owner request (contracts fixes): optional BONUS objective per contract (`c.bonus`, CONTRACT_BONUSES), paid on top
+    bonusMax: 0.5,                   // a bonus never pays more than half of what the job itself pays (CONTRACT_BONUSES[k].share)
+    bonusAirR: 700,                  // NO AIRCRAFT: no player aircraft this close to the site / the people / the cargo
+    bonusLossR: 900,                 // NO CASUALTIES: no unit or vehicle of yours lost this close to the site
+    bonusFast: 0.5                   // SWIFT: done within this share of the time limit (min 60 s)
+};
+// owner request (contracts fixes): "bonus rewards for doing the missions in a certain way, like retrieving survivors
+// without using an air vehicle. Of course the bonus condition has to be fulfillable based on the mission." — each type
+// lists only conditions its job can meet (no "air only" cargo run: government cargo is carried by infantry).
+const CONTRACT_BONUSES = {
+    noair:    { share: 0.35, name: 'NO AIRCRAFT',   text: 'Keep every aircraft out of it (700 px around the site, the people and the cargo).' },
+    fast:     { share: 0.3, name: 'SWIFT',         text: 'Finish within {t} of accepting.' },
+    nolosses: { share: 0.4, name: 'NO CASUALTIES', text: 'Lose no unit or vehicle within 900 px of the site.' },
+    all:      { share: 0.35, name: 'NOBODY LEFT BEHIND', text: 'Bring every survivor home.' },
+    trucks:   { share: 0.3, name: 'FULL DELIVERY', text: 'Deliver every truck of the convoy.' },
+    intact:   { share: 0.35, name: 'INTACT',        text: '{what} ends above 75% condition.' },
+    infantry: { share: 0.25, name: 'PERSONAL TOUCH', text: 'The killing blow must come from infantry.' }
+};
+const CONTRACT_BONUS_POOL = {
+    rescue: ['noair', 'noair', 'all', 'fast'], escort: ['intact', 'nolosses', 'noair', 'trucks'], retrieve: ['noair', 'fast', 'nolosses'],
+    assassin: ['infantry', 'nolosses', 'fast'], horde: ['nolosses', 'fast', 'noair'], defend: ['intact', 'nolosses'],
+    recon: ['noair', 'fast'], airdrop: ['fast', 'nolosses', 'noair'], vip: ['noair', 'intact', 'fast'], hive: ['nolosses', 'fast']
 };
 const CONTRACT_TYPES = {
     rescue:   { name: 'RESCUE SURVIVORS',  icon: 'ct_rescue',   weight: 30, minRisk: 0, mult: 1.0 },
@@ -90,12 +135,19 @@ SPECIAL_ITEM_DEFS.gov_recorder = Object.assign({}, SPECIAL_ITEM_DEFS.gov_drive, 
     desc: 'The "black box" of a downed evacuation flight — the government wants to know what brought it down. Carry it to your Command Center and STORE it there to hand it over. Soldiers carry it (1 size point).'
 });
 
+// owner request (contracts update 2): the crates of an airdrop are cargo now — they have to be carried home
+SPECIAL_ITEM_DEFS.gov_crate = Object.assign({}, SPECIAL_ITEM_DEFS.gov_drive, {
+    name: 'Government Supply Crate', icon: '📦',
+    desc: 'A sealed crate from an off-target government airdrop. A contract wants all three back: pick them up with infantry and bring them to your Command Center (handed over on arrival). Soldiers carry it (1 size point — one soldier can take two).',
+    status() { return 'CONTRACT CARGO — BRING IT TO THE HQ'; }
+});
+
 function ctMmss(s) { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
 
 defineGameMethods({
     // ================================================================== state ===================================
     resetContracts() {
-        this.contracts = { v: 1, seq: 0, nextAt: CONTRACTS.firstAt, offers: [], active: [], history: [], counts: { done: 0, failed: 0, rejected: 0, expired: 0, abandoned: 0 }, introDone: false };
+        this.contracts = { v: 2, seq: 0, nextAt: CONTRACTS.firstAt, offers: [], active: [], history: [], counts: { done: 0, failed: 0, rejected: 0, expired: 0, abandoned: 0 }, introDone: false };
         this._ctrT = 0; this._ctrSig = null; this._ctrTrkSig = null; this._ctrBtnSig = null;
         this.ensureContractSprites();
         this.closeContracts(true);
@@ -115,6 +167,16 @@ defineGameMethods({
         if (typeof S.seq !== 'number') S.seq = 0;
         S.active = S.active.filter(c => c && CONTRACT_TYPES[c.type]);
         S.offers = S.offers.filter(c => c && CONTRACT_TYPES[c.type]);
+        // owner request (contracts update 2): contracts of older saves get today's pay (troops / items stay)
+        if ((S.v || 1) < 2) {
+            S.v = 2;
+            for (const c of S.offers.concat(S.active)) {
+                if (!c.reward) continue;
+                const r = this.ctRollReward(c);
+                c.reward.scrap = r.scrap; c.reward.oil = r.oil;
+                if (c.bonus && CONTRACT_BONUSES[c.bonus.k]) Object.assign(c.bonus, this.ctBonusPay(c.reward, c.bonus.k));
+            }
+        }
         this._ctrT = 0; this._ctrSig = null; this._ctrTrkSig = null; this._ctrBtnSig = null;
         this.ensureContractSprites();
         this.refreshContractTracker(true);
@@ -136,11 +198,27 @@ defineGameMethods({
         this._ctrT = (this._ctrT || 0) - dt;
         if (this._ctrT > 0) return;
         this._ctrT = CONTRACTS.tick;
-        if (this.elapsedTime >= S.nextAt && this.evBase()) this.newContractBatch();
+        if (this.elapsedTime >= S.nextAt && this.ctBoardClear() && this.evBase()) this.newContractBatch();
         for (const c of S.active.slice()) this.tickContract(c);
         this.refreshContractTracker();
     },
-    // three new offers (the old unanswered ones expire); the Secretary introduces the very first batch
+    // owner request (contracts update 2): "only offer contracts if there are no more contracts the player can do. This is in
+    // addition to the timer already set in place."
+    ctBoardClear() { const S = this.contracts; return !!S && !S.offers.length && !S.active.length; },
+    // threat level 1–10 from the game time, the strength of a contract's opposition and its mix of types
+    ctLevel() { return Math.max(1, Math.min(CONTRACTS.lvlMax, 1 + Math.floor((this.elapsedTime || 0) / CONTRACTS.lvlEvery))); },
+    ctFoeMult(c) { return c && c.lvl ? CONTRACTS.foeBase + CONTRACTS.foeLvl * (c.lvl - 1) : 1; },   // (contracts of older saves: ×1)
+    ctFoes(c, n) { return Math.max(2, Math.min(CONTRACTS.foeCap, Math.round(n * this.ctFoeMult(c)))); },
+    ctFoeTypes(c, types) {
+        const l = (c && c.lvl) || 1, out = types.slice();
+        if (l >= 4) out.push('brute', 'spitter');      // (types that have not emerged yet fall back — strainType)
+        if (l >= 6) out.push('climber', 'stalker');
+        if (l >= 8) out.push('brute', 'bloater');
+        return out;
+    },
+    ctFoePack(c, x, y, n, r0, r1, types, tag = null) { return this.ctSpawnPack(x, y, this.ctFoes(c, n), r0, r1, this.ctFoeTypes(c, types), tag); },
+    ctFoeWave(c, x, y, n, r0, r1, types, tag = null) { return this.ctSendWave(x, y, this.ctFoes(c, n), r0, r1, this.ctFoeTypes(c, types), tag); },
+    // three new offers; the Secretary introduces the very first batch (`forced` = Cheat Menu: replaces waiting offers)
     newContractBatch(forced = false) {
         const S = this.ctState();
         for (const o of S.offers) { S.counts.expired++; }
@@ -158,19 +236,27 @@ defineGameMethods({
         this.showRadio(`📜 ${S.offers.length} NEW GOVERNMENT CONTRACT${S.offers.length > 1 ? 'S' : ''} ON THE WIRE — OPEN CONTRACTS (CONTROL PANEL) TO ACCEPT OR REJECT.`);
         this.notify({ topic: 'quest', key: 'contract_offers', word: 'CONTRACTS', title: `${S.offers.length} new government contracts`,
             text: S.offers.map(o => `• [${CONTRACTS.riskNames[o.risk]}] ${o.title}`).join('\n'),
-            sub: 'Accept or reject each on the CONTRACTS screen. Unanswered offers expire when the next ones arrive.', action: 'contracts' });
+            sub: 'Accept or reject each on the CONTRACTS screen. New offers come only once these are answered and your active contracts are over.', action: 'contracts' });
         this.refreshContractTracker(true);
         if (this.contractsOpen) this.refreshContracts(true);
         return S.offers.length;
     },
     ctUnlockedRisk() { let u = 0; for (let r = 0; r < CONTRACTS.riskAt.length; r++) if (this.elapsedTime >= CONTRACTS.riskAt[r]) u = r + 1; return Math.max(1, u); },
     // one offer: a risk among the unlocked tiers, a type weighted among the eligible ones, then the type's own planning
-    ctMakeOffer(used, firstRescue = false) {
+    // `force` = { type, risk } (Cheat Menu): that type / risk tier, whatever the game time
+    ctMakeOffer(used, firstRescue = false, force = null) {
         const S = this.ctState();
         const u = this.ctUnlockedRisk();
-        for (let attempt = 0; attempt < 8; attempt++) {
-            const risk = firstRescue ? 0 : Math.floor(Math.random() * u);
+        for (let attempt = 0; attempt < (force ? 12 : 8); attempt++) {
+            let risk = firstRescue ? 0 : Math.floor(Math.random() * u);
+            if (!firstRescue && risk === 0 && this.elapsedTime > 2700 && Math.random() < 0.6) risk = 1 + Math.floor(Math.random() * (u - 1));   // owner request (contracts update 2): easy jobs grow rare late in the game
+            if (force && typeof force.risk === 'number') risk = force.risk;
             let type = firstRescue && attempt < 3 ? 'rescue' : null;
+            if (force && force.type) {
+                const T = CONTRACT_TYPES[force.type];
+                type = force.type;
+                risk = Math.max(T.minRisk, Math.min(T.maxRisk === undefined ? 3 : T.maxRisk, risk));
+            }
             if (!type) {
                 const pool = CONTRACT_TYPE_ORDER.filter(t => { const T = CONTRACT_TYPES[t]; return !used.has(t) && risk >= T.minRisk && (T.maxRisk === undefined || risk <= T.maxRisk); });
                 let tot = 0;
@@ -180,21 +266,25 @@ defineGameMethods({
                 if (!type) type = pool[pool.length - 1];
             }
             if (!type) continue;
-            const c = { id: ++S.seq, type, risk, state: 'offer', offeredAt: this.elapsedTime, op: CONTRACT_OPNAMES[Math.floor(Math.random() * CONTRACT_OPNAMES.length)],
+            const c = { id: ++S.seq, type, risk, lvl: this.ctLevel(), state: 'offer', offeredAt: this.elapsedTime, op: CONTRACT_OPNAMES[Math.floor(Math.random() * CONTRACT_OPNAMES.length)],
                 title: '', brief: '', site: null, limit: 0, deadline: null, status: '', data: {}, reward: null };
             if (!this[`ctPlan_${type}`](c)) { S.seq--; continue; }
             c.dist = Math.round(Math.hypot(c.site.x - this.evBase().x, c.site.y - this.evBase().y));
             c.reward = this.ctRollReward(c);
+            c.bonus = this.ctRollBonus(c);   // owner request (contracts fixes): optional bonus objective
             return c;
         }
         return null;
     },
     ctRollReward(c) {
-        const T = CONTRACT_TYPES[c.type], m = T.mult * CONTRACTS.riskMult[c.risk];
+        const T = CONTRACT_TYPES[c.type], tier = CONTRACTS.riskMult[c.risk];
+        const m = tier * Math.max(1, T.mult) * (1 + CONTRACTS.payLvl * ((c.lvl || 1) - 1));
         const rnd10 = (v) => Math.max(10, Math.round(v / 10) * 10);
-        const r = { scrap: rnd10(CONTRACTS.scrap * m * (0.85 + Math.random() * 0.35)), oil: rnd10(CONTRACTS.oil * m * (0.85 + Math.random() * 0.35)), troops: null, item: null };
+        const roll1 = (base) => rnd10(base * m * (1 + Math.random() * CONTRACTS.paySpread));
+        const r = { scrap: roll1(CONTRACTS.minScrap), oil: roll1(CONTRACTS.minOil), troops: null, item: null };
         const roll = Math.random();
-        if (roll < CONTRACTS.itemChance[c.risk]) {
+        if (Math.random() < CONTRACTS.paraChance[c.risk]) r.item = 'paraflare';
+        else if (roll < CONTRACTS.itemChance[c.risk]) {
             const pool = CONTRACT_ITEMS.filter(i => c.risk >= i.minRisk && SPECIAL_ITEM_DEFS[i.type]);
             if (pool.length) r.item = pool[Math.floor(Math.random() * pool.length)].type;
         } else if (roll < CONTRACTS.itemChance[c.risk] + CONTRACTS.troopChance[c.risk]) {
@@ -202,8 +292,91 @@ defineGameMethods({
             if (pool.length) r.troops = pool[Math.floor(Math.random() * pool.length)];
         }
         if (r.item || r.troops) { r.scrap = rnd10(r.scrap * CONTRACTS.specialCut); r.oil = rnd10(r.oil * CONTRACTS.specialCut); }
+        r.scrap = Math.max(rnd10(CONTRACTS.minScrap * tier), r.scrap); r.oil = Math.max(rnd10(CONTRACTS.minOil * tier), r.oil);   // each risk tier has its own floor
         return r;
     },
+    // what a bonus pays: its share of the reward, never more than half of it
+    ctBonusPay(r, k) {
+        const f = Math.min(CONTRACTS.bonusMax, CONTRACT_BONUSES[k].share), low10 = (v) => Math.max(10, Math.floor(v / 10) * 10);
+        return { scrap: low10(r.scrap * f), oil: low10(r.oil * f) };
+    },
+    // owner request (contracts fixes): a bonus objective that the job can actually meet (CONTRACT_BONUS_POOL)
+    ctRollBonus(c) {
+        let pool = (CONTRACT_BONUS_POOL[c.type] || []).slice();
+        const d = c.data;
+        if (c.type === 'rescue' && d.variant === 'prisoners') pool = pool.filter(k => k !== 'fast');   // the pens need the guards cleared first
+        if (c.type === 'escort' && !(d.trucks > 1)) pool = pool.filter(k => k !== 'trucks');           // one truck: losing it fails the job anyway
+        if (!c.limit) pool = pool.filter(k => k !== 'fast');
+        if (!pool.length) return null;
+        const k = pool[Math.floor(Math.random() * pool.length)];
+        const B = CONTRACT_BONUSES[k];
+        const b = Object.assign({ k, name: B.name, text: B.text, st: 'open', why: '' }, this.ctBonusPay(c.reward, k));
+        if (k === 'fast') {
+            const back = c.type === 'rescue' || c.type === 'airdrop' ? 30 + (c.dist || 0) / 30 : 0;   // these include the way home
+            b.time = Math.max(60, Math.round((c.limit * CONTRACTS.bonusFast + back) / 10) * 10); b.text = B.text.replace('{t}', ctMmss(b.time));
+        }
+        if (k === 'intact') b.text = B.text.replace('{what}', c.type === 'escort' ? 'The convoy' : (c.type === 'defend' ? 'The relay tower' : 'The scientist'));
+        return b;
+    },
+    contractBonusText(c) {
+        const b = c.bonus;
+        if (!b) return '';
+        const st = b.st === 'failed' ? ' — LOST' : (b.st === 'met' ? ' — EARNED' : '');
+        return `BONUS ${b.name}: ${b.text} (+${b.scrap} SCRAP · +${b.oil} OIL)${st}`;
+    },
+    ctBonusFail(c, why) {
+        const b = c.bonus;
+        if (!b || b.st !== 'open') return;
+        b.st = 'failed'; b.why = why;
+        this.showRadio(`📜 BONUS LOST (${c.title}): ${why.toUpperCase()}`);
+        this._ctrSig = null;
+    },
+    // 0.5 s: the conditions that can be broken along the way (NO AIRCRAFT, SWIFT); NO CASUALTIES comes from killEntity
+    ctBonusTick(c) {
+        const b = c.bonus;
+        if (!b || b.st !== 'open') return;
+        if (b.k === 'fast' && this.elapsedTime > (c.acceptedAt || 0) + b.time) { this.ctBonusFail(c, 'Too slow.'); return; }
+        if (b.k === 'noair') {
+            const d = c.data, R = CONTRACTS.bonusAirR, p = this.ctMarkerPos(c);
+            const rec = d.recId ? this.getItem(d.recId) : null;
+            const hq = this.evBase(), home = !!hq && Math.hypot(p.x - hq.x, p.y - hq.y) < R + 200;   // (aircraft parked at the base do not count against people coming home)
+            const air = this.samAircraft ? this.samAircraft() : this.entities.filter(e => e.faction === 'player' && e.isAir);
+            for (const a of air) {
+                if (!a || a._removed || a.hp <= 0) continue;
+                if (Math.hypot(a.x - c.site.x, a.y - c.site.y) < R || (!home && Math.hypot(a.x - p.x, a.y - p.y) < R)) { this.ctBonusFail(c, 'An aircraft joined the operation.'); return; }
+                for (const q of a.passengers || []) {
+                    if ((d.groupId && q.groupId === d.groupId) || (d.unitId && q.id === d.unitId) || (rec && q.itemIds && q.itemIds.includes(rec.id)) || (d.recIds && q.itemIds && q.itemIds.some(i => d.recIds.includes(i)))) { this.ctBonusFail(c, 'Flown out by aircraft.'); return; }
+                }
+            }
+        }
+    },
+    // from killEntity: a unit / vehicle of the player was lost — NO CASUALTIES fails for contracts near it
+    ctNoteLoss(ent) {
+        const S = this.contracts;
+        if (!S || !S.active.length) return;
+        for (const c of S.active) {
+            const b = c.bonus;
+            if (!b || b.st !== 'open' || b.k !== 'nolosses') continue;
+            const p = this.ctMarkerPos(c), R = CONTRACTS.bonusLossR;
+            if (Math.hypot(ent.x - c.site.x, ent.y - c.site.y) < R || Math.hypot(ent.x - p.x, ent.y - p.y) < R) this.ctBonusFail(c, `${ent.name || 'A unit'} was lost.`);
+        }
+    },
+    // when the job is done: the end-state conditions, then earned or lost
+    ctBonusFinal(c) {
+        const b = c.bonus, d = c.data;
+        if (!b || b.st !== 'open') return false;
+        if (b.k === 'all' && !(d.total && (d.home || 0) >= d.total)) { this.ctBonusFail(c, 'Not everyone made it.'); return false; }
+        if (b.k === 'trucks' && !(d.delivered >= d.trucksStart)) { this.ctBonusFail(c, 'A truck was lost.'); return false; }
+        if (b.k === 'intact' && !(d.endCond >= 0.75)) { this.ctBonusFail(c, 'Too badly damaged.'); return false; }
+        if (b.k === 'infantry' && !d.infKill) { this.ctBonusFail(c, 'The killing blow was not from infantry.'); return false; }
+        if (b.k === 'fast' && this.elapsedTime > (c.acceptedAt || 0) + b.time) { this.ctBonusFail(c, 'Too slow.'); return false; }
+        b.st = 'met';
+        return true;
+    },
+    // owner request (contracts fixes): people / vehicles a contract asks you to help hold out until you arrive
+    ctProtected(e) { return !!e && (e.ctHold === true || (e.ctSafeUntil || 0) > (this.elapsedTime || 0)); },
+    ctGrace(e) { if (e) { e.ctHold = false; e.ctSafeUntil = (this.elapsedTime || 0) + CONTRACTS.grace; } },
+    ctHoldGroup(gid) { for (const e of this.entities) if (e.groupId === gid && e.category === 'survivor') e.ctHold = true; },
     contractRewardText(r, factor = 1) {
         if (!r) return '';
         const parts = [`${Math.round(r.scrap * factor)} SCRAP`, `${Math.round(r.oil * factor)} OIL`];
@@ -275,6 +448,7 @@ defineGameMethods({
     tickContract(c) {
         if (c.state !== 'active') return;
         let res = this[`ctTick_${c.type}`](c);
+        if (c.state === 'active') this.ctBonusTick(c);
         if (!res && c.deadline && this.elapsedTime >= c.deadline) {
             const fn = this[`ctTimeout_${c.type}`];
             res = fn ? fn.call(this, c) : 'failed';
@@ -293,7 +467,8 @@ defineGameMethods({
         let rewardTxt = '';
         if (how === 'done') {
             const f = Math.max(0.4, Math.min(1, c.data.payFactor === undefined ? 1 : c.data.payFactor));
-            rewardTxt = this.payContract(c, f);
+            const bonus = this.ctBonusFinal(c);
+            rewardTxt = this.payContract(c, f, bonus);
             S.counts.done++;
             this.statAdd('contracts', 1);
             sfx.playRadioAck('liberate');
@@ -313,20 +488,24 @@ defineGameMethods({
         S.history.unshift({ id: c.id, type: c.type, risk: c.risk, title: c.title, how, why, at: Math.round(this.elapsedTime), reward: how === 'done' ? rewardTxt : '' });
         if (S.history.length > CONTRACTS.histMax) S.history.length = CONTRACTS.histMax;
         // nothing of the job stays tagged
-        for (const e of this.entities) if (e.contractId === c.id) e.contractId = null;
+        const gid = c.data && c.data.groupId;
+        for (const e of this.entities) if (e.contractId === c.id || (gid && e.groupId === gid)) { if (e.contractId === c.id) e.contractId = null; e.ctHold = false; }
+        if (this.targetingMode === 'convoy_follow' && this._ctrFollow === c.id) this.targetingMode = null;
         this._ctrSig = null; this._ctrBtnSig = null;
         this.refreshContractTracker(true);
         if (this.contractsOpen) this.refreshContracts(true);
         this.updateSelectionUI();
     },
     // the pay: Scrap / Oil into the HQ store (overflow into its spendable reserve), troops beside the HQ, items into storage
-    payContract(c, f = 1) {
+    payContract(c, f = 1, bonus = false) {
         const r = c.reward || { scrap: 0, oil: 0 };
-        const s = Math.round(r.scrap * f), o = Math.round(r.oil * f);
+        let s = Math.round(r.scrap * f), o = Math.max(Math.min(r.oil, CONTRACTS.minOil), Math.round(r.oil * f));   // a partly saved rescue still pays the 200 Oil minimum
+        if (bonus && c.bonus) { const h = CONTRACTS.bonusMax; s += Math.min(c.bonus.scrap, Math.floor(s * h)); o += Math.min(c.bonus.oil, Math.floor(o * h)); }   // never more than half of what the job paid
         const hq = this.resHq();
         if (hq) { this.depositAt(hq, s, o, { reserve: true }); this.statCollect(s, o); }
         else this.depositIncome(c.site.x, c.site.y, s, o);
         const out = [`+${s} SCRAP`, `+${o} OIL`];
+        if (bonus && c.bonus) out.push(`BONUS ${c.bonus.name} EARNED`);
         const base = hq || this.evBase();
         if (r.troops && CONTRACT_TROOPS[r.troops] && base) {
             const P = CONTRACT_TROOPS[r.troops], taken = [];
@@ -436,7 +615,7 @@ defineGameMethods({
                 d.variant = v; d.campId = camp.id; c.site = { x: camp.x, y: camp.y };
                 c.title = `RESCUE: PRISONERS OF ${camp.name.toUpperCase()}`;
                 c.limit = this.ctLimit(c, 300, 18);
-                c.brief = `Mercenaries of ${camp.name} are holding civilians in pens at ${this.ctGrid(c)}. Clear the guards and reach the pens (or break them open) before the prisoners are executed.`;
+                c.brief = `Mercenaries of ${camp.name} are holding civilians in pens at ${this.ctGrid(c)}. Clear the guards and reach the pens (or break them open) before the prisoners are executed, then bring them to your Command Center.`;
                 return true;
             }
             if (v === 'roof') {
@@ -445,7 +624,7 @@ defineGameMethods({
                 d.variant = v; d.bkey = this.structKey(b); c.site = { x: b.x, y: b.y };
                 c.title = 'RESCUE: ROOFTOP SOS';
                 c.limit = this.ctLimit(c, 200, 22);
-                c.brief = `Survivors are stranded on the roof of ${b.label || 'a tower'} at ${this.ctGrid(c)} with the infected massing below. Send infantry up the stairwell (right-click the roof).`;
+                c.brief = `Survivors are stranded on the roof of ${b.label || 'a tower'} at ${this.ctGrid(c)} with the infected massing below. Send infantry up the stairwell (right-click the roof) and bring them home to your Command Center.`;
                 return true;
             }
             const site = this.ctPickSite(c.risk, { clear: v === 'compound' ? 60 : 24 });
@@ -456,16 +635,16 @@ defineGameMethods({
                 d.n = 3 + c.risk + Math.floor(Math.random() * 3);
                 c.title = 'RESCUE: STRANDED CIVILIANS';
                 c.limit = this.ctLimit(c, 150, 22);
-                c.brief = `${d.n} civilians are pinned down near ${this.ctGrid(c)} and the infected are closing in. Reach them with any unit to bring them under your command.`;
+                c.brief = `${d.n} civilians are pinned down near ${this.ctGrid(c)} and the infected are closing in. Reach them with any unit, then bring them home to your Command Center — the job pays for everyone who gets there.`;
             } else if (v === 'shelter') {
                 d.n = 4 + c.risk + Math.floor(Math.random() * 3);
                 c.title = 'RESCUE: SEALED SHELTER';
                 c.limit = this.ctLimit(c, 170, 22);
-                c.brief = `${d.n} people are barricaded in a basement shelter at ${this.ctGrid(c)}. Breach the door (right-click it with any ground unit) and get them out.`;
+                c.brief = `${d.n} people are barricaded in a basement shelter at ${this.ctGrid(c)}. Breach the door (right-click it with any ground unit) and bring them home to your Command Center.`;
             } else {
                 c.title = 'RESCUE: COMPOUND UNDER SIEGE';
                 c.limit = this.ctLimit(c, 230, 20);
-                c.brief = `An armed survivor compound at ${this.ctGrid(c)} is out of ammunition and surrounded. Reach it with any unit before the walls fall.`;
+                c.brief = `An armed survivor compound at ${this.ctGrid(c)} is out of ammunition and surrounded. Reach it with any unit before the walls fall, then bring its people home to your Command Center.`;
             }
             return true;
         }
@@ -511,16 +690,18 @@ defineGameMethods({
             if (!b || !this.roofCampSiteOk(b)) return false;
             const camp = this.createRoofCamp(b);
             d.groupId = camp.groupId; d.roofCampId = camp.id;
+            this.ctHoldGroup(camp.groupId);   // owner request (contracts fixes): they hold out until you arrive
             d.total = this.ctGroupCounts(camp.groupId).waiting;
-            this.ctSpawnPack(b.x, b.y, 6 + 4 * c.risk, (Math.max(b.w, b.h) * T) / 2 + 40, (Math.max(b.w, b.h) * T) / 2 + 220, zt);
+            this.ctFoePack(c, b.x, b.y, 6 + 4 * c.risk, (Math.max(b.w, b.h) * T) / 2 + 40, (Math.max(b.w, b.h) * T) / 2 + 220, zt);
         } else if (d.variant === 'compound') {
             const sp = { c: Math.floor(c.site.x / T), r: Math.floor(c.site.y / T), name: `${c.op.charAt(0) + c.op.slice(1).toLowerCase()} Compound`, militia: 2 + c.risk, extras: ['medic', 'civilian', 'civilian'] };
             const op = this.createOutpostAt(sp);
             op.discovered = true;
             d.groupId = op.groupId; d.outpostId = op.id;
+            this.ctHoldGroup(op.groupId);
             d.total = this.ctGroupCounts(op.groupId).waiting;
             for (const e of this.entities) if (e.groupId === op.groupId && e.category === 'survivor' && e.armed) e.damage = Math.round(e.damage * 0.6);   // low on ammunition
-            this.ctSpawnPack(c.site.x, c.site.y, 10 + 5 * c.risk, 200, 360, zt);
+            this.ctFoePack(c, c.site.x, c.site.y, 10 + 5 * c.risk, 200, 360, zt);
         } else if (d.variant === 'shelter') {
             const sh = { id: this.nextEntityId++, category: 'shelter', faction: 'neutral', type: 'shelter', name: 'Locked Survivor Shelter', label: 'Government-listed shelter',
                 x: c.site.x, y: c.site.y, radius: 16, occupants: [], opened: false, unlockProgress: 0, unlockTime: 2.5, groupId: null, contractId: c.id };
@@ -528,7 +709,7 @@ defineGameMethods({
             sh.groupId = 'shelter_' + sh.id;
             this.entities.push(sh);
             d.groupId = sh.groupId; d.shelterId = sh.id; d.total = d.n;
-            this.ctSpawnPack(c.site.x, c.site.y, 5 + 4 * c.risk, 160, 320, zt);
+            this.ctFoePack(c, c.site.x, c.site.y, 5 + 4 * c.risk, 160, 320, zt);
         } else {
             d.variant = 'group';
             for (let k = 0; k < d.n; k++) {
@@ -537,10 +718,10 @@ defineGameMethods({
                 if (!this.isTileOpen(Math.floor(x / T), Math.floor(y / T))) { x = c.site.x; y = c.site.y; }
                 const r = Math.random();
                 const s = this.createSurvivor(k === 0 && c.risk >= 1 ? 'militia' : (r < 0.15 ? 'medic' : (r < 0.27 ? 'mechanic' : 'civilian')), x, y, gid);
-                s.state = 'guard'; s.postX = s.x; s.postY = s.y; s.contractId = c.id;
+                s.state = 'guard'; s.postX = s.x; s.postY = s.y; s.contractId = c.id; s.ctHold = true;
             }
             d.groupId = gid; d.total = d.n;
-            this.ctSpawnPack(c.site.x, c.site.y, 5 + 4 * c.risk, 220, 380, zt);
+            this.ctFoePack(c, c.site.x, c.site.y, 5 + 4 * c.risk, 220, 380, zt);
         }
         this.raiseAlert(c.site.x, c.site.y, 0.25 + 0.1 * c.risk);   // the infected of the area are drawn toward the noise
         return true;
@@ -554,23 +735,80 @@ defineGameMethods({
             if (members.some(m => this.ctNear(m.x, m.y, CONTRACTS.contactR))) {
                 const k = this.convertSurvivorGroup(members);
                 sfx.playRadioAck('liberate');
-                this.showRadio(`🤝 CONTACT — ${k} SURVIVOR(S) JOIN YOUR COMMAND. SELECT THEM & RETURN TO HQ [R] NEAR BASE.`);
+                this.showRadio(`🤝 CONTACT — ${k} SURVIVOR(S) JOIN YOUR COMMAND. BRING THEM HOME TO THE HQ TO GET PAID.`);
                 this.updateSelectionUI();
                 n.waiting = 0; n.joined += k;
             }
         }
-        if (n.joined > 0) d.joinedEver = Math.max(d.joinedEver || 0, n.joined);
-        const left = c.deadline ? c.deadline - this.elapsedTime : 0;
-        c.status = n.waiting ? `${n.waiting} WAITING · THEY LAST ~${ctMmss(left)}` : '';
-        if (!n.waiting) {
-            if (d.joinedEver) { d.payFactor = d.total ? d.joinedEver / d.total : 1; c.endText = `${d.joinedEver} survivor${d.joinedEver > 1 ? 's' : ''} brought under your protection.`; return 'done'; }
-            c.failWhy = 'The survivors did not make it.';
-            return 'failed';
+        if (n.joined > 0) {
+            d.joinedEver = Math.max(d.joinedEver || 0, n.joined);
+            for (const e of this.entities) if (e.groupId === d.groupId && e.faction === 'player' && !e.ctGraced) { e.ctGraced = true; if (!((e.ctSafeUntil || 0) > this.elapsedTime)) this.ctGrace(e); }
         }
+        const left = c.deadline ? c.deadline - this.elapsedTime : 0;
+        c.status = n.waiting ? `${n.waiting} HOLDING OUT · THEY LAST ~${ctMmss(left)}` : '';
+        // owner request (contracts update 2): "The contract shouldn't be paid unless the survivors are returned to the hq."
+        const out = d.joinedEver ? this.ctBringHome(c) : 0;
+        if (n.waiting) return;
+        if (!d.joinedEver) { c.failWhy = 'The survivors did not make it.'; return 'failed'; }
+        if (!d.homeLeg) this.ctStartHomeLeg(c);
+        if (!out) return this.ctRescueResult(c);
+        c.status = `BRING THEM HOME · ${d.home || 0}/${d.total} AT THE HQ · ${ctMmss(c.deadline - this.elapsedTime)}`;
+    },
+    // everyone alive is with the player: a fresh deadline for the way back
+    ctStartHomeLeg(c) {
+        const hq = this.evBase(), d = c.data;
+        d.homeLeg = true;
+        c.deadline = this.elapsedTime + Math.round(CONTRACTS.homeBase + (hq ? Math.hypot(c.site.x - hq.x, c.site.y - hq.y) : 0) / CONTRACTS.homePerPx);
+        this.showRadio(`🏠 ${c.title}: ESCORT THE SURVIVORS TO THE COMMAND CENTER — YOU ARE PAID FOR EVERYONE WHO GETS THERE.`);
+    },
+    // rescued people still on their way: marks the ones that reached the HQ (on foot or aboard a grounded carrier),
+    // returns how many are still out there
+    ctBringHome(c) {
+        const d = c.data, hq = this.evBase();
+        if (!d.homeIds) d.homeIds = [];
+        let out = 0, pos = null;
+        const see = (u, x, y, flying) => {
+            if (d.homeIds.includes(u.id)) return;
+            if (hq && !flying && Math.hypot(x - hq.x, y - hq.y) <= CONTRACTS.homeR) { this.ctSurvivorHome(c, u); return; }
+            out++;
+            if (!pos) pos = { x, y };
+        };
+        for (const e of this.entities) {
+            if (e._removed) continue;
+            if (e.groupId === d.groupId && e.category !== 'survivor' && e.faction === 'player' && e.hp > 0) see(e, e.x, e.y, false);
+            if (e.passengers && e.passengers.length) for (const p of e.passengers) if (p.groupId === d.groupId && p.faction === 'player') see(p, e.x, e.y, !!e.canFly && !e.landed);
+        }
+        d.mx = pos ? pos.x : null; d.my = pos ? pos.y : null;
+        return out;
+    },
+    ctSurvivorHome(c, u) {
+        const d = c.data;
+        if (!d.homeIds) d.homeIds = [];
+        if (d.homeIds.includes(u.id)) return;
+        d.homeIds.push(u.id);
+        d.home = d.homeIds.length;
+        this.showRadio(`🏠 ${String(u.name || 'SURVIVOR').toUpperCase()} IS HOME (${d.home}/${d.total}).`);
+    },
+    // from deliverSurvivor (RETURN TO HQ [R] removes the unit)
+    ctNoteDelivered(u) {
+        const S = this.contracts;
+        if (!S || !u || !u.groupId) return;
+        for (const c of S.active) if (c.type === 'rescue' && c.data.groupId === u.groupId) this.ctSurvivorHome(c, u);
+    },
+    ctRescueResult(c) {
+        const d = c.data, h = d.home || 0;
+        if (!h) { c.failWhy = 'None of the survivors made it to the Command Center.'; return 'failed'; }
+        d.payFactor = d.total ? Math.min(1, h / d.total) : 1;
+        c.endText = `${h} of ${d.total} survivor${d.total > 1 ? 's' : ''} brought home.`;
+        return 'done';
     },
     // the estimate ran out: the infected overrun whoever is still waiting (the mercenaries execute their prisoners)
     ctTimeout_rescue(c) {
         const d = c.data;
+        if (d.homeLeg) {   // the way home took too long: paid for those who arrived
+            c.failWhy = 'The survivors were not brought to the Command Center in time.';
+            return d.home ? this.ctRescueResult(c) : 'failed';
+        }
         if (d.variant === 'prisoners') {
             for (const e of this.entities.slice()) if (e.groupId === d.groupId && e.category === 'survivor' && e.captive) this.removeEntityQuiet(e);
             c.failWhy = 'The mercenaries executed their prisoners.';
@@ -578,7 +816,7 @@ defineGameMethods({
             const sh = this.getEntityById(d.shelterId);
             if (sh && !sh.opened) {
                 sh.opened = true; sh.occupants = []; sh.label = 'Overrun shelter';
-                this.ctSpawnPack(sh.x, sh.y, 3 + c.risk, 10, 40, ['walker']);
+                this.ctFoePack(c, sh.x, sh.y, 3 + c.risk, 10, 40, ['walker']);
             }
             c.failWhy = 'The shelter was overrun before you got there.';
         } else {
@@ -591,8 +829,8 @@ defineGameMethods({
             if (d.roofCampId) { const rc = this.roofCampById(d.roofCampId); if (rc) { rc.contacted = true; rc.lost = true; } }
             c.failWhy = d.variant === 'roof' ? 'The rooftop went silent.' : 'The survivors were overrun.';
         }
-        if (d.joinedEver) { d.payFactor = d.total ? d.joinedEver / d.total : 1; c.endText = `${d.joinedEver} survivor${d.joinedEver > 1 ? 's' : ''} saved — not everyone made it.`; return 'done'; }
-        return 'failed';
+        if (d.joinedEver && this.ctGroupCounts(d.groupId).joined) { this.ctStartHomeLeg(c); return undefined; }   // some are with you already: bring those home
+        return d.home ? this.ctRescueResult(c) : 'failed';
     },
     ctEnd_rescue(c, how) {
         const d = c.data;
@@ -622,7 +860,7 @@ defineGameMethods({
         d.lead = c.risk >= 1;
         c.title = 'ESCORT: FEDERAL SUPPLY CONVOY';
         c.limit = this.ctLimit(c, 600, 8);
-        c.brief = `A government convoy (${d.trucks} truck${d.trucks > 1 ? 's' : ''}${d.lead ? ' + escort Humvee' : ''}) is stranded at ${this.ctGrid(c)}. It drives only while your units are within ${CONTRACTS.escortR} px — escort it to the edge of your base. Lose every truck and the contract fails.`;
+        c.brief = `A government convoy (${d.trucks} truck${d.trucks > 1 ? 's' : ''}${d.lead ? ' + escort Humvee' : ''}) is stranded at ${this.ctGrid(c)}. Reach it, then lead it to the edge of your base: it FOLLOWS a unit you choose, STOPS on your order, or DRIVES ON slowly by itself while you stay close. Lose every truck and the contract fails.`;
         return true;
     },
     ctStart_escort(c) {
@@ -637,7 +875,7 @@ defineGameMethods({
             d.vehIds.push(v.id);
         });
         d.trucksStart = d.trucks;
-        this.ctSpawnPack(c.site.x, c.site.y, 6 + 4 * c.risk, 260, 420, c.risk >= 2 ? ['walker', 'runner', 'brute'] : ['walker', 'runner']);
+        this.ctFoePack(c, c.site.x, c.site.y, 6 + 4 * c.risk, 260, 420, c.risk >= 2 ? ['walker', 'runner', 'brute'] : ['walker', 'runner']);
         return true;
     },
     ctMakeConvoyVehicle(vt, x, y, c, idx) {
@@ -648,28 +886,143 @@ defineGameMethods({
             name: vt === 'humvee' ? 'Federal Escort Humvee' : 'Federal Supply Truck', x, y, radius: D.radius, hp, maxHp: hp,
             speed: D.speed * 0.72, baseSpeed: D.speed * 0.72, angle: 0, turretAngle: 0, cooldown: 0, muzzleFlash: 0,
             range: 0, damage: 0, fireRate: 1, splash: 0, armed: false, weapon: null, state: 'convoy', groupId: null,
-            contractId: c.id, convoyIdx: idx, cargo: vt !== 'humvee', postX: x, postY: y, joinCooldown: 0, abilityTimer: 0
+            contractId: c.id, convoyIdx: idx, cargo: vt !== 'humvee', postX: x, postY: y, joinCooldown: 0, abilityTimer: 0,
+            ctHold: true   // owner request (contracts fixes): stranded, but intact until the escort first arrives
         };
         this.entities.push(v);
         return v;
     },
-    // per frame (from updateSurvivor): a convoy vehicle drives on while escorted, in column behind the one ahead
+    // owner request (contracts update 2): "make it so that the player can stop the convoy or make it follow one of their own
+    // troops". `d.mode`: 'follow' (keeps CONTRACTS.convoyGap behind the unit `d.followId`, whatever carries it), 'hold'
+    // (stands), 'go' (drives to the hand-over point at walking pace, waits when nobody of yours is within convoyNear).
+    // It starts FOLLOWING the ground unit that reaches it first. Controls: the convoy's own command buttons, the buttons in
+    // the contract tracker, right-click (your troops → a convoy vehicle, or a selected convoy → one of your units).
+    convoyFollowPos(d) {
+        const f = d.followId ? this.ctFindUnit(d.followId) : null;
+        if (!f) return null;
+        let air = !!f.e.canFly && !f.e.landed;
+        if (!air && !this.ctAlive(d.followId)) { const v = this.entities.find(e => e.passengers && e.passengers.some(p => p.id === d.followId)); air = !!v && !!v.canFly && !v.landed; }
+        return { x: f.x, y: f.y, r: f.e.radius || 10, e: f.e, air };
+    },
+    convoyOrder(c, mode, unit = null) {
+        if (!c || c.type !== 'escort' || c.state !== 'active') return false;
+        const d = c.data;
+        if (!d.met) { sfx.playRadioAck('alert'); this.showRadio('🚚 THE CONVOY WAITS FOR AN ESCORT — GET A UNIT TO IT FIRST.'); return false; }
+        if (mode === 'follow') {
+            if (!unit) return false;
+            d.followId = unit.id;
+            this.pings.push({ x: unit.x, y: unit.y, color: '#79c0ff', life: 0.8 });
+        }
+        d.mode = mode;
+        sfx.playRadioAck('confirm');
+        this.showRadio(mode === 'follow' ? `🚚 CONVOY FOLLOWING ${String(unit.name).toUpperCase()}.` : (mode === 'hold' ? '🚚 CONVOY HALTED — HOLDING POSITION.' : '🚚 CONVOY DRIVING ON TO THE HAND-OVER POINT — STAY CLOSE.'));
+        this.tickContract(c);
+        this.updateCommandGrid(); this.updateSelectionUI();
+        this.refreshContractTracker(true);
+        return true;
+    },
+    canLeadConvoy(e) { return !!e && e.faction === 'player' && !e._removed && e.hp > 0 && (e.category === 'unit' || e.category === 'vehicle') && !e.canFly && !!e.speed; },
+    // FOLLOW: the nearest selected ground unit leads at once; with none selected the player clicks one
+    convoyFollowCommand(c) {
+        const d = c.data;
+        if (!d.met) return this.convoyOrder(c, 'follow');
+        const p = this.ctMarkerPos(c);
+        const own = this.getSelectedMobileForces().filter(u => this.canLeadConvoy(u)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+        if (own.length) return this.convoyOrder(c, 'follow', own[0]);
+        this.buildPlacementType = null;
+        this.targetingMode = 'convoy_follow'; this._ctrFollow = c.id;
+        sfx.playRadioAck('select');
+        this.showRadio('🚚 CLICK THE GROUND UNIT THE CONVOY SHOULD FOLLOW · Q CANCELS.');
+        this.updateCommandGrid();
+        return true;
+    },
+    convoyLeaderAt(wx, wy) {
+        let best = null, bd = Infinity;
+        for (const e of this.entities) { if (!this.canLeadConvoy(e)) continue; const d = Math.hypot(e.x - wx, e.y - wy); if (d <= (e.radius || 10) + 14 && d < bd) { bd = d; best = e; } }
+        return best;
+    },
+    confirmConvoyFollow(wx, wy) {
+        const c = this.contractById(this._ctrFollow);
+        if (!c) { this.targetingMode = null; return false; }
+        const u = this.convoyLeaderAt(wx, wy);
+        if (!u) { sfx.playRadioAck('alert'); this.showRadio('🚚 CLICK ONE OF YOUR GROUND UNITS OR VEHICLES (Q CANCELS).'); return false; }
+        this.targetingMode = null;
+        return this.convoyOrder(c, 'follow', u);
+    },
+    // right-click: your troops on a convoy vehicle = it follows them; a selected convoy (no troops) on one of your units
+    convoyRightClick(wx, wy) {
+        if (!this.contracts || !this.contracts.active.some(c => c.type === 'escort')) return false;
+        const own = this.getSelectedMobileForces().filter(u => this.canLeadConvoy(u));
+        if (own.length) {
+            const v = this.entities.find(e => e.convoy && !e._removed && Math.hypot(e.x - wx, e.y - wy) <= e.radius + 8 && this.isEntityVisible(e));
+            const c = v && this.contractById(v.contractId);
+            if (!c || !c.data.met) return false;   // (not reached yet: an ordinary move toward it)
+            own.sort((a, b) => Math.hypot(a.x - v.x, a.y - v.y) - Math.hypot(b.x - v.x, b.y - v.y));
+            return this.convoyOrder(c, 'follow', own[0]);
+        }
+        if (this.getSelectedMobileForces().length) return false;
+        const sel = [...this.selectedIds].map(id => this.getEntityById(id)).find(e => e && e.convoy);
+        const c = sel && this.contractById(sel.contractId), u = c && this.convoyLeaderAt(wx, wy);
+        return u ? this.convoyOrder(c, 'follow', u) : false;
+    },
+    convoyCommandSlots(selected, place) {
+        const v = selected.find(e => e.convoy && !e._removed), c = v && this.contractById(v.contractId);
+        if (!c || c.type !== 'escort') return;
+        const d = c.data, m = d.met ? (d.mode || 'go') : '', wait = d.met ? '' : 'The convoy waits for an escort — get a unit to it first';
+        place(0, { icon: 'hold', cat: 'control', label: 'STOP CONVOY', hotkey: 'H', title: 'Stop the Convoy', cost: wait || 'It stands until you order otherwise', desc: 'The whole convoy halts where it is and closes up. Clear the road ahead, then let it follow you or drive on.', active: m === 'hold', disabled: !d.met, action: () => this.convoyOrder(c, 'hold') });
+        place(1, { icon: 'protect', cat: 'control', label: 'FOLLOW UNIT', hotkey: 'F', title: 'Follow One of Your Units', cost: wait || (m === 'follow' ? 'Following — click to choose another unit' : 'Then click a ground unit or vehicle'), desc: 'The convoy drives behind the unit you pick, at its pace, and stops when it stops. You can also right-click a convoy vehicle with your troops selected.', active: m === 'follow' || this.targetingMode === 'convoy_follow', disabled: !d.met, action: () => this.convoyFollowCommand(c) });
+        place(2, { icon: 'ct_escort', cat: 'control', label: 'DRIVE ON', hotkey: 'G', title: 'Drive to the Hand-over Point', cost: wait || `Slowly, while your units are within ${CONTRACTS.convoyNear} px`, desc: 'The convoy drives to the edge of your base by itself at less than walking pace, and waits whenever none of your units is close.', active: m === 'go', disabled: !d.met, action: () => this.convoyOrder(c, 'go') });
+    },
+    // drives `v` toward a moving leader: the goal is a snapshot of the leader's position, renewed every 2 s (0.5 s when close)
+    // or when nearly reached — a goal that moves every frame would make the route finder start over all the time
+    convoyChase(v, id, x, y, dt) {
+        const now = this.elapsedTime, near = Math.hypot(x - v.x, y - v.y) < 200;
+        let t = v.trail;
+        if (!t || t.id !== id || now >= t.at || Math.hypot(t.x - v.x, t.y - v.y) < 110) {
+            if (!t || t.id !== id || Math.hypot(t.x - x, t.y - y) > 8) t = v.trail = { id, x, y, at: 0 };
+            t.at = now + (near ? 0.5 : 2);
+        }
+        v._goalExtra = Math.hypot(t.x - x, t.y - y);   // brakes for the leader, not for the snapshot
+        this.convoyDrive(v, t.x, t.y, dt);
+    },
+    // vehicles only plan through wide streets; where there is no such way (a narrow pocket) the convoy squeezes through
+    convoyDrive(v, x, y, dt) {
+        this.moveEntityToward(v, x, y, dt);
+        const n = v.nav;
+        if (n && !n.path && !n.los && n.retryT > 0 && !(v.navSlim > this.elapsedTime)) { v.navSlim = this.elapsedTime + 6; n.retryT = 0; }
+    },
+    // per frame (from updateSurvivor)
     updateConvoyVehicle(v, dt) {
+        v._goalExtra = 0;
         const c = this.contractById(v.contractId);
         if (!c || c.state !== 'active' || c.type !== 'escort') return;
         const d = c.data;
-        if (!d.escorted || d.arrived) return;   // waits (coasts to a halt)
+        if (!d.met || d.arrived) return;   // waits (coasts to a halt)
+        const mode = d.mode || 'go', full = v.baseSpeed || v.speed, slow = CONTRACTS.convoyPace;
         const list = (d.vehIds || []).map(id => this.ctAlive(id)).filter(Boolean).sort((a, b) => a.convoyIdx - b.convoyIdx);
         const i = list.indexOf(v);
         if (i < 0) return;
-        if (i === 0) {
-            const last = list[list.length - 1];
-            if (last !== v && Math.hypot(last.x - v.x, last.y - v.y) > 70 * list.length + 120) return;   // the column closes up first
-            this.moveEntityToward(v, d.dest.x, d.dest.y, dt);
-        } else {
-            const prev = list[i - 1];
-            if (Math.hypot(prev.x - v.x, prev.y - v.y) > 74) this.moveEntityToward(v, prev.x, prev.y, dt);
+        if (i > 0) {   // the column: behind the vehicle ahead (closing up also while the convoy halts)
+            const prev = list[i - 1], gap = Math.hypot(prev.x - v.x, prev.y - v.y);
+            v.speed = gap > 130 ? full : Math.min(full, Math.max(slow, prev.speed || slow));
+            if (gap > 74) this.convoyChase(v, prev.id, prev.x, prev.y, dt);
+            return;
         }
+        if (mode === 'hold') return;
+        const last = list[list.length - 1];
+        if (last !== v && Math.hypot(last.x - v.x, last.y - v.y) > 70 * list.length + 120) return;   // the column closes up first
+        if (mode === 'follow') {
+            const f = this.convoyFollowPos(d);
+            if (!f || f.air) return;
+            const gap = Math.hypot(f.x - v.x, f.y - v.y) - f.r;
+            if (gap <= CONTRACTS.convoyGap) return;
+            v.speed = gap > 170 ? full : Math.min(full, slow + 20);   // catches up, then eases in behind
+            this.convoyChase(v, d.followId, f.x, f.y, dt);
+            return;
+        }
+        if (!d.escorted) return;
+        v.speed = Math.min(full, slow);
+        this.convoyDrive(v, d.dest.x, d.dest.y, dt);
     },
     ctTick_escort(c) {
         const d = c.data;
@@ -680,17 +1033,39 @@ defineGameMethods({
         const hp = list.reduce((s, v) => s + v.hp, 0);
         if (d.lastHp !== undefined && hp < d.lastHp - 0.5) d.hotUntil = this.elapsedTime + 8;
         d.lastHp = hp;
-        d.escorted = list.some(v => this.ctNear(v.x, v.y, CONTRACTS.escortR));
+        d.escorted = list.some(v => this.ctNear(v.x, v.y, CONTRACTS.convoyNear));
+        if (d.escorted && !d.met) {   // from now on it is your job to keep it alive
+            d.met = true;
+            for (const v of list) this.ctGrace(v);
+            // it falls in behind the ground unit that got there first (an aircraft overhead: it holds until told otherwise)
+            let first = null, bd = CONTRACTS.convoyNear + 40;
+            for (const e of this.entities) if (this.canLeadConvoy(e)) for (const v of list) { const q = Math.hypot(e.x - v.x, e.y - v.y); if (q < bd) { bd = q; first = e; } }
+            d.mode = first ? 'follow' : 'hold'; d.followId = first ? first.id : null;
+            sfx.playRadioAck('confirm');
+            this.showRadio(first ? `🚚 CONVOY REACHED — IT FOLLOWS ${String(first.name).toUpperCase()}. STOP / FOLLOW / DRIVE ON: SELECT THE CONVOY OR USE THE CONTRACT TRACKER.` : '🚚 CONVOY REACHED — IT HOLDS UNTIL YOU TELL IT TO FOLLOW A UNIT OR DRIVE ON.');
+            if (list.some(v => this.selectedIds.has(v.id))) this.updateCommandGrid();
+        }
+        let lead2 = null;
+        if (d.met && d.mode === 'follow' && !(lead2 = this.convoyFollowPos(d))) {
+            d.mode = 'hold'; d.followId = null;
+            sfx.playRadioAck('alert');
+            this.showRadio('🚚 THE UNIT LEADING THE CONVOY IS GONE — THE CONVOY HOLDS. GIVE IT A NEW LEADER OR LET IT DRIVE ON.');
+            if (list.some(v => this.selectedIds.has(v.id))) this.updateCommandGrid();
+        }
         const lead = list.slice().sort((a, b) => a.convoyIdx - b.convoyIdx)[0];
-        const left = Math.hypot(d.dest.x - lead.x, d.dest.y - lead.y);
-        if (left < 170) {
+        const left = Math.hypot(d.dest.x - lead.x, d.dest.y - lead.y), hq = this.evBase();
+        if (d.met && (left < 170 || (hq && Math.hypot(hq.x - lead.x, hq.y - lead.y) < 420))) {   // the hand-over point — or right up to the HQ
             d.payFactor = trucks / (d.trucksStart || trucks);
+            d.delivered = trucks;
+            const tl = list.filter(v => v.cargo);
+            d.endCond = tl.reduce((a, v) => a + v.hp, 0) / Math.max(1, tl.reduce((a, v) => a + v.maxHp, 0));
             c.endText = `${trucks} of ${d.trucksStart} truck${d.trucksStart > 1 ? 's' : ''} delivered.`;
             for (const v of list) this.removeEntityQuiet(v);   // unloaded and gone
             d.arrived = true;
             return 'done';
         }
-        c.status = `${d.escorted ? 'MOVING' : 'WAITING FOR ESCORT'} · ${trucks}/${d.trucksStart} TRUCKS · ${Math.round(left / TILE_SIZE)} TILES TO GO`;
+        const st = !d.met ? 'WAITING FOR ESCORT' : (d.mode === 'hold' ? 'HALTED' : (d.mode === 'follow' ? `FOLLOWING ${String(lead2 ? lead2.e.name : 'YOUR UNIT').toUpperCase()}` : (d.escorted ? 'DRIVING ON' : 'WAITING FOR ESCORT')));
+        c.status = `${st} · ${trucks}/${d.trucksStart} TRUCKS · ${Math.round(left / TILE_SIZE)} TILES TO GO`;
     },
     ctEnd_escort(c, how) {
         if (how === 'done') return;
@@ -708,7 +1083,7 @@ defineGameMethods({
         c.title = `RETRIEVE: ${def.name.toUpperCase()}`;
         c.limit = this.ctLimit(c, 240, 16);
         const why = d.item === 'gov_drive' ? 'A federal courier went down' : (d.item === 'gov_case' ? 'A CDC field team was lost' : 'An evacuation flight crashed');
-        c.brief = `${why} near ${this.ctGrid(c)}. Pick up the ${def.name} with infantry before its locator battery dies, then STORE it at your Command Center to hand it over.${c.risk >= 2 ? ' Scavengers are already there.' : ''}`;
+        c.brief = `${why} near ${this.ctGrid(c)}. Pick up the ${def.name} with infantry before its locator battery dies, then bring it to your Command Center to hand it over.${c.risk >= 2 ? ' Scavengers are already there.' : ''}`;
         return true;
     },
     ctStart_retrieve(c) {
@@ -717,8 +1092,8 @@ defineGameMethods({
         if (!rec) return false;
         if (!this.spawnItemOnGround(rec, c.site.x, c.site.y, true)) { this.consumeItem(rec); return false; }
         rec.contractId = c.id; d.recId = rec.id;
-        this.ctSpawnPack(c.site.x, c.site.y, 5 + 4 * c.risk, 120, 300, c.risk >= 2 ? ['walker', 'runner', 'spitter'] : ['walker', 'runner']);
-        if (c.risk >= 2) for (let k = 0; k < c.risk; k++) {
+        this.ctFoePack(c, c.site.x, c.site.y, 5 + 4 * c.risk, 120, 300, c.risk >= 2 ? ['walker', 'runner', 'spitter'] : ['walker', 'runner']);
+        if (c.risk >= 2) for (let k = 0; k < Math.max(1, Math.round(c.risk * this.ctFoeMult(c))); k++) {
             const p = this.evGroundPoint(c.site.x + (Math.random() - 0.5) * 140, c.site.y + (Math.random() - 0.5) * 140, 2);
             if (p) { const m = this.createMerc(k === 0 ? 'gunner' : 'raider', p.x, p.y, null); m.contractId = c.id; }
         }
@@ -727,13 +1102,19 @@ defineGameMethods({
     ctTick_retrieve(c) {
         const d = c.data, rec = this.getItem(d.recId);
         if (!rec) { c.failWhy = 'The cargo was lost.'; return 'failed'; }
-        if (rec.state === 'hq') {
+        if (rec.state === 'hq' || this.ctCargoHome(rec)) {
             this.consumeItem(rec);
             c.endText = 'Cargo handed over to the government courier.';
             return 'done';
         }
-        if (rec.state !== 'ground') { c.deadline = null; c.status = 'CARRIED — STORE IT AT THE HQ'; }
+        if (rec.state !== 'ground') { c.deadline = null; c.status = 'CARRIED — BRING IT TO THE HQ'; }
         else c.status = c.deadline ? `ON THE GROUND · LOCATOR ~${ctMmss(c.deadline - this.elapsedTime)}` : 'ON THE GROUND';
+    },
+    // cargo carried up to the Command Center is handed over there (STORE IN HQ works from anywhere as before)
+    ctCargoHome(rec) {
+        if (rec.state !== 'carried') return false;
+        const hq = this.evBase(), h = hq && this.findItemHolder(rec.id);
+        return !!h && Math.hypot(h.x - hq.x, h.y - hq.y) <= CONTRACTS.handR;
     },
     ctEnd_retrieve(c, how) {
         if (how === 'done') return;
@@ -766,18 +1147,18 @@ defineGameMethods({
         let camp = d.campId ? (this.mercCamps || []).find(m => m.id === d.campId && m.alive) : null;
         if (!camp && d.campId) return false;
         if (!camp) {
-            camp = this.createMercCamp({ c: Math.floor(c.site.x / TILE_SIZE), r: Math.floor(c.site.y / TILE_SIZE), name: `${d.boss.split('"')[1] || 'Boss'}'s Crew`, raiders: 3, gunners: 1, marksmen: 1, towers: 1, maxMembers: 6, lootScrap: 300, lootFuel: 110 });
+            camp = this.createMercCamp({ c: Math.floor(c.site.x / TILE_SIZE), r: Math.floor(c.site.y / TILE_SIZE), name: `${d.boss.split('"')[1] || 'Boss'}'s Crew`, raiders: Math.max(2, Math.min(6, Math.round(3 * this.ctFoeMult(c)))), gunners: 1, marksmen: 1, towers: 1, maxMembers: 6, lootScrap: 300, lootFuel: 110 });
             camp.variant = 'outpost'; camp.spawnedAt = this.elapsedTime;
             d.campId = camp.id; d.campName = camp.name;
         }
         const p = this.evGroundPoint(camp.x + 30, camp.y + 20, 3) || { x: camp.x, y: camp.y };
         const b = this.createMerc('gunner', p.x, p.y, camp.id);
         b.name = `${d.boss} — Mercenary Boss`;
-        b.hp = b.maxHp = Math.round(b.maxHp * (5 + c.risk));
+        b.hp = b.maxHp = Math.round(b.maxHp * (5 + c.risk) * (c.lvl ? 0.6 + 0.1 * c.lvl : 1));   // threat level: ×0.7 … ×1.6
         b.damage = Math.round(b.damage * 1.6 * 10) / 10;
         b.boss = true; b.contractId = c.id;
         d.bossId = b.id;
-        for (let k = 0; k < 2 + c.risk; k++) {
+        for (let k = 0; k < Math.min(12, Math.max(2, Math.round((2 + c.risk) * this.ctFoeMult(c)))); k++) {
             const q = this.evGroundPoint(b.x + Math.cos(k * 2.1) * 40, b.y + Math.sin(k * 2.1) * 40, 2);
             if (q) { const m = this.createMerc(k % 3 === 2 ? 'marksman' : 'raider', q.x, q.y, camp.id); m.contractId = c.id; }
         }
@@ -796,7 +1177,7 @@ defineGameMethods({
         const site = this.ctPickSite(c.risk, {});
         if (!site) return false;
         c.site = site;
-        c.data.n = [24, 40, 60, 85][c.risk];
+        c.data.n = this.ctFoes(c, [24, 40, 60, 85][c.risk]);
         c.title = 'ELIMINATE: INFECTED HORDE';
         c.limit = this.ctLimit(c, 720, 10);
         c.brief = `A horde of about ${c.data.n} infected is massing at ${this.ctGrid(c)}. Destroy it before it moves on the survivors' routes (finishing off 92% counts).`;
@@ -805,7 +1186,7 @@ defineGameMethods({
     ctStart_horde(c) {
         const d = c.data;
         const types = c.risk >= 3 ? ['walker', 'runner', 'brute', 'spitter', 'bloater'] : (c.risk >= 2 ? ['walker', 'runner', 'brute', 'spitter'] : ['walker', 'walker', 'runner']);
-        d.ids = this.ctSpawnPack(c.site.x, c.site.y, d.n, 20, 220, types, c.id);
+        d.ids = this.ctSpawnPack(c.site.x, c.site.y, d.n, 20, 220, this.ctFoeTypes(c, types), c.id);
         d.total = d.ids.length;
         return d.total > 0;
     },
@@ -849,11 +1230,11 @@ defineGameMethods({
             c.status = `GET A UNIT TO THE TOWER · ~${ctMmss((c.deadline || this.elapsedTime) - this.elapsedTime)}`;
             return;
         }
-        if (this.elapsedTime >= d.holdEnd) { t.contractId = null; c.endText = 'Upload complete. The relay is back online.'; return 'done'; }
+        if (this.elapsedTime >= d.holdEnd) { d.endCond = t.hp / t.maxHp; t.contractId = null; c.endText = 'Upload complete. The relay is back online.'; return 'done'; }
         if (this.elapsedTime >= d.waveAt) {
             d.waveAt = this.elapsedTime + 18;
             const types = c.risk >= 2 ? ['walker', 'runner', 'runner', 'brute', 'spitter'] : ['walker', 'runner', 'runner', 'spitter'];
-            this.ctSendWave(t.x, t.y, 5 + 3 * c.risk, 560, 780, types, c.id);
+            this.ctFoeWave(c, t.x, t.y, 5 + 3 * c.risk, 560, 780, types, c.id);
         }
         c.status = `UPLOAD ${Math.round((1 - (d.holdEnd - this.elapsedTime) / d.hold) * 100)}% · ${ctMmss(d.holdEnd - this.elapsedTime)} · TOWER ${Math.round((t.hp / t.maxHp) * 100)}%`;
     },
@@ -883,7 +1264,7 @@ defineGameMethods({
     },
     ctStart_recon(c) {
         for (const p of c.data.pts) p.seen = false;
-        this.ctSpawnPack(c.site.x, c.site.y, 4 + 3 * c.risk, 100, 500, ['walker', 'runner']);
+        this.ctFoePack(c, c.site.x, c.site.y, 4 + 3 * c.risk, 100, 500, ['walker', 'runner']);
         return true;
     },
     ctTick_recon(c) {
@@ -922,31 +1303,53 @@ defineGameMethods({
         c.site = site;
         c.title = 'RECOVER: OFF-TARGET AIRDROP';
         c.limit = this.ctLimit(c, 300, 14);
-        c.brief = `Three government supply crates came down off-target near ${this.ctGrid(c)}. Recover all three (right-click each with any unit) before scavengers strip them.`;
+        c.brief = `Three government supply crates came down off-target near ${this.ctGrid(c)}. Pick up all three with infantry (right-click each) before scavengers strip them and bring them to your Command Center.`;
         return true;
     },
     ctStart_airdrop(c) {
-        const ids = [];
-        for (let k = 0; k < 60 && ids.length < 3; k++) {
-            const a = (ids.length / 3) * Math.PI * 2 + Math.random(), r = ids.length ? 110 + Math.random() * 120 : 0;
+        const recs = [];
+        for (let k = 0; k < 60 && recs.length < 3; k++) {
+            const a = (recs.length / 3) * Math.PI * 2 + Math.random(), r = recs.length ? 110 + Math.random() * 120 : 0;
             const p = this.evGroundPoint(c.site.x + Math.cos(a) * r, c.site.y + Math.sin(a) * r, 2);
             if (!p || !this.isSpotClearOfEntities(p.x, p.y, 14)) continue;
-            const crate = { id: this.nextEntityId++, category: 'crate', faction: 'neutral', type: 'crate', name: 'Government Airdrop Crate', x: p.x, y: p.y, radius: 12,
-                scrapValue: 40 + 20 * c.risk, fuelValue: 15 + 8 * c.risk, contractId: c.id, gov: true };
-            this.entities.push(crate);
-            ids.push(crate.id);
+            const rec = this.createSpecialItem('gov_crate');
+            if (!rec || !this.spawnItemOnGround(rec, p.x, p.y, true)) { if (rec) this.consumeItem(rec); continue; }
+            rec.contractId = c.id;
+            recs.push(rec);
         }
-        if (ids.length < 3) { for (const id of ids) { const e = this.getEntityById(id); if (e) this.removeEntityQuiet(e); } return false; }
-        c.data.crateIds = ids;
-        this.ctSpawnPack(c.site.x, c.site.y, 6 + 4 * c.risk, 140, 340, c.risk >= 2 ? ['walker', 'runner', 'brute'] : ['walker', 'runner']);
+        if (recs.length < 3) { for (const r of recs) this.consumeItem(r); return false; }
+        c.data.recIds = recs.map(r => r.id); c.data.home = 0;
+        this.ctFoePack(c, c.site.x, c.site.y, 6 + 4 * c.risk, 140, 340, c.risk >= 2 ? ['walker', 'runner', 'brute'] : ['walker', 'runner']);
         return true;
     },
     ctTick_airdrop(c) {
-        const left = c.data.crateIds.filter(id => { const e = this.getEntityById(id); return e && !e._removed; }).length;
+        const d = c.data;
+        if (d.recIds) {
+            let ground = 0, carried = 0;
+            for (const id of d.recIds.slice()) {
+                const rec = this.getItem(id);
+                if (!rec) { c.failWhy = 'A crate was lost.'; return 'failed'; }
+                if (rec.state === 'hq' || this.ctCargoHome(rec)) {
+                    this.consumeItem(rec);
+                    d.recIds = d.recIds.filter(i => i !== id); d.home++;
+                    sfx.playRadioAck('build');
+                    this.showRadio(`📦 GOVERNMENT CRATE HANDED OVER (${d.home}/3).`);
+                    this.updateSelectionUI();
+                } else if (rec.state === 'ground') ground++; else carried++;
+            }
+            if (!d.recIds.length) { c.endText = 'All three crates handed over.'; return 'done'; }
+            if (!ground) d.secured = true;
+            if (d.secured) c.deadline = null;   // all three were in your hands: scavengers are no longer the problem
+            c.status = `${d.home}/3 AT THE HQ · ${carried} CARRIED${ground ? ` · ${ground} ON THE GROUND` : ''}${c.deadline ? ` · ${ctMmss(c.deadline - this.elapsedTime)}` : ''}`;
+            return;
+        }
+        // (an airdrop accepted before this update: scavenging its crates completes it)
+        const left = d.crateIds.filter(id => { const e = this.getEntityById(id); return e && !e._removed; }).length;
         if (!left) { c.endText = 'All three crates recovered.'; return 'done'; }
         c.status = `${3 - left}/3 CRATES RECOVERED · ${ctMmss(c.deadline - this.elapsedTime)}`;
     },
     ctEnd_airdrop(c, how) {
+        for (const id of c.data.recIds || []) { const r = this.getItem(id); if (r) this.consumeItem(r); }
         if (how !== 'done') for (const id of c.data.crateIds || []) { const e = this.getEntityById(id); if (e && !e._removed) this.removeEntityQuiet(e); }
     },
 
@@ -963,9 +1366,9 @@ defineGameMethods({
     ctStart_vip(c) {
         const d = c.data;
         const s = this.createSurvivor('medic', c.site.x, c.site.y, 'vip_' + c.id);
-        s.name = `${d.name} (Government Scientist)`; s.state = 'guard'; s.postX = s.x; s.postY = s.y; s.contractId = c.id; s.vip = true;
+        s.name = `${d.name} (Government Scientist)`; s.state = 'guard'; s.postX = s.x; s.postY = s.y; s.contractId = c.id; s.vip = true; s.ctHold = true;
         d.vipId = s.id; d.groupId = s.groupId;
-        this.ctSpawnPack(c.site.x, c.site.y, 6 + 4 * c.risk, 180, 360, c.risk >= 2 ? ['walker', 'runner', 'brute'] : ['walker', 'runner']);
+        this.ctFoePack(c, c.site.x, c.site.y, 6 + 4 * c.risk, 180, 360, c.risk >= 2 ? ['walker', 'runner', 'brute'] : ['walker', 'runner']);
         return true;
     },
     ctTick_vip(c) {
@@ -977,7 +1380,7 @@ defineGameMethods({
             if (this.ctNear(s.x, s.y, CONTRACTS.contactR)) {
                 this.convertSurvivorGroup([s]);
                 const u = this.entities.find(e => e.faction === 'player' && e.groupId === d.groupId);
-                if (u) { u.name = d.name; u.contractId = c.id; u.vip = true; d.unitId = u.id; d.lastX = u.x; d.lastY = u.y; }
+                if (u) { u.name = d.name; u.contractId = c.id; u.vip = true; d.unitId = u.id; d.lastX = u.x; d.lastY = u.y; this.ctGrace(u); }
                 sfx.playRadioAck('liberate');
                 this.showRadio(`🤝 ${d.name.toUpperCase()} IS WITH YOU — BRING THEM TO THE COMMAND CENTER.`);
                 this.updateSelectionUI();
@@ -992,6 +1395,7 @@ defineGameMethods({
             return 'failed';
         }
         d.lastX = f.x; d.lastY = f.y;
+        if (f.e.maxHp) d.endCond = f.e.hp / f.e.maxHp;
         if (hq && Math.hypot(f.x - hq.x, f.y - hq.y) < CONTRACTS.homeR) { c.endText = `${d.name} is safe at your Command Center.`; return 'done'; }
         c.status = `WITH YOUR FORCES · ${Math.round(Math.hypot(f.x - hq.x, f.y - hq.y) / TILE_SIZE)} TILES FROM HQ · ${ctMmss(c.deadline - this.elapsedTime)}`;
     },
@@ -1005,7 +1409,7 @@ defineGameMethods({
         const c = this.contractById(ent.contractId);
         if (!c) return;
         const d = c.data;
-        if (c.type === 'assassin' && ent.id === d.bossId) d.killedBy = byPlayer ? 'player' : 'other';
+        if (c.type === 'assassin' && ent.id === d.bossId) { d.killedBy = byPlayer ? 'player' : 'other'; const by = this._dmgBy; d.infKill = !!(byPlayer && by && by.category === 'unit' && by.faction === 'player'); }
         if (c.type === 'vip' && (ent.id === d.vipId || ent.id === d.unitId)) d.dead = true;
         if (c.type === 'defend' && ent.id === d.towerId) d.hotUntil = this.elapsedTime + 4;
     },
@@ -1013,6 +1417,15 @@ defineGameMethods({
     // ================================================================== art =====================================
     ensureContractSprites() {
         if (typeof SpriteBank === 'undefined' || SpriteBank.item_gov_drive) return;
+        SpriteBank.item_gov_crate = createPixelCanvas(16, 16, (c) => {
+            c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(1, 13, 14, 2);
+            c.fillStyle = '#3f4a26'; c.fillRect(1, 3, 14, 10);
+            c.fillStyle = '#7d8f4a'; c.fillRect(2, 4, 12, 8);
+            c.fillStyle = '#9db061'; c.fillRect(2, 4, 12, 1);
+            c.fillStyle = '#56632f'; c.fillRect(2, 8, 12, 1); c.fillRect(4, 4, 1, 8); c.fillRect(11, 4, 1, 8);
+            c.fillStyle = '#e6edf3'; c.fillRect(6, 6, 4, 4);
+            c.fillStyle = '#1f6feb'; c.fillRect(7, 7, 2, 2);
+        });
         SpriteBank.item_gov_drive = createPixelCanvas(16, 16, (c) => {
             c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(2, 13, 12, 2);
             c.fillStyle = '#1c2128'; c.fillRect(2, 4, 12, 9);
@@ -1072,6 +1485,8 @@ defineGameMethods({
         const d = c.data || {};
         if (c.state === 'active') {
             if (c.type === 'escort') { const l = (d.vehIds || []).map(id => this.ctAlive(id)).filter(Boolean).sort((a, b) => a.convoyIdx - b.convoyIdx)[0]; if (l) return { x: l.x, y: l.y }; }
+            if (c.type === 'rescue' && d.homeLeg && typeof d.mx === 'number') return { x: d.mx, y: d.my };
+            if (c.type === 'airdrop' && d.recIds) { const r = d.recIds.map(i => this.getItem(i)).find(q => q && q.state === 'ground'); if (r) return { x: r.x, y: r.y }; const h = d.recIds.length ? this.findItemHolder(d.recIds[0]) : null; if (h) return { x: h.x, y: h.y }; }
             if (c.type === 'vip' && d.unitId) { const f = this.ctFindUnit(d.unitId); if (f) return { x: f.x, y: f.y }; }
             if (c.type === 'defend') { const t = this.ctAlive(d.towerId); if (t) return { x: t.x, y: t.y }; }
             if (c.type === 'retrieve') { const r = this.getItem(d.recId); if (r && r.state === 'ground') return { x: r.x, y: r.y }; }
@@ -1100,6 +1515,8 @@ defineGameMethods({
             if (c.type === 'escort') {
                 ctx.strokeStyle = 'rgba(121, 192, 255, 0.7)';
                 ctx.beginPath(); ctx.arc(d.dest.x, d.dest.y, 170, 0, Math.PI * 2); ctx.stroke();
+                const f = d.met && d.mode === 'follow' ? this.convoyFollowPos(d) : null;
+                if (f) { ctx.setLineDash([5 / z, 5 / z]); ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(f.x, f.y); ctx.stroke(); ctx.setLineDash([]); ctx.beginPath(); ctx.arc(f.x, f.y, f.r + 6, 0, Math.PI * 2); ctx.stroke(); }
                 for (const id of d.vehIds || []) { const v = this.ctAlive(id); if (v) { ctx.strokeStyle = 'rgba(121, 192, 255, 0.9)'; ctx.strokeRect(v.x - v.radius - 3, v.y - v.radius - 3, v.radius * 2 + 6, v.radius * 2 + 6); } }
             }
             // diamond + tag
@@ -1116,7 +1533,8 @@ defineGameMethods({
             ctx.fillText(txt, p.x - w / 2, p.y - R - s * 2 - 6);
             if (c.type === 'assassin') { const b = this.ctAlive(d.bossId); if (b && this.isEntityVisible(b)) { ctx.fillStyle = '#ff7b72'; ctx.font = `bold ${fs}px VT323, monospace`; ctx.fillText('☠ TARGET', b.x - 22, b.y - b.radius - 10); } }
         }
-        // government crates of an airdrop
+        for (const c of S.active) for (const id of c.data.recIds || []) { const r = this.getItem(id); if (r && r.state === 'ground') { ctx.fillStyle = '#f2cc60'; ctx.fillRect(r.x - 2, r.y - 20, 4, 4); } }
+        // government crates of an airdrop (older saves)
         for (const e of this.entities) if (e.gov && e.category === 'crate' && e.contractId) { ctx.fillStyle = '#f2cc60'; ctx.fillRect(e.x - 2, e.y - 20, 4, 4); }
         ctx.restore();
     },
@@ -1143,7 +1561,7 @@ defineGameMethods({
             const pctx = document.getElementById('portrait-canvas').getContext('2d');
             if (spr) { pctx.clearRect(0, 0, 56, 56); pctx.drawImage(spr, 6, 6, 44, 44); }
             st.innerHTML = `<span style="color:#79c0ff">HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` + tag + (c ? `<span>${c.status}</span>` : '');
-            desc.textContent = 'A government convoy vehicle. It drives toward your base only while one of your units is close by; protect the supply trucks from the infected and the mercenaries.';
+            desc.textContent = 'A government convoy vehicle. Tell it to STOP, to FOLLOW one of your ground units or to DRIVE ON by itself (buttons on the right and in the contract tracker; right-clicking it with troops selected makes it follow them). Protect the supply trucks from the infected and the mercenaries.';
             return true;
         }
         if (ent.relay) {
@@ -1159,7 +1577,7 @@ defineGameMethods({
         if (ent.category === 'survivor') {
             st.innerHTML = `<span style="color:#56d4dd">HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span>` + tag + (c ? `<span>${c.status}</span>` : '');
             desc.textContent = ent.vip ? 'The government scientist. Move any unit close to make contact, then bring them to your Command Center alive.'
-                : 'Stranded survivors waiting for rescue. Move any unit close to them to make contact — they join your command.';
+                : 'Stranded survivors waiting for rescue. Move any unit close to them to make contact — they join your command. The contract pays once they are at your Command Center.';
             return true;
         }
         if (ent.category === 'crate' && ent.gov) {
@@ -1191,7 +1609,14 @@ defineGameMethods({
         const trk = document.getElementById('contract-tracker');
         if (trk && !trk.dataset.bound) {
             trk.dataset.bound = '1';
-            trk.addEventListener('mousedown', (e) => e.stopPropagation());
+            trk.addEventListener('mousedown', (e) => {
+                e.stopPropagation();
+                const b = e.target.closest('[data-cv]');   // convoy buttons act on press: the tracker is rebuilt every second
+                if (!b || b.disabled) return;
+                const c = this.contractById(Number(b.dataset.id));
+                if (!c) return;
+                if (b.dataset.cv === 'follow') this.convoyFollowCommand(c); else this.convoyOrder(c, b.dataset.cv);
+            });
             trk.addEventListener('click', (e) => {
                 const row = e.target.closest('.ctk-row');
                 if (row) this.locateContract(Number(row.dataset.id));
@@ -1246,12 +1671,17 @@ defineGameMethods({
         const rk = document.createElement('span'); rk.className = 'ct-risk'; rk.textContent = CONTRACTS.riskNames[c.risk] + ' RISK';
         head.append(ic, ty, rk);
         const title = document.createElement('div'); title.className = 'ct-title'; title.textContent = c.title;
-        const op = document.createElement('div'); op.className = 'ct-op'; op.textContent = `OPERATION ${c.op} · ${this.ctGrid(c)} · ${Math.round(c.dist / TILE_SIZE)} TILES FROM HQ` + (kind === 'offer' && c.limit ? ` · TIME ${ctMmss(c.limit)}` : '');
+        const op = document.createElement('div'); op.className = 'ct-op'; op.textContent = `OPERATION ${c.op} · ${this.ctGrid(c)} · ${Math.round(c.dist / TILE_SIZE)} TILES FROM HQ` + (c.lvl ? ` · THREAT LEVEL ${c.lvl}` : '') + (kind === 'offer' && c.limit ? ` · TIME ${ctMmss(c.limit)}` : '');
         const brief = document.createElement('div'); brief.className = 'ct-brief'; brief.textContent = c.brief;
         const rw = document.createElement('div'); rw.className = 'ct-reward';
         rw.textContent = 'REWARD: ' + this.contractRewardText(c.reward);
         if (c.reward && (c.reward.item || c.reward.troops)) rw.classList.add('special');
         el.append(head, title, op, brief, rw);
+        if (c.bonus) {   // owner request (contracts fixes): the optional bonus objective
+            const bn = document.createElement('div'); bn.className = 'ct-bonus ' + c.bonus.st;
+            bn.textContent = this.contractBonusText(c) + (c.bonus.st === 'failed' && c.bonus.why ? ` (${c.bonus.why})` : '');
+            el.appendChild(bn);
+        }
         if (kind === 'active') {
             const st = document.createElement('div'); st.className = 'ct-status'; st.textContent = c.status || 'IN PROGRESS';
             el.appendChild(st);
@@ -1269,11 +1699,12 @@ defineGameMethods({
     refreshContracts(force = false) {
         if (!this.contractsOpen) return;
         const S = this.ctState();
-        const sig = [S.offers.map(c => c.id).join(','), S.active.map(c => c.id + (c.status || '')).join(','), S.history.length, Math.ceil(S.nextAt - this.elapsedTime), S.active.length].join('|');
+        const sig = [S.offers.map(c => c.id).join(','), S.active.map(c => c.id + (c.status || '') + (c.bonus ? c.bonus.st : '')).join(','), S.history.length, Math.max(0, Math.ceil(S.nextAt - this.elapsedTime)), S.active.length].join('|');
         if (!force && sig === this._ctrSig) return;
         this._ctrSig = sig;
         const next = document.getElementById('ctr-next');
-        if (next) next.textContent = `NEXT OFFERS IN ${ctMmss(S.nextAt - this.elapsedTime)} · ACTIVE ${S.active.length}/${CONTRACTS.maxActive}`;
+        const wait = S.nextAt - this.elapsedTime, clear = this.ctBoardClear();
+        if (next) next.textContent = (clear ? `NEXT OFFERS IN ${ctMmss(wait)}` : `NEXT OFFERS ONCE THESE ARE DONE${wait > 0 ? ` (EARLIEST ${ctMmss(wait)})` : ''}`) + ` · ACTIVE ${S.active.length}/${CONTRACTS.maxActive}`;
         const fill = (id, list, kind, empty) => {
             const box = document.getElementById(id);
             if (!box) return;
@@ -1281,7 +1712,7 @@ defineGameMethods({
             if (!list.length) { const e = document.createElement('div'); e.className = 'ct-empty'; e.textContent = empty; box.appendChild(e); return; }
             for (const c of list) box.appendChild(this.ctCard(c, kind));
         };
-        fill('ctr-offers', S.offers, 'offer', 'No offers on the wire. The government sends three every 5–10 minutes.');
+        fill('ctr-offers', S.offers, 'offer', S.active.length ? 'No offers on the wire. The government sends new ones once your active contracts are completed or abandoned.' : 'No offers on the wire. The government sends three at a time, 5–10 minutes apart.');
         fill('ctr-active', S.active, 'active', 'No active contracts.');
         const hist = document.getElementById('ctr-history');
         if (hist) {
@@ -1314,7 +1745,7 @@ defineGameMethods({
         const trk = document.getElementById('contract-tracker');
         if (!trk) return;
         const list = on ? S.active : [];
-        const sig = list.map(c => c.id + ':' + (c.status || '') + ':' + (c.deadline ? Math.ceil(c.deadline - this.elapsedTime) : '')).join('|');
+        const sig = list.map(c => c.id + ':' + (c.status || '') + ':' + (c.bonus ? c.bonus.st : '') + ':' + (c.deadline ? Math.ceil(c.deadline - this.elapsedTime) : '')).join('|');
         if (!force && sig === this._ctrTrkSig) return;
         this._ctrTrkSig = sig;
         trk.classList.toggle('off', !list.length);
@@ -1325,7 +1756,7 @@ defineGameMethods({
         for (const c of list) {
             const row = document.createElement('button'); row.type = 'button'; row.className = 'ctk-row'; row.dataset.id = c.id;
             row.style.setProperty('--risk', CONTRACTS.riskColor[c.risk]);
-            row.title = `${c.title} — click to centre the camera`;
+            row.title = `${c.title}${c.bonus ? ' — ' + this.contractBonusText(c) : ''} — click to centre the camera`;
             const ic = document.createElement('img'); ic.className = 'ctk-ic'; ic.alt = ''; ic.src = uiIconURL(CONTRACT_TYPES[c.type].icon);
             const tx = document.createElement('span'); tx.className = 'ctk-txt';
             const t1 = document.createElement('span'); t1.className = 'ctk-t'; t1.textContent = c.title;
@@ -1333,18 +1764,60 @@ defineGameMethods({
             tx.append(t1, t2);
             row.append(ic, tx);
             trk.appendChild(row);
+            if (c.type === 'escort' && c.data.met) {   // owner request (contracts update 2): convoy controls
+                const bar = document.createElement('div'); bar.className = 'ctk-convoy';
+                for (const [m, l, tip] of [['hold', 'STOP', 'The convoy halts'], ['follow', 'FOLLOW', 'It follows the selected ground unit — or click one'], ['go', 'DRIVE ON', 'It drives slowly to your base while you stay close']]) {
+                    const b = document.createElement('button'); b.type = 'button'; b.className = 'ctk-cv' + ((c.data.mode || 'go') === m ? ' on' : ''); b.textContent = l; b.title = tip; b.dataset.cv = m; b.dataset.id = c.id;
+                    bar.appendChild(b);
+                }
+                trk.appendChild(bar);
+            }
         }
     },
 
     // ================================================================== cheat menu ==============================
+    // owner request (contracts fixes): "I want to be able to trigger a contract offer." — a TYPE dropdown (3 RANDOM = a
+    // whole new batch, or one specific type) and a RISK dropdown (AUTO = what the game time allows; a type's own risk range
+    // still applies), then OFFER. A single offer is ADDED to the waiting ones (the oldest makes room beyond 6).
     buildContractCheatRow(rows) {
         const row = document.createElement('div');
         row.className = 'cheat-row cheat-contracts';
-        row.innerHTML = '<div><span class="set-label">📜 NEW CONTRACT OFFERS</span><span class="set-help">Three new government contracts now (replaces the unanswered offers). Risk tiers still follow game time.</span></div>';
+        row.innerHTML = '<div><span class="set-label">📜 CONTRACT OFFER</span><span class="set-help">3 RANDOM = a new batch of three (replaces the unanswered offers). A type = one offer of that type added to the list. RISK AUTO follows game time.</span></div>';
+        const wrap = document.createElement('div'); wrap.className = 'cheat-ev-btns';
+        const ts = document.createElement('select'); ts.id = 'cheat-ct-type'; ts.className = 'cheat-ev-select'; ts.title = 'Contract type';
+        for (const [v, l] of [['', '3 RANDOM']].concat(CONTRACT_TYPE_ORDER.map(t => [t, CONTRACT_TYPES[t].name]))) { const o = document.createElement('option'); o.value = v; o.textContent = l; ts.appendChild(o); }
+        const rs = document.createElement('select'); rs.id = 'cheat-ct-risk'; rs.className = 'cheat-ev-select'; rs.title = 'Risk';
+        for (const [v, l] of [['', 'RISK: AUTO']].concat(CONTRACTS.riskNames.map((n, i) => [String(i), n]))) { const o = document.createElement('option'); o.value = v; o.textContent = l; rs.appendChild(o); }
         const b = document.createElement('button');
-        b.className = 'cheat-ev-btn'; b.id = 'cheat-ct-go'; b.textContent = 'OFFER';
-        b.addEventListener('click', () => { if (this.running) this.newContractBatch(true); });
-        row.appendChild(b);
+        b.className = 'cheat-ev-btn'; b.id = 'cheat-ct-go'; b.textContent = 'OFFER'; b.title = 'Send the offer now';
+        b.addEventListener('click', () => { if (this.running) this.cheatContractOffer(ts.value || null, rs.value === '' ? null : +rs.value); });
+        wrap.append(ts, rs, b);
+        row.appendChild(wrap);
         rows.appendChild(row);
+    },
+    cheatContractOffer(type = null, risk = null) {
+        if (!type && risk === null) return this.newContractBatch(true);
+        const S = this.ctState();
+        if (!type) {   // three random types at a chosen risk
+            for (const o of S.offers) S.counts.expired++;
+            S.offers = [];
+            const used = new Set();
+            for (let k = 0; k < CONTRACTS.offers; k++) { const o = this.ctMakeOffer(used, false, { risk }); if (o) { S.offers.push(o); used.add(o.type); } }
+        } else {
+            const o = this.ctMakeOffer(new Set(), false, { type, risk });
+            if (!o) { sfx.playRadioAck('alert'); this.showRadio(`📜 NO SITE FOR A ${CONTRACT_TYPES[type].name} CONTRACT RIGHT NOW (NEEDS ${type === 'hive' ? 'A HIVE' : (type === 'assassin' || type === 'rescue' ? 'ROOM / A MERCENARY CAMP' : 'OPEN GROUND')} IN RANGE).`); return 0; }
+            S.offers.push(o);
+            while (S.offers.length > 6) { S.offers.shift(); S.counts.expired++; }
+        }
+        this._ctrSig = null; this._ctrBtnSig = null;
+        if (!S.offers.length) return 0;
+        if (!S.introDone) { S.introDone = true; this.playDialogue('contracts_intro'); }
+        sfx.playRadioAck('confirm');
+        this.showRadio(`📜 NEW GOVERNMENT CONTRACT OFFER${type ? '' : 'S'} (CHEAT) — OPEN CONTRACTS TO ACCEPT OR REJECT.`);
+        this.notify({ topic: 'quest', key: 'contract_offers', word: 'CONTRACTS', title: 'New government contracts',
+            text: S.offers.map(o => `• [${CONTRACTS.riskNames[o.risk]}] ${o.title}`).join('\n'), sub: 'Accept or reject each on the CONTRACTS screen.', action: 'contracts' });
+        this.refreshContractTracker(true);
+        if (this.contractsOpen) this.refreshContracts(true);
+        return S.offers.length;
     }
 });

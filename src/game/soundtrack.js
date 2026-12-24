@@ -33,6 +33,7 @@ defineGameMethods({
         const ev = this.randomEvents && this.randomEvents.active;
         if (ev && ev.level >= 2) return 'event';
         if (this.contractsTense && this.contractsTense()) return 'contract';
+        if (this.storyTense && this.storyTense()) return 'story';   // Story: assaults, sieges, the breach
         const hq = this.getHqEntity ? this.getHqEntity() : null;
         if (!hq) return '';
         for (const g of this.waveGroups || []) {

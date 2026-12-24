@@ -376,6 +376,7 @@ defineGameMethods({
     },
 
     updateHive(hive, dt) {
+        if (hive.biomassNode) return;   // Story (biomass): a growth spreads creep, it does not breed (biomass.js)
         // Update 5 HIVE-MIND: hives answer strong nearby alerts by rousing their guards and birthing reinforcements
         hive.mindTimer = (hive.mindTimer === undefined ? Math.random() * 5 : hive.mindTimer) - dt;
         if (hive.mindTimer <= 0) {

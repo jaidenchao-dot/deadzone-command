@@ -12,6 +12,7 @@ const GUIDE_STORE = 'dz_guide_read';
 
 const GUIDE_CATEGORIES = [
     { id: 'start', label: 'GETTING STARTED', color: '#7ee787' },
+    { id: 'story', label: 'MAIN MISSIONS', color: '#ff6b6b' },   // Main story
     { id: 'res', label: 'RESOURCE MANAGEMENT', color: '#f2cc60' },
     { id: 'build', label: 'CONSTRUCTION & ENGINEERING', color: '#ffa657' },
     { id: 'mil', label: 'MILITARY UNITS', color: '#79c0ff' },
@@ -98,7 +99,7 @@ const GUIDE_ARTICLES = [
     // ---------------------------------------------------------------- RESOURCES
     { id: 'res_physical', cat: 'res', title: 'Physical Scrap & Oil', summary: 'Resources live in storage and only nearby buildings can spend them.',
       body: [
-        'Scrap and Oil are physical. They are kept in the HQ\'s own store (3,000 Scrap / 1,200 Oil, range 16 tiles) and in Resource Storage Depots (engineer [F], 2,500 / 1,250, range 13 tiles; UPGRADE [U] to 5,000 / 2,500 and 10,000 / 5,000).',
+        'Scrap and Oil are physical. They are kept in the HQ\'s own store (3,000 Scrap / 1,200 Oil, range 20 tiles) and in Resource Storage Depots (engineer [F], 2,500 / 1,250, range 13 tiles; UPGRADE [U] to 5,000 / 2,500 and 10,000 / 5,000).',
         'Storage nodes within range of each other form ONE network. A building can only spend from a network that covers it: production, research, repairs, airbase service and rations all pay locally.',
         { h: 'Collectors' },
         'Resource Collectors produce only into a connected network with room. Their card says STORAGE FULL or NO STORAGE CONNECTION when they stop.',
@@ -166,9 +167,10 @@ const GUIDE_ARTICLES = [
     { id: 'mil_medical', cat: 'mil', title: 'Medics, Infection & Repairs', summary: 'Keeping troops and machines alive.',
       body: [
         'Infected soldiers turn after a timer unless a Medic or a Medic Tent cures them. The Medic Tent heals several patients at once (beds by tier) and holds 10 cures that recharge.',
-        'Mechanics repair vehicles; SET REPAIR ZONE [Z] keeps a mechanic working inside a zone.',
+        'Mechanics repair vehicles; SET REPAIR ZONE [Z] keeps a mechanic working inside a zone. The ration runner has the same command for its delivery zone.',
+        'A zone does not have to be one rectangle: press ADD TO ZONE [E] and drag more of them. Each must overlap the zone or share an edge with it (the preview turns green when it connects, red when it does not). Press the button again, or Q, when the shape is finished. SET ZONE [Z] starts over.',
         { h: 'Resting in Barracks Housing' },
-        'Right-click a finished Barracks Housing block with troops selected and up to 30 of them go inside to REST (HAVOC Marines take two places). Inside they slowly heal (about 3 HP/s), eat when hungry and their morale climbs back. Healing and rations are paid in SUPPLY POINTS from the supply stores of the block\'s storage network (Command Center, Supply Storage Depots, Supply Factories, Station Managers) or from the Supply Car of a train standing nearby. They stay inside — healed, fed and kept steady — until you let them out with RELEASE ALL [Y] (AUTO RELEASE [L], off by default, makes them walk out by themselves once healed, fed and steady). They keep counting for Command Population and stay in their squads.'
+        'Right-click a finished Barracks Housing block with troops selected and up to 30 of them go inside to REST (HAVOC Marines take two places). Inside they slowly heal (about 3 HP/s), eat when hungry and their morale climbs back. Healing and rations are paid in SUPPLY POINTS from the supply stores of the block\'s storage network (Command Center, Supply Storage Depots, Supply Factories, Station Managers) or from the Supply Car of a train standing nearby. They stay inside — healed, fed and kept steady — until you let them out with RELEASE ALL [Y] — they walk to the block\'s RALLY POINT if you set one (select the block alone and right-click the ground) (AUTO RELEASE [L], off by default, makes them walk out by themselves once healed, fed and steady). They keep counting for Command Population and stay in their squads.'
       ] },
     { id: 'mil_humvee', cat: 'mil', title: 'Humvee Crew & Combat Mode', summary: 'The roof gunner, window gunners and windows up / down.',
       body: [
@@ -380,7 +382,10 @@ const GUIDE_ARTICLES = [
     { id: 'tac_items', cat: 'tac', title: 'Special Items & the A-10 Flare', summary: 'Pick up, equip, store, deploy.',
       body: [
         'Special items are unique: right-click one with a unit to pick it up, then EQUIP / UNEQUIP / DROP / STORE IN HQ from the selection card. Infantry carry two size points.',
-        'The A-10 Airstrike Flare is now carried only by the HAVOC Commander (part of his kit): it calls a gun run along a strip (hold R to rotate it), reusable with a 60-second cooldown. For your own close air support build a Strike Aircraft at the Airbase.'
+        'The A-10 Airstrike Flare is now carried only by the HAVOC Commander (part of his kit): it calls a gun run along a strip (hold R to rotate it), reusable with a 60-second cooldown. For your own close air support build a Strike Aircraft at the Airbase.',
+        { h: 'Paratrooper Flare' },
+        'A single-use green flare. Press PARATROOPERS [F] (or USE on the item) and a transport drops 20 paratroopers onto the soldier carrying it: 9 riflemen, 4 shotgunners, 4 heavy gunners and 3 snipers, yours to command. They arrive even if you are at the Command Limit, and the flare is gone.',
+        { tip: 'Two lie somewhere in New York; government contracts from MODERATE risk sometimes pay one. It cannot be used in New Jersey while its SAM sites are active (the flare is kept).' }
       ] },
     // Random events
     { id: 'tac_events', cat: 'tac', title: 'Random Events', summary: 'Hazard levels I–V, from a crash site to the Bloodmoon.',
@@ -391,6 +396,10 @@ const GUIDE_ARTICLES = [
         'A cargo helicopter comes down in the city. Its Scrap and Oil lie at the wreck as salvage for a Resource Mode truck — but the crash draws the infected in the area to the site.',
         { h: 'II — Large Horde' },
         'About five hordes gather at one hive as a single huge mass, then split into three or four groups that swing out around your base and attack it from several sides at about the same time.',
+        { h: 'II — Tunnel Assault' },
+        'A pack of Burrowers has already dug under your defences: walls and turrets do not stop them, they come up INSIDE the base, scattered between your buildings. The ground trembles for about three seconds where one is about to break out (also a ping on the minimap). The longer the operation has lasted, the more of them there are — 3 to 4 early on, up to 24 very late. Keep some troops or turrets inside the walls.',
+        { h: 'III — EMP Burst' },
+        'An electromagnetic pulse knocks out half of your turrets and howitzers (chosen at random) for 60 seconds. Dead guns spark blue and show the seconds left; they neither fire nor take fire missions until then. Troops, vehicles and towed mortars are not affected — use them to cover the gaps.',
         { h: 'III — Train Robbery' },
         'Mercenaries ambush a train carrying a good load of Scrap and Oil on a long run far from your buildings and troops. They damage it (it is never wrecked), load the cargo onto their getaway truck and drive to the nearest mercenary camp, or simply away. Destroy the truck and the cargo falls on the ground as salvage; loot that reaches a camp ends up in its stronghold\'s stockpile.',
         'The robbed train will not move again until every car is repaired to full health (engineers or mechanics, REPAIR). Because it stands far from your depots, those repairs are paid from the HQ\'s storage network.',
@@ -470,29 +479,71 @@ const GUIDE_ARTICLES = [
       ] },
 
     // ---------------------------------------------------------------- SURVIVORS & MERCS
-    { id: 'surv_contracts', cat: 'surv', title: 'Government Contracts', summary: 'Three offers every 5–10 minutes: accept, reject, get paid.',
+    // Main story (owner request "main storyline missions")
+    { id: 'story_missions', cat: 'story', title: 'Main Missions', summary: 'The story of the outbreak: ten multi-part missions, then phase two.',
       body: [
-        'The federal government (Secretary Halversen, Office of Continuity) sends THREE contract offers every 5–10 minutes of game time, the first after about two and a half minutes. Open them from the Control Panel → CONTRACTS, the CONTRACTS button in the left column, or the gold QUEST envelope.',
+        'Besides the government contracts there is ONE main mission at a time — the story of what happened to New York. The first comes about a minute after the operation starts (after Sgt. Cole\'s greeting), the next a minute or two after the last one ends. Main missions are longer than contracts (3–5 PARTS each), harder, and pay much more: Scrap & Oil, ranked troops, armour and special items.',
+        { steps: [
+            'Watch the red MAIN MISSION tracker in the left column: the mission, the current PART and what it needs. Click a line to centre the camera on the objective (red ring on the map and the minimap).',
+            'Finish the part: the next one starts at once, with a radio line or a conversation. The red ★ envelope keeps the briefing.',
+            'If a part fails (a mast destroyed, every Oil Rig lost …) it is NOT the end: the part (or the mission) starts again after 40 seconds.',
+            'When the last part is done the reward arrives — Scrap & Oil into your HQ store, troops and vehicles beside the HQ, items in HQ storage.'
+        ] },
+        { h: 'Phase one' },
+        { list: [
+            'ACT I — FOOTHOLD: clear the streets, get a train running, dig in (16 walls + 3 guns) and hold the base against a two-sided assault. DEAD AIR: reach a relay mast and hold it for the uplink.',
+            'ACT II — TAKE BACK MANHATTAN: IRON WOLVES (beat a mercenary raid, destroy their post, bring home their dossier), BLACK BOX (a crashed government helicopter — the horde chases the recorder), THE SCIENTIST (Dr. Mara Voss on a rooftop: climb up with infantry, then bring her home — she goes DOWN instead of dying; a unit next to her helps her up).',
+            'ACT III — THE BRIDGE: ACROSS THE RIVER (radiation research, a forward base on New Jersey land, a bridgehead), BLACK GOLD (two Oil Rigs on rich deposits, defend them, pump 1,200 Oil home), STOLEN FIRE (the Meridian Security compound and Commander Rourke — he carries the REACTOR CORE), FORT MERIDIAN (the hive, the command post and its records).',
+            'ACT IV — THE LAB: the Meridian Laboratory in the north of the island (see The Meridian Laboratory).'
+        ] },
+        { tip: 'Every mission needs a little more than the last: bring an army, not a patrol. The enemy numbers grow with the mission and the zombie density.' }
+      ] },
+    { id: 'story_lab', cat: 'story', title: 'The Meridian Laboratory', summary: 'Reactor Room, Control Room, Locked Laboratory, Records Archive.',
+      body: [
+        'Select ground troops or vehicles and RIGHT-CLICK the laboratory: they walk to its doors and the LAB OVERLAY opens as soon as one of them arrives (it opens at once if they are already there). Every room acts through the units standing at the doors; aircraft cannot enter. Q / Esc or LEAVE closes it.',
+        { list: [
+            'REACTOR ROOM — bring 4 Rad Protection Equipment and the Reactor Core (carried by troops or vehicles at the doors) plus 6,000 Scrap / 3,000 Oil (from a storage network that reaches the doors, or Resource Mode supply trucks parked at them). Restoring it uses all of that up and ENDS the radiation on New Jersey for good. The part pays the materials back.',
+            'CONTROL ROOM — shut the SAM network down: every site stands down and your aircraft can fly, land and fight over the island.',
+            'LOCKED LABORATORY — needs the reactor online (the doors have no power otherwise) and the director\'s KEYCARD. The Secretary calls about it after the reactor runs again. Unlocking uses the keycard; OPENING CONTAINMENT cannot be undone.',
+            'RECORDS ARCHIVE — download the lab\'s files into the Data Logs (MERIDIAN LABORATORY RECORDS).'
+        ] },
+        { tip: 'Pull your troops back before you open containment: everything within about 640 px of the laboratory is lost when the biomass comes out.' }
+      ] },
+    { id: 'story_biomass', cat: 'story', title: 'The Biomass', summary: 'Phase two: a living hive that spreads over the ground.',
+      body: [
+        'Opening the Locked Laboratory sets the reactor off and frees the biomass: the lab becomes a new kind of hive — a pulsing HEART (invulnerable for now) that covers the ground around it with creep, and a Bloodmoon begins. Surviving it ends phase one; phase two begins.',
+        { list: [
+            'The creep grows outward without end, faster with every GROWTH it sprouts on its edge. Growths are ordinary targets: destroy one and the creep it alone fed withers away.',
+            'Heavy explosions, artillery, bombs and napalm BURN creep off the ground.',
+            'On the creep your troops are slowed and lose health (vehicles and structures slowly too), the infected heal, and nothing can be built.',
+            'The biomass does not count as one of the city\'s hives and sends no surges of its own.'
+        ] }
+      ] },
+    { id: 'surv_contracts', cat: 'surv', title: 'Government Contracts', summary: 'Three offers at a time: accept, reject, bring them home, get paid.',
+      body: [
+        'The federal government (Secretary Halversen, Office of Continuity) sends THREE contract offers at a time, the first after about two and a half minutes. The next three come only when 5–10 minutes have passed AND nothing is left to do: every offer answered and every active contract completed or abandoned. Open them from the Control Panel → CONTRACTS, the CONTRACTS button in the left column, or the gold QUEST envelope.',
         { steps: [
             'Read an offer: type, RISK (LOW / MODERATE / HIGH / EXTREME), the site (grid + distance), the time limit and the REWARD. ◎ VIEW shows the site.',
-            'ACCEPT it (at most 3 run at once) or REJECT it. Offers you do not answer expire when the next three arrive.',
+            'ACCEPT it (at most 3 run at once) or REJECT it. Offers do not expire, but no new ones come while any are waiting.',
             'Go out there: the site is marked with a gold ring on the map and the minimap; the left column tracks every active contract (click = centre the camera).',
             'Finish the job before its time runs out: the reward goes into your HQ store (troops appear beside the HQ, items in HQ storage). ABANDON ends a contract without pay.'
         ] },
         { h: 'Contract types' },
         { list: [
-            'RESCUE SURVIVORS (most common): stranded civilians, a sealed shelter, a rooftop SOS, a compound under siege or mercenary prisoners. They appear when you accept; the time shown is how long they will last. Reach them with any unit; the more you save, the more you are paid.',
-            'ESCORT CONVOY: a government convoy drives to the edge of your base only while one of your units is within 420 px. Lose every truck and it fails.',
-            'RETRIEVE CARGO: a hard drive, sample case or flight recorder. Pick it up with infantry before the locator dies, then STORE it at the Command Center.',
+            'RESCUE SURVIVORS (most common): stranded civilians, a sealed shelter, a rooftop SOS, a compound under siege or mercenary prisoners. They appear when you accept and HOLD OUT until your forces arrive; the time shown is how long they will last — when it runs out they are overrun. Reach them with any unit (they are covered for 15 more seconds while your escort clears the area), then BRING THEM HOME: a survivor counts once they are within 320 px of the Command Center (on foot, by vehicle or helicopter, or with RETURN TO HQ). You are paid for the share that gets there; if nobody does, the contract fails.',
+            'ESCORT CONVOY: the stranded convoy is intact until your escort first reaches it. From then on it FOLLOWS the ground unit that got there first, a few steps behind it. Select the convoy (or use the buttons in the contract tracker) to STOP it, let it FOLLOW another unit, or DRIVE ON by itself — slowly, and only while one of your units is within 300 px. Right-clicking a convoy vehicle with troops selected also makes it follow them. Lose every truck and it fails.',
+            'RETRIEVE CARGO: a hard drive, sample case or flight recorder. Pick it up with infantry before the locator dies, then bring it to the Command Center: it is handed over when the carrier arrives (or with STORE IN HQ).',
             'ASSASSINATION: kill a mercenary boss — your forces must land the killing blow.',
             'ELIMINATE HORDE: destroy a massing horde (92% counts).',
             'DEFEND RELAY: get a unit to the tower, then hold it against waves of infected until the upload completes.',
             'RECONNAISSANCE: get eyes (any unit or aircraft) on three marked points.',
-            'RECOVER AIRDROP: scavenge all three government crates.',
-            'EXTRACT SCIENTIST: make contact, then bring the scientist to the Command Center alive.',
+            'RECOVER AIRDROP: pick up all three government crates with infantry (a soldier can carry two) and bring them to the Command Center.',
+            'EXTRACT SCIENTIST: the scientist hides safely until you make contact; then bring them to the Command Center alive.',
             'BURN THE NEST (HIGH risk and up): destroy a hive.'
         ] },
-        { tip: 'Higher risk unlocks with game time (MODERATE after 8 minutes, HIGH after 18, EXTREME after 30): sites lie further out and are better defended, but pay far more. Scrap and Oil are the usual pay; ranked troops and, rarely, special items (radios, rad kits, A-10 flares, HAVOC Cores) come with the bigger jobs.' }
+        { h: 'Bonus objectives' },
+        'Most offers carry a BONUS: do the job a certain way and get another 25–40% of its Scrap & Oil on top (never more than half of what the job pays). NO AIRCRAFT (no aircraft within 700 px of the site, the people or the cargo), SWIFT (finish within half the time limit), NO CASUALTIES (lose no unit or vehicle within 900 px of the site), NOBODY LEFT BEHIND (bring every survivor home), FULL DELIVERY (every convoy truck), INTACT (convoy / relay tower / scientist above 75%) and PERSONAL TOUCH (infantry lands the killing blow). A contract only offers bonuses its job can meet. The card shows when a bonus is EARNED or LOST — the contract itself still pays.',
+        { tip: 'Higher risk unlocks with game time (MODERATE after 8 minutes, HIGH after 18, EXTREME after 30): sites lie further out and are better defended, but pay more — at least 350 Scrap / 200 Oil at LOW risk, about 520 / 300 at MODERATE, 740 / 420 at HIGH and 980 / 560 at EXTREME. The THREAT LEVEL on the card (1–10, one step every 7½ minutes) sets how many enemies you meet: half the usual number in the first minutes, more than double late in the game, with tougher infected mixed in. Scrap and Oil are the usual pay; ranked troops and, rarely, special items (radios, rad kits, A-10 flares, HAVOC Cores) come with the bigger jobs.' }
       ] },
     { id: 'surv_survivors', cat: 'surv', title: 'Survivors', summary: 'Shelters, compounds, rooftops and roaming groups.',
       body: [

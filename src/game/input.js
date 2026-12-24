@@ -176,13 +176,14 @@ defineGameMethods({
                 this.lastPanMouse = { x: e.clientX, y: e.clientY };
             } else if (e.button === 2) {
                 if (this.targetingMode) {
+                    const shaping = this.targetingMode === 'zone' && this._zoneAdd; this._zoneAdd = false;   // owner request (V15): ADD TO ZONE ends, the shape stays
                     this.targetingMode = null;
                     this.zoneDrag = null;
                     this._airstrikeAngle = null; if (this.rot) this.rot.held = false;   // V11.2
                     this._bombUnitIds = null; this._carpetAngle = null;                 // V13
                     this._rsUnitIds = null; this._mortarIds = null; this._hitchIds = null; this._jetIds = null; this._jetAngle = null;   // rocket truck / mortar / Strike Aircraft
                     this._armyPlace = null; this._armyAngle = null;   // Army Command Center
-                    this.showRadio('TARGETING CANCELLED.');
+                    this.showRadio(shaping ? 'ZONE SHAPE FINISHED.' : 'TARGETING CANCELLED.');
                     this.updateCommandGrid();
                     return;
                 }
@@ -307,6 +308,12 @@ defineGameMethods({
             if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
             // Update 10: Shift held = queue mode for every order
             if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.shiftDown = true;
+            // Story (biomass): the breach cutscene — Enter skips it, nothing else reaches the game (Q never skips story)
+            if (this.cutscene && this.running && !this.homeOpen) {
+                e.preventDefault();
+                if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat) this.skipCutscene();
+                return;
+            }
             // V15 (starting situations): the start choice lies over the home / results screen
             if (this._startPick) {
                 if (e.code === 'Escape' || e.code === 'KeyQ') { e.preventDefault(); this.cancelActiveAction(); }
@@ -349,7 +356,7 @@ defineGameMethods({
             if (this.groupMenuOpen && (e.code === 'Escape' || e.code === 'KeyQ')) { e.preventDefault(); this.closeGroupMenu(); return; }   // V15: SQUADS ▾ list
             if (this.ovlMenuOpen && (e.code === 'Escape' || e.code === 'KeyQ')) { e.preventDefault(); this.closeOverlayMenu(); return; }   // OVERLAYS ▾ checklist
             if (this._noticeOpen && this.running && (e.code === 'Escape' || e.code === 'KeyQ')) { e.preventDefault(); this.closeNotice(); return; }   // Notifications: the open letter
-            if (this.logsOpen || this.statsOpen || this.railOpen || this.guideOpen || this.armyOpen || this.contractsOpen) {   // (+ Contracts)   // V14: + the railway screen (+ the Guidebook)
+            if (this.logsOpen || this.statsOpen || this.railOpen || this.guideOpen || this.armyOpen || this.contractsOpen || this.labOpen) {   // (+ Story: the laboratory overlay)   // (+ Contracts)   // V14: + the railway screen (+ the Guidebook)
                 if (e.code === 'Escape' || e.code === 'KeyQ') { e.preventDefault(); this.cancelActiveAction(); }
                 else if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
                 return;
@@ -404,7 +411,7 @@ defineGameMethods({
                 this.isDragBuilding = false;
                 this.dragBuildTiles = [];
                 this.targetingMode = null;
-                this.zoneDrag = null;
+                this.zoneDrag = null; this._zoneAdd = false;
                 this.formPreview = null; this._formCache = null; this._airstrikeAngle = null; if (this.rot) this.rot.held = false;   // V11.2
                 this._bombUnitIds = null; this._carpetAngle = null;   // V13: Bomber targeting
                 this._rsUnitIds = null; this._mortarIds = null; this._hitchIds = null; this._jetIds = null; this._jetAngle = null;

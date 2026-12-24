@@ -197,6 +197,7 @@ defineGameMethods({
             return;
         }
 
+        if (ent.category === 'hive' && (ent.biomass || ent.biomassNode)) { this.drawBiomassHive(ctx, ent); return; }   // Story (biomass)
         if (ent.category === 'hive') {
             const pulse = 1 + Math.sin(performance.now() * 0.005 + ent.id) * 0.04;
             const spr = SpriteBank[ent.type] || SpriteBank.hive_subway;

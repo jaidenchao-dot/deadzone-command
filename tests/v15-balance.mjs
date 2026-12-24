@@ -186,6 +186,17 @@ await run(5, 'Resting in Barracks Housing', `
     b.restAuto = true;
     stepUntil(() => b.passengers.length === 0, 60);
     o['AUTO RELEASE: rested soldiers walk out'] = b.passengers.length === 0 && us.every(u => g.entities.includes(u) && u.hp >= u.maxHp - 0.5);
+    // owner request: a rally point like the Barracks'
+    g.selectedIds = new Set([b.id]); g.targetingMode = null;
+    const rp = g.evGroundPoint(b.x - 220, b.y + 60, 4);
+    g.issueRightClickOrder(rp.x, rp.y);
+    o['right-click with the housing block selected sets its RALLY POINT'] = !!b.rallyPoint && Math.hypot(b.rallyPoint.x - rp.x, b.rallyPoint.y - rp.y) < 40;
+    b.restAuto = false;
+    for (const u of us) { g.removeEntityQuiet(u); u.state = 'idle'; b.passengers.push(u); }
+    g.releaseResters(b, b.passengers.slice(), 'manual');
+    o['released troops walk to it'] = us.every(u => u.state === 'move' && u.targetPos && Math.hypot(u.targetPos.x - rp.x, u.targetPos.y - rp.y) < 130);
+    for (let i = 0; i < 160; i++) g.updateSimulation(0.05);
+    o['… and arrive'] = us.every(u => Math.hypot(u.x - rp.x, u.y - rp.y) < 160);
     // a destroyed block lets everybody out
     g.restAdmit(b, us[0]);
     g.killEntity(b, 'zombie');

@@ -54,6 +54,8 @@ const UIP = {
     star: ['....A....', '....A....', '...AAA...', 'AAAAAAAAA', '.AAAAAAA.', '..AAAAA..', '..AA.AA..', '.AA...AA.', '.A.....A.']
 };
 
+const WX_CLOUD = ['.....gggg.......', '....gggggg.gg...', '..gggggggggggg..', '.gggggggggggggg.', 'gggggggggggggggg', 'gggggggggggggggg', '.ssssssssssssss.'];
+
 // painter for one 16 x 16 icon (all coordinates are icon pixels; drawn with a 1-px margin for the outline)
 function uiPainter(ctx) {
     const P = {
@@ -280,6 +282,15 @@ const UI_ICON_DEFS = {
     ct_recon: { cat: 'tactical', draw: P => { P.disc(4, 8, 3.2, 'x', 'S'); P.disc(11, 8, 3.2, 'x', 'S'); P.r(6, 7, 3, 2, 'S'); P.p(3, 7, 'c'); P.p(10, 7, 'c'); P.r(1, 13, 14, 1, 'G'); } },
     ct_hive: { cat: 'danger', draw: P => { P.disc(7.5, 8.5, 6, 'P', 'k'); P.disc(7.5, 8.5, 3, 'p'); P.g(['A.....A', '.A...A.', '..A.A..'], 4, 0, { A: UI_PAL.f }); P.g(UIP.cross, 10, 9, { A: UI_PAL.r }); } },
     ct_supply: { cat: 'support', draw: P => { P.g(['..www..', '.wwwww.', 'wwwwwww', '...W...', '..W.W..', '.W...W.'], 4, 0); P.g(UIP.crate, 3, 6); } },
+    // owner request (weather & time strip, atmosphere.js): the sky right now
+    wx_clear: { cat: 'system', draw: P => { P.disc(7.5, 7.5, 3.6, 'y', 'Y'); P.r(7, 0, 2, 2, 'y'); P.r(7, 14, 2, 2, 'y'); P.r(0, 7, 2, 2, 'y'); P.r(14, 7, 2, 2, 'y'); P.r(2, 2, 2, 2, 'y'); P.r(12, 2, 2, 2, 'y'); P.r(2, 12, 2, 2, 'y'); P.r(12, 12, 2, 2, 'y'); } },
+    wx_night: { cat: 'system', draw: P => { P.g(['...www..', '..www...', '.www....', '.www....', '.www....', '.www...w', '..wwwwww', '...wwww.'], 3, 3); P.p(12, 3, 'y'); P.p(13, 8, 'w'); P.p(9, 1, 'w'); } },
+    wx_overcast: { cat: 'system', draw: P => { P.g(WX_CLOUD, 0, 4); } },
+    wx_rain: { cat: 'system', draw: P => { P.g(WX_CLOUD, 0, 1); for (const [x, y] of [[3, 10], [7, 11], [11, 10], [5, 13], [9, 13]]) P.r(x, y, 1, 2, 'c'); } },
+    wx_storm: { cat: 'system', draw: P => { P.g(WX_CLOUD, 0, 0, { g: UI_PAL.s, s: UI_PAL.S }); P.g(['..yy', '.yy.', 'yyyy', '..y.', '.y..', 'y...'], 6, 8); P.r(2, 10, 1, 2, 'c'); P.r(13, 10, 1, 2, 'c'); } },
+    wx_snow: { cat: 'system', draw: P => { P.g(WX_CLOUD, 0, 1); for (const [x, y] of [[3, 10], [7, 12], [11, 10], [4, 14], [10, 14]]) P.p(x, y, '#ffffff'); } },
+    wx_ash: { cat: 'system', draw: P => { P.g(WX_CLOUD, 0, 1, { g: UI_PAL.T, s: UI_PAL.N }); for (const [x, y, c] of [[3, 10, 'g'], [7, 12, 'F'], [11, 10, 'g'], [4, 14, 'f'], [10, 14, 'g']]) P.p(x, y, c); } },
+    wx_fog: { cat: 'system', draw: P => { P.r(2, 3, 11, 2, 'g'); P.r(0, 6, 13, 2, 's'); P.r(3, 9, 13, 2, 'g'); P.r(1, 12, 11, 2, 's'); } },
     help: { cat: 'system', draw: P => { P.oct(1, 1, 14, 3, 'B', 'b'); P.g(['.wwww.', 'ww..ww', '....ww', '...ww.', '..ww..', '..ww..', '......', '..ww..'], 5, 3); } },
     cheats: { cat: 'system', draw: P => { P.g(UIP.wrench, 0, 0); P.line(14, 1, 2, 13, 'n'); P.line(15, 1, 3, 13, 'N'); P.r(12, 0, 4, 2, 'y'); P.r(1, 13, 3, 3, 'r'); } },
     save: { cat: 'system', draw: P => { P.r(1, 1, 14, 14, 'B'); P.r(2, 2, 12, 13, 'b'); P.r(4, 1, 8, 5, 'g'); P.r(9, 2, 2, 3, 'S'); P.r(3, 9, 10, 6, 'w'); P.r(4, 11, 8, 1, 'W'); P.r(4, 13, 8, 1, 'W'); } },

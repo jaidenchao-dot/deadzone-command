@@ -191,6 +191,12 @@ defineGameMethods({
             this.entities.push(u);
             n++;
         }
+        // owner request: the rally point of the block (right-click the ground with it selected), like the Barracks'
+        if (n && b.rallyPoint && reason !== 'lost') {
+            const out = list.filter(u => !u._removed && u.state === 'idle' && this.entities.includes(u));
+            const slots = this.computeFormationPositions(out, b.rallyPoint.x, b.rallyPoint.y);
+            out.forEach((u, i) => { u.state = 'move'; u.targetPos = slots[i]; });
+        }
         if (n) {
             this.recalcPopulation();
             this.updateSelectionUI();
@@ -224,7 +230,7 @@ defineGameMethods({
             icon: 'trn_release', cat: 'control', label: 'RELEASE ALL', hotkey: 'Y',
             title: 'Release All Resting Troops',
             cost: inside ? `${inside} resting` : 'Nobody inside',
-            desc: 'Every soldier resting in the selected Barracks Housing steps out at once.',
+            desc: 'Every soldier resting in the selected Barracks Housing steps out at once and walks to the rally point, if you set one: right-click the ground with only the block selected.',
             disabled: inside === 0,
             action: () => { B.forEach(x => this.releaseResters(x, (x.passengers || []).slice(), 'manual')); }
         });
@@ -240,6 +246,7 @@ defineGameMethods({
         const left = this.restSupplyLeft(ent);
         parts.push(`<span class="xd" style="color:#7ee787">🛏 RESTING TROOPS HEAL ${REST.heal} HP/s, EAT WHEN HUNGRY AND REGAIN MORALE · SUPPLY AVAILABLE: ${left === Infinity ? '∞' : this.fmtSupply(left)} (NETWORK STORES + STANDING SUPPLY CARS WITHIN ${Math.round(REST.trainReach / TILE_SIZE)} TILES) · AUTO RELEASE ${ent.restAuto === true ? 'ON' : 'OFF — TROOPS STAY UNTIL RELEASED'}</span>`);
         if (ent._restWhy === 'nosupply') parts.push('<span style="color:#ff7b72">⚠ NO SUPPLY — NO HEALING OR RATIONS (MORALE STILL RECOVERS)</span>');
+        parts.push(`<span class="xd" style="color:#3fb950">⚑ ${ent.rallyPoint ? 'RELEASED TROOPS WALK TO THE RALLY POINT' : 'RIGHT-CLICK THE GROUND TO SET A RALLY POINT FOR RELEASED TROOPS'}</span>`);
         if (!list.length) { parts.push('<span class="xd" style="color:#8b949e">EMPTY — RIGHT-CLICK THE BLOCK WITH TROOPS SELECTED TO LET THEM REST.</span>'); return parts; }
         const rows = list.slice(0, 12).map(u => `${(u.name || u.type).toUpperCase()} · HP ${Math.ceil(u.hp)}/${u.maxHp}${u.food !== undefined ? ` · FOOD ${Math.floor(u.food)}%` : ''}${typeof u.mor === 'number' && this.moraleOn() ? ` · MORALE ${Math.floor(u.mor)}` : ''}`);
         parts.push(`<span class="xd" style="color:#c9d1d9">${rows.join('<br>')}${list.length > 12 ? `<br>… +${list.length - 12} MORE` : ''}</span>`);

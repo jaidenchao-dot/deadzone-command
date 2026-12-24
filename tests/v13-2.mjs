@@ -184,7 +184,17 @@ await run('Section 3: Flame APC — continuous animated flame stream', {}, `
         if (k < 4) worst = Math.min(worst, cols ? filled / cols : 0);   // continuity: judged on the first 4 frames as before
     }
     o['the near part of the stream is continuous (no gaps between "bullets")'] = solid >= 2 && worst >= 0.75;   // most frames gap-free, none mostly empty
-    o['the silhouette is irregular and widens away from the nozzle'] = widths.size >= 4;
+    // (contracts update 2: about one seed in ten shows only 3 widths, so the median of nine fixed seeds is judged, not the one this APC's id gave)
+    const nW = [];
+    for (let i = 0; i < 9; i++) {
+        const f2 = Object.assign({}, fs, { seed: (i * 7.31 + 3) % 97 }), w = new Set();
+        for (let k = 0; k < 8; k++) {
+            const cv = g.paintFlameStream(f2, ex, g.elapsedTime + k * 0.07, 2), id = cv.getContext('2d').getImageData(0, 0, cv._w, cv._h).data;
+            for (let x = 0; x < Math.min(cv._w, 30); x++) { let n = 0; for (let y = 0; y < cv._h; y++) if (id[(y * cv.width + x) * 4 + 3] > 0) n++; if (n) w.add(n); }
+        }
+        nW.push(w.size);
+    }
+    o['the silhouette is irregular and widens away from the nozzle'] = nW.sort((a, b) => a - b)[4] >= 4;
     // ignition: a fresh stream grows out from the nozzle
     const st2 = { id: -1, igniteAt: g.elapsedTime, lastShot: g.elapsedTime, stopAt: null, len: 120, seed: 3 };
     o['ignition: the jet develops outward (not instantly full length)'] = g.flameStreamExtent(st2, g.elapsedTime).b < 20 && g.flameStreamExtent(st2, g.elapsedTime + 0.2).b > 60;

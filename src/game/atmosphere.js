@@ -4,13 +4,13 @@
 // `// Graphics overhaul`): weather, day / night, lighting, cloud shadows, drop shadows and ambient life.
 // ----------------------------------------------------------------------------
 // EVERYTHING HERE IS RENDER-ONLY: no unit stat, vision, range, order or random number of the simulation is touched,
-// nothing is written into saves (all state lives in the transient `this._atm`), and the game RNG (Math.random) is never
+// nothing but the opening sky `this.sky` { kind, tod } is written into saves (all other state lives in the transient `this._atm`), and the game RNG (Math.random) is never
 // drawn from (own seeded stream `atmRnd`). Gameplay fog (the Foggy Weather random event) stays in random-events.js.
 //   • Weather follows a deterministic schedule from the game clock (`elapsedTime`): segments of WEATHER.segment s, the
-//     kind picked by a hash of the segment index + the world (HQ tile), WEATHER.blend s cross-fades. A new game always
-//     starts clear; a loaded save shows exactly the weather of its moment. Kinds: clear, overcast, rain, storm (rain +
+//     kind picked by a hash of the segment index + the world (HQ tile), WEATHER.blend s cross-fades. A new game opens
+//     with rain (START_SKY); a loaded save shows exactly the weather of its moment. Kinds: clear, overcast, rain, storm (rain +
 //     lightning + thunder), snow (ground slowly whitens), ash (falling ash & embers over the ruined city).
-//   • Day / night: DAYNIGHT.day s per day (a game starts in the morning). Night / storms darken the battlefield through a
+//   • Day / night: DAYNIGHT.day s per day (a game starts at midnight, START_SKY). Night / storms darken the battlefield through a
 //     quarter-resolution LIGHT MAP: the player's soldiers carry lights, vehicles have headlights, player structures have
 //     floodlights, and muzzle flashes, fire, explosions, napalm, burning infected and hives light the dark.
 //   • Drop shadows for every entity (renderEntityShadows) — the sun's direction and length follow the time of day.
@@ -37,10 +37,13 @@ const WEATHER = {
 };
 const DAYNIGHT = {
     day: 960,              // s of game time per full day
-    start: 0.30,           // time of day at elapsedTime 0 (07:12)
+    start: 0.30,           // time of day at elapsedTime 0 (07:12) in games without a `sky` record (older saves)
     nightDark: 0.50,       // max darkness (alpha of the night layer)
     nightCol: [8, 12, 30], duskCol: [40, 18, 30]
 };
+// owner request (V15): "for each scenario, start the game at midnight with rainy weather" — copied into `game.sky` (saved)
+// by startNewGame; a save from before it has no `sky` and keeps the clear morning its clock was counted from
+const START_SKY = { kind: 'rain', tod: 0 };
 const ATM_LIGHT = { scale: 2, max: 160, unit: 64, vehicle: 96, head: 150, bldBase: 42, bldPer: 30, flash: 70, fire: 1.8 };
 
 defineGameMethods({
@@ -58,11 +61,12 @@ defineGameMethods({
     lowFx() { return !!(this.settings && this.settings.lowFx); },
 
     weatherKindAt(seg) {
-        if (seg <= 0) return 'clear';   // every game opens in clear weather
+        if (seg <= 0) return this.sky && WEATHER.def[this.sky.kind] ? this.sky.kind : 'clear';   // the weather the game opened with
         let r = this.atmHash(seg + 101) * WEATHER.weights.reduce((a, b) => a + b, 0);
         for (let i = 0; i < WEATHER.kinds.length; i++) { r -= WEATHER.weights[i]; if (r < 0) return WEATHER.kinds[i]; }
         return 'clear';
     },
+    dayStart() { return this.sky && typeof this.sky.tod === 'number' ? this.sky.tod : DAYNIGHT.start; },
     setWeather(kind, instant = true) {
         const a = this.atmState();
         a.force = WEATHER.def[kind] ? { kind, at: this.elapsedTime || 0, instant } : null;
@@ -70,11 +74,98 @@ defineGameMethods({
     },
     setTimeOfDay(f) {
         const a = this.atmState();
-        const base = ((this.elapsedTime || 0) / DAYNIGHT.day + DAYNIGHT.start) % 1;
+        const base = ((this.elapsedTime || 0) / DAYNIGHT.day + this.dayStart()) % 1;
         a.todOff = ((f - base) % 1 + 1) % 1;
         a.frame = -1;
     },
-    timeOfDay() { const a = this.atmState(); return (((this.elapsedTime || 0) / DAYNIGHT.day + DAYNIGHT.start + a.todOff) % 1 + 1) % 1; },
+    timeOfDay() { const a = this.atmState(); return (((this.elapsedTime || 0) / DAYNIGHT.day + this.dayStart() + a.todOff) % 1 + 1) % 1; },
+    resetTimeOfDay() { const a = this.atmState(); a.todOff = 0; a.todPick = null; a.frame = -1; },
+
+    // owner request (contracts fixes) — Cheat Menu: "I want to be able to test all the available weather." One row with
+    // a WEATHER dropdown (AUTO = the schedule again, every kind of WEATHER.kinds, and the three strengths of the Foggy
+    // Weather random event — the only weather with gameplay rules) and a TIME OF DAY dropdown. Applied on change; render
+    // only, nothing saved (a loaded game shows the schedule again).
+    buildWeatherCheatRow(rows) {
+        const row = document.createElement('div');
+        row.className = 'cheat-row cheat-weather';
+        row.innerHTML = '<div><span class="set-label">🌦 WEATHER</span><span class="set-help">Show any weather now (AUTO = back to the schedule). FOG starts the Foggy Weather event (−50 / −60 / −70 % sight & range). Needs Settings → WEATHER EFFECTS for the sky.</span></div>';
+        const wrap = document.createElement('div'); wrap.className = 'cheat-ev-btns';
+        const mkSel = (id, opts, title, fn) => {
+            const sel = document.createElement('select');
+            sel.id = id; sel.className = 'cheat-ev-select'; sel.title = title;
+            for (const [v, label] of opts) { const o = document.createElement('option'); o.value = v; o.textContent = label; sel.appendChild(o); }
+            sel.addEventListener('change', () => { if (this.running) fn(sel.value); this.refreshWeatherCheatRow(); });
+            wrap.appendChild(sel);
+            return sel;
+        };
+        const wOpts = [['auto', 'AUTO (SCHEDULE)']].concat(WEATHER.kinds.map(k => [k, k.toUpperCase()]),
+            (typeof FOG_WEATHER !== 'undefined' ? FOG_WEATHER.tiers : []).map((t, i) => ['fog' + i, t.name + ' (EVENT IV)']));
+        mkSel('cheat-weather-select', wOpts, 'Weather', (v) => this.cheatSetWeather(v));
+        mkSel('cheat-tod-select', [['auto', 'TIME: AUTO'], ['0.17', 'DAWN'], ['0.3', 'MORNING'], ['0.5', 'NOON'], ['0.83', 'DUSK'], ['0', 'MIDNIGHT']], 'Time of day', (v) => this.cheatSetTimeOfDay(v));
+        row.appendChild(wrap);
+        rows.appendChild(row);
+    },
+    cheatSetWeather(v) {
+        const R = this.randomEvents, fogOn = !!(R && R.active && R.active.key === 'fog');
+        if (/^fog\d$/.test(v)) {
+            const tier = +v.slice(3);
+            if (R && R.active) this.forceEndRandomEvent();   // one event at a time: the running one makes room
+            this._cheatFogTier = tier;
+            this.startRandomEvent('fog', true);
+            this._cheatFogTier = undefined;
+        } else {
+            if (fogOn) this.forceEndRandomEvent();
+            this.setWeather(v === 'auto' ? null : v, true);
+        }
+        if (!this.weatherOn()) this.showRadio('🌦 WEATHER EFFECTS ARE OFF IN SETTINGS — THE SKY STAYS CLEAR (FOG STILL APPLIES ITS RULES).');
+        else this.showRadio(`🌦 WEATHER (CHEAT): ${v === 'auto' ? 'BACK TO THE SCHEDULE' : (/^fog/.test(v) ? FOG_WEATHER.tiers[+v.slice(3)].name : v.toUpperCase())}.`);
+    },
+    cheatSetTimeOfDay(v) {
+        if (v === 'auto') this.resetTimeOfDay();
+        else { this.setTimeOfDay(+v); this.atmState().todPick = v; }
+        if (!this.dayNightOn()) this.showRadio('🌙 DAY / NIGHT CYCLE IS OFF IN SETTINGS — IT STAYS DAYLIGHT.');
+    },
+    // the dropdowns show what is in force (the cheat menu opening, an event ending …)
+    refreshWeatherCheatRow() {
+        const ws = document.getElementById('cheat-weather-select'), ts = document.getElementById('cheat-tod-select');
+        if (!ws || !ts) return;
+        const a = this.atmState(), R = this.randomEvents;
+        const fog = R && R.active && R.active.key === 'fog' ? 'fog' + (R.active.data.tier || 0) : null;
+        ws.value = fog || (a.force ? a.force.kind : 'auto');
+        ts.value = a.todOff && a.todPick ? a.todPick : 'auto';
+    },
+
+    // owner request: "somewhere in the top left section, the player can see the current weather and time" — the strip under
+    // the minimap: weather icon + name (the Foggy Weather event counts as weather) and the clock (24 h = DAYNIGHT.day s of
+    // game time, shown in 5-minute steps) with DAWN / DAY / DUSK / NIGHT. Hover = the meaning in words.
+    envInfo() {
+        const A = this.atmosphere(), R = this.randomEvents, ev = R && R.active;
+        const fog = ev && ev.key === 'fog' ? (ev.data.name || 'FOG') : null;
+        const clock = this.dayNightOn(), tod = clock ? this.timeOfDay() : 0.5, m = Math.floor(tod * 288) * 5;
+        const phase = tod >= 0.88 || tod < 0.12 ? 'NIGHT' : (tod >= 0.78 ? 'DUSK' : (tod < 0.22 ? 'DAWN' : 'DAY'));
+        const kind = fog ? 'fog' : A.kind;
+        return {
+            icon: kind === 'clear' && clock && phase === 'NIGHT' ? 'wx_night' : 'wx_' + kind, weather: fog || A.kind.toUpperCase(),
+            time: clock ? String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') : '', phase: clock ? phase : '', fog: !!fog, red: fog ? ev.data.red : 0
+        };
+    },
+    refreshEnvHud() {
+        const el = document.getElementById('env-hud');
+        if (!el) return;
+        const I = this.envInfo(), sig = [I.icon, I.weather, I.time, I.phase].join('|');
+        if (el.dataset.sig === sig) return;
+        el.dataset.sig = sig;
+        el.innerHTML = '';
+        const img = document.createElement('img'); img.src = uiIconURL(I.icon); img.alt = '';
+        const w = document.createElement('span'); w.className = 'env-w' + (I.fog ? ' fog' : ''); w.textContent = I.weather;
+        el.append(img, w);
+        if (I.time) {
+            const t = document.createElement('span'); t.className = 'env-t'; t.textContent = I.time;
+            const p = document.createElement('span'); p.className = 'env-p ' + I.phase.toLowerCase(); p.textContent = I.phase;
+            el.append(t, p);
+        }
+        el.title = `Weather: ${I.weather}${I.fog ? ` — your troops and defences see and shoot ${Math.round(I.red * 100)}% less far` : ' (no effect on combat)'}${I.time ? ` · Time of day: ${I.time}, ${I.phase.toLowerCase()} (a full day lasts ${Math.round(DAYNIGHT.day / 60)} minutes)` : ''}`;
+    },
 
     // The current atmosphere (computed once per render frame): weather mix, darkness, tint, sun / shadow vector
     atmosphere() {
@@ -331,6 +422,7 @@ defineGameMethods({
             add(p.x, p.y, p.radius * (p.flash ? 5 : 3.2), Math.min(1, f * 1.5), 'warm');
         }
         if (this.fireZones) for (const z of this.fireZones) add(z.x, z.y, z.r * 1.8, 0.9, 'warm');
+        if (this.paraDrops) for (const d of this.paraDrops) if (!d.told) add(d.x, d.y, 150, 0.9);   // the Paratrooper Flare
         if (this.flameStreams) for (const k of Object.keys(this.flameStreams)) { const s = this.flameStreams[k]; if (s && s.x !== undefined) add(s.x, s.y, 110, 0.9, 'warm'); }
         return { L, glow };
     },

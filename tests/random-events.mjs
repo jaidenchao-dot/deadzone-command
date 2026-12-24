@@ -73,7 +73,7 @@ await run(1, 'Director: hazard levels gated by play time, one event at a time', 
     const R = g.randomEvents;
     o['a new game has the director with no event running'] = !!R && R.active === null && typeof R.nextAt === 'number';
     const lv = (k) => RANDOM_EVENT_DEFS[k].level;
-    o['five events, one per hazard level I–V'] = RANDOM_EVENT_ORDER.map(lv).join() === '1,2,3,4,5';
+    o['seven events over the hazard levels I–V'] = RANDOM_EVENT_ORDER.map(lv).join() === '1,2,2,3,3,4,5';
     g.stats.time = 60;
     o['nothing can appear in the first minutes'] = g.eligibleRandomEvents().length === 0;
     g.stats.time = 6 * 60;
@@ -389,6 +389,64 @@ await run(8, 'Level V — Bloodmoon', `
     for (const x of g.waveGroups) x.queue = [];
     step(ev.until - g.elapsedTime + 0.3);
     o['at dawn the event ends'] = g.randomEvents.active === null && /SET/.test(note().textContent);
+`);
+
+await run(9, 'Level II — Tunnel Assault: Burrowers come up inside the base', `
+    // a small walled base: HQ + three buildings, closed ring of walls around them
+    const put = (t, x, y) => { const p = g.evGroundPoint(x, y, 4); const b = g.createBuilding(t, p.x, p.y, true); sync(); return b; };
+    const blds = [put('barracks', hq.x + 170, hq.y), put('storage', hq.x - 170, hq.y), put('armory', hq.x, hq.y - 170)];
+    g.buildNavGrid(true);
+    g.elapsedTime = 400; const n0 = g.tunnelCount(); g.elapsedTime = 3600; const n1 = g.tunnelCount(); g.elapsedTime = 1e5; const n2 = g.tunnelCount(); g.elapsedTime = 1500;
+    o['more Burrowers the further the game is (' + n0 + ' → ' + n1 + ' → ' + n2 + ')'] = n0 >= 3 && n0 <= 5 && n1 > n0 && n2 === TUNNEL_ASSAULT.max;
+    const z0 = g.entities.filter(e => e.type === 'burrower').length, want = g.tunnelCount();
+    o['it starts'] = g.startRandomEvent('tunnel_assault', true);
+    const ev = g.randomEvents.active, B = g.burrows.filter(b => b.z.evId === ev.id);
+    o['they start UNDERGROUND, none on the map (' + B.length + ' of ' + want + ')'] = B.length === want && g.entities.filter(e => e.type === 'burrower').length === z0;
+    const T0 = g.tunnelTargets();
+    const dn = (p) => Math.min(...T0.map(b => Math.hypot(b.x - p.x, b.y - p.y) - (b.radius || 24)));
+    o['every exit lies right beside a building of the base'] = B.every(b => dn({ x: b.ex, y: b.ey }) <= 101 && g.burrowExitOk(b.ex, b.ey) && T0.some(t => !g.fortOnLine(b.ex, b.ey, t.x, t.y)));
+    let sep = 1e9; for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) sep = Math.min(sep, Math.hypot(B[i].ex - B[j].ex, B[i].ey - B[j].ey));
+    o['scattered (closest pair ' + Math.round(sep) + ' px, around ' + new Set(B.map(b => T0.slice().sort((p, q) => Math.hypot(p.x - b.ex, p.y - b.ey) - Math.hypot(q.x - b.ex, q.y - b.ey))[0].id)).size + ' buildings)'] = sep >= 24 && new Set(B.map(b => T0.slice().sort((p, q) => Math.hypot(p.x - b.ex, p.y - b.ey) - Math.hypot(q.x - b.ex, q.y - b.ey))[0].id)).size >= 2;
+    const data = JSON.parse(JSON.stringify(g.serializeGame()));
+    o['saved while underground'] = data.state.burrows.filter(b => b.z.evId === ev.id).length === want;
+    o['hazard II notification'] = note().querySelector('.imp-badge').textContent === 'II' && /TUNNEL ASSAULT/.test(note().textContent);
+    const seen = new Set(); const surf = g.surfaceBurrower.bind(g); const at = []; g.surfaceBurrower = (b) => { const z = surf(b); seen.add(z.id); at.push(dn(z)); return z; };
+    step(12);
+    o['all of them emerge within 12 s, inside the base'] = seen.size === want && at.every(d => d < 200);
+    o['a tremor warning is given'] = radio.some(m => /GROUND TREMOR/.test(m));
+    for (const z of g.entities.filter(e => e.evId === ev.id && e.category === 'zombie')) g.killEntity(z, 'player');
+    step(1);
+    o['all dead: the event ends'] = g.randomEvents.active === null;
+    g.startRandomEvent('tunnel_assault', true); g.forceEndRandomEvent();
+    o['ending it from the Cheat Menu removes those still underground'] = g.burrows.every(b => !b.z.evId);
+`);
+
+await run(10, 'Level III — EMP Burst: half of the turrets and howitzers go dead', `
+    const put = (t, x, y) => { const p = g.evGroundPoint(x, y, 4); const b = g.createBuilding(t, p.x, p.y, true); sync(); return b; };
+    for (const e of g.entities.slice()) if (e.faction === 'player' && (e.type === 'turret' || e.type === 'artillery')) g.removeEntityQuiet(e);
+    o['needs turrets / howitzers'] = g.evElig_emp(false) === false;
+    const tu = [0, 1, 2, 3].map(i => put('turret', hq.x - 200 + i * 130, hq.y - 200)), ar = [put('artillery', hq.x - 160, hq.y + 180), put('artillery', hq.x + 160, hq.y + 180)];
+    o['it starts'] = g.startRandomEvent('emp', true);
+    const ev = g.randomEvents.active, all = tu.concat(ar), dead = all.filter(b => g.empDisabled(b)), live = all.filter(b => !g.empDisabled(b));
+    o['exactly half are disabled (' + dead.length + ' of ' + all.length + ')'] = dead.length === 3 && live.length === 3;
+    for (const b of all) { const z = g.createZombie('walker', b.x + 60, b.y - 50, false); z.hp = z.maxHp = 1e6; z.speed = 0; z.damage = 0; z.evT = b.id; }
+    g.updateFogOfWar(); sync();
+    const shots = {}; const fp = g.fireProjectile.bind(g); g.fireProjectile = (s, ...r) => { shots[s.id] = (shots[s.id] || 0) + 1; return fp(s, ...r); };
+    const far = g.fireArtilleryRound.bind(g); g.fireArtilleryRound = (b, ...r) => { shots[b.id] = (shots[b.id] || 0) + 1; return far(b, ...r); };
+    step(8);
+    o['dead guns do not fire, live turrets do'] = dead.every(b => !shots[b.id]) && live.filter(b => b.type === 'turret').every(b => shots[b.id] > 0);
+    const da = ar.find(b => g.empDisabled(b));
+    o['a dead howitzer refuses fire missions'] = !da || (g.weaponReadyState(da).ready === false && /EMP/.test(g.weaponReadyState(da).why));
+    g.selectedIds = new Set([dead[0].id]); g.updateSelectionUI(); g.updateHUDReadouts();
+    o['the card says so'] = /DISABLED BY EMP/.test(document.getElementById('selection-panel').textContent);
+    g.render(); o['it renders'] = true;
+    o['hazard III notification'] = note().querySelector('.imp-badge').textContent === 'III' && /EMP BURST/.test(note().textContent);
+    step(ev.until - g.elapsedTime + 0.3);
+    o['after ' + EMP_BURST.dur + ' s everything is back online'] = g.randomEvents.active === null && all.every(b => !g.empDisabled(b));
+    step(5);
+    o['… and fires again'] = dead.filter(b => b.type === 'turret').every(b => shots[b.id] > 0);
+    g.startRandomEvent('emp', true); g.forceEndRandomEvent();
+    o['ending it early restores them'] = all.every(b => !g.empDisabled(b));
 `);
 
 await browser.close();

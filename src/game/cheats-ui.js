@@ -106,10 +106,13 @@ defineGameMethods({
                 rows.appendChild(row);
             }
             this.buildEventCheatRow(rows);   // Random events: start an event on demand (testing)
+            this.buildWeatherCheatRow(rows); // owner request (contracts fixes): every weather / time of day on demand (testing)
             this.buildStrainCheatRow(rows);  // Infected strains: the next mutation on demand (testing)
+            this.buildStoryCheatRow(rows);      // Story: jump to a main mission / complete a part / keycard / lab kit
             this.buildContractCheatRow(rows);   // Contracts: three new offers on demand (testing)
         }
         this.refreshStrainCheatRow();
+        this.refreshWeatherCheatRow();
         let active = 0;
         rows.querySelectorAll('.cheat-toggle').forEach(tg => {
             const on = this.cheatOn(tg.dataset.cheat);

@@ -83,6 +83,8 @@
             <div id="minimap-frame">
                 <canvas id="minimap-canvas" width="156" height="156"></canvas>
             </div>
+            <!-- owner request: current weather and time of day (atmosphere.js refreshEnvHud) -->
+            <div id="env-hud"></div>
 
             <div id="squad-dock">
                 <div class="dock-section dock-forms">
@@ -110,7 +112,7 @@
                 </div>
                 <div id="intel-hud">
                     <!-- Contracts: government missions (contracts.js) — offers waiting = (n) -->
-                    <button id="btn-contracts" class="tactical-btn" data-px-icon="contracts" title="Government contracts: three offers every 5–10 minutes — accept or reject, rewards in Scrap, Oil, special troops and items"><span class="px-txt">CONTRACTS</span></button>
+                    <button id="btn-contracts" class="tactical-btn" data-px-icon="contracts" title="Government contracts: three offers at a time, new ones once those are done — accept or reject, rewards in Scrap, Oil, special troops and items"><span class="px-txt">CONTRACTS</span></button>
                     <button id="btn-intel" class="tactical-btn" data-px-icon="intel" title="Toggle Survivor Intel Overlay — estimated survivor signal zones [J]"><span class="px-txt">INTEL [J]</span></button>
                     <!-- owner request (V15 small additions): which markers are drawn over the player's units -->
                     <div id="overlay-wrap">
@@ -124,6 +126,7 @@
             </div>
 
             <!-- Contracts: the active contracts (click = centre the camera) -->
+            <div id="story-tracker" class="off"></div>
             <div id="contract-tracker" class="off"></div>
             <div class="hud-spacer"></div>
 
@@ -200,7 +203,7 @@
             • <strong>6 <span id="brief-city-short">NYC</span> Districts:</strong> Reclaim <span id="brief-districts"><em>Battery Park LZ</em>, <em>Financial District</em>, <em>SoHo &amp; Village</em>, <em>Lower East Side</em>, <em>Midtown &amp; Times Sq</em>, and <em>Central Park North</em></span> for Scrap &amp; Fuel liberation bonuses.<br>
             • <strong>4 Mutated Hive Classes:</strong> <em>Subway Breach Hives</em> (Runners), <em>Spore Spire Hives</em> (Acid Spitters), <em>Flesh-Foundry Hives</em> (Juggernauts), and the <em>Apex Overmind Hive</em> (Elite Waves).<br>
             • <strong>Urban Economy &amp; Combined Arms:</strong> Claim city <strong>Supply Depots [R]</strong>, deploy <strong>Battalions [N]</strong>, load troops into <strong>Armored Vehicles [M]</strong> (UH-60 Black Hawks fly over skyscrapers &amp; rubble), fortify streets with <strong>Walls [L] / Gates [G]</strong>, and call <strong>Howitzer [Z]</strong> or <strong>Cruise Missile [I]</strong> strikes.<br>
-            • <strong>Survivors &amp; Hostile Mercenaries:</strong> Cyan <em>Survivor Signals</em> <strong>[J]</strong> mark <em>estimated</em> survivor zones (some are false leads). Right-click a <em>Locked Shelter</em> door with a ground unit to breach it, or right-click survivors at an <em>Armed Outpost</em> to evacuate them — then escort or transport them to your HQ, Barracks or Battalion HQ. Beware <em>Bandit Territories</em>: fortified mercenary gangs that fight both you and the infected.<br>
+            • <strong>Survivors &amp; Hostile Mercenaries:</strong> Survivors are found through <strong>Government Contracts</strong> — nobody is marked on the map when an operation begins; an accepted rescue shows its site (and a cyan <em>Survivor Signal</em> <strong>[J]</strong>). Right-click a <em>Locked Shelter</em> door with a ground unit to breach it, or right-click survivors at an <em>Armed Outpost</em> to evacuate them — then escort or transport them to your HQ, Barracks or Battalion HQ. Beware <em>Bandit Territories</em>: fortified mercenary gangs that fight both you and the infected.<br>
             • <strong>Infection &amp; Medics:</strong> Zombie scratches can infect humans (☣) — they turn after a short delay. Train <em>Combat Medics</em> at the Barracks [M] to cure them (6 treatments, then a recharge). Rescued survivors join your command; bring them near HQ and use <em>Return to HQ [R]</em>.<br>
             • <strong>Logistics &amp; Armor:</strong> Structures take time to build (Engineers nearby speed it up). New <em>Rocket Trucks, Flame APCs, Apache gunships &amp; B-1B Bombers</em> at the Motor Pool; <em>Combat Mechanics</em> [R] repair buildings &amp; vehicles; abandoned civilian cars can be hotwired by infantry. Open the <strong>🛠 CHEAT MENU</strong> (left side) any time for ∞ Resources, Instant Build and Instant Troop Production.<br>
             • <strong>Supply Logistics:</strong> Every weapon has <em>limited ammunition</em>, troops get <em>hungry</em> and vehicles burn <em>fuel</em>. Keep <strong>Supply Trucks [U] / Heavy [H] / Tracked [K]</strong> and the <strong>Supply Chinook</strong> near your forces — <strong>RESUPPLY [E]</strong>, <strong>TRANSFER [F]</strong>, and <strong>REFILL AT HQ [M]</strong> (costs Scrap &amp; Fuel).<br>
@@ -499,6 +502,21 @@
 </div>
 
 <!-- V13: DATA LOGS — intelligence archive (Control Panel). Entries: DATA_LOGS in data-logs.js + (owner request, V15) every past message / transmission. -->
+<!-- Story (lab): the Meridian Laboratory overlay (nj-lab.js) — floor plan of the rooms + the selected room -->
+<div id="lab-modal" style="display:none;">
+    <div id="lab-frame">
+        <div id="lab-head">
+            <span class="lab-title" data-px-icon="rad_protect">MERIDIAN RESEARCH COMPLEX</span>
+            <span id="lab-crew"></span>
+            <span class="stats-spacer"></span>
+            <button id="btn-lab-close" class="tactical-btn" data-px-icon="close" title="Leave the laboratory [Q / Esc]"><span class="px-txt">LEAVE [Q]</span></button>
+        </div>
+        <div id="lab-body">
+            <div id="lab-plan"></div>
+            <div id="lab-detail"></div>
+        </div>
+    </div>
+</div>
 <!-- Contracts: government missions (contracts.js) — offers (accept / reject), active contracts, record -->
 <div id="contracts-modal" style="display:none;">
     <div id="contracts-frame">
@@ -593,6 +611,7 @@
 <script src="src/engine/sprites-army.js"></script>
 <script src="src/engine/sprites-training.js"></script>
 <script src="src/engine/sprites-supply.js"></script>
+    <script src="src/engine/sprites-para.js"></script>
     <script src="src/engine/sprites-polish.js"></script>
     <script src="src/game/game.js"></script>
     <!-- Update 10 systems -->
@@ -699,11 +718,15 @@
     <script src="src/game/rail-insert.js"></script>
     <script src="src/game/tutorial.js"></script>
     <script src="src/game/uranium-core.js"></script>
+    <script src="src/game/paratroopers.js"></script>
     <script src="src/game/supply-economy.js"></script>
     <script src="src/game/barracks-rest.js"></script>
     <script src="src/game/atmosphere.js"></script>
     <script src="src/game/soundtrack.js"></script>
     <script src="src/game/contracts.js"></script>
+    <script src="src/game/story.js"></script>
+    <script src="src/game/nj-lab.js"></script>
+    <script src="src/game/biomass.js"></script>
     <script src="src/main.js"></script>
 </body>
 </html>

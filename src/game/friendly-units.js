@@ -34,6 +34,7 @@ defineGameMethods({
         if (ent.isAir) {
             ent.rotorAngle += dt * 24;
         }
+        if (ent.downed && this.storyDownedTick(ent, dt)) return;   // Story: Dr. Voss is down until a soldier helps her up
         if (ent.spinOut) return;   // V15: overrun helicopter spinning out — no control (heli-grab.js flies it down)
         if (ent.category === 'unit') this.vetMoraleTick(ent);   // Veterancy & morale: experience & morale evaluation (every 0.5 s)
         // V13: HAVOC Marines — weapon slots, melee, shield discharge, Medical Pack, stimulant effects (and the

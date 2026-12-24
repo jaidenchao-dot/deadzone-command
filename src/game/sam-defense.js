@@ -71,6 +71,7 @@ defineGameMethods({
     // V14 fix: is any SAM site still standing? (cached per simulation step)
     samNetworkActive() {
         if (!this.njLayout()) return false;
+        if (this.njState && this.njState.samOff) return false;   // Story (lab): the control room stood the network down
         if (this._samLiveAt === this.elapsedTime && this._samLive !== undefined) return this._samLive;
         let live = false;
         for (const e of this.entities) if (e.samSite && e.hp > 0 && !e._removed) { live = true; break; }
@@ -123,6 +124,7 @@ defineGameMethods({
     // per frame for each site (from updateMercStructure)
     updateSamSite(s, dt) {
         if (s._removed || !(s.hp > 0)) return;
+        if (this.njState && this.njState.samOff) { s.lockId = null; s.lockT = 0; return; }   // Story (lab): stood down for good
         if (s.hp < s.maxHp) s.hp = s.maxHp;   // owner request (V15): invincible — a site damaged in an older save is whole again
         s.reloadT = Math.max(0, (s.reloadT || 0) - dt);
         if (s.muzzleFlash > 0) s.muzzleFlash -= dt;

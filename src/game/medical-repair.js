@@ -239,6 +239,7 @@ defineGameMethods({
 
     tryInfect(target, chance) {
         if (!this.isHumanEntity(target) || target.infected || !(chance > 0)) return false;
+        if (this.ctProtected(target) || target.storyVip) return false;   // (+ Story: Dr. Voss is immune — she made the strain)   // owner request (contracts fixes): contract survivors holding out
         if (Math.random() >= chance) return false;
         target.infected = true;
         target.infectionTimer = INFECTION_TIME;

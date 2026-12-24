@@ -42,6 +42,7 @@ defineGameMethods({
 
         let maxSpeed = ent.speed * ((ent.food !== undefined && ent.food <= 0) ? 0.55 : 1);
         if (ent._paceCap > 0 && ent._paceCap < maxSpeed) maxSpeed = ent._paceCap;   // Formation System Revamp: STAY TOGETHER pace
+        if (this._bioCells && ent.faction === 'player') maxSpeed *= this.biomassSpeedMult(ent);   // Story (biomass): the creep drags at the player's ground forces
         if (ent.grabbed && ent.grabbed.length) maxSpeed *= this.heliGrabSpeedMult(ent);   // V15: infected hanging on a helicopter
         const desiredAng = Math.atan2(dy, dx);
         // brake for the FINAL destination (not every path waypoint): v = sqrt(2·brake·d) means we stop on the spot
@@ -108,6 +109,7 @@ defineGameMethods({
     applyPhysicsStep(ent, vx, vy, dt, separate) {
         const startX = ent.x, startY = ent.y;
         let px = 0, py = 0;
+        const shove = ent.convoy ? 50 : 115;   // owner request (contracts update 2): a slow contract convoy is not held up by whoever stands in front of it
         if (separate) {
             const ex = ent.x, ey = ent.y, er = ent.radius;
             this.forEachInRadius(ent.x, ent.y, ent.radius + MAX_ENTITY_RADIUS, (other) => {
@@ -115,6 +117,7 @@ defineGameMethods({
                 if (!(Math.abs(ex - other.x) < sep && Math.abs(ey - other.y) < sep)) return;
                 if (other.id === ent.id || other.category === 'item' || other.railFlat) return;   // V11: items on the ground are walked over (V14: so is track)
                 if ((ent.towId && other.id === ent.towId) || (other.towId && other.id === ent.towedBy) || other.towedBy) return;   // towed mortar: the trailer never pushes (it follows the hitch)
+                if (ent.convoy && other.faction === 'player' && other.category === 'unit') return;
                 if (ent.isAir && !other.isAir) return;
                 if ((ent.roof || null) !== (other.roof || null) || other.roofClimb || other.topWall || other.climb) return;   // V14 (world update): roof and street never push each other
                 if (ent.faction === 'player' && other.category === 'building' && other.type === 'gate' && other.isOpen) return;
@@ -122,7 +125,7 @@ defineGameMethods({
                 const odist = Math.hypot(odx, ody);
                 const minSep = ent.radius + other.radius;
                 if (odist > 0 && odist < minSep) {
-                    const push = ((minSep - odist) / minSep) * 115;
+                    const push = ((minSep - odist) / minSep) * shove;
                     px += (odx / odist) * push;
                     py += (ody / odist) * push;
                 }

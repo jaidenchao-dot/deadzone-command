@@ -158,6 +158,13 @@ defineGameMethods({
         this._njT = (this._njT || 0) - dt;
         if (this._njT > 0) return;
         this._njT = NJ_RAD.check;
+        if (this.njState.reactorFixed) {   // Story (lab): the reactor runs again — no more radiation on the island
+            let nz = 0;
+            for (const e of this.entities) if (e.category === 'zombie' && NJ.isLand(Math.floor(e.x / TILE_SIZE), Math.floor(e.y / TILE_SIZE))) nz++;
+            this._njZ = nz; this._njExposed = 0; this._njIn = new Set(); this._njFirst = null;
+            this.njCheckDiscovery();
+            return;
+        }
         const now = this.elapsedTime, T = TILE_SIZE, prev = this._njIn || new Set(), inside = new Set();
         let fresh = 0, lost = 0, exposed = 0, nz = 0, first = null;
         for (const e of this.entities) {
@@ -208,9 +215,10 @@ defineGameMethods({
         const seen = (c, r) => { const f = this.fog[r]; return !!f && (f[c] > 0 || (reveal && f[c] !== undefined)); };
         const c0 = Math.max(bb.c0, Math.floor(x0 / T)), c1 = Math.min(bb.c1, Math.floor(x1 / T));
         const r0 = Math.max(bb.r0, Math.floor(y0 / T)), r1 = Math.min(bb.r1, Math.floor(y1 / T));
-        // 1. faint sickly haze (runs of explored land per row)
+        // 1. faint sickly haze (runs of explored land per row) — gone once the reactor runs again (Story)
+        const radOn = !(this.njState && this.njState.reactorFixed);
         ctx.fillStyle = 'rgba(150, 190, 60, 0.06)';
-        for (let r = r0; r <= r1; r++) {
+        for (let r = r0; radOn && r <= r1; r++) {
             const a = Math.max(c0, NJ.spanW[r]), b = Math.min(c1, NJ.spanE[r]);
             if (NJ.spanW[r] < 0 || a > b) continue;
             let run = -1;
@@ -240,7 +248,7 @@ defineGameMethods({
         }
         // 4. drifting motes over the explored island (deterministic, a few dozen in the view)
         ctx.fillStyle = 'rgba(215, 255, 106, 0.45)';
-        for (let i = 0; i < 48; i++) {
+        for (let i = 0; radOn && i < 48; i++) {
             const h = v13Hash(i, 919, Math.floor(t / 9));
             const px = x0 + ((h & 2047) / 2047) * (x1 - x0) + Math.sin(t * 0.4 + i) * 12;
             const py = y0 + (((h >> 11) & 2047) / 2047) * (y1 - y0) - ((t * 7 + i * 17) % 40);
@@ -334,7 +342,7 @@ defineGameMethods({
         ctx.save();
         ctx.imageSmoothingEnabled = false;
         // radiation tint over explored land (rebuilt at most every 2 s while the map is open)
-        if (this.tacShowRad !== false) {
+        if (this.tacShowRad !== false && !(this.njState && this.njState.reactorFixed)) {   // (Story: no radiation once the reactor runs)
             const now = this.elapsedTime || 0;
             if (!this._tacRadCv || this._tacRadCv.width !== cols || !(now - (this._tacRadAt || -99) < 2)) {
                 this._tacRadAt = now;
@@ -391,7 +399,7 @@ defineGameMethods({
     // above-the-city overlay: the landmark tag once discovered (readable at any zoom)
     renderNjOverlay(ctx) {
         const NJ = this.njLayout(), st = this.njState;
-        if (!NJ || !st || !st.labFound) return;
+        if (!NJ || !st || !st.labFound || st.swallowed) return;   // Main story: the lab is gone once the biomass is out
         const L = NJ.lab, x = (L.c + L.w / 2) * TILE_SIZE, y = L.r * TILE_SIZE - 30;
         if (!this.fxNearView(x, y, 200)) return;
         const z0 = this.cam.zoom || 1, fh = Math.round(Math.max(14, 14 / z0));

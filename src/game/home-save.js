@@ -338,7 +338,7 @@ defineGameMethods({
             'dragBuildTiles', 'targetingMode', 'lastClickTime', 'lastClickedEntType', 'gridBuilt', 'gridCells', '_gridNZ', '_usedNZ', '_usedCells', '_nzList', '_railRuinCv', 'entityById', 'lastGridSig',
             '_baseBlds', 'settings', 'running', 'paused', 'gameOver', 'lastFrameTime', 'knownStructures', 'alertStr', 'alertX', 'alertY',
             'alertRecruits', 'alertCols', 'alertRows', 'mapDef', 'homeOpen', '_pendingConfirm', 'frameStamp', 'radioTimer',
-            'wallTiles', 'wallVis', 'wallVersion', 'zoneDrag', 'shiftDown', 'endModalPending', 'transferPair', '_hqCache', '_hqCacheFrame', '_endMenuConfirm',
+            'wallTiles', 'wallVis', 'wallVersion', 'zoneDrag', '_zoneAdd', 'shiftDown', 'endModalPending', 'transferPair', '_hqCache', '_hqCacheFrame', '_endMenuConfirm',
             'havocZaps', '_havocProf', '_oblitUnitId', '_oblitAngle', '_hitFrom',   // V13: HAVOC transients
             // V11: tactical map / item UI transients (the records themselves — specialItems, hqItems, fireMissions, tacOrigin — ARE saved)
             'tacOpen', 'tac', '_tacDrag', '_tacHover', '_tacPending', '_tacSelWeapon', '_tacSel', '_tacCollapsed', '_tacMode', '_tacProbe', '_tacNote', '_tacLayer', '_tacCv', '_tacPanelSig', '_tacPanelT', '_tacZoomed',
@@ -382,12 +382,14 @@ defineGameMethods({
             '_infNav', '_alphaHeat', '_alphaFear', '_alphaFearAt', '_alphaPlanAt', '_crFrame', '_crN', '_climbGoal', '_tremorAt', '_zReg', '_zRegQ', '_zRegKey',   // V15 (new infected) + the infected's reachability regions (zombies.js): search scratch arrays & danger grid (burrows, burrowHoles, the groups' alphaId and the infected's own state ARE saved)
             '_terrainChunks',   // render performance pass: terrain chunk canvases (rebuilt on demand)
             '_rsUnitIds', '_mortarIds', '_hitchIds', '_jetIds', '_jetAngle',   // rocket truck / towed mortar / Strike Aircraft targeting (orders and entity state ARE saved)
-            '_miniImg', '_miniTileCv', '_miniRgb', '_tacImg', '_tacRgb', '_tacNjCv', '_tacRadCv', '_tacRadAt', '_tacAirCv']);
+            '_miniImg', '_miniTileCv', '_miniRgb', '_tacImg', '_tacRgb', '_tacNjCv', '_tacRadCv', '_tacRadAt', '_tacAirCv',
+            '_stSig', '_stT', 'labOpen', '_labInfo', '_labSig', '_labRoom', 'cutscene', '_csEl', '_csCap', '_csCam']);   // Story: tracker / lab overlay / cutscene transients (story, njState and biomass ARE saved)
+        if (this.biomassPreSave) this.biomassPreSave();   // Story (biomass): the creep grid as a run-length string
         const state = {};
         for (const key of Object.keys(this)) {
             if (skip.has(key)) continue;
             if (key.startsWith('_tlMsg_')) continue;   // V14 (track layer): radio throttles
-            if (key.startsWith('_music') || key.startsWith('_ctr')) continue;   // Soundtrack mood clock / contract UI caches (contracts themselves ARE saved)
+            if (key.startsWith('_music') || key.startsWith('_ctr') || key.startsWith('_bio')) continue;   // Soundtrack mood clock / contract UI caches (contracts themselves ARE saved)
             const v = this[key];
             if (typeof v === 'function' || v === undefined) continue;
             if (v && typeof v === 'object' && (v instanceof Map || v instanceof Set || ArrayBuffer.isView(v) || v instanceof Node)) continue;
@@ -529,6 +531,7 @@ defineGameMethods({
         this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this.burning = []; this.beams = []; this.flameStreams = {}; this._flaresPlaced = false; this.tacOrigin = null; this.nextItemId = 1; this.nextMissionId = 1;
         // V13: a save without structural damage (any pre-V13 save) starts with every city building intact
         this.structDamage = {};
+        this.paraDrops = []; this.paraPlaced = undefined; this.sky = null;   // owner request (V15): older saves have no drops / flares and keep their own sky
         // V13: a save without a Data Logs archive (every older save) starts with an empty one
         this.dataLogs = { unlocked: {}, read: {} };
         this.dlg = null; this._dv = null;   // Dialogue system: a save without dialogue state (every older save) has none
@@ -582,11 +585,15 @@ defineGameMethods({
         if (typeof this.havocCoresSpawned !== 'number') { this.havocCoresSpawned = this.specialItems.filter(r => r.type === 'havoc_core').length; this.placeHavocCores(); }
         // owner request (V15): a save from before the Uranium Cores gets them now
         if (!this.uraniumPlaced || typeof this.uraniumPlaced !== 'object') this.placeUraniumCores();
+        // owner request (V15): ... and a save from before the Paratrooper Flares gets its two
+        this.paraDrops = Array.isArray(this.paraDrops) ? this.paraDrops.filter(d => d && Array.isArray(d.men) && typeof d.t === 'number') : [];
+        if (typeof this.paraPlaced !== 'number') this.placeParaFlares();
         this.ensureTacticalOrigin();
         this.closeTechTree(true);   // V11.4
         this.closeDataLogs(true);   // V13
         this.dialogueAfterLoad();   // Dialogue system: a conversation in progress resumes at its current line
         this.contractsAfterLoad(data.state.contracts === undefined);   // Contracts: older saves start the director now
+        this.storyAfterLoad(data.state.story === undefined);   // Story: older saves start the main missions now (+ the biomass grid)
         this.randomEventsAfterLoad(data.state.randomEvents === undefined, data.state.impNotes === undefined);   // Random events: older saves start the director now
         this.noticesAfterLoad(data.state.notices === undefined);   // Notifications: unread envelopes come back (older saves: none)
         this.strainsAfterLoad(data.state.strains === undefined);   // Infected strains: older saves already know every strain

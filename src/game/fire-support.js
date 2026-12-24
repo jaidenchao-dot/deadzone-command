@@ -247,6 +247,7 @@ defineGameMethods({
 
     weaponReadyState(w) {
         if (!w || w._removed || w.underConstruction || !(w.hp > 0)) return { ready: false, why: 'DESTROYED / UNFINISHED' };
+        if (this.empDisabled(w)) return { ready: false, why: `EMP — RESTARTING ${Math.ceil(w.empUntil - this.elapsedTime)}s` };
         if (w.type === 'silo') {
             if (w.missileCooldown > 0) return { ready: false, why: `ARMING ${Math.ceil(w.missileCooldown)}s` };
             if (!this.canAffordAt(w, 0, MISSILE_LAUNCH_FUEL)) return { ready: false, why: this.resConnected(w) || this.infiniteResources ? `NEEDS ${MISSILE_LAUNCH_FUEL} FUEL` : 'NO STORAGE CONNECTION' };   // V13: the silo's storage network

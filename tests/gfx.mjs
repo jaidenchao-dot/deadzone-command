@@ -1,7 +1,7 @@
 // Graphics overhaul & optimization pass:
 //   1. sprite polish pass (every sprite keeps its key and size, the right groups are shaded, tiles / walls / UI untouched)
 //   2. atmosphere (weather, day / night, lighting) is render-only: no game RNG, not saved, settings switch it off
-//   3. weather schedule (deterministic, every game opens clear) and the look (night darker, lights, rain / snow drawn)
+//   3. weather schedule (deterministic, every game opens at midnight in the rain) and the look (night darker, lights, rain / snow drawn)
 //   4. optimizations give the same results as the code they replaced (fog reveal, grids, entity lists, fog layer,
 //      frontier terrain chunks, corpse fast path, fog memory)
 //   run:  node tests/gfx.mjs      (after npm run build; part of npm test)   GFX_ONLY=2,4 runs those sections only
@@ -123,13 +123,15 @@ if (want(2)) {
 if (want(3)) {
     const r = await page.evaluate(`(() => { const g = window.game; const out = {};
         g.setWeather(null); g.atmState().todOff = 0;
+        g.sky = { kind: START_SKY.kind, tod: START_SKY.tod };   // what startNewGame sets (clearWorldUpdate clears it)
         out.first = g.weatherKindAt(0);
         const a = [], b = []; for (let s = 1; s <= 400; s++) { a.push(g.weatherKindAt(s)); b.push(g.weatherKindAt(s)); }
         out.det = a.join() === b.join();
         const counts = {}; for (const k of a) counts[k] = (counts[k] || 0) + 1; out.counts = counts;
         out.kinds = Object.keys(counts).length;
-        // a new game opens in the morning, clear
-        const t0 = g.elapsedTime; g.elapsedTime = 1; g._rFrame++; const A0 = g.atmosphere(); out.startKind = A0.kind; out.startNight = A0.night; g.elapsedTime = t0;
+        // a new game opens at midnight in the rain
+        const t0 = g.elapsedTime; g.elapsedTime = 1; g._rFrame++; const A0 = g.atmosphere(); out.startKind = A0.kind; out.startNight = A0.night; out.startRain = A0.W.rain; out.startTod = g.timeOfDay();
+        g.sky = null; g._rFrame++; const A1 = g.atmosphere(); out.oldSky = A1.kind + '/' + A1.night; g.elapsedTime = t0;   // a save from before keeps its clear morning
         // settings
         out.defaults = DEFAULT_SETTINGS.weather === true && DEFAULT_SETTINGS.dayNight === true && DEFAULT_SETTINGS.lowFx === false;
         out.rows = ['set-weather', 'set-daynight', 'set-lowfx'].every(id => !!document.getElementById(id));
@@ -155,7 +157,8 @@ if (want(3)) {
         g.setWeather(null); g.setTimeOfDay(0.4);
         return out; })()`);
     console.log('\n3. Weather schedule, settings and the look');
-    check(r.first === 'clear' && r.startKind === 'clear' && r.startNight === 0, `a new game opens clear and in daylight (${r.first} / ${r.startKind} / night ${r.startNight})`);
+    check(r.first === 'rain' && r.startKind === 'rain' && r.startRain > 0.5 && r.startNight === 1 && r.startTod < 0.01, `a new game opens at midnight in the rain (${r.first} / ${r.startKind} ${r.startRain} / night ${r.startNight} / tod ${r.startTod})`);
+    check(r.oldSky === 'clear/0', `a save without a sky record keeps its clear morning (${r.oldSky})`);
     check(r.det && r.kinds >= 5, `the weather schedule is deterministic and varied (${JSON.stringify(r.counts)})`);
     check(r.defaults && r.rows, 'Settings: WEATHER EFFECTS / DAY-NIGHT CYCLE on, REDUCED EFFECTS off by default; the three rows exist');
     check(r.offRain === 0 && r.offNight === 0 && r.night === 1, `switching weather / day-night off clears them (rain ${r.offRain}, night ${r.offNight}; on: night ${r.night})`);

@@ -125,6 +125,7 @@ class DeadzoneRTSGame {
         initSpritesTraining();   // owner request (V15 additions): Training Center building art & icons
         initSpritesSupply();     // owner request (V15): Supply Storage Depot / Supply Factory art, the Uranium Core, icons
         initSpritesV15();         // V15: mine bomb / planted mine and the V15 icons (protect, mine payload, squads)
+        initSpritesPara();       // owner request (V15): Paratrooper Flare, transport aircraft, parachutes
         initSpritesFab();         // Fabrication update: Center of Fabrication, Rad Protection Equipment item & icons (Hazmat suits: sprites-hd.js)
         initSpritesPolish();      // Graphics overhaul: one lighting / outline pass over every finished sprite (same keys / sizes) — LAST
         this.bindEvents();
@@ -239,6 +240,8 @@ class DeadzoneRTSGame {
         // V11
         this.specialItems = []; this.hqItems = []; this.fireMissions = []; this.airstrikes = []; this.burning = []; this.beams = []; this.flameStreams = {}; this._flaresPlaced = false; this.nextItemId = 1; this.nextMissionId = 1;
         this.mines = []; this.nextMineId = 0;   // V15
+        this.paraDrops = []; this.paraPlaced = 0;   // owner request (V15): Paratrooper Flares
+        this.resetAtmosphere(); this.sky = { kind: START_SKY.kind, tod: START_SKY.tod };   // owner request (V15): every new game opens at midnight in the rain
         this.burrows = []; this.burrowHoles = []; this.resetAlpha();   // V15 (new infected)
         this.fireZones = []; this.atomicBlasts = []; this.radZones = []; this._nukeQ = null; this.closePayloadManager(); this.closeConfirmDialog();   // V13 bomber payloads
         this.railReset();   // V14: no trains / track index in a new game
@@ -247,6 +250,8 @@ class DeadzoneRTSGame {
         this.endTutorial(false);  // Tutorial: queued again below when the switch is on
         this.resetRandomEvents();   // Random events: the director starts its clock, no notifications
         this.resetContracts();      // Contracts: the government's first offers come after CONTRACTS.firstAt
+        this.resetBiomass();        // Story (biomass): no breach, no creep
+        this.resetStory();          // Story: the first main mission comes after STORY.firstAt
         this.resetNotices();        // Notifications: no messages
         this.resetStrains();        // Infected strains: only the base strains exist (before the world is populated)
         this.dataLogs = { unlocked: {}, read: {} };   // V13: Data Logs archive (saved; empty — no records exist yet)
@@ -384,6 +389,8 @@ class DeadzoneRTSGame {
         // owner request (V15): two Uranium Cores — the north of the city and near the New Jersey laboratory
         this.uraniumPlaced = {};
         this.placeUraniumCores();
+        // owner request (V15): two Paratrooper Flares at random in the city
+        this.placeParaFlares();
 
         // Update 4: 10x infestation fill (after camps/outposts exist so they aren't overrun at deployment)
         this.populateDenseInfestation();
@@ -466,12 +473,13 @@ class DeadzoneRTSGame {
         try {
             this.applyInfiniteResources();
             this.tickDialogue(dt);   // Dialogue system: typing, voice blips, portrait (real time; waits under screens)
+            this.tickCutscene(dt);   // Story (biomass): the breach cutscene (real time; the simulation waits)
             this.tickTutorial(dt);   // Tutorial: steps tick off when the player does them (real time)
             this.tickMusic(dt);      // Soundtrack: mood (calm / tense / menu) → the music engine (real time)
             if (this.running) {
                 this.updateCamera(dt);
                 this.updateShake(dt);
-                if (!this.paused && !this.gameOver && !this.homeOpen) {
+                if (!this.paused && !this.gameOver && !this.homeOpen && !this.cutscene) {
                     this.updateSimulation(dt);
                 }
             }
@@ -499,7 +507,7 @@ class DeadzoneRTSGame {
         // V11.2: edge scrolling removed — the cursor touching a screen edge (or a UI panel beside it) never moves the
         // camera; keyboard, minimap, middle-drag panning and zoom are the camera controls. While the Tactical Map is
         // open its own WASD camera takes the keys.
-        if (!this.tacOpen && !this.techOpen && !this.logsOpen && !this.statsOpen && !this.railnetOpen && !this.guideOpen && !this.railOpen && !this.formEdOpen && !this.armyOpen && !this.contractsOpen) {
+        if (!this.tacOpen && !this.techOpen && !this.logsOpen && !this.statsOpen && !this.railnetOpen && !this.guideOpen && !this.railOpen && !this.formEdOpen && !this.armyOpen && !this.contractsOpen && !this.labOpen && !this.cutscene) {
             if (this.keys['ArrowUp'] || this.keys['KeyW']) this.cam.y -= camSpeed;
             if (this.keys['ArrowDown'] || this.keys['KeyS']) this.cam.y += camSpeed;
             if (this.keys['ArrowLeft'] || this.keys['KeyA']) this.cam.x -= camSpeed;
@@ -621,6 +629,8 @@ class DeadzoneRTSGame {
         this.updateRandomEvents(dt);      // Random events: the director + the running event
         this.updateStrains(dt);           // Infected strains: new types emerge over time; first sightings are announced
         this.updateContracts(dt);         // Contracts: government offers + the running contracts
+        this.updateStory(dt);             // Story: the main missions (and the laboratory visits)
+        this.updateBiomass(dt);           // Story (biomass): the creep grows, growths sprout, what stands on it suffers
         this.intelTimer -= dt;
         if (this.intelTimer <= 0) {
             this.intelTimer = 0.5;
@@ -629,7 +639,7 @@ class DeadzoneRTSGame {
         if (this.introRadioTimer > 0) {
             this.introRadioTimer -= dt;
             if (this.introRadioTimer <= 0) {
-                this.showRadio(`📡 INTEL: ${this.survivorIntel.length} POSSIBLE SURVIVOR SIGNALS (CYAN, ESTIMATED) — BANDIT GANGS ALSO REPORTED IN THE CITY.`);
+                this.showRadio('📡 INTEL: NO SURVIVOR SIGNALS YET — THE GOVERNMENT WILL SEND CONTRACTS. BANDIT GANGS REPORTED IN THE CITY.');   // owner request: the start has no survivor signals
             }
         }
 
@@ -709,6 +719,7 @@ class DeadzoneRTSGame {
         this.updateSpecialItems(dt);
         this.updateFireMissions(dt);
         this.updateAirstrikes(dt);
+        this.updateParaDrops(dt);       // owner request (V15): Paratrooper Flare drops
         this.updateHavocEscalation();   // V13: Project HAVOC escalation clock (one-way flag; zombies escalate lazily)
         // V13 (bomber payloads): napalm fire zones, atomic shock fronts, radiation zones
         this.updateFireZones(dt);

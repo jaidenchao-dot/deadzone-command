@@ -107,6 +107,7 @@ defineGameMethods({
     // ------------------------------------------------------------------ damage --------------------------------
     // Called with the ACTUAL impact point and the weapon's own damage / blast radius. Returns sections damaged.
     damageCityStructuresAt(x, y, R, dmg) {
+        if (this._bioCells) this.biomassBurn(x, y, R);   // Story (biomass): heavy explosions burn the creep away
         if (!(R > 0) || !(dmg > 0) || !this.cityStructures || !this.cityStructures.length) return 0;
         const T = TILE_SIZE, reach = R + 12;
         const c0 = Math.floor((x - reach) / T), c1 = Math.floor((x + reach) / T);

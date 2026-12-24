@@ -339,6 +339,8 @@ defineGameMethods({
     // Update 10: `queue` (Shift held) appends the order to each unit's command queue instead of replacing it
     issueRightClickOrder(wx, wy, queue = false) {
         if (this.getSelectedMobileForces().length) this._tutRc = (this._tutRc || 0) + 1;   // tutorial: "give an order"
+        if (this.labRightClick(wx, wy, queue)) return;   // Story (lab): ground forces walk to the laboratory doors — the overlay opens on arrival
+        if (this.convoyRightClick(wx, wy)) return;   // owner request (contracts update 2): a convoy follows one of the player's units
         if (this.railRightClick(wx, wy, queue)) return;   // V14: send a train to a station / board a train
         if (this.armsRightClick(wx, wy, queue)) return;   // towed mortar (barrage / hitch) and Strike Aircraft (gun run)
         // Army Command Center selected (no troops): the army being raised gathers here
@@ -347,7 +349,7 @@ defineGameMethods({
             this.selectedIds.has(e.id) &&
             e.faction === 'player' &&
             e.category === 'building' &&
-            ['hq', 'barracks', 'battalionhq', 'motorpool'].includes(e.type)
+            ['hq', 'barracks', 'battalionhq', 'motorpool', 'housing'].includes(e.type)   // + housing: where released troops go (owner request)
         );
         if (selectedProdBlds.length > 0 && this.getSelectedMobileForces().length === 0) {
             selectedProdBlds.forEach(b => {
@@ -903,6 +905,7 @@ defineGameMethods({
 
     executeTargetingClick(wx, wy, queue = false) {
         if (this.targetingMode === 'army_rally') { this.confirmArmyPlacement(wx, wy); return; }   // Army Command Center
+        if (this.targetingMode === 'convoy_follow') { this.confirmConvoyFollow(wx, wy); return; }   // owner request (contracts update 2)
         if (this.targetingMode === 'protect') { this.confirmProtectClick(wx, wy, queue); return; }   // V15: PROTECT UNIT
         if (this.targetingMode === 'railsend') { this.executeRailSendClick(wx, wy); return; }   // V14
         if (this.targetingMode === 'raillay' || this.targetingMode === 'heliraillay') { this.executeTrackLayClick(wx, wy); return; }   // V14 (track layer)

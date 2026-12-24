@@ -387,7 +387,7 @@ const HOUSING_UPGRADES = [
 const RES_STORAGE = {
     hq:    { scrap: 3000, fuel: 1200 },       // built-in Command Center store (start resources always fit: 550 x 1.6 = 880 Scrap) — V14 fix: was 1500 / 600
     depot: { scrap: 2500, fuel: 1250 },       // a base Resource Storage Depot — V14 fix: was 1000 / 500
-    hqRange: 512,                             // 16 tiles — covers the whole LZ compound
+    hqRange: 640,                             // 20 tiles — owner request: covers every wall of the EASY start (its corners are ~19 tiles out; was 16)
     depotRange: 416,                          // 13 tiles
     rescan: 1.0                               // s between full re-checks of the storage graph (events re-check at once)
 };

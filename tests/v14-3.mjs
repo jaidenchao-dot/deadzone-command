@@ -563,8 +563,8 @@ await run('9. Guidebook & Control Panel', `
     item.click();
     ${C('open', "g.guideOpen && document.getElementById('guide-modal').style.display === 'flex' && !g.cpOpen", 'choosing it opens the Guidebook and closes the menu')}
     const cats = new Set(GUIDE_ARTICLES.map(a => a.cat));
-    const need = ['start', 'res', 'build', 'mil', 'def', 'tac', 'air', 'havoc', 'surv', 'rail'];
-    ${C('cats', "need.every(c => cats.has(c)) && GUIDE_CATEGORIES.length === 10", 'all ten categories have articles')}
+    const need = ['start', 'res', 'build', 'mil', 'def', 'tac', 'air', 'havoc', 'surv', 'rail', 'story'];
+    ${C('cats', "need.every(c => cats.has(c)) && GUIDE_CATEGORIES.length === 11", 'all eleven categories have articles (+ MAIN MISSIONS)')}
     const per = need.map(c => GUIDE_ARTICLES.filter(a => a.cat === c).length);
     ${C('railmost', "per[9] === Math.max(...per) && per[9] > per.slice(0, 9).reduce((x, y) => Math.max(x, y), 0)", 'Railroads & Trains is the most detailed category')}
     const ids = GUIDE_ARTICLES.map(a => a.id);
