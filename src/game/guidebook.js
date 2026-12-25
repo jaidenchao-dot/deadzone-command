@@ -61,7 +61,7 @@ const GUIDE_ARTICLES = [
             ['P', 'Auto Pursue on / off (off by default)'],
             ['V', 'Strict Targeting — only the chosen target'],
             ['Ctrl + 1–9', 'Save the selection as squad 1–9 (1–9 recalls it; more squads: SQUADS ▾ → + ADD GROUP)'],
-            ['B', 'PROTECT UNIT — the selected troops follow and surround the unit you click']
+            ['B', 'PROTECT UNIT — the selected troops follow and surround the unit you click; a second click sets how wide their circle is']
         ] },
         'Every command button on the right shows its hotkey on a keycap. Hover a button for its cost and description. The selection card (bottom left) is compact; DETAILS ▸ shows every readout.'
       ] },
@@ -138,7 +138,7 @@ const GUIDE_ARTICLES = [
       ] },
     { id: 'build_walls', cat: 'build', title: 'Walls & Gates', summary: 'Solid fortifications, tiers and paid repairs.',
       body: [
-        'Walls are solid for everyone and drag in straight or L-shaped lines. Infantry can climb onto a wall (two per section) for extra range and vision; turrets can be mounted on wall sections.',
+        'Walls are solid for everyone and drag in straight or L-shaped lines. Infantry can climb onto a wall (two per section) for extra range and vision; turrets can be mounted on wall sections. Soldiers walk along connected walls: order one onto a corner or any other section and he climbs up at the nearest place on his side and walks over. A gate or a gap ends the walkway.',
         'UPGRADE WALL [U] raises a section through three tiers (2,200 → 4,400 → 8,800 → 17,600 HP); gates share the system (3,200 → 25,600 HP).',
         'REPAIR [Y] is paid and instant, but each section then has a 180-second cooldown, and repairs are refused while an enemy is within 160 px.'
       ] },
@@ -218,7 +218,8 @@ const GUIDE_ARTICLES = [
         { steps: [
             'Select the troops or vehicles that should guard someone.',
             'Press PROTECT [B] and click the unit to protect (any of your units or vehicles).',
-            'They follow it and spread out in a ring around it. Anything hostile that comes near the protected unit is engaged; they never chase far from it and walk back to the ring when it is clear.',
+            'Move the mouse to set how wide the circle around it is and click again. To change the size later, press PROTECT [B] and choose the same unit again.',
+            'They follow it and stand on that circle. Anything hostile that comes near the circle is engaged; they never chase far past it and walk back when it is clear.',
             'If the protected unit boards a vehicle they follow the vehicle. If it dies they stop and hold where they are. Any new order (or STOP) ends the protection; Q cancels while choosing.'
         ] }
       ] },

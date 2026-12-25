@@ -54,6 +54,13 @@ defineGameMethods({
         if ((ent.roof || ent.state === 'roofgo') && this.updateRoofUnit(ent, dt)) return;
         if (ent.state === 'raillay' && this.heliLayStep(ent, dt)) return;   // V14 (track layer): Chinook laying track from the air
 
+        // owner request (V15): on the way along the wall to the place where he climbs down (a stop / hold ends it)
+        if (ent.wallExit) {
+            if (ent.onWall && ent.state !== 'idle') { this.walkToWallExit(ent, dt); return; }
+            ent.wallExit = null;
+        }
+        // owner request (V15): stopped halfway along a wall — take the nearest free position on it
+        if (ent.wallWalk && ent.onWall && ent.state !== 'mount' && !(ent.orders && ent.orders.length)) this.settleOnWall(ent);
         // Update 10: a unit that has finished its current order starts the next queued one
         if (ent.state === 'idle' && ent.orders && ent.orders.length && !(ent.hoistTimer > 0) && !(ent.rappelTimer > 0)) {
             this.advanceOrderQueue(ent);

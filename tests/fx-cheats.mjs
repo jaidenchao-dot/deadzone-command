@@ -211,9 +211,11 @@ await run('Developer cheats: Infinite Resources, Instant Build, Instant Troop Pr
     o['three queued troops are produced at once, none overlapping their building'] = sg.length === 3 && bk.queue.length === 0 && sg.every(u => Math.hypot(u.x - bk.x, u.y - bk.y) > bk.radius);
     step(1);
     o['instantly produced troops are spread apart by the normal separation'] = sg.every((a, i) => sg.every((b, j) => i === j || Math.hypot(a.x - b.x, a.y - b.y) > 12));
-    g.popMax = g.popUsed;
+    const bonus0 = g.getSurvivorPopBonus;
+    { g.recalcPopulation(); const d = g.popUsed - g.popMax, b0 = g.getSurvivorPopBonus(); g.getSurvivorPopBonus = () => b0 + d; g.recalcPopulation(); }   // the limit is recounted at every order: make the base really full
     const before = g.entities.length;
     o['population limit still applies'] = g.queueUnitProduction(bk, 'rifleman', 'unit') === false && g.entities.length === before;
+    g.getSurvivorPopBonus = bonus0; g.recalcPopulation();
     g.recalcPopulation(); g.popMax = 99;
     g.setCheat('instantProduction', false);
     g.queueUnitProduction(bk, 'medic', 'unit');
@@ -330,7 +332,8 @@ await run('Follow-up fixes: throw distance, watchtower, infinite pop, transport 
     g.buildPlacementType = 'barracks'; g.tryPlaceBuilding(hq.x + 420, hq.y - 60, false);
     const bk = g.entities.find(e => e.type === 'barracks');
     g.setCheat('instantProduction', true);
-    g.popMax = g.popUsed; const n0 = g.entities.length;
+    { g.recalcPopulation(); const d = g.popUsed - g.popMax, b0 = g.getSurvivorPopBonus(); g.getSurvivorPopBonus = () => b0 + d; g.recalcPopulation(); }   // the limit is recounted at every order: make the base really full
+    const n0 = g.entities.length;
     o['without the cheat the command limit blocks production'] = g.queueUnitProduction(bk, 'rifleman', 'unit') === false && g.entities.length === n0;
     g.setCheat('infinitePop', true);
     let made = 0; for (let i = 0; i < 30; i++) if (g.queueUnitProduction(bk, 'rifleman', 'unit')) made++;

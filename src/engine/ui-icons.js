@@ -256,7 +256,7 @@ const UI_ICON_DEFS = {
     v_apache: { cat: 'air', draw: P => P.g(UIV.apache, 1, 4) },
     v_chinook: { cat: 'air', draw: P => P.g(UIV.chinook, 0, 5) },
     v_chinook_transport: { cat: 'air', draw: P => { P.g(UIV.chinook, 0, 1); P.g(UIV.humvee.slice(2), 4, 10, { o: UI_PAL.t, O: UI_PAL.T }); } },
-    v_bomber: { cat: 'air', draw: P => { P.g(UIP.jet, 0, 2, { g: UI_PAL.s, s: UI_PAL.S }); P.r(4, 7, 1, 2, 'r'); P.r(10, 7, 1, 2, 'r'); } },
+    v_bomber: { cat: 'air', draw: P => P.g(['.......gg.......', '......gccg......', '.....gggggg.....', '....ggsggsgg....', '...gggsggsggg...', '..gggggggggggg..', '.gggggSggSggggg.', 'ggg..gggggg..ggg', 'gg....g..g....gg'], 0, 3, { g: UI_PAL.s, s: UI_PAL.S }) },   // B-2 flying wing
     pad_empty: { cat: 'air', draw: P => { P.dash(1, 1, 14, 14, 's'); P.r(5, 4, 2, 8, 's'); P.r(9, 4, 2, 8, 's'); P.r(7, 7, 2, 2, 's'); } },
     runway_empty: { cat: 'air', draw: P => { P.dash(0, 3, 16, 10, 's'); for (let x = 2; x < 15; x += 4) P.r(x, 7, 2, 2, 's'); } },
 

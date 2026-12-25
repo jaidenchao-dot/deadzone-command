@@ -94,12 +94,12 @@ const VEHICLE_DEFS = {
         desc: 'Attack helicopter firing Hellfire missiles over rooftops. Fast hunter-killer — but Acid Spitters can still hit it from the ground.'
     },
     bomber: {
-        name: 'B-1B Strike Bomber', shortLabel: 'BOMBER',
+        name: 'B-2 Spirit Bomber', shortLabel: 'BOMBER',
         hotkey: 'Z',
         scrap: 1250, fuel: 540, pop: 4, buildTime: 22.0,
         hp: 780, speed: 210, range: 85, agroRange: 420, damage: 170, fireRate: 1.3, splash: 80,   // Update 10: 700 -> 780
         vision: 440, capacity: 0, isAir: true, weapon: 'bomb', radius: 26, requiresArmory: true, fireArc: 0.5,
-        desc: 'Heavy bombing plane. Flies over target areas dropping 500lb bombs with a huge blast radius. Order it over a horde, hive or bandit fort. No guns — can\'t fight aircraft.'
+        desc: 'Flying-wing stealth bomber. Flies over target areas dropping 500lb bombs with a huge blast radius. Order it over a horde, hive or bandit fort. No guns — can\'t fight aircraft.'
     },
     // ===== Update 4: abandoned civilian vehicles (neutral until a soldier climbs in to drive) =====
     civ_sedan: {

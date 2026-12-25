@@ -63,7 +63,7 @@ defineGameMethods({
         if (!this.paraDrops) this.paraDrops = [];
         this.paraDrops.push({ x: up.x, y: up.y, a, t: 0, men, landed: 0, told: false });
         this.consumeItem(rec);
-        sfx.playJetFlyby();
+        sfx.playTransportFlyover(PARA.approach / PARA.speed);   // owner request (V15): its own sound, not the A-10's fly-by
         sfx.playRadioAck('confirm');
         this.pings.push({ x: up.x, y: up.y, color: '#7ee787', life: 1.6, maxLife: 1.6 });
         this.showRadio(`🪂 "GREEN SMOKE IN SIGHT, STAND BY" — ${men.length} PARATROOPERS DROPPING ON ${this.formatGrid(up.x, up.y)}.`);
@@ -108,6 +108,7 @@ defineGameMethods({
             D.t += dt;
             let n = 0;
             for (const m of D.men) {
+                if (D.t >= m.at && D.t - dt < m.at) sfx.at(D.x, D.y).playChute();
                 if (m.down || D.t < m.at + PARA.fall) continue;
                 m.down = D.t;
                 // something may have been built on the spot in the meantime

@@ -8,9 +8,13 @@
 // • Formation: the protectors share a ring around the VIP (`protectSlot`): evenly spread, its radius grows with their
 //   number and size, turned with the VIP's heading so the ring keeps its shape while it moves. A protector walks /
 //   drives / flies to its spot and keeps following it; one that has reached its spot faces outward.
-// • Guarding: every 0.4 s each protector looks for the nearest visible enemy within PROTECT.guardR of the VIP. In
+// • owner request (V15 fix): THE PLAYER SETS THE SIZE. First click = the VIP (`_protPick`), then the circle follows the cursor
+//   (never too small to hold the protectors, at most PROTECT.maxR) and a second click confirms it → order field `r` →
+//   `u.protectR`. The troops stand ON that circle; how far they look for trouble and chase it grows with it. The old, larger
+//   dashed circle that meant nothing to the player is gone. Orders without `r` (older saves) keep the automatic size.
+// • Guarding: every 0.4 s each protector looks for the nearest visible enemy within `guardR` past the circle. In
 //   weapon range it engages it (ordinary aiming, line of fire, magazines, strict targeting); out of range it moves
-//   toward it — but never further than PROTECT.leash from the VIP — and falls back to its spot when the threat is gone.
+//   toward it — but never further than PROTECT.leash past the circle — and falls back to its spot when the threat is gone.
 //   Automatic fire at anything else in range carries on while moving (autoEngage), exactly as for a move order.
 // • The VIP boards a transport → the protectors follow that vehicle; the VIP dies → the order ends with a radio note.
 // • Planes (fixed-wing), the towed mortar and train cars cannot protect (planes never hover; the mortar has no engine).
@@ -18,9 +22,10 @@
 const PROTECT = {
     ring: 26,          // ring radius for a lone protector (px) …
     perUnit: 4,        // … + this much per protector (the circumference has to hold them)
+    maxR: 420,         // largest circle the player can set
     tol: 14,           // close enough to its spot
-    guardR: 230,       // enemies this close to the VIP are engaged
-    leash: 150,        // a protector never chases further than this from the VIP
+    guardR: 130,       // enemies this close to the circle are engaged …
+    leash: 60,         // … but a protector never chases further than this past it
     rescan: 0.4
 };
 
@@ -44,8 +49,8 @@ defineGameMethods({
         place(23, {
             icon: 'protect', cat: 'control', label: on.length ? 'PROTECT: ON' : 'PROTECT', hotkey: 'B',
             title: on.length && vip ? `Protecting ${vip.name}` : 'Protect Unit',
-            cost: 'Then click a friendly unit or vehicle · Shift queues · Stop ends it',
-            desc: 'The selected troops follow the unit you click and surround it in a ring that moves with it. Enemies that come close to it are engaged — protectors chase them only a short way and return to their spot. Works for soldiers, vehicles and helicopters (planes cannot hover). If the protected unit boards a transport they follow the transport.',
+            cost: 'Click a friendly unit or vehicle, then set the size of the circle · Shift queues · Stop ends it',
+            desc: 'The selected troops follow the unit you click and surround it in a circle that moves with it. After choosing the unit, move the mouse to set how wide the circle is and click again. Enemies that come close to it are engaged — protectors chase them only a short way and return to their spot. Works for soldiers, vehicles and helicopters (planes cannot hover). If the protected unit boards a transport they follow the transport.',
             active: this.targetingMode === 'protect' || on.length > 0,
             action: () => this.startProtectTargeting()
         });
@@ -56,13 +61,14 @@ defineGameMethods({
         if (!pro.length) { sfx.playRadioAck('alert'); this.showRadio('🛡 NOTHING SELECTED THAT CAN PROTECT (PLANES AND THE TOWED MORTAR CANNOT).'); return; }
         this.buildPlacementType = null;
         this.updateRotateButtonUI();
-        this.targetingMode = 'protect';
+        this.targetingMode = 'protect'; this._protPick = null;
         sfx.playRadioAck('select');
-        this.showRadio('🛡 PROTECT: CLICK THE FRIENDLY UNIT OR VEHICLE TO GUARD · SHIFT QUEUES · Q CANCELS.');
+        this.showRadio('🛡 PROTECT: CLICK THE FRIENDLY UNIT OR VEHICLE TO GUARD, THEN SET THE CIRCLE · SHIFT QUEUES · Q CANCELS.');
         this.updateCommandGrid();
     },
-    // click while targeting: the nearest friendly unit / vehicle under the cursor
+    // 1st click while targeting: the nearest friendly unit / vehicle under the cursor; 2nd click: the size of the circle
     confirmProtectClick(wx, wy, queue) {
+        if (this._protPick) return this.confirmProtectSize(wx, wy, queue);
         let vip = null, best = Infinity;
         for (const e of this.entities) {
             if (!this.canBeProtected(e)) continue;
@@ -72,10 +78,33 @@ defineGameMethods({
         if (!vip) { sfx.playRadioAck('alert'); this.showRadio('🛡 CLICK A FRIENDLY UNIT OR VEHICLE TO PROTECT (Q CANCELS).'); return false; }
         const pro = this.getSelectedMobileForces().filter(u => this.canProtect(u) && u.id !== vip.id);
         if (!pro.length) { sfx.playRadioAck('alert'); this.showRadio('🛡 A UNIT CANNOT PROTECT ITSELF — SELECT OTHER TROOPS FIRST.'); return false; }
-        const n = this.issueOrders(pro, { kind: 'protect', targetId: vip.id }, queue);
+        this._protPick = { id: vip.id, sized: false };
+        sfx.playRadioAck('select');
+        this.showRadio(`🛡 GUARDING ${vip.name.toUpperCase()}: MOVE THE MOUSE TO SET THE CIRCLE, CLICK TO CONFIRM · Q CANCELS.`);
+        return true;
+    },
+    // smallest circle n protectors fit on without standing in each other
+    protectMinR(n, big, vip) { return Math.max((vip.radius || 10) + big + 10, n * (2 * big + 2) / (Math.PI * 2)); },
+    protectAutoR(n, big, vip) { return PROTECT.ring + PROTECT.perUnit * n + (vip.radius || 10) + big; },
+    // the circle being set right now: { vip, pro, r } (null = the VIP or every protector is gone)
+    protectPending(wx, wy) {
+        const P = this._protPick, vip = P && this.getEntityById(P.id);
+        if (!vip || !this.canBeProtected(vip)) return null;
+        const pro = this.getSelectedMobileForces().filter(u => this.canProtect(u) && u.id !== vip.id);
+        if (!pro.length) return null;
+        const big = pro.reduce((m, e) => Math.max(m, e.radius || 10), 0), d = Math.hypot(wx - vip.x, wy - vip.y);
+        if (d > (vip.radius || 10) + 14) P.sized = true;   // until the cursor leaves the VIP: the automatic size
+        return { vip, pro, r: Math.round(P.sized ? Math.max(this.protectMinR(pro.length, big, vip), Math.min(PROTECT.maxR, d)) : this.protectAutoR(pro.length, big, vip)) };
+    },
+    confirmProtectSize(wx, wy, queue) {
+        const S = this.protectPending(wx, wy);
+        if (!S) { this._protPick = null; sfx.playRadioAck('alert'); this.showRadio('🛡 THAT UNIT IS NO LONGER THERE — CLICK ANOTHER ONE TO PROTECT (Q CANCELS).'); return false; }
+        const { vip, pro, r } = S;
+        const n = this.issueOrders(pro, { kind: 'protect', targetId: vip.id, r }, queue);
+        this._protPick = null;
         this.pings.push({ x: vip.x, y: vip.y, color: '#79c0ff', life: 0.8, maxLife: 0.8 });
         sfx.playRadioAck(n || queue ? 'confirm' : 'alert');
-        this.showRadio(`🛡 ${pro.length} UNIT(S) ${queue ? 'WILL PROTECT' : 'PROTECTING'} ${vip.name.toUpperCase()}.`);
+        this.showRadio(`🛡 ${pro.length} UNIT(S) ${queue ? 'WILL PROTECT' : 'PROTECTING'} ${vip.name.toUpperCase()} — CIRCLE ${(r / TILE_SIZE).toFixed(1)} TILES.`);
         this.targetingMode = null;
         this.updateCommandGrid();
         this.updateSelectionUI();
@@ -88,7 +117,7 @@ defineGameMethods({
         if (!vip || vip.faction !== 'player') return false;
         // a landed helicopter lifts off first (same rule as a move order)
         if ((u.landed || (u.flightTransition > 0 && u.flightDir < 0)) && !this.ensureAirborneForMove(u)) return false;
-        u.state = 'protect'; u.protectId = o.targetId; u.targetId = null; u.targetPos = null;
+        u.state = 'protect'; u.protectId = o.targetId; u.protectR = o.r > 0 ? o.r : 0; u.targetId = null; u.targetPos = null;
         u._protT = 0; u._protThreat = null;
         return true;
     },
@@ -114,15 +143,27 @@ defineGameMethods({
     },
     // this protector's spot on the ring around the VIP
     protectSlot(u, vip) {
-        const k = this.frameStamp + ':' + u.protectId;
-        if (!this._protRing || this._protRing.k !== k) {
-            const list = this.protectorsOf(u.protectId);
-            const big = list.reduce((m, e) => Math.max(m, e.radius || 10), 0);
-            this._protRing = { k, ids: list.map(e => e.id), R: PROTECT.ring + PROTECT.perUnit * list.length + (vip.radius || 10) + big };
+        const ring = this.protectRing(u, vip), n = Math.max(1, ring.ids.length), i = Math.max(0, ring.ids.indexOf(u.id));
+        // a circle the player sized keeps its compass directions: on a wide one every turn of the VIP would send everybody running
+        const a = (u.protectR ? 0 : (vip.angle || 0)) + (i / n) * Math.PI * 2;
+        let R = ring.R;
+        // a spot inside a building / wall: closer in along the same spoke
+        if (!u.isAir) while (R > ring.min && !this.navOpenAt(vip.x + Math.cos(a) * R, vip.y + Math.sin(a) * R)) R -= 16;
+        R = Math.max(R, ring.min);
+        return { x: vip.x + Math.cos(a) * R, y: vip.y + Math.sin(a) * R, a };
+    },
+    // the circle of everybody who guards this VIP at the same size (squads with different sizes stand on circles of their own)
+    protectRing(u, vip) {
+        if (!this._protRing || this._protRing.f !== this.frameStamp) this._protRing = { f: this.frameStamp, m: new Map() };
+        const r = u.protectR || 0, k = u.protectId + ':' + r;
+        let ring = this._protRing.m.get(k);
+        if (!ring || !ring.ids.includes(u.id)) {
+            const list = this.protectorsOf(u.protectId).filter(e => (e.protectR || 0) === r);
+            const big = list.reduce((m, e) => Math.max(m, e.radius || 10), 0), min = this.protectMinR(list.length, big, vip);
+            ring = { ids: list.map(e => e.id), min, R: r ? Math.max(r, min) : this.protectAutoR(list.length, big, vip) };
+            this._protRing.m.set(k, ring);
         }
-        const ring = this._protRing, n = Math.max(1, ring.ids.length), i = Math.max(0, ring.ids.indexOf(u.id));
-        const a = (vip.angle || 0) + (i / n) * Math.PI * 2;
-        return { x: vip.x + Math.cos(a) * ring.R, y: vip.y + Math.sin(a) * ring.R, a };
+        return ring;
     },
 
     // ------------------------------------------------------------------ per frame -------------------------------
@@ -138,10 +179,13 @@ defineGameMethods({
         }
         ent._protName = vip.name;
         // threat near the VIP (visible enemies only, same fog rule as Auto Pursue)
+        const R = this.protectRing(ent, vip).R, guard = R + PROTECT.guardR, leash = R + PROTECT.leash;
         ent._protT = (ent._protT || 0) - dt;
         if (ent._protT <= 0) {
             ent._protT = PROTECT.rescan + Math.random() * 0.1;
-            const t = ent.unarmed ? null : this.findNearestEnemy(vip.x, vip.y, PROTECT.guardR, false, e => e.hp > 0 && this.areHostile('player', e.faction));
+            const t = ent.unarmed ? null : (R > 140   // on a wide circle everyone covers his own side instead of all running to one enemy
+                ? this.findNearestEnemy(ent.x, ent.y, guard, false, e => e.hp > 0 && this.areHostile('player', e.faction) && Math.hypot(e.x - vip.x, e.y - vip.y) <= guard)
+                : this.findNearestEnemy(vip.x, vip.y, guard, false, e => e.hp > 0 && this.areHostile('player', e.faction)));
             ent._protThreat = t ? t.id : null;
         }
         const threat = ent._protThreat ? this.getEntityById(ent._protThreat) : null;
@@ -152,7 +196,7 @@ defineGameMethods({
             const k = Math.max(0, (d - rng * 0.85) / d);
             let px = ent.x + (threat.x - ent.x) * k, py = ent.y + (threat.y - ent.y) * k;
             const dv = Math.hypot(px - vip.x, py - vip.y);
-            if (dv > PROTECT.leash) { px = vip.x + (px - vip.x) * PROTECT.leash / dv; py = vip.y + (py - vip.y) * PROTECT.leash / dv; }
+            if (dv > leash) { px = vip.x + (px - vip.x) * leash / dv; py = vip.y + (py - vip.y) * leash / dv; }
             if (Math.hypot(px - ent.x, py - ent.y) > PROTECT.tol) {
                 this.moveEntityToward(ent, px, py, dt);
                 this.autoEngage(ent, dt, false);
@@ -188,8 +232,24 @@ defineGameMethods({
         if (n) p.push(`<span class="cmp" style="color:#79c0ff">🛡 GUARDED BY ${n}</span>`);
         return p;
     },
+    // choosing the size: the circle at the cursor's distance, the troops' places on it and its radius
+    renderProtectSizing(ctx) {
+        if (this.targetingMode !== 'protect' || !this._protPick) return;
+        const S = this.protectPending(this.mouseWorld.x, this.mouseWorld.y);
+        if (!S) return;
+        const { vip, pro, r } = S;
+        ctx.save();
+        ctx.fillStyle = 'rgba(121, 192, 255, 0.08)'; ctx.strokeStyle = '#79c0ff'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(vip.x, vip.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = 'rgba(121, 192, 255, 0.85)';
+        for (let i = 0; i < pro.length; i++) { const a = i / pro.length * Math.PI * 2; ctx.beginPath(); ctx.arc(vip.x + Math.cos(a) * r, vip.y + Math.sin(a) * r, 4, 0, Math.PI * 2); ctx.fill(); }
+        ctx.font = 'bold 13px VT323, monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#cfe8ff';
+        ctx.fillText(`CIRCLE ${(r / TILE_SIZE).toFixed(1)} TILES · CLICK: CONFIRM · Q: CANCEL`, vip.x, vip.y - r - 8);
+        ctx.restore();
+    },
     // dashed ring + tethers while a protector or a guarded unit is selected
     renderProtectOverlay(ctx) {
+        this.renderProtectSizing(ctx);
         if (!this.selectedIds.size) return;
         const vips = new Set();
         // Optimization pass: the protected ids are collected ONCE per frame (it used to scan every entity for every selected unit)
@@ -211,11 +271,8 @@ defineGameMethods({
             if (!pro.length) continue;
             const vip = this.protectVip(pro[0]);
             if (!vip) continue;
-            const R = PROTECT.ring + PROTECT.perUnit * pro.length + (vip.radius || 10) + pro.reduce((m, e) => Math.max(m, e.radius || 10), 0);
             ctx.strokeStyle = 'rgba(121, 192, 255, 0.55)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 5]);
-            ctx.beginPath(); ctx.arc(vip.x, vip.y, R, 0, Math.PI * 2); ctx.stroke();
-            ctx.strokeStyle = 'rgba(121, 192, 255, 0.18)'; ctx.setLineDash([2, 6]);
-            ctx.beginPath(); ctx.arc(vip.x, vip.y, PROTECT.guardR, 0, Math.PI * 2); ctx.stroke();
+            for (const R of new Set(pro.map(u => this.protectRing(u, vip).R))) { ctx.beginPath(); ctx.arc(vip.x, vip.y, R, 0, Math.PI * 2); ctx.stroke(); }
             ctx.setLineDash([]);
             ctx.strokeStyle = 'rgba(121, 192, 255, 0.35)'; ctx.lineWidth = 1;
             for (const u of pro) { ctx.beginPath(); ctx.moveTo(u.x, u.y); ctx.lineTo(vip.x, vip.y); ctx.stroke(); }

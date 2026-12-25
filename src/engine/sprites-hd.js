@@ -505,14 +505,6 @@ function initSpritesHD() {
         for (const x of xs) { r(ctx, x, yTop, w, h, '#0d1117'); r(ctx, x + 1, yTop + 1, w - 2, h - 2, '#262b33'); r(ctx, x + 2, yTop + 1, 1, h - 2, '#3a414a');
                               r(ctx, x, yBot, w, h, '#0d1117'); r(ctx, x + 1, yBot + 1, w - 2, h - 2, '#262b33'); r(ctx, x + 2, yBot + 1, 1, h - 2, '#3a414a'); }
     };
-    // tracked chassis: two dark track bands with tread blocks and return rollers
-    const tracks = (ctx, x, w, yTop, yBot, th) => {
-        for (const y of [yTop, yBot]) {
-            r(ctx, x, y, w, th, '#0d1117'); r(ctx, x + 1, y + 1, w - 2, th - 2, '#262b33');
-            ctx.fillStyle = '#3a414a'; for (let tx = x + 2; tx < x + w - 2; tx += 4) ctx.fillRect(tx, y + 1, 2, th - 2);
-            ctx.fillStyle = '#4a525c'; for (let tx = x + 5; tx < x + w - 5; tx += 9) ctx.fillRect(tx, y + Math.floor(th / 2) - 1, 2, 2);
-        }
-    };
     const hullBase = (ctx, x, y, w, h, col) => {
         r(ctx, x, y, w, h, HD.OUT);
         r(ctx, x + 1, y + 1, w - 2, h - 2, col);
@@ -523,83 +515,8 @@ function initSpritesHD() {
     const taillights = (ctx, x, y1, y2) => { r(ctx, x, y1, 1, 2, '#f85149'); r(ctx, x, y2, 1, 2, '#f85149'); };
     const camo = (ctx, x, y, w, h, col, seed, n = 6) => { const rnd = seeded(seed); ctx.fillStyle = dk(col, 0.18); for (let i = 0; i < n; i++) ctx.fillRect(x + Math.floor(rnd() * (w - 4)), y + Math.floor(rnd() * (h - 3)), 2 + Math.floor(rnd() * 4), 2); };
 
-    SpriteBank.veh_humvee = createPixelCanvas(40, 28, (ctx) => {
-        wheels(ctx, [7, 25], 1, 23);
-        hullBase(ctx, 4, 3, 32, 22, '#5c6b4d');
-        camo(ctx, 6, 5, 28, 18, '#5c6b4d', 3);
-        r(ctx, 24, 6, 6, 16, '#1c2128'); r(ctx, 25, 7, 4, 14, '#222b35'); r(ctx, 25, 7, 1, 14, '#3a4a5c');    // windshield
-        r(ctx, 30, 5, 5, 18, '#4f5c42'); r(ctx, 31, 6, 3, 16, '#56654a');                                      // hood
-        r(ctx, 8, 5, 14, 18, '#55634a'); r(ctx, 9, 6, 12, 1, lt('#55634a', 0.15));                           // cab roof
-        r(ctx, 5, 6, 3, 16, '#3f4a38'); r(ctx, 5, 7, 1, 14, '#4a5742');                                       // rear hatch / spare tyre
-        c(ctx, 6, 14, 3, '#0d1117'); c(ctx, 6, 14, 1.5, '#30363d');
-        headlights(ctx, 34, 6, 20); taillights(ctx, 5, 6, 20);
-        r(ctx, 10, 8, 1, 4, '#8b949e');                                                                       // antenna base
-    });
-    SpriteBank.veh_mrap = createPixelCanvas(44, 30, (ctx) => {
-        wheels(ctx, [7, 18, 29], 1, 25);
-        hullBase(ctx, 3, 3, 38, 24, '#7c6f55');
-        r(ctx, 8, 6, 22, 18, '#584e3b'); r(ctx, 9, 7, 20, 1, lt('#584e3b', 0.18));                           // armoured crew compartment
-        ctx.fillStyle = '#4a4232'; for (let x = 10; x < 28; x += 5) ctx.fillRect(x, 9, 2, 12);                   // side armour ribs
-        r(ctx, 31, 7, 5, 16, '#1c2128'); r(ctx, 32, 8, 3, 14, '#222b35'); r(ctx, 32, 8, 1, 14, '#3a4a5c');
-        r(ctx, 36, 6, 4, 18, '#6b5f48');                                                                      // bonnet
-        r(ctx, 12, 5, 4, 2, '#8b949e'); r(ctx, 12, 23, 4, 2, '#8b949e');                                      // roof hatches
-        headlights(ctx, 38, 6, 22); taillights(ctx, 4, 7, 21);
-        camo(ctx, 5, 5, 34, 20, '#7c6f55', 5, 4);
-    });
-    SpriteBank.veh_stryker = createPixelCanvas(48, 30, (ctx) => {
-        wheels(ctx, [6, 15, 26, 35], 1, 25);
-        hullBase(ctx, 3, 3, 42, 24, '#4c5c4a');
-        r(ctx, 8, 7, 26, 16, '#3a4738'); r(ctx, 9, 8, 24, 1, lt('#3a4738', 0.2));
-        ctx.fillStyle = '#2f3a2d'; for (let x = 10; x < 32; x += 6) ctx.fillRect(x, 9, 1, 12);                   // slat armour
-        r(ctx, 36, 6, 6, 18, '#56664f'); r(ctx, 37, 9, 2, 12, '#222b35');                                      // driver's periscope block
-        r(ctx, 10, 5, 3, 2, '#8b949e'); r(ctx, 10, 23, 3, 2, '#8b949e'); r(ctx, 24, 4, 1, 3, '#8b949e');
-        headlights(ctx, 42, 6, 22); taillights(ctx, 4, 7, 21);
-        camo(ctx, 5, 5, 38, 20, '#4c5c4a', 9, 5);
-    });
-    SpriteBank.veh_bradley = createPixelCanvas(48, 32, (ctx) => {
-        tracks(ctx, 3, 42, 1, 26, 5);
-        hullBase(ctx, 5, 5, 38, 22, '#556347');
-        r(ctx, 7, 7, 34, 18, '#4a5740'); r(ctx, 8, 8, 32, 1, lt('#4a5740', 0.2));
-        r(ctx, 34, 7, 8, 18, '#5d6b4e'); r(ctx, 36, 9, 2, 14, '#222b35');                                      // glacis & driver hatch
-        r(ctx, 8, 8, 4, 16, '#3f4b36'); r(ctx, 9, 9, 2, 14, '#2f3a2a');                                         // rear ramp
-        r(ctx, 12, 6, 6, 2, '#6b7a5a'); r(ctx, 12, 24, 6, 2, '#6b7a5a');                                        // stowage boxes
-        headlights(ctx, 41, 7, 23); taillights(ctx, 6, 8, 22);
-        camo(ctx, 8, 8, 32, 16, '#556347', 13, 5);
-    });
-    SpriteBank.veh_abrams = createPixelCanvas(54, 34, (ctx) => {
-        tracks(ctx, 3, 48, 1, 27, 6);
-        hullBase(ctx, 5, 6, 42, 22, '#6c6249');
-        r(ctx, 8, 8, 36, 18, '#5e5540'); r(ctx, 9, 9, 34, 1, lt('#5e5540', 0.2));
-        r(ctx, 38, 8, 8, 18, '#75694e'); r(ctx, 40, 11, 2, 12, '#222b35');                                      // sloped glacis, driver's vision block
-        r(ctx, 7, 9, 5, 16, '#4f4736'); ctx.fillStyle = '#3f3a2c'; for (let y = 10; y < 24; y += 3) ctx.fillRect(8, y, 3, 1);   // engine deck grilles
-        r(ctx, 14, 7, 5, 2, '#8b949e'); r(ctx, 14, 25, 5, 2, '#8b949e');                                        // side skirts bolts
-        r(ctx, 23, 7, 2, 2, '#f2cc60'); r(ctx, 23, 25, 2, 2, '#f2cc60');
-        headlights(ctx, 45, 8, 24); taillights(ctx, 6, 9, 23);
-        camo(ctx, 8, 9, 34, 16, '#6c6249', 17, 5);
-    });
-    SpriteBank.veh_rockettruck = createPixelCanvas(50, 30, (ctx) => {
-        wheels(ctx, [6, 16, 36], 1, 25);
-        hullBase(ctx, 3, 3, 44, 24, '#5c6b4d');
-        r(ctx, 5, 6, 28, 18, '#49563e'); r(ctx, 6, 7, 26, 1, lt('#49563e', 0.2));                               // launcher bed
-        ctx.fillStyle = '#3b4433'; for (let x = 8; x < 30; x += 4) ctx.fillRect(x, 8, 1, 14);                      // bed ribs
-        r(ctx, 35, 6, 10, 18, '#4a5740'); r(ctx, 36, 7, 8, 1, lt('#4a5740', 0.2));                                // cab
-        r(ctx, 40, 8, 4, 14, '#1c2128'); r(ctx, 41, 9, 2, 12, '#222b35'); r(ctx, 41, 9, 1, 12, '#3a4a5c');
-        r(ctx, 36, 4, 2, 3, '#8b949e'); r(ctx, 36, 23, 2, 3, '#8b949e');                                          // mirrors
-        headlights(ctx, 44, 7, 21); taillights(ctx, 4, 7, 21);
-        r(ctx, 5, 12, 2, 6, '#d29922');                                                                           // rear hazard panel
-    });
-    SpriteBank.veh_flameapc = createPixelCanvas(44, 32, (ctx) => {
-        tracks(ctx, 3, 38, 1, 26, 5);
-        hullBase(ctx, 5, 5, 34, 22, '#5a5a3e');
-        r(ctx, 8, 8, 18, 16, '#48482f'); r(ctx, 9, 9, 16, 1, lt('#48482f', 0.2));
-        r(ctx, 9, 9, 4, 6, '#b82c2c'); r(ctx, 10, 10, 1, 4, '#e06060'); r(ctx, 9, 17, 4, 6, '#b82c2c'); r(ctx, 10, 18, 1, 4, '#e06060');   // napalm tanks
-        r(ctx, 9, 12, 4, 1, '#ffa657'); r(ctx, 9, 20, 4, 1, '#ffa657');
-        r(ctx, 28, 7, 10, 18, '#62624a'); r(ctx, 31, 10, 2, 12, '#222b35');                                       // front hull & vision block
-        r(ctx, 14, 6, 3, 2, '#8b949e'); r(ctx, 14, 24, 3, 2, '#8b949e');
-        headlights(ctx, 37, 7, 23); taillights(ctx, 6, 8, 22);
-        r(ctx, 20, 9, 5, 14, '#3a3a24'); r(ctx, 21, 10, 3, 12, '#30301e');                                        // flame hazard panel
-        r(ctx, 22, 12, 1, 8, '#ffa657');
-    });
+    // owner request (V15): the armoured vehicles, their turrets, the helicopters and the bomber are relief models now
+    initSpritesVehicles();   // sprites-vehicles.js
     const civCar = (w, h, body, roof, seed, extra) => createPixelCanvas(w, h, (ctx) => {
         wheels(ctx, [Math.floor(w * 0.18), Math.floor(w * 0.68)], 1, h - 5, 6, 4);
         hullBase(ctx, 2, 3, w - 4, h - 6, body);
@@ -618,9 +535,8 @@ function initSpritesHD() {
     SpriteBank.veh_civ_pickup = civCar(40, 24, '#7a2f2a', '#62261f', 22, (ctx, w, h) => { r(ctx, 4, 6, 10, h - 12, '#3a1814'); r(ctx, 6, 8, 4, 3, '#8c6239'); r(ctx, 9, 11, 3, 2, '#8b949e'); });
     SpriteBank.veh_civ_van = civCar(46, 26, '#c9c2b0', '#b0a994', 23, (ctx, w, h) => { r(ctx, 5, Math.floor(h / 2) - 1, 24, 2, '#1f6feb'); r(ctx, 8, 7, 1, h - 14, '#8a8474'); r(ctx, 20, 7, 1, h - 14, '#8a8474'); });
 
-    const supplyTruck = (w, h, body, cargo, tracked, seed) => createPixelCanvas(w, h, (ctx) => {
-        if (tracked) tracks(ctx, 2, w - 4, 1, h - 6, 5);
-        else wheels(ctx, [6, Math.floor(w * 0.42), w - 14], 1, h - 5, 6, 4);
+    const supplyTruck = (w, h, body, cargo, seed) => createPixelCanvas(w, h, (ctx) => {
+        wheels(ctx, [6, Math.floor(w * 0.42), w - 14], 1, h - 5, 6, 4);
         hullBase(ctx, 3, 4, w - 6, h - 8, body);
         const bw = Math.floor(w * 0.62);
         r(ctx, 5, 6, bw, h - 12, cargo); r(ctx, 5, 6, bw, 1, lt(cargo, 0.2));                                       // cargo bed
@@ -634,179 +550,8 @@ function initSpritesHD() {
         headlights(ctx, w - 5, 7, h - 9); taillights(ctx, 4, 7, h - 9);
         camo(ctx, 5, 6, w - 10, h - 12, body, seed, 4);
     });
-    SpriteBank.veh_supplytruck = supplyTruck(42, 26, '#5c6b4d', '#47533b', false, 31);
-    SpriteBank.veh_heavysupply = supplyTruck(54, 30, '#6b6a4a', '#55543a', false, 32);
-    SpriteBank.veh_trackedsupply = supplyTruck(46, 30, '#4f5a44', '#3e4836', true, 33);
-
-    // ---- rotating turret layers (same canvases & pivots as V10; muzzle lengths unchanged) ----
-    // Update 10.1: every gun turret is drawn from two parts — the fixed mount (veh_X_turretBody) and the gun that slides
-    // back in recoil (veh_X_gun, same canvas size, see RECOIL_PROFILES in render-entities.js). veh_X_turret is still the
-    // complete layer (mount + gun) used by the wreck generator, galleries and the renderer when the gun is at rest.
-    const turretLayers = (type, w, h, body, gun) => {
-        SpriteBank['veh_' + type + '_turret'] = createPixelCanvas(w, h, (ctx) => { body(ctx); gun(ctx); });
-        SpriteBank['veh_' + type + '_turretBody'] = createPixelCanvas(w, h, body);
-        SpriteBank['veh_' + type + '_gun'] = createPixelCanvas(w, h, gun);
-    };
-    turretLayers('abrams', 64, 24, (ctx) => {
-        r(ctx, 20, 2, 24, 20, HD.OUT); r(ctx, 21, 3, 22, 18, '#524a36'); r(ctx, 22, 4, 20, 1, lt('#524a36', 0.22)); r(ctx, 22, 4, 1, 16, lt('#524a36', 0.12));
-        r(ctx, 22, 19, 20, 1, dk('#524a36', 0.35));
-        r(ctx, 24, 6, 8, 5, '#45402e'); r(ctx, 25, 7, 6, 3, '#3a3626');                                               // commander's hatch
-        r(ctx, 24, 13, 5, 5, '#45402e'); c(ctx, 26.5, 15.5, 1.5, '#6b6249');                                           // loader's hatch
-        r(ctx, 34, 5, 6, 3, '#8b949e'); r(ctx, 34, 16, 6, 3, '#8b949e');                                               // smoke launchers
-        r(ctx, 36, 9, 6, 6, '#3e382a'); r(ctx, 37, 10, 4, 4, '#2d291e');                                               // gun mantlet
-    }, (ctx) => {
-        r(ctx, 39, 9, 24, 6, HD.OUT); r(ctx, 40, 10, 23, 4, '#262b33'); r(ctx, 40, 10, 23, 1, '#3a414a');                // 120mm barrel
-        r(ctx, 50, 9, 3, 6, '#1c2128'); r(ctx, 58, 9, 5, 6, '#1c2128'); r(ctx, 59, 10, 4, 4, '#30363d');                // bore evacuator & muzzle
-    });
-    turretLayers('humvee', 44, 12, (ctx) => {
-        c(ctx, 22, 6, 5.5, HD.OUT); c(ctx, 22, 6, 5, '#30363d'); c(ctx, 21, 5, 2, '#4a525c');                            // gun ring
-        r(ctx, 17, 3, 3, 6, '#484f58');                                                                               // gunner's shield
-    }, (ctx) => {
-        r(ctx, 22, 4, 16, 4, HD.OUT); r(ctx, 23, 5, 15, 2, '#161b22'); r(ctx, 23, 5, 15, 1, '#30363d');                 // M2 .50 cal
-        r(ctx, 24, 7, 4, 2, '#d29922'); r(ctx, 35, 4, 3, 4, '#1c2128');                                                // ammo can, muzzle
-    });
-    turretLayers('mrap', 36, 10, (ctx) => {
-        r(ctx, 14, 1, 8, 8, HD.OUT); r(ctx, 15, 2, 6, 6, '#30363d'); r(ctx, 15, 2, 6, 1, '#4a525c');                   // RWS box
-    }, (ctx) => {
-        r(ctx, 16, 3, 16, 4, HD.OUT); r(ctx, 17, 4, 15, 2, '#161b22'); r(ctx, 17, 4, 15, 1, '#30363d');
-        r(ctx, 18, 7, 3, 1, '#d29922'); r(ctx, 29, 3, 3, 4, '#1c2128');
-    });
-    turretLayers('stryker', 40, 10, (ctx) => {
-        r(ctx, 15, 1, 8, 8, HD.OUT); r(ctx, 16, 2, 6, 6, '#30363d'); r(ctx, 16, 2, 6, 1, '#4a525c'); r(ctx, 17, 4, 2, 2, '#58a6ff');   // RWS with optic
-    }, (ctx) => {
-        r(ctx, 18, 2, 18, 4, HD.OUT); r(ctx, 19, 3, 17, 2, '#161b22'); r(ctx, 19, 3, 17, 1, '#30363d');
-        r(ctx, 33, 2, 3, 4, '#1c2128');
-    });
-    turretLayers('bradley', 52, 20, (ctx) => {
-        c(ctx, 26, 10, 9.5, HD.OUT); c(ctx, 26, 10, 9, '#3f4b34'); c(ctx, 24, 8, 3.5, lt('#3f4b34', 0.14));
-        r(ctx, 20, 6, 6, 4, '#36412d'); r(ctx, 21, 7, 4, 2, '#2d3626');                                                // hatch
-        r(ctx, 26, 13, 7, 5, '#2f3a2a'); r(ctx, 27, 14, 5, 3, '#1f2a1c'); r(ctx, 28, 15, 3, 1, '#58a6ff');                // TOW launcher / sight
-    }, (ctx) => {
-        r(ctx, 28, 7, 22, 6, HD.OUT); r(ctx, 29, 8, 21, 4, '#161b22'); r(ctx, 29, 8, 21, 1, '#30363d');                  // 25mm Bushmaster
-        r(ctx, 46, 7, 4, 6, '#1c2128'); r(ctx, 47, 8, 3, 4, '#30363d');
-    });
-    SpriteBank.veh_flameapc_turret = createPixelCanvas(40, 16, (ctx) => {
-        c(ctx, 20, 8, 6.5, HD.OUT); c(ctx, 20, 8, 6, '#30363d'); c(ctx, 19, 7, 2.5, '#4a525c');
-        r(ctx, 15, 5, 4, 6, '#b82c2c'); r(ctx, 16, 6, 1, 4, '#e06060');                                                // pressurised fuel bottle
-        r(ctx, 22, 5, 14, 6, HD.OUT); r(ctx, 23, 6, 13, 4, '#161b22'); r(ctx, 23, 6, 13, 1, '#30363d');
-        r(ctx, 31, 5, 2, 6, '#8b949e'); r(ctx, 35, 7, 2, 2, '#ffa657'); r(ctx, 36, 7, 1, 2, '#ffd166');                  // nozzle & pilot flame
-    });
-    SpriteBank.veh_rockettruck_turret = createPixelCanvas(28, 20, (ctx) => {
-        r(ctx, 0, 0, 28, 20, HD.OUT); r(ctx, 1, 1, 26, 18, '#3b4433'); r(ctx, 1, 1, 26, 1, lt('#3b4433', 0.2));
-        r(ctx, 3, 3, 14, 2, '#d29922'); r(ctx, 3, 15, 14, 2, '#d29922'); r(ctx, 3, 3, 14, 1, '#f2cc60');                // hazard rails
-        for (let ty = 0; ty < 2; ty++) for (let tx = 0; tx < 3; tx++) { c(ctx, 6 + tx * 7, 6 + ty * 8, 2.5, '#0d1117'); c(ctx, 6 + tx * 7, 6 + ty * 8, 1.5, '#161b22'); c(ctx, 6 + tx * 7, 6 + ty * 8, 0.8, '#ff7b72'); }   // six loaded tubes
-        r(ctx, 22, 4, 4, 12, '#2e3528'); r(ctx, 23, 5, 2, 10, '#262b22');                                              // pod frame
-    });
-
-    // =====================================================================
-    // AIRCRAFT
-    // =====================================================================
-    SpriteBank.veh_blackhawk = createPixelCanvas(56, 56, (ctx) => {
-        r(ctx, 3, 24, 26, 8, HD.OUT); r(ctx, 4, 25, 24, 6, '#242b33'); r(ctx, 4, 25, 24, 1, '#3a434d');                  // tail boom
-        r(ctx, 1, 19, 6, 18, HD.OUT); r(ctx, 2, 20, 4, 16, '#2a323b'); r(ctx, 2, 27, 4, 2, '#3a434d');                   // tail fin / stabiliser
-        c(ctx, 4, 28, 4.5, 'rgba(230,237,243,0.35)'); r(ctx, 3, 27, 2, 2, '#8b949e');                                   // tail rotor
-        e(ctx, 34, 28, 17, 10, HD.OUT); e(ctx, 34, 28, 16, 9, '#323c47'); e(ctx, 33, 26, 12, 5, '#3d4855');              // fuselage
-        r(ctx, 22, 22, 14, 12, '#2a333d'); r(ctx, 23, 23, 12, 1, '#3d4855');                                            // cabin roof / engine cowl
-        r(ctx, 24, 20, 10, 2, '#1c2128'); r(ctx, 24, 34, 10, 2, '#1c2128');                                             // sliding doors
-        r(ctx, 26, 19, 2, 1, '#58a6ff'); r(ctx, 30, 19, 2, 1, '#58a6ff'); r(ctx, 26, 36, 2, 1, '#58a6ff'); r(ctx, 30, 36, 2, 1, '#58a6ff');   // door windows
-        r(ctx, 41, 22, 7, 12, '#1c2128'); r(ctx, 42, 23, 6, 10, '#58a6ff'); r(ctx, 42, 23, 2, 10, '#79c0ff');            // cockpit glass
-        r(ctx, 18, 21, 4, 14, '#30363d'); r(ctx, 19, 22, 2, 12, '#484f58');                                             // landing gear / sponson
-        r(ctx, 40, 17, 2, 4, '#161b22'); r(ctx, 40, 35, 2, 4, '#161b22');                                               // door miniguns
-        c(ctx, 33, 28, 3, '#1c2128'); c(ctx, 33, 28, 1.5, '#484f58');                                                   // rotor mast
-        r(ctx, 49, 27, 2, 2, '#f85149');                                                                               // nose light
-    });
-    SpriteBank.veh_apache = createPixelCanvas(56, 56, (ctx) => {
-        r(ctx, 3, 25, 24, 6, HD.OUT); r(ctx, 4, 26, 22, 4, '#2b332a'); r(ctx, 4, 26, 22, 1, '#3a4535');
-        r(ctx, 1, 20, 5, 16, HD.OUT); r(ctx, 2, 21, 3, 14, '#2b332a'); c(ctx, 3, 28, 4, 'rgba(230,237,243,0.3)');
-        e(ctx, 34, 28, 16, 7, HD.OUT); e(ctx, 34, 28, 15, 6, '#3a4535'); e(ctx, 33, 27, 11, 3, '#45523f');
-        r(ctx, 26, 16, 8, 24, HD.OUT); r(ctx, 27, 17, 6, 22, '#2b332a');                                                // stub wings
-        r(ctx, 26, 14, 10, 4, HD.OUT); r(ctx, 27, 15, 8, 2, '#161b22'); r(ctx, 26, 38, 10, 4, HD.OUT); r(ctx, 27, 39, 8, 2, '#161b22');   // Hellfire rails
-        ctx.fillStyle = '#8b949e'; for (let x = 28; x < 34; x += 2) { ctx.fillRect(x, 15, 1, 2); ctx.fillRect(x, 39, 1, 2); }
-        r(ctx, 29, 20, 4, 16, '#30363d'); r(ctx, 30, 21, 2, 14, '#3f4b34');                                             // engine nacelles
-        r(ctx, 39, 25, 5, 6, '#1c2128'); r(ctx, 40, 26, 4, 4, '#58a6ff'); r(ctx, 45, 26, 4, 4, '#1c2128'); r(ctx, 46, 27, 3, 2, '#79c0ff');   // tandem canopy
-        r(ctx, 48, 27, 7, 2, HD.OUT); r(ctx, 49, 27, 6, 1, '#30363d');                                                  // chin gun
-        c(ctx, 33, 28, 3, '#1c2128'); c(ctx, 33, 28, 1.5, '#484f58');
-        r(ctx, 50, 25, 2, 1, '#f85149');
-    });
-    const drawChinook = (ctx, transport) => {
-        e(ctx, 34, 16, 32, 9, HD.OUT); e(ctx, 34, 16, 31, 8, transport ? '#3f4a3a' : '#3b4433'); e(ctx, 33, 14, 24, 3, transport ? '#4f5c47' : '#48523f');
-        r(ctx, 9, 10, 12, 12, HD.OUT); r(ctx, 10, 11, 10, 10, '#2e3628'); r(ctx, 47, 10, 12, 12, HD.OUT); r(ctx, 48, 11, 10, 10, '#2e3628');   // rotor pylons
-        c(ctx, 15, 16, 3, '#1c2128'); c(ctx, 53, 16, 3, '#1c2128');
-        if (transport) {
-            r(ctx, 26, 12, 16, 2, '#1f6feb'); r(ctx, 26, 18, 16, 2, '#1f6feb');                                        // blue transport bands
-            r(ctx, 24, 9, 20, 1, '#1c2128'); r(ctx, 24, 22, 20, 1, '#1c2128');
-            ctx.fillStyle = '#9ccfff'; for (let x = 24; x < 44; x += 4) ctx.fillRect(x, 15, 2, 1);                      // cabin window row
-            r(ctx, 40, 23, 6, 2, '#1c2128'); r(ctx, 22, 23, 6, 2, '#1c2128');                                            // troop doors
-        } else {
-            r(ctx, 26, 12, 16, 2, '#d29922'); r(ctx, 26, 18, 16, 2, '#d29922'); r(ctx, 24, 9, 20, 1, '#1c2128'); r(ctx, 24, 22, 20, 1, '#1c2128');   // markings, fuel sponsons
-        }
-        r(ctx, 59, 12, 6, 8, '#1c2128'); r(ctx, 60, 13, 5, 6, '#58a6ff'); r(ctx, 60, 13, 2, 6, '#79c0ff');
-        r(ctx, 4, 13, 5, 6, '#2e3628'); r(ctx, 5, 14, 3, 4, '#222b22');                                                 // rear ramp
-        if (!transport) { r(ctx, 30, 24, 8, 6, HD.OUT); r(ctx, 31, 25, 6, 4, '#8c6239'); r(ctx, 33, 25, 2, 4, '#d29922'); }   // sling-loaded crate
-        r(ctx, 64, 15, 2, 2, '#f85149');
-    };
-    SpriteBank.veh_chinook = createPixelCanvas(68, 32, (ctx) => drawChinook(ctx, false));
-    SpriteBank.veh_chinook_transport = createPixelCanvas(68, 32, (ctx) => drawChinook(ctx, true));   // Update 10.1 fix
-    // V11.7: BOMBER REMODEL — a purpose-built swing-wing strategic bomber instead of the old business-jet silhouette:
-    // long blended fuselage with a pointed nose, wide wing glove, swept outer wings, two paired-engine nacelles beside
-    // the fuselage with afterburner nozzles, large tailplanes + dorsal fin, bomb-bay doors and panel lines. Same key,
-    // 64x64 canvas, +X facing and centre (32,32): flight, banking, shadows, bomb release (from the centre = the bay),
-    // selection and the wreck sprite (generated from this art below) are unchanged.
-    SpriteBank.veh_bomber = createPixelCanvas(64, 64, (ctx) => {
-        const poly = (pts, fill, mirror = true) => {
-            const draw = (flip) => {
-                ctx.beginPath();
-                pts.forEach(([x, y], i) => { const yy = flip ? 64 - y : y; if (i) ctx.lineTo(x, yy); else ctx.moveTo(x, yy); });
-                ctx.closePath();
-                ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = HD.OUT; ctx.stroke();
-                ctx.fillStyle = fill; ctx.fill();
-            };
-            draw(false); if (mirror) draw(true);
-        };
-        const BASE = '#3d434c', LIGHT = '#4f5762', DARK = '#2b3038', DEEP = '#20242a';
-        // tailplanes (large, swept) — under the fuselage
-        poly([[15, 29], [7, 15], [2, 15], [4, 29]], BASE);
-        poly([[13, 27], [7, 17], [5, 17], [7, 27]], LIGHT);
-        // outer swing wings (swept-back position) — long, narrow, sharply swept
-        poly([[40, 25], [16, 3], [11, 4], [27, 25]], BASE);
-        poly([[37, 25], [16, 5], [14, 6], [30, 25]], LIGHT);                                                // leading-edge light
-        poly([[29, 25], [13, 6], [11, 6], [26, 25]], DARK);                                                 // flap line
-        // wing glove: wide blended root fairing
-        poly([[48, 29], [38, 21], [22, 21], [18, 29]], BASE);
-        poly([[45, 28], [38, 22.5], [24, 22.5], [21, 28]], LIGHT);
-        // engine nacelles: two engines side by side under each glove (dark intakes front, afterburner nozzles aft)
-        for (const flip of [false, true]) {
-            const Y = (y) => flip ? 64 - y : y;
-            const y0 = flip ? 64 - 26 : 22;                                                                    // nacelle top edge
-            r(ctx, 15, y0 - 1, 17, 6, HD.OUT); r(ctx, 16, y0, 15, 4, '#353b43'); r(ctx, 16, y0, 15, 1, '#5a626c');
-            r(ctx, 16, y0 + 2, 15, 1, DEEP);                                                                   // split between the two engines
-            r(ctx, 30, y0, 2, 4, '#0d1117');                                                                   // intakes
-            r(ctx, 13, y0, 3, 2, '#1c2128'); r(ctx, 13, y0 + 2, 3, 2, '#1c2128');                              // nozzles
-            r(ctx, 13, y0, 1, 2, '#ffa657'); r(ctx, 13, y0 + 2, 1, 2, '#ffa657');                              // afterburner glow (kept from V10)
-            r(ctx, 12, y0, 1, 1, '#ffd166'); r(ctx, 12, y0 + 3, 1, 1, '#ffd166');
-            r(ctx, 22, Y(flip ? 40 : 24), 3, 1, '#8b949e');                                                    // access panel
-        }
-        // fuselage: long, slender, pointed nose — the dominant line of the silhouette
-        ctx.beginPath();
-        [[63, 32], [58, 29.5], [50, 28], [30, 27.5], [10, 28.5], [3, 30], [2, 32], [3, 34], [10, 35.5], [30, 36.5], [50, 36], [58, 34.5]].forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
-        ctx.closePath(); ctx.lineWidth = 2; ctx.strokeStyle = HD.OUT; ctx.stroke(); ctx.fillStyle = BASE; ctx.fill();
-        r(ctx, 8, 29, 48, 2, LIGHT); r(ctx, 12, 29, 40, 1, '#5d6672');                                       // sunlit dorsal spine
-        r(ctx, 8, 34, 48, 2, DARK);                                                                            // shaded flank
-        // dorsal fin seen from above (tall fin = thick dark strip with a lit top edge) + fin cap
-        r(ctx, 2, 31, 14, 2, DEEP); r(ctx, 3, 31, 12, 1, '#59616c'); r(ctx, 1, 31, 2, 2, '#59616c');
-        // bomb-bay doors (three bays along the belly line) and panel lines
-        for (const bx of [24, 32, 40]) { r(ctx, bx, 30, 7, 4, '#1c2128'); r(ctx, bx + 1, 31, 5, 2, '#30363d'); r(ctx, bx + 3, 31, 1, 2, '#1c2128'); }
-        ctx.fillStyle = DARK; for (const px of [18, 48, 54]) ctx.fillRect(px, 28, 1, 8);
-        // cockpit: stepped canopy with four panes, nose radome & refuelling probe
-        r(ctx, 52, 30, 6, 4, '#0d1117'); r(ctx, 53, 30, 2, 1, '#58a6ff'); r(ctx, 56, 30, 1, 1, '#58a6ff'); r(ctx, 53, 33, 2, 1, '#58a6ff'); r(ctx, 56, 33, 1, 1, '#58a6ff');
-        r(ctx, 53, 31, 4, 2, '#1f3550'); r(ctx, 54, 31, 1, 1, '#9ccfff');
-        r(ctx, 59, 31, 3, 2, '#2b3038');
-        // subdued wing markings & tail stripe
-        r(ctx, 24, 14, 3, 3, '#6e7681'); r(ctx, 25, 15, 1, 1, '#3d434c'); r(ctx, 24, 47, 3, 3, '#6e7681'); r(ctx, 25, 48, 1, 1, '#3d434c');
-        r(ctx, 5, 18, 3, 1, '#d29922'); r(ctx, 5, 45, 3, 1, '#d29922');
-        // navigation lights (red port / green starboard) & anti-collision beacon
-        r(ctx, 12, 3, 2, 2, '#f85149'); r(ctx, 12, 59, 2, 2, '#3fb950'); r(ctx, 36, 31, 1, 2, '#f85149');
-    });
+    SpriteBank.veh_supplytruck = supplyTruck(42, 26, '#5c6b4d', '#47533b', 31);
+    SpriteBank.veh_heavysupply = supplyTruck(54, 30, '#6b6a4a', '#55543a', 32);
 
     // =====================================================================
     // MILITARY BUILDINGS (same canvas sizes; drawn scaled to the footprint)

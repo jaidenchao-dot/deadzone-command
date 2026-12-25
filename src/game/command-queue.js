@@ -72,7 +72,7 @@ defineGameMethods({
         u._resStop = false;    // V13 (resource storage): ... and lets the logistics dispatcher use the engineer again
         // leaving an elevated wall position first climbs down (handled by the climb timer)
         if (u.onWall && o.kind !== 'mount' && o.kind !== 'hold' && o.kind !== 'setzone' && o.kind !== 'stop') {
-            this.dismountFromWall(u, o.x !== undefined ? o : null);
+            this.dismountFromWall(u, o.x !== undefined ? o : (o.targetId && this.getEntityById(o.targetId)) || null);
         }
         u.holdPosition = false;
         this.clearFormationBehaviour(u);   // Formation System Revamp: a new order takes the unit out of its formation slot
@@ -158,6 +158,7 @@ defineGameMethods({
                 return true;
             }
             case 'mount': {
+                u.wallExit = null;
                 const w = live(o.wallId, e => this.isMountableWall(e));
                 if (!w || u.category !== 'unit' || u.isAir) return false;
                 if (u.onWall === w.id) { u.state = 'idle'; u.targetId = null; u.targetPos = null; return false; }

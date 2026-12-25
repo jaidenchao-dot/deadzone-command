@@ -548,6 +548,34 @@ class TacticalSoundEngine {
         } catch (e) {}
     }
 
+    // owner request (V15): the Paratrooper Flare's own sounds (it used the A-10 fly-by). The flare hisses alight, then a
+    // four-engine turboprop transport drones in, passes overhead after `over` s and fades: beating propeller hum, no jet
+    // whine — and every canopy opens with a soft "whump" (playChute)
+    playTransportFlyover(over = 5) {
+        if (!this.canPlay('transport', 1.5)) return;
+        try {
+            const now = this.ctx.currentTime, end = now + over * 2;
+            this.noiseBurst(1.3, 'highpass', 3200, 5200, 0.05);   // flare
+            const g = this.ctx.createGain(), lp = this.ctx.createBiquadFilter();
+            lp.type = 'lowpass'; lp.frequency.setValueAtTime(240, now); lp.frequency.exponentialRampToValueAtTime(900, now + over); lp.frequency.exponentialRampToValueAtTime(200, end);
+            g.gain.setValueAtTime(0.004, now); g.gain.exponentialRampToValueAtTime(0.17, now + over); g.gain.exponentialRampToValueAtTime(0.001, end);
+            lp.connect(g); g.connect(this.ctx.destination);
+            // blade-pass tones of the four propellers, slightly out of step: the slow beat of a heavy prop aircraft
+            for (const [f, v] of [[68, 0.5], [69.3, 0.5], [70.1, 0.4], [137, 0.22], [206, 0.1]]) {
+                const o = this.ctx.createOscillator(), og = this.ctx.createGain();
+                o.type = 'sawtooth'; og.gain.value = v;
+                o.frequency.setValueAtTime(f * 1.05, now); o.frequency.setValueAtTime(f * 1.05, now + over * 0.8); o.frequency.exponentialRampToValueAtTime(f * 0.93, now + over * 1.25);
+                o.connect(og); og.connect(lp); o.start(now); o.stop(end);
+            }
+        } catch (e) {}
+    }
+
+    playChute() {
+        const att = this.takeAtt();
+        if (att < 0.06 || !this.canPlay('chute', 0.14)) return;
+        try { this.noiseBurst(0.24, 'lowpass', 900, 180, 0.13 * att); this.tone('sine', 120, 55, 0.16, 0.06 * att); } catch (e) {}
+    }
+
     // V11: GAU-8 Avenger burst — ~65 rounds/s pulses of noise + a 65 Hz fundamental, low-passed (the "BRRRT"), with
     // the echo that reaches the ground after the burst
     playGau8() {

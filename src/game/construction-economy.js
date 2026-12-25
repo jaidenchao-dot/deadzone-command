@@ -432,6 +432,9 @@ defineGameMethods({
         }
         // Command Population is ONE base-wide pool (recalcPopulation): unlike Scrap / Oil it has no storage range — every
         // finished housing block / barracks / Battalion HQ / Motor Pool / Airbase counts wherever it stands
+        // owner request (V15 fix): counted NOW — the running total was only refreshed by the simulation, so while the game was
+        // paused (or with several buildings selected) any number of orders passed this check
+        this.recalcPopulation();
         if (this.popUsed + def.pop > this.popMax) {
             this.showRadio(`COMMAND LIMIT REACHED (${this.popUsed}/${this.popMax} POP, NEEDS ${def.pop}). POPULATION IS SHARED BASE-WIDE — BUILD BARRACKS HOUSING [C] ANYWHERE (NO STORAGE RANGE NEEDED), OR A BARRACKS, BATTALION HQ OR MOTOR POOL.`);
             sfx.playRadioAck('alert');
@@ -461,6 +464,7 @@ defineGameMethods({
         bld.queue.push(qItem);
         // Update 10.1: INSTANT TROOP PRODUCTION cheat — the order (cost already paid) completes right away
         if (this.cheatOn('instantProduction') && !bld.underConstruction) this.flushProductionQueue(bld);
+        this.recalcPopulation();
         return true;
     },
 
@@ -583,6 +587,7 @@ defineGameMethods({
             if (queuedCount > 1) {
                 this.showRadio(`QUEUED PRODUCTION ACROSS ${queuedCount} BUILDINGS SIMULTANEOUSLY.`);
             }
+            this.updateHUDReadouts();   // Scrap / Oil / Pop follow the order at once, also while paused
             this.updateSelectionUI();
         }
     },

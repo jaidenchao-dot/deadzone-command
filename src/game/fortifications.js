@@ -286,7 +286,7 @@ defineGameMethods({
         let k = 0;
         for (const id of w.occupants) {
             const u = this.getEntityById(id);
-            if (u && u.onWall === w.id) w.occupants[k++] = id;
+            if (u && u.onWall === w.id && !u.wallWalk) w.occupants[k++] = id;
         }
         w.occupants.length = k;
         return w.occupants.length;
@@ -296,7 +296,7 @@ defineGameMethods({
         const n = this.validateWallOccupants(w);
         // units already walking to this wall also claim a slot
         let heading = 0;
-        for (const e of this.entities) if (e.state === 'mount' && e.targetId === w.id && e !== forUnit && e.onWall !== w.id) heading++;
+        for (const e of this.entities) if (e.state === 'mount' && e.targetId === w.id && e !== forUnit && (e.onWall !== w.id || e.wallWalk)) heading++;
         return Math.max(0, WALL_SLOTS - n - heading);
     },
 
@@ -313,6 +313,7 @@ defineGameMethods({
     snapToWallSlot(u) {
         const w = this.getEntityById(u.onWall);
         if (!w || w._removed || w.type !== 'wall') { u.onWall = null; u.mountSlot = null; return false; }
+        if (u.wallWalk) return true;   // on its way along the wall (walkWallTop moves it)
         const p = this.wallSlotPos(w, u.mountSlot || 0);
         u.x = p.x; u.y = p.y;
         u.vx = 0; u.vy = 0; u._fs = 0;
@@ -365,7 +366,18 @@ defineGameMethods({
     updateMountOrder(u, dt) {
         const w = this.getEntityById(u.targetId);
         if (!this.isMountableWall(w) || this.wallFreeSlots(w, u) <= 0) { u.state = 'idle'; u.targetId = null; return false; }
+        if (u.onWall) { if (u.wallExit) { this.walkToWallExit(u, dt); return true; } return this.walkWallTop(u, w, dt); }
         if (this.canClimbFrom(u, w)) { this.startClimb(u, w); return true; }
+        // up the nearest connected section and along the wall when that is shorter than walking to the target section itself
+        const plan = this.wallEntryPlan(u, w);
+        if (plan) {
+            const entry = this.getEntityById(plan.id);
+            u._mountT = (u._mountT || 0) + dt;
+            const at = Math.hypot(plan.x - u.x, plan.y - u.y);
+            if (this.canClimbFrom(u, entry) && (at < 22 || (u._mountT > 6 && at < 48))) { this.startClimb(u, entry, entry !== w); return true; }
+            this.moveEntityToward(u, plan.x, plan.y, dt);
+            return true;
+        }
         const pts = this.wallAccessPoints(w, u);
         if (pts.length === 0) { u.state = 'idle'; u.targetId = null; this.showRadio(`⚠ ${u.name.toUpperCase()}: NO WAY UP ONTO THAT WALL (NO OPEN GROUND BESIDE IT).`); return false; }
         const a = this.pickWallAccess(w, pts, u);   // V11.2: from the soldier's own side of the barrier
@@ -400,7 +412,18 @@ defineGameMethods({
         return pick;
     },
 
-    startClimb(u, w) {
+    // pass: only the way up — the soldier keeps his mount order and walks on along the wall, without taking a position here
+    startClimb(u, w, pass = false) {
+        u.wallWalk = pass;
+        if (pass) {
+            u.onWall = w.id; u.mountSlot = null; u._mountT = 0;
+            u.climbT = u.climbTotal = CLIMB_TIME;
+            u.climbFrom = { x: u.x, y: u.y }; u.climbTo = { x: w.x, y: w.y };
+            u.angle = Math.atan2(w.y - u.y, w.x - u.x);
+            u.vx = 0; u.vy = 0; u._fs = 0;
+            if (u.nav) u.nav.path = null;
+            return true;
+        }
         this.validateWallOccupants(w);
         let slot = 0;
         const taken = new Set(w.occupants.map(id => { const o = this.getEntityById(id); return o ? o.mountSlot : -1; }));
@@ -422,6 +445,153 @@ defineGameMethods({
         return true;
     },
 
+    // ------------------------------------------------------------------ walking along the walls (owner request, V15) --
+    // Finished player wall sections that touch each other form one walkway. A mount order uses it: a soldier on a wall walks
+    // over to the target section, a soldier on the ground climbs up where it is nearest IN TOTAL (ground + wall), so a corner
+    // is reached from inside over its neighbour instead of around the outside. Sections with a turret or two soldiers can be
+    // passed; a gate interrupts the walkway. While passing: `wallWalk` = true, `onWall` = the section underfoot, no position
+    // taken (`mountSlot` null) — elevated like anyone on a wall.
+    isWallTop(e) { return !!e && e.category === 'building' && e.type === 'wall' && e.faction === 'player' && !e.underConstruction && !e._removed && !e.ruined; },
+
+    // every section connected to `w`: id -> { d: sections to walk, next: id of the next one toward w }; + ways up from the ground
+    wallTopField(w) {
+        const v = (this.wallVersion || 0) + ':' + (this.navVersion || 0);
+        if (!this._wallFields || this._wallFields.v !== v) this._wallFields = { v, m: new Map() };
+        let F = this._wallFields.m.get(w.id);
+        if (F) return F;
+        F = { map: new Map([[w.id, { d: 0, next: null, w }]]), goals: null };
+        for (const [id, n] of F.map) {   // a Map grows while it is iterated: breadth first
+            const c = Math.floor(n.w.x / TILE_SIZE), r = Math.floor(n.w.y / TILE_SIZE);
+            for (const [dc, dr] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+                const o = this.wallTiles.get((r + dr) * MAP_COLS + c + dc);
+                if (o && !F.map.has(o.id) && this.isWallTop(o)) F.map.set(o.id, { d: n.d + 1, next: id, w: o });
+            }
+        }
+        this._wallFields.m.set(w.id, F);
+        return F;
+    },
+
+    // where a soldier on the ground should climb up to reach `w`: { id: section, x, y: ground tile } or null (too far away yet /
+    // no way found: the direct approach below). One bounded flood over the ground, kept for a while.
+    wallEntryPlan(u, w) {
+        const key = w.id + ':' + (this.wallVersion || 0);
+        const P = u._wallPlan;
+        if (P && P.key === key && this.elapsedTime < P.until && (!P.id || this.isWallTop(this.getEntityById(P.id)))) return P.id ? P : null;
+        const cols = MAP_COLS, sc = Math.floor(u.x / TILE_SIZE), sr = Math.floor(u.y / TILE_SIZE);
+        let best = null;
+        if (Math.hypot(u.x - w.x, u.y - w.y) < 40 * TILE_SIZE) {
+            const F = this.wallTopField(w);
+            if (!F.goals) {
+                F.goals = new Map();
+                for (const [id, n] of F.map) for (const p of this.wallAccessPoints(n.w, null)) {
+                    const i = Math.floor(p.y / TILE_SIZE) * cols + Math.floor(p.x / TILE_SIZE), g = F.goals.get(i);
+                    if (!g || g.d > n.d) F.goals.set(i, { d: n.d, id });
+                }
+            }
+            const pass = (c, r) => c >= 0 && r >= 0 && c < cols && r < MAP_ROWS && this.navPassable(r * cols + c, u, false);
+            // buckets of tenths of a tile: a plain Dijkstra flood without a heap
+            const dist = new Map([[sr * cols + sc, 0]]), buckets = [[sr * cols + sc]];
+            for (let b = 0, seen = 0; b < buckets.length && seen < 6000; b++) {
+                if (best && b / 10 >= best.t) break;
+                for (const i of buckets[b] || []) {
+                    if (dist.get(i) !== b) continue;
+                    seen++;
+                    const c = i % cols, r = (i - c) / cols, g = F.goals.get(i);
+                    if (g && (!best || b / 10 + g.d + (g.d ? 0.5 : 0) < best.t)) best = { t: b / 10 + g.d + (g.d ? 0.5 : 0), id: g.id, x: c * TILE_SIZE + 16, y: r * TILE_SIZE + 16 };
+                    for (let dc = -1; dc <= 1; dc++) for (let dr = -1; dr <= 1; dr++) {
+                        if ((!dc && !dr) || !pass(c + dc, r + dr) || (dc && dr && (!pass(c + dc, r) || !pass(c, r + dr)))) continue;
+                        const j = (r + dr) * cols + c + dc, nd = b + (dc && dr ? 14 : 10), od = dist.get(j);
+                        if (od !== undefined && od <= nd) continue;
+                        dist.set(j, nd); (buckets[nd] = buckets[nd] || []).push(j);
+                    }
+                }
+            }
+        }
+        u._wallPlan = best ? { key, id: best.id, x: best.x, y: best.y, until: this.elapsedTime + 8 } : { key, id: null, until: this.elapsedTime + 1.5 + (u.id % 10) * 0.1 };
+        return best ? u._wallPlan : null;
+    },
+
+    // one frame along the walkway toward section `w` (state 'mount' while standing on a wall)
+    walkWallTop(u, w, dt) {
+        const cur = this.getEntityById(u.onWall), node = this.isWallTop(cur) ? this.wallTopField(w).map.get(cur.id) : null;
+        if (!node) { this.dismountFromWall(u, w); if (u.wallExit) this.walkToWallExit(u, dt); return true; }   // not connected: down, over the ground, up again
+        this.leaveWallSlot(u, cur);
+        const next = node.next ? this.getEntityById(node.next) : null;
+        let goal = next, slot = 0;
+        if (!next) {
+            this.validateWallOccupants(w);
+            const taken = new Set(w.occupants.map(id => { const o = this.getEntityById(id); return o ? o.mountSlot : -1; }));
+            while (taken.has(slot) && slot < WALL_SLOTS) slot++;
+            if (slot >= WALL_SLOTS) { u.state = 'idle'; u.targetId = null; return false; }   // settleOnWall finds another place
+            goal = this.wallSlotPos(w, slot);
+        }
+        if (this.wallTopStep(u, goal, next, dt)) {
+            w.occupants.push(u.id);
+            u.mountSlot = slot; u.wallWalk = false; u._fs = 0; u._mountT = 0;
+            u.state = 'idle'; u.targetId = null; u.targetPos = null;
+            return true;
+        }
+        if (!u.unarmed) this.autoEngage(u, dt, false);   // fires on the move at what is in range
+        return true;
+    },
+
+    leaveWallSlot(u, cur) {
+        if (u.wallWalk) return;
+        const i = cur.occupants ? cur.occupants.indexOf(u.id) : -1;
+        if (i !== -1) cur.occupants.splice(i, 1);
+        u.wallWalk = true; u.mountSlot = null;
+    },
+    // moves a soldier on the walkway toward `goal` (`next` = the section it belongs to, null = a position on this one):
+    // true when he has arrived at a position
+    wallTopStep(u, goal, next, dt) {
+        const v = Math.max(40, (u.speed || 90) * 0.9), dx = goal.x - u.x, dy = goal.y - u.y, d = Math.hypot(dx, dy), k = Math.min(1, v * dt / (d || 1));
+        u.x += dx * k; u.y += dy * k;
+        u.vx = 0; u.vy = 0; u._fs = v;   // walking animation
+        if (d > 1) u.angle = Math.atan2(dy, dx);
+        if (!next) return k >= 1;
+        if (Math.floor(u.x / TILE_SIZE) === Math.floor(next.x / TILE_SIZE) && Math.floor(u.y / TILE_SIZE) === Math.floor(next.y / TILE_SIZE)) u.onWall = next.id;
+        return false;
+    },
+
+    // The way DOWN follows the same rule: when this section has no open ground on the destination's side of the walls (a
+    // corner, seen from inside the base) the soldier walks to the nearest section that has. { id, x, y: ground tile, to }
+    // or null = climb down right here.
+    wallExitFor(u, w, to) {
+        const reg = this.isWallTop(w) ? this.zombieRegionAt(to.x, to.y) : 0;   // region label = ground connected without crossing walls
+        if (!reg) return null;
+        const own = (n) => this.wallAccessPoints(n, to).filter(p => this.zombieRegionAt(p.x, p.y) === reg);
+        let best = null;
+        for (const [id, n] of this.wallTopField(w).map) {
+            if (best && n.d * TILE_SIZE >= best.t) break;
+            for (const p of own(n.w)) {
+                const t = n.d * TILE_SIZE + Math.hypot(p.x - to.x, p.y - to.y);
+                if (!best || t < best.t) best = { t, id, x: p.x, y: p.y };
+            }
+            if (!n.d && best) break;   // open ground right here: down at once
+        }
+        return best && { id: best.id, x: best.x, y: best.y, to: { x: to.x, y: to.y } };
+    },
+    walkToWallExit(u, dt) {
+        const X = u.wallExit, cur = this.getEntityById(u.onWall), end = this.getEntityById(X.id);
+        const node = this.isWallTop(cur) && this.isWallTop(end) ? this.wallTopField(end).map.get(cur.id) : null;
+        if (!node) { u.wallExit = null; this.dismountFromWall(u, X.to); return; }   // the walkway changed: look again
+        this.leaveWallSlot(u, cur);
+        const next = node.next ? this.getEntityById(node.next) : null;
+        if (next) { this.wallTopStep(u, next, next, dt); if (!u.unarmed) this.autoEngage(u, dt, false); return; }
+        this.climbDownTo(u, { x: X.x, y: X.y });
+    },
+
+    // stopped (or the place was taken) halfway along: the nearest free position on this wall, else down to the ground
+    settleOnWall(u) {
+        const cur = this.getEntityById(u.onWall);
+        if (this.isWallTop(cur)) for (const n of this.wallTopField(cur).map.values()) {
+            if (!this.isMountableWall(n.w) || this.wallFreeSlots(n.w, u) <= 0) continue;
+            u.state = 'mount'; u.targetId = n.w.id;
+            return;
+        }
+        this.dismountFromWall(u, null);
+    },
+
     // Climbing up or down: the unit is carried between its two points (returns true while in transit)
     updateClimb(u, dt) {
         if (!(u.climbT > 0)) return false;
@@ -439,6 +609,12 @@ defineGameMethods({
     // Step down from a wall onto the access tile nearest the place we are heading for
     dismountFromWall(u, toward) {
         const w = this.getEntityById(u.onWall);
+        u.wallExit = null;
+        if (w && toward) {
+            const X = this.wallExitFor(u, w, toward);
+            if (X && X.id !== w.id) { u.wallExit = X; return; }   // walkToWallExit takes him there first
+            if (X) { this.leaveWallSlot(u, w); this.climbDownTo(u, { x: X.x, y: X.y }); return; }
+        }
         if (w && w.occupants) { const i = w.occupants.indexOf(u.id); if (i !== -1) w.occupants.splice(i, 1); }
         let pts = w ? this.wallAccessPoints(w, toward || u) : [];
         let dest = pts[0];
@@ -447,7 +623,10 @@ defineGameMethods({
             const i = this.navNearestPassable(c, r, u, false, 3);
             dest = i >= 0 ? { x: (i % MAP_COLS) * TILE_SIZE + 16, y: Math.floor(i / MAP_COLS) * TILE_SIZE + 16 } : { x: u.x, y: u.y + 24 };
         }
-        u.onWall = null; u.mountSlot = null;
+        this.climbDownTo(u, dest);
+    },
+    climbDownTo(u, dest) {
+        u.onWall = null; u.mountSlot = null; u.wallWalk = false; u.wallExit = null; u._fs = 0;
         u.climbFrom = { x: u.x, y: u.y };
         u.climbTo = dest;
         u.climbTotal = CLIMB_TIME * 0.75;
@@ -456,6 +635,8 @@ defineGameMethods({
 
     // A wall section fell: anyone on it drops to the ground, a mounted turret collapses
     onWallDestroyed(w) {
+        // soldiers just passing over the section fall with those who stand on it
+        for (const u of this.entities) if (u.wallWalk && u.onWall === w.id) { u.wallWalk = false; u.wallExit = null; (w.occupants = w.occupants || []).push(u.id); }
         if (w.occupants && w.occupants.length) {
             const taken = [];
             for (const id of w.occupants.slice()) {

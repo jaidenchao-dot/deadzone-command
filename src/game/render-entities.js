@@ -624,10 +624,14 @@ defineGameMethods({
             const alt = ent.canFly ? (ent.altitude !== undefined ? ent.altitude : 1) : 0;
             if (alt > 0.02 && ent.type === 'strikejet') this.drawStrikeJetShadow(ctx, ent, alt);   // Strike Aircraft: aircraft-shaped ground shadow
             else if (alt > 0.02) {
-                ctx.fillStyle = 'rgba(0,0,0,0.35)';
-                ctx.beginPath();
-                ctx.ellipse(6 * alt, 18 * alt, 22, 12, 0, 0, Math.PI * 2);
-                ctx.fill();
+                // owner request (V15): the aircraft's own silhouette (+ the faint rotor discs) instead of an oval
+                const sh = spriteShadow(SpriteBank['veh_' + ent.type]);
+                ctx.save();
+                ctx.translate(6 * alt, 18 * alt); ctx.rotate(ent.angle);
+                ctx.globalAlpha = 0.34;
+                if (sh) ctx.drawImage(sh, -sh.width * 0.45, -sh.height * 0.45, sh.width * 0.9, sh.height * 0.9);
+                if (ent.hasRotor) { ctx.globalAlpha = 0.10; ctx.fillStyle = '#05070b'; for (const o of ent.twinRotor ? [-16, 16] : [0]) { ctx.beginPath(); ctx.arc(o, 0, 22, 0, Math.PI * 2); ctx.fill(); } }
+                ctx.restore();
             }
             ctx.rotate(ent.angle);
             const sc = ent.canFly ? 0.86 + 0.14 * alt : 1;
@@ -870,35 +874,36 @@ defineGameMethods({
         if (wh) for (const wx of wh.xs) { ctx.fillRect(x0 + wx + 1 + (off % 4), y0 + wh.yTop + 1, 1, wh.h - 2); ctx.fillRect(x0 + wx + 1 + (off % 4), y0 + wh.yBot + 1, 1, wh.h - 2); }
     },
 
-    // Helicopter rotors: a blurred disc with spinning blades in flight, four static blades when landed
+    // Helicopter rotors (owner request, V15): narrow dark blades with yellow tip caps, each trailing its motion blur; three
+    // per rotor and counter-rotating on the Chinooks, four on the others; the Apache carries its radar dome on the mast.
     drawRotor(ctx, ent, alt) {
-        const offs = ent.twinRotor ? [-18, 18] : [0];
-        const flying = alt > 0.02;
-        const R = ent.twinRotor ? 22 : 26;
-        for (const o of offs) {
+        const twin = !!ent.twinRotor, n = twin ? 3 : 4, R = twin ? 22 : 26, flying = alt > 0.02;
+        for (const o of twin ? [-18, 18] : [0]) {
+            const dir = o > 0 ? -1 : 1;
             ctx.save();
             ctx.translate(o, 0);
             if (flying) {
-                ctx.fillStyle = 'rgba(230, 237, 243, 0.09)';
+                ctx.fillStyle = 'rgba(200, 208, 214, 0.07)';
                 ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
-                ctx.strokeStyle = 'rgba(230, 237, 243, 0.16)'; ctx.lineWidth = 1;
-                ctx.beginPath(); ctx.arc(0, 0, R - 1, 0, Math.PI * 2); ctx.stroke();
-                ctx.rotate(ent.rotorAngle);
-                ctx.fillStyle = 'rgba(230, 237, 243, 0.42)';
-                for (let b = 0; b < 4; b++) { ctx.rotate(Math.PI / 2); ctx.fillRect(0, -1.5, R, 3); }
-                ctx.rotate(ent.rotorAngle * 0.37);
-                ctx.fillStyle = 'rgba(230, 237, 243, 0.18)';
-                for (let b = 0; b < 4; b++) { ctx.rotate(Math.PI / 2); ctx.fillRect(0, -1, R, 2); }
-            } else {
-                ctx.rotate(0.6);
-                ctx.fillStyle = 'rgba(139, 148, 158, 0.85)';
-                ctx.fillRect(-R, -1.5, R * 2, 3); ctx.fillRect(-1.5, -R, 3, R * 2);
-                ctx.fillStyle = '#c9d1d9';
-                ctx.fillRect(-R, -1.5, 4, 3); ctx.fillRect(R - 4, -1.5, 4, 3); ctx.fillRect(-1.5, -R, 3, 4); ctx.fillRect(-1.5, R - 4, 3, 4);
             }
-            ctx.rotate(0);
-            ctx.fillStyle = '#1c2128'; ctx.beginPath(); ctx.arc(0, 0, 3, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#484f58'; ctx.beginPath(); ctx.arc(0, 0, 1.5, 0, Math.PI * 2); ctx.fill();
+            ctx.rotate(flying ? dir * (ent.rotorAngle || 0) : 0.6 + (o > 0 ? 0.5 : 0));
+            for (let b = 0; b < n; b++) {
+                ctx.rotate(Math.PI * 2 / n);
+                if (flying) for (const [w, al] of [[0.55, 0.07], [0.28, 0.12]]) {
+                    ctx.fillStyle = `rgba(190, 198, 204, ${al})`;
+                    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, dir > 0 ? -w : 0, dir > 0 ? 0 : w); ctx.closePath(); ctx.fill();
+                }
+                ctx.fillStyle = flying ? 'rgba(28, 31, 33, 0.72)' : '#24282a';
+                ctx.fillRect(2, -0.6, 5, 1.2); ctx.fillRect(6, -1.1, R - 6, 2.2);
+                ctx.fillStyle = flying ? 'rgba(120, 128, 132, 0.45)' : '#5a6063';
+                ctx.fillRect(6, -1.1, R - 8, 0.7);
+                ctx.fillStyle = flying ? 'rgba(214, 176, 82, 0.6)' : '#b8963f';
+                ctx.fillRect(R - 2, -1.1, 2, 2.2);
+            }
+            const dome = ent.type === 'apache';
+            ctx.fillStyle = '#16191b'; ctx.beginPath(); ctx.arc(0, 0, dome ? 4 : 2.8, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = dome ? '#5a6148' : '#565c5f'; ctx.beginPath(); ctx.arc(0, 0, dome ? 3.1 : 1.6, 0, Math.PI * 2); ctx.fill();
+            if (dome) { ctx.fillStyle = '#7d8565'; ctx.beginPath(); ctx.arc(0, 0, 1.5, 0, Math.PI * 2); ctx.fill(); }
             ctx.restore();
         }
     },

@@ -191,7 +191,7 @@ defineGameMethods({
             if (e.havoc === 'bulwark' && typeof e.hshield !== 'number') { e.hshield = HAVOC.handShield.max; e.hshieldAt = 0; e.hshieldHitAt = -HAVOC.handShield.delay; }
             if (e.type === 'airbase' && e.category === 'building') {
                 this.airbaseBombStore(e);
-                (e.storedPlanes || []).forEach(p => { if (p && p.type === 'bomber') { this.initBomber(p); p.volley = null; p.bombRun = null; } });
+                (e.storedPlanes || []).forEach(p => { if (p && p.type === 'bomber') { if (p.name === 'B-1B Strike Bomber') p.name = VEHICLE_DEFS.bomber.name; this.initBomber(p); p.volley = null; p.bombRun = null; } });
             }
         }
         for (const e of entities) {
@@ -237,6 +237,7 @@ defineGameMethods({
                         if (e.type === 'mortar' && e.towedBy && !byId.has(e.towedBy)) { e.towedBy = null; e.deployT = 0; }
                         if (e.type === 'mortar' && e.category === 'vehicle') e.range = VEHICLE_DEFS.mortar.range;   // mortar range fix: saves from before the doubling
                         if (e.towId && !byId.has(e.towId)) e.towId = null;
+                        if (e.name === 'B-1B Strike Bomber') e.name = def.name;   // owner request (V15): the Bomber is a B-2 Spirit now
                         // A-10 buff: a Strike Aircraft saved before the damage buff gets the new gun damage (Ballistics kept)
                         if (e.type === 'strikejet' && e.faction === 'player') { const want = Math.round(def.damage * (this.upgrades && this.upgrades.ballistics ? 1.25 : 1)); if ((e.damage || 0) < want) e.damage = want; e.splash = def.splash; }
                     }

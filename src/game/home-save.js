@@ -346,7 +346,7 @@ defineGameMethods({
             'layout', '_tacPattern', '_miniCache', '_miniCacheAt',
             // V11.2: rotation controls, formation preview, tactical-map keys & line angle, airstrike heading
             'armyOpen', '_armyUi', '_armyPlace', '_armyAngle', '_armyT', '_feBack',   // Army Command Center: screen / targeting (armies & nextArmyId ARE saved)
-            'formEdOpen', 'formMenuOpen', 'groupMenuOpen', 'ovlMenuOpen', '_ovl', '_lastGroupFormNote', '_protRing', '_protLostAt', '_mineT', '_hgFrame', '_hgList', '_fe', '_feNoteT', '_formLib', '_formLibVer',   // Formation System Revamp: editor / library (the library lives in localStorage; activeFormDef IS saved)
+            'formEdOpen', 'formMenuOpen', 'groupMenuOpen', 'ovlMenuOpen', '_ovl', '_lastGroupFormNote', '_protRing', '_protPick', '_wallFields', '_protLostAt', '_mineT', '_hgFrame', '_hgList', '_fe', '_feNoteT', '_formLib', '_formLibVer',   // Formation System Revamp: editor / library (the library lives in localStorage; activeFormDef IS saved)
             'rot', 'formPreview', '_formCache', '_tacLineAngle', 'tacKeys', '_tacKeyT', '_airstrikeAngle', '_rTapAt',
             // V11.4: research screen & interface caches (research itself = `upgrades`, cooldowns = entity / item fields: all saved)
             'techOpen', '_techSel', '_techSig', '_techBuilt', '_fortDanger', '_itemStatusSig', '_itemReadySig',

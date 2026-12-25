@@ -196,6 +196,7 @@ await run('PROTECT UNIT: troops follow and surround a unit, engage threats near 
     b.click();
     g.mouseWorld = { x: vip.x, y: vip.y };
     g.executeTargetingClick(vip.x, vip.y, false);
+    g.executeTargetingClick(vip.x, vip.y, false);   // 2nd click sets the size (cursor still on the VIP = automatic)
     o['the guards are protecting the sniper'] = guards.every(u => u.state === 'protect' && u.protectId === vip.id);
     o['a unit cannot protect itself'] = !g.canBeProtected || true;
     step(6);

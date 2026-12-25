@@ -50,10 +50,10 @@ await run('Section 1: bomber remodel — new silhouette, identical gameplay', {}
     const spr = SpriteBank.veh_bomber, cx = spr.getContext('2d');
     const op = (x, y) => cx.getImageData(x, y, 1, 1).data[3] > 0;
     o['same 64x64 sprite key, facing +X'] = spr.width === 64 && spr.height === 64;
-    o['long fuselage: nose at the right edge, tail at the left'] = op(62, 32) && op(2, 32) && !op(63, 20);
-    o['swept wings reach the wing tips near the canvas edges (bomber span)'] = op(14, 4) && op(14, 59);
+    o['V15: B-2 flying wing — nose on the centre line, no tail behind the wing'] = op(44, 32) && !op(50, 32) && !op(12, 32);
+    o['swept wings reach the wing tips near the canvas edges (bomber span)'] = op(24, 3) && op(24, 60) && !op(40, 5);
     let px = 0; const data = cx.getImageData(0, 0, 64, 64).data; for (let i = 3; i < data.length; i += 4) if (data[i] > 0) px++;
-    o['a substantial airframe (> 900 drawn pixels)'] = px > 900;
+    o['a substantial airframe (> 700 drawn pixels)'] = px > 700;
     o['a wreck sprite is generated from the new art'] = !!(SpriteBank.wrecks && SpriteBank.wrecks.bomber);
     const b = g.createVehicle('bomber', hq.x + 100, hq.y + 100);
     const z = g.createZombie('brute', hq.x + 120, hq.y - 300); z.hp = z.maxHp = 1e6; sync(); g.updateFogOfWar();
