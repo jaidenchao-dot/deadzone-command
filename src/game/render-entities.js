@@ -172,6 +172,8 @@ defineGameMethods({
             return;
         }
 
+        if (ent.category === 'droid') { this.renderDroid(ctx, ent, isSelected); return; }   // owner request (V15): droid-patrol.js
+
         if (ent.category === 'merc' || ent.category === 'survivor') {
             ctx.save();
             ctx.translate(ent.x, ent.y);
@@ -561,6 +563,7 @@ defineGameMethods({
             }
             if (ent.havoc) this.renderHavocBars(ctx, ent, lift, isSelected);   // V13: belt shield bar, shield impact, medic links, stimulant marker
             this.renderVetMorale(ctx, ent, lift, isSelected);   // Veterancy & morale: rank badge (selected) + panic / shaken marker
+            if (ent.type === 'riot') this.renderRiotFatigue(ctx, ent, lift, isSelected);   // owner request (V15): fatigue meter
             if (ent.type === 'commander' || ent.havoc === 'commander') this.renderCommanderAura(ctx, ent, isSelected);   // + the HAVOC Commander (owner request, V15 additions)   // owner request (V15): Field Commander aura ring / RALLY ring
             if (ent.reloading > 0 && this.overlayOn('reload')) this.renderReloadBar(ctx, ent.x, ent.y - 21 - lift, 22, ent.reloading, ent.reloadTime, isSelected);
             // Update 4: medic healing link & mechanic repair link
@@ -776,6 +779,7 @@ defineGameMethods({
     getUnitSpriteKey(ent) {
         if (ent.type === 'surv_civilian') return 'unit_surv_civilian' + (ent.variant || 0);
         if (ent.hazmat && SpriteBank['unit_hz_' + ent.type]) return 'unit_hz_' + ent.type;   // Fabrication update: Hazmat Squad suit
+        if (ent.type === 'riot' && ent.riotMode === 'baton') return 'unit_riot_baton';   // owner request (V15): SHIELD & BATON
         return 'unit_' + ent.type;
     },
 
@@ -795,6 +799,7 @@ defineGameMethods({
     // Soldier / bandit / survivor in sprite space (origin = body centre, facing +X): walking boots under a
     // leg-less body, a small stride bob, recoil when firing and a magazine swap while reloading.
     drawInfantry(ctx, ent, key) {
+        if (ent.type === 'riot' && this.drawRiotTrooper(ctx, ent)) return;   // owner request (V15): shield & swinging baton
         if (ent.havoc && this.drawHavocMarine(ctx, ent)) return;   // V13: 36 px mechanized suit, heavy stride, per-hand weapon effects
         const full = SpriteBank[key], body = SpriteBank[key + '_body'];
         const anim = (this.cam.zoom || 1) >= 0.7;

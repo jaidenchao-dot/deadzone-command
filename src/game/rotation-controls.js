@@ -35,6 +35,7 @@ const CANCEL_STEPS = [
     { name: 'confirm', level: 1, active: g => !!g.confirmOpen, cancel: g => g.cancelConfirmDialog() },
     { name: 'form-editor', level: 1, active: g => !!g.formEdOpen, cancel: g => g.closeFormationEditor() },
     { name: 'army-screen', level: 1, active: g => !!g.armyOpen, cancel: g => g.closeArmyScreen() },   // Army Command Center
+    { name: 'droid-screen', level: 1, active: g => !!g.droidOpen, cancel: g => g.closeDroidScreen() },   // owner request (V15): DROID CONTROL
     { name: 'payload', level: 1, active: g => !!g.payloadOpen, cancel: g => g.closePayloadManager() },
     // --- screens layered over the battlefield: their own pending action first, then their selection, then the screen
     { name: 'tac-pending', level: 1, active: g => g.tacOpen && !!g._tacPending, cancel: g => g.tacCancelPending() },
@@ -56,7 +57,7 @@ const CANCEL_STEPS = [
         const shaping = g.targetingMode === 'zone' && g._zoneAdd; g._zoneAdd = false;   // owner request (V15): ADD TO ZONE ends, the shape stays
         g.targetingMode = null; g.zoneDrag = null; g._airstrikeAngle = null; g._oblitUnitId = null;   // V13: Obliteration targeting
         g._bombUnitIds = null; g._carpetAngle = null;   // V13: Bomber TARGET LOCATION / carpet strip
-        g._rsUnitIds = null; g._mortarIds = null; g._hitchIds = null; g._jetIds = null; g._jetAngle = null; g._armyPlace = null; g._armyAngle = null;   // rocket truck / mortar / Strike Aircraft targeting
+        g._rsUnitIds = null; g._mortarIds = null; g._hitchIds = null; g._jetIds = null; g._jetAngle = null; g._swAddId = null; g._armyPlace = null; g._armyAngle = null;   // rocket truck / mortar / Strike Aircraft targeting
         if (g.cancelTrackLayTargeting) g.cancelTrackLayTargeting();   // V14 (track layer): LAY RAILROAD preview
         g._useItemId = null; g._useUnitId = null; g._deployItemId = null; g._installItemId = null; g._installMechId = null;
         g.showRadio(shaping ? 'ZONE SHAPE FINISHED.' : 'TARGETING CANCELLED.');
@@ -206,7 +207,7 @@ defineGameMethods({
         if (!fp) return null;
         const mobile = this.getSelectedMobileForces().filter(u => !u.landed);
         if (!mobile.length) return null;
-        const key = [Math.round(fp.x), Math.round(fp.y), fp.facing === null ? 'd' : fp.facing.toFixed(3), this.formationKeyFor(mobile), this._formLibVer || 0, mobile.map(u => u.id).join('.'), this.navVersion || 0].join(',');
+        const key = [Math.round(fp.x), Math.round(fp.y), fp.facing === null ? 'd' : fp.facing.toFixed(3), this.formationKeyFor(mobile), this.formSpacingPx(mobile), this._formLibVer || 0, mobile.map(u => u.id).join('.'), this.navVersion || 0].join(',');
         if (this._formCache && this._formCache.key === key) return this._formCache.slots;
         const meta = {};
         const slots = this.computeFormationPositions(mobile, fp.x, fp.y, fp.facing, meta);
@@ -240,7 +241,7 @@ defineGameMethods({
         // troops no slot accepts (the rows behind) dashed grey
         const info = this._formCache.meta && this._formCache.meta.info;
         slots.forEach((s, i) => {
-            const u = units[i], r = u && u.category === 'vehicle' ? Math.max(8, (u.radius || 16) * 0.6) : 6;
+            const u = units[i], r = u && u.category === 'vehicle' ? Math.max(8, (u.radius || 16) * 0.6) : Math.min(6, (this._formCache.meta && this._formCache.meta.sw ? RIOT.sp : this.formSpacingPx(units)) * 0.36);
             const fi = info && u ? info.get(u.id) : null;
             ctx.strokeStyle = 'rgba(126, 231, 135, 0.9)'; ctx.fillStyle = 'rgba(63, 185, 80, 0.22)';
             if (fi && fi.slot < 0) { ctx.strokeStyle = 'rgba(139, 148, 158, 0.9)'; ctx.fillStyle = 'rgba(139, 148, 158, 0.15)'; ctx.setLineDash([3, 3]); }

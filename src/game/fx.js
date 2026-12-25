@@ -242,7 +242,8 @@ defineGameMethods({
     knockbackMass(ent) {
         if (!ent || ent.isAir || ent.onWall || ent.roof || ent.roofClimb || ent.topWall || ent.climb || ent.climbT > 0 || ent.hoistTimer > 0 || ent.rappelTimer > 0 || ent.landed) return 0;
         if (ent.category === 'zombie') { const zd = ZOMBIE_DEFS[ent.type]; return zd && zd.heavy ? (ent.type === 'abomination' ? 0.12 : 0.3) : 1; }
-        if (ent.category === 'unit' || ent.category === 'merc' || ent.category === 'survivor') return ent.type === 'heavy' ? 0.8 : 1;
+        if (ent.category === 'unit' || ent.category === 'merc' || ent.category === 'survivor') return ent.type === 'riot' ? (ent.sw ? 0.12 : 0.6) : (ent.type === 'heavy' ? 0.8 : 1);   // owner request (V15): shields locked together
+        if (ent.category === 'droid') return ent.lvl === 3 ? 0.35 : 0.7;   // owner request (V15)
         if (ent.category === 'vehicle') { const vd = VEHICLE_DEFS[ent.type]; if (!vd) return 0; return (vd.radius >= 24 || ent.tracked || ent.type === 'abrams' || ent.type === 'bradley') ? 0.03 : 0.1; }
         return 0;
     },
@@ -277,8 +278,13 @@ defineGameMethods({
         for (let i = list.length - 1; i >= 0; i--) {
             const e = list[i];
             if (!e || e._removed || !(e.kbx || e.kby)) { if (e) { e._kbIn = false; e.kbx = 0; e.kby = 0; e.kbT = 0; } list.splice(i, 1); continue; }
-            const nx = Math.max(20, Math.min(MAP_WIDTH - 20, e.x + e.kbx * dt));
-            const ny = Math.max(20, Math.min(MAP_HEIGHT - 20, e.y + e.kby * dt));
+            let nx = Math.max(20, Math.min(MAP_WIDTH - 20, e.x + e.kbx * dt));
+            let ny = Math.max(20, Math.min(MAP_HEIGHT - 20, e.y + e.kby * dt));
+            if (e.category === 'zombie' && this.shieldWalls && this.shieldWalls.length) {   // owner request (V15): nobody is thrown through a shield wall
+                const riots = [];
+                this.forEachNonZombieInRadius(e.x, e.y, 60, (o) => { if (o.type === 'riot' && o.category === 'unit') riots.push(o); });
+                if (riots.length) { const s = this.riotStopZombie(e, nx, ny, riots); nx = s.x; ny = s.y; }
+            }
             if (!e.isAir) {
                 const blocked = (wx, wy) => this.isWorldTileBlockedFor(e, wx, wy);
                 if (blocked(nx, ny)) {
@@ -296,6 +302,7 @@ defineGameMethods({
     // ------------------------------------------------------------------ corpses & wrecks ------------------------
     corpseKeyFor(ent) {
         if (ent.category === 'zombie') return 'zombie_' + ent.type;
+        if (ent.category === 'droid') return 'droid_' + ent.lvl;
         if (ent.category === 'merc') return 'merc_' + ent.type;
         if (ent.category === 'survivor') return this.getSurvivorSpriteKey(ent);
         if (ent.category === 'unit') { const k = this.getUnitSpriteKey(ent); return k.startsWith('unit_surv_') ? k.slice(5) : k; }

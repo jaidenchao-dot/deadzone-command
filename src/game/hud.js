@@ -89,6 +89,8 @@ defineGameMethods({
             else parts.push(`<span style="color:#d29922">⛏ MARKED FOR DISMANTLING ${pct}% — ${this.dismantleAssigned(ent) ? 'ENGINEER ON THE WAY' : 'AWAITING AN ENGINEER'} · CANCEL [X]</span>`);
         }
         parts.push(...this.vetStatusParts(ent), ...this.moraleStatusParts(ent), ...this.commanderStatusParts(ent), ...this.trainingStatusParts(ent));   // + Training Center (owner request, V15 additions)   // + Field Commander (owner request, V15)   // Veterancy & morale: rank / XP / skill, morale state
+        parts.push(...this.riotStatusParts(ent));    // owner request (V15): shield wall
+        parts.push(...this.droidStatusParts(ent));   // owner request (V15): Droid Patrol Station & droids
         parts.push(...this.empStatusParts(ent));     // random event EMP BURST
         parts.push(...this.worldStatusParts(ent));   // V14 (world update): ruins of the old base, rooftop position, survivor groups
         parts.push(...this.resStatusParts(ent));
@@ -272,10 +274,11 @@ defineGameMethods({
             if (e.dismantle) sig += 'D';   // V13 fix: marked for dismantling (DISMANTLE <-> CANCEL DISMANTLE)
             if (e.supply && e.faction === 'player') sig += this.supplyHolders().some(h => Math.hypot(h.x - e.x, h.y - e.y) <= this.supplyReach(h) + (e.radius || 0)) ? 'n' : 'f';   // owner request (V15): REFILL follows the nearest supply store
             if (e.supply) sig += 'c' + (e.cargoMode === 'resource' ? 'r' + (this.truckResLoad(e) >= 0.5 ? 1 : 0) + (this.truckResRoom(e) >= 0.5 ? 1 : 0) + (e.resMix || 'b')[0] : 's');
+            sig += this.riotGridSig(e) + this.droidGridSig(e);   // owner request (V15): shield wall
             sig += this.havocGridSig(e);   // V13: HAVOC stimulant / Obliteration / equip state
             sig += this.commanderGridSig(e) + this.trainingGridSig(e) + this.restGridSig(e) + (e.type === 'supplyfactory' ? `|sf${(e.queue || []).length}` : '');   // + Training Center (owner request, V15 additions)   // owner request (V15): Field Commander RALLY cooldown
         }
-        sig += this.armyGridSig() + !!(this.upgrades && this.upgrades.army1);   // Army Command Center
+        sig += this.armyGridSig() + !!(this.upgrades && this.upgrades.army1) + !!(this.upgrades && this.upgrades.droids);   // Army Command Center
         sig += '|' + !!(this.upgrades && this.upgrades.havoc) + ':' + this.havocCoresInHq().length;   // V13: HAVOC battalion unlock & cores in HQ
         sig += '|' + this.entities.some(e => e.faction === 'player' && e.type === 'mechanic');
         sig += '|' + this.entities.some(e => e.faction === 'player' && this.isMedicUnit(e) && e.treatCharges > 0);
@@ -322,13 +325,14 @@ defineGameMethods({
     // The cards below still select a single unit on click; the group's commands are in the action panel.
     renderGroupSummary(selected) {
         const counts = new Map();
-        let hp = 0, hpMax = 0, infected = 0, dry = 0, hungry = 0, noFuel = 0, pax = 0;
+        let worn = 0, hp = 0, hpMax = 0, infected = 0, dry = 0, hungry = 0, noFuel = 0, pax = 0;
         for (const u of selected) {
             const def = UNIT_DEFS[u.type] || VEHICLE_DEFS[u.type] || BUILDING_DEFS[u.type];
             const name = ((def && (def.shortLabel || def.name)) || u.name || u.type).toUpperCase();
             counts.set(name, (counts.get(name) || 0) + 1);
             if (u.maxHp) { hp += Math.max(0, u.hp); hpMax += u.maxHp; }
             if (u.infected) infected++;
+            if (u.type === 'riot' && u.category === 'unit' && this.riotTired(u)) worn++;   // owner request (V15)
             if (u.ammoType && this.settings.ammo && !this.hasAmmo(u)) dry++;
             if (u.food !== undefined && u.food <= 0) hungry++;
             if (u.fuelMax && u.fuel <= 0) noFuel++;
@@ -339,6 +343,7 @@ defineGameMethods({
         const comp = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([n, c]) => `${n} ×${c}`).join(' · ');
         const warn = [];
         if (infected) warn.push(`<span style="color:#a6e22e">☣ ${infected} INFECTED</span>`);
+        if (worn) warn.push(`<span style="color:#ff5a4f">💧 ${worn} EXHAUSTED</span>`);
         if (dry) warn.push(`<span style="color:#f85149">⊘ ${dry} OUT OF AMMO</span>`);
         if (hungry) warn.push(`<span style="color:#f85149">🍖 ${hungry} STARVING</span>`);
         if (noFuel) warn.push(`<span style="color:#f85149">⛽ ${noFuel} NO FUEL</span>`);
@@ -406,7 +411,7 @@ defineGameMethods({
                           (ent.category === 'building' ? (ent.type === 'gate' ? 'bld_gate_closed' : (ent.type === 'storage' ? this.storageSpriteKey(ent) : (ent.type === 'supplydepot' ? this.supplyDepotSpriteKey(ent) : 'bld_' + ent.type))) :
                           (ent.category === 'resdrop' ? 'res_drop' :
                           (ent.category === 'zombie' ? 'zombie_' + ent.type :
-                          (ent.category === 'depot' ? 'depot_node' :
+                          (ent.category === 'droid' ? 'droid_' + ent.lvl : ent.category === 'depot' ? 'depot_node' :
                           (ent.category === 'crate' ? 'crate' :
                           (ent.category === 'merc' ? 'merc_' + ent.type :
                           (ent.category === 'mercstruct' ? 'mstruct_' + ent.type :
@@ -460,6 +465,10 @@ defineGameMethods({
                         paxBay.appendChild(chip);
                     });
                 }
+            } else if (ent.category === 'droid') {   // owner request (V15): a patrol droid (view only)
+                document.getElementById('sel-stats').innerHTML = `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span><span id="sel-live"></span>`;
+                document.getElementById('sel-desc').textContent = 'Autonomous patrol droid. It takes no direct orders: numbers, patrol area and behaviour are set at its Droid Patrol Station.';
+                this.refreshLiveStatus();
             } else if (ent.category === 'building' && ent.underConstruction) {
                 document.getElementById('sel-stats').innerHTML =
                     `<span>HP: ${Math.ceil(ent.hp)}/${ent.maxHp}</span><span id="sel-live"></span>`;

@@ -8,7 +8,12 @@
 const ZONE_OUTLINES = new WeakMap();   // shaped zone object -> its fill runs & outline (zoneOutline)
 defineGameMethods({
     // Units that work an operating zone: the ration runner (delivery zone) and, Update 10.1 fix, the mechanic (repair zone)
-    hasZoneDuty(u) { return !!u && (u.type === 'fooddelivery' || u.type === 'mechanic'); },
+    hasZoneDuty(u) { return !!u && (u.type === 'fooddelivery' || u.type === 'mechanic' || u.type === 'droidstation'); },
+    // everything selected that takes a zone: units, or (owner request, V15) a finished Droid Patrol Station
+    zoneWorkers() {
+        const u = this.getSelectedMobileForces().filter(x => this.hasZoneDuty(x));
+        return u.length ? u : [...this.selectedIds].map(id => this.getEntityById(id)).filter(b => this.isDroidStation(b) && !b.underConstruction);
+    },
 
     setDeliveryZone(u, zone, quiet) {
         if (!u || !this.hasZoneDuty(u) || !zone) return;
@@ -16,6 +21,7 @@ defineGameMethods({
         const y1 = Math.min(zone.y1, zone.y2), y2 = Math.max(zone.y1, zone.y2);
         u.zone = { x1: Math.round(x1), y1: Math.round(y1), x2: Math.round(Math.max(x1 + 64, x2)), y2: Math.round(Math.max(y1 + 64, y2)) };
         if (zone.rects && zone.rects.length > 1) u.zone.rects = zone.rects;   // owner request (V15): a shape (addZoneRect); x1..y2 = its bounds
+        if (u.type === 'droidstation') { this.onDroidZoneSet(u, quiet); return; }   // owner request (V15): patrol area
         const tiles = u.zone.rects ? `${u.zone.rects.length} RECTANGLES` : `${Math.round((u.zone.x2 - u.zone.x1) / TILE_SIZE)}x${Math.round((u.zone.y2 - u.zone.y1) / TILE_SIZE)} TILES`;
         if (u.type === 'mechanic') {
             u.autoRepairScan = 0;
@@ -84,7 +90,7 @@ defineGameMethods({
         this.buildPlacementType = null; this.updateRotateButtonUI();
         const on = !(this.targetingMode === 'zone' && this._zoneAdd);
         this.targetingMode = on ? 'zone' : null; this._zoneAdd = on; this.zoneDrag = null;
-        this.showRadio(on ? `${onlyMech ? '🔧' : '🍖'} DRAG MORE RECTANGLES — EACH MUST TOUCH THE ZONE. PRESS AGAIN, Q OR RIGHT-CLICK WHEN DONE.` : 'ZONE SHAPE FINISHED.');
+        this.showRadio(on ? `${this.zoneWorkers().some(b => b.type === 'droidstation') ? '🤖' : (onlyMech ? '🔧' : '🍖')} DRAG MORE RECTANGLES — EACH MUST TOUCH THE ZONE. PRESS AGAIN, Q OR RIGHT-CLICK WHEN DONE.` : 'ZONE SHAPE FINISHED.');
         this.updateCommandGrid();
     },
     // tile runs and outline of a shaped zone (cached per zone object)
@@ -117,12 +123,12 @@ defineGameMethods({
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.font = 'bold 13px VT323, monospace'; ctx.fillStyle = repair ? 'rgba(165, 214, 255, 0.9)' : 'rgba(255, 209, 102, 0.9)';
-        if (top) ctx.fillText(repair ? '🔧 REPAIR ZONE' : '🍖 DELIVERY ZONE', top[0] + 6, top[1] + 14);
+        if (top) ctx.fillText(repair === 'droid' ? '🤖 PATROL AREA' : (repair ? '🔧 REPAIR ZONE' : '🍖 DELIVERY ZONE'), top[0] + 6, top[1] + 14);
         ctx.restore();
     },
     // the rectangle being dragged; while adding it shows the snapped piece, green = connected, red = not
     renderZoneDrag(ctx) {
-        const units = this._zoneAdd ? this.getSelectedMobileForces().filter(u => this.hasZoneDuty(u)) : [];
+        const units = this._zoneAdd ? this.zoneWorkers() : [];
         if (!units.some(u => u.zone)) { this.renderDeliveryZone(ctx, this.zoneDrag, true); return; }
         const n = this.zoneSnap(this.zoneDrag), ok = units.some(u => !u.zone || this.zoneFit(u.zone, n) !== 'apart');
         ctx.save();
@@ -366,8 +372,9 @@ defineGameMethods({
         const z = this.zoneDrag;
         this.zoneDrag = null;
         if (!z) return;
-        const runners = this.getSelectedMobileForces().filter(u => this.hasZoneDuty(u));
+        const runners = this.zoneWorkers();
         if (runners.length === 0) return;
+        if (runners[0].category === 'building') queue = false;   // a station has no command queue
         if (Math.abs(z.x2 - z.x1) < 24 && Math.abs(z.y2 - z.y1) < 24) {
             sfx.playRadioAck('alert');
             this.showRadio('DRAG A RECTANGLE TO SET THE ZONE (RIGHT-CLICK TO CANCEL).');
@@ -379,7 +386,7 @@ defineGameMethods({
             if (res.includes('ok')) {
                 const u = runners[res.indexOf('ok')], n = this.zoneRects(u.zone).length;
                 sfx.playRadioAck('confirm');
-                this.showRadio(`${u.type === 'mechanic' ? '🔧 REPAIR' : '🍖 DELIVERY'} ZONE EXTENDED (${n} RECTANGLE${n === 1 ? '' : 'S'}). DRAG ANOTHER, OR Q WHEN DONE.`);
+                this.showRadio(`${u.type === 'droidstation' ? '🤖 PATROL' : (u.type === 'mechanic' ? '🔧 REPAIR' : '🍖 DELIVERY')} ZONE EXTENDED (${n} RECTANGLE${n === 1 ? '' : 'S'}). DRAG ANOTHER, OR Q WHEN DONE.`);
             } else {
                 sfx.playRadioAck('alert');
                 this.showRadio(res.includes('inside') ? 'THAT PART IS ALREADY IN THE ZONE.' : 'NOT ADDED: THE RECTANGLE MUST OVERLAP THE ZONE OR SHARE AN EDGE WITH IT.');

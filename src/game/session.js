@@ -10,6 +10,7 @@ defineGameMethods({
         this.running = false;
         if (this.formEdOpen) this.closeFormationEditor(true);   // Formation System Revamp
         this.closeFormationMenu();
+        this.resetDroids(); this.resetShieldWalls(); this.formSpc = FORM_SPACING_RULES.normal; this.groupSpc = {};   // owner request (V15)
         this.resetArmies();   // Army Command Center
         this.gameOver = false;
         this.paused = false;

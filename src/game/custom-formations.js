@@ -29,7 +29,7 @@ const CUSTOM_FORM = {
     half: { c: 12, r: 9 }, // editor grid = 25 x 19 cells around the anchor (V15: was 17 x 13)
     cellPx: 22,            // editor cell (canvas px; V15: 28 -> 22 so the larger grid keeps about the same size)
     worldSpacing: 28,      // world px between neighbouring cells at SPACING x1.0 (= the LINE formation's spacing)
-    spacingMin: 0.6, spacingMax: 2.0,
+    spacingMin: 0.5, spacingMax: 2.0,
     nameMax: 18, undoMax: 40,
     leash: 28,             // an ENGAGE unit with nothing in sight walks back to its slot once it is further than this
     homeStop: 6
@@ -61,6 +61,7 @@ const FORM_ROLES = [
     // exact unit types (Formation System Additions)
     { key: 'fooddelivery', label: 'FOOD RUNNER', tag: 'FD', tier: -1, col: '#7ee787', desc: 'Food Delivery Personnel.', match: u => u.type === 'fooddelivery', group: 'infantry', unit: 'fooddelivery', icon: 'u_fooddelivery' },
     { key: 'commander', label: 'COMMANDER', tag: 'CO', tier: -1, col: '#f2cc60', desc: 'Field Commanders (command aura + RALLY).', match: u => u.type === 'commander', group: 'infantry', unit: 'commander', icon: 'u_commander' },   // owner request (V15 small additions)
+    { key: 'riot', label: 'RIOT SHIELD', tag: 'RS', tier: -1, col: '#79c0ff', desc: 'Riot Shield Troopers.', match: u => u.type === 'riot', group: 'infantry', unit: 'riot', icon: 'u_riot' },   // owner request (V15)
     ...[['humvee', 'HUMVEE', 'HV'], ['mrap', 'MRAP', 'MR'], ['stryker', 'STRYKER', 'SK'], ['bradley', 'BRADLEY', 'BR'], ['abrams', 'ABRAMS', 'AB'], ['flameapc', 'FLAME APC', 'FA'], ['rockettruck', 'ROCKET TRUCK', 'RT']]
         .map(([t, label, tag]) => ({ key: t, label, tag, tier: -1, col: '#ff7b72', desc: VEHICLE_DEFS[t].name + '.', match: u => u.category === 'vehicle' && u.type === t, group: 'vehicles', unit: t, veh: true, icon: 'v_' + t })),
     ...[['supplytruck', 'SUPPLY TRUCK', 'ST'], ['heavysupply', 'HEAVY SUPPLY', 'HS'], ['trackedsupply', 'TRACKED SUP.', 'TS']]
@@ -194,6 +195,7 @@ defineGameMethods({
     formationLabel(key = this.activeFormation) {
         const d = this.customFormDef(key);
         if (d) return d.name;
+        if (key === 'shieldwall') return 'SHIELD WALL';   // owner request (V15)
         return String(key || 'line').toUpperCase();   // built-in formations: the label they always had
     },
     // load: a key that no longer resolves falls back to LINE; an active custom formation missing from this browser's
@@ -213,6 +215,7 @@ defineGameMethods({
     },
     // (Army Command Center: with one army selected the bar shows — and changes — THAT army's formation)
     syncFormationButtons() {
+        this.syncFormSpacing();   // owner request (V15): − SPACING +
         const cur = this.currentFormationKey();
         const custom = isCustomFormKey(cur) || isArmyFormKey(cur);
         document.querySelectorAll('.form-btn[data-formation]').forEach(btn => btn.classList.toggle('active', btn.dataset.formation === cur));
@@ -263,7 +266,8 @@ defineGameMethods({
     },
     // fills posMap (unit id -> world point) for a custom formation; meta.info gets each unit's slot & stance
     layoutCustomFormation(def, units, destX, destY, heading, posMap, meta) {
-        const sp = CUSTOM_FORM.worldSpacing * def.spacing;
+        const sp = Math.max(FORM_SPACING_RULES.minPx, this.formSpacingPx(units) * def.spacing);   // owner request (V15): formation bar spacing × the formation's own factor
+        if (meta) meta.sp = sp;
         const fx = Math.cos(heading), fy = Math.sin(heading), rx = -fy, ry = fx;
         const at = (lat, dep) => ({ x: destX + rx * lat + fx * dep, y: destY + ry * lat + fy * dep });
         const info = new Map();
@@ -331,6 +335,7 @@ defineGameMethods({
     },
     clearFormationBehaviour(u) {
         u.formMove = null; u.formEngage = false; u.formFace = null; u.formHome = null; u._formRet = false;
+        u.formTight = 0; u.formSlot = null;   // owner request (V15): close formation
     },
     formationStatusParts(ent) {
         const p = [];
@@ -347,6 +352,7 @@ defineGameMethods({
 
     // ------------------------------------------------------------------ dock: CUSTOM ▾ menu ---------------------
     bindFormationUI() {
+        this.bindFormSpacing();
         const cb = document.getElementById('btn-form-custom');
         if (!cb || cb.dataset.bound) return;
         cb.dataset.bound = '1';

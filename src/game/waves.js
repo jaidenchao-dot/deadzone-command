@@ -334,7 +334,7 @@ defineGameMethods({
                 g._retargetAt = this.elapsedTime + HORDE_AI.retargetCooldown;
                 const attacker = th.id !== null ? this.getEntityById(th.id) : null;
                 const dA = Math.hypot(th.x - g.anchorX, th.y - g.anchorY), dT = Math.hypot(tgt.x - g.anchorX, tgt.y - g.anchorY);
-                if (attacker && attacker.faction === 'player' && !attacker.isAir && !attacker._removed && (attacker.category === 'building' || attacker.category === 'unit' || attacker.category === 'vehicle') && dA < dT * 0.85) {
+                if (attacker && attacker.faction === 'player' && !attacker.isAir && !attacker._removed && (attacker.category === 'building' || attacker.category === 'unit' || attacker.category === 'vehicle' || attacker.category === 'droid') && dA < dT * 0.85) {
                     g.targetId = attacker.id; tgt = attacker; g.path = null; g.pathT = 0;   // the attacker is the new objective
                 }
                 if (dA < 320) { g.phase = 'assault'; continue; }   // the shooters are right there: charge
@@ -418,7 +418,7 @@ defineGameMethods({
                 // V11.3: an assaulting horde whose objective is out of reach (e.g. walled in) keeps hunting the guns that
                 // hit it: the attacker becomes the shared objective when it is nearer than the current one
                 const attacker = this.getEntityById(th.id);
-                if (attacker && attacker.faction === 'player' && !attacker.isAir && !attacker._removed && (attacker.category === 'building' || attacker.category === 'unit' || attacker.category === 'vehicle')) {
+                if (attacker && attacker.faction === 'player' && !attacker.isAir && !attacker._removed && (attacker.category === 'building' || attacker.category === 'unit' || attacker.category === 'vehicle' || attacker.category === 'droid')) {
                     const dA = Math.hypot(attacker.x - g.anchorX, attacker.y - g.anchorY), dT = Math.hypot(tgt.x - g.anchorX, tgt.y - g.anchorY);
                     if (dA < dT * 0.85) { g.targetId = attacker.id; g._retargetAt = this.elapsedTime + HORDE_AI.retargetCooldown; }
                 }

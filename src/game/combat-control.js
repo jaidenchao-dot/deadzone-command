@@ -116,6 +116,7 @@ defineGameMethods({
         // waits for the soldier's own reaction time
         if (ent.panic && (ent.panic.k === 'flee' || ent.panic.k === 'cower')) return false;
         if (ent.category === 'unit' && ent.faction === 'player' && this.vetReactBlock(ent)) return false;
+        if (ent.type === 'riot' && ent.category === 'unit') return this.riotStrike(ent, this.getEntityById(ent._aimTid));   // owner request (V15): spiked baton
         if (ent.havoc) return this.havocTryFire(ent, tx, ty);   // V13: every HAVOC weapon slot has its own cooldown / magazine / muzzle
         if (ent.isAir && ent.faction === 'player' && this.samAirBlock(ent)) return false;   // V14 fix: no attacks from SAM-defended New Jersey airspace
         if (ent.type === 'bomber' && ent.category === 'vehicle' && ent.isAir) return this.bomberTryFire(ent, tx, ty);   // V13: payload volleys, Auto Drop, altitude rules
@@ -131,6 +132,7 @@ defineGameMethods({
 
     // ------------------------------------------------------------------ targeting ------------------------------
     effectiveRange(ent) {
+        if (ent.type === 'riot') return ent.range || 0;   // owner request (V15): fog and walls do not change an arm's reach
         return (ent.range || 0) * (ent.onWall ? WALL_RANGE_BONUS : (ent.roof ? ROOF.rangeBonus : 1)) * this.fogRangeMult(ent);   // Random events: Foggy Weather
     },
 
@@ -322,6 +324,7 @@ defineGameMethods({
     // Returns the target engaged (or null). Never changes ent.state — queued orders are untouched.
     autoEngage(ent, dt, canTurnBody) {
         if (ent.unarmed) return null;
+        if (ent.type === 'riot' && ent.category === 'unit') return this.riotEngage(ent, dt, canTurnBody);   // owner request (V15)
         const target = this.selectCombatTarget(ent);
         if (!target) { this.relaxTurret(ent, dt); return null; }
         const aligned = this.aimAt(ent, target.x, target.y, dt, canTurnBody);
@@ -346,7 +349,7 @@ defineGameMethods({
 
     // Priority 4: may this idle unit walk toward enemies it has detected?
     canAutoPursue(ent) {
-        return !!(ent.autoPursue || ent.formEngage) && !ent.holdPosition && !ent.onWall && !ent.roof && !ent.roofClimb && !ent.landed && !ent.unarmed && this.hasAmmo(ent) &&
+        return !!(ent.autoPursue || ent.formEngage) && !(ent.sw && ent.formSlot) && !ent.holdPosition && !ent.onWall && !ent.roof && !ent.roofClimb && !ent.landed && !ent.unarmed && this.hasAmmo(ent) &&
             !(ent.type === 'humvee' && this.humveeGunUnmanned(ent)) &&   // Humvee crew update: an unmanned Humvee does not chase
             !ent.autoAttackOff && ent.type !== 'strikejet' && ent.type !== 'mortar';   // rocket truck AUTO ATTACK OFF / strike jet / towed mortar never chase
     }

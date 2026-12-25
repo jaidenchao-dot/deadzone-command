@@ -126,6 +126,7 @@ class DeadzoneRTSGame {
         initSpritesSupply();     // owner request (V15): Supply Storage Depot / Supply Factory art, the Uranium Core, icons
         initSpritesV15();         // V15: mine bomb / planted mine and the V15 icons (protect, mine payload, squads)
         initSpritesPara();       // owner request (V15): Paratrooper Flare, transport aircraft, parachutes
+        initSpritesDroid();      // owner request (V15): patrol droids & their station
         initSpritesFab();         // Fabrication update: Center of Fabrication, Rad Protection Equipment item & icons (Hazmat suits: sprites-hd.js)
         initSpritesPolish();      // Graphics overhaul: one lighting / outline pass over every finished sprite (same keys / sizes) — LAST
         this.bindEvents();
@@ -262,6 +263,7 @@ class DeadzoneRTSGame {
         this.closeTechTree(true);   // V11.4
         this.selectedIds.clear();
         this.controlGroups = {}; this.groupForms = {};   // V15: unlimited squads + their formations
+        this.resetDroids(); this.resetShieldWalls(); this.formSpc = FORM_SPACING_RULES.normal; this.groupSpc = {};   // owner request (V15)
         this.resetArmies();   // Army Command Center
 
         // V13 (resource storage): the starting stock goes into the new Command Center's built-in store when it is created
@@ -507,7 +509,7 @@ class DeadzoneRTSGame {
         // V11.2: edge scrolling removed — the cursor touching a screen edge (or a UI panel beside it) never moves the
         // camera; keyboard, minimap, middle-drag panning and zoom are the camera controls. While the Tactical Map is
         // open its own WASD camera takes the keys.
-        if (!this.tacOpen && !this.techOpen && !this.logsOpen && !this.statsOpen && !this.railnetOpen && !this.guideOpen && !this.railOpen && !this.formEdOpen && !this.armyOpen && !this.contractsOpen && !this.labOpen && !this.cutscene) {
+        if (!this.tacOpen && !this.techOpen && !this.logsOpen && !this.statsOpen && !this.railnetOpen && !this.guideOpen && !this.railOpen && !this.formEdOpen && !this.armyOpen && !this.droidOpen && !this.contractsOpen && !this.labOpen && !this.cutscene) {
             if (this.keys['ArrowUp'] || this.keys['KeyW']) this.cam.y -= camSpeed;
             if (this.keys['ArrowDown'] || this.keys['KeyS']) this.cam.y += camSpeed;
             if (this.keys['ArrowLeft'] || this.keys['KeyA']) this.cam.x -= camSpeed;
@@ -615,7 +617,7 @@ class DeadzoneRTSGame {
 
         // Update 7: anything that wasn't driven this frame but still has momentum brakes to a halt
         for (const e of this.entities) {
-            if ((e.vx || e.vy) && e._physFrame !== this.frameStamp) this.coastEntity(e, dt);
+            if ((e.vx || e.vy) && e._physFrame !== this.frameStamp && e.category !== 'droid') this.coastEntity(e, dt);   // (droids move later in the step: updateDroidPatrols brakes them)
         }
         // Towed mortar: trailers follow their tow vehicles' final positions of this frame
         this.updateTowing(dt);
@@ -734,6 +736,8 @@ class DeadzoneRTSGame {
         this.updateSamWarnings(dt);
         // V13 (resource storage): engineer material deliveries (dispatcher) & statistics
         this.updateResLogistics(dt);
+        this.updateDroidPatrols(dt);  // owner request (V15): Droid Patrol Stations
+        this.updateShieldWalls(dt);   // owner request (V15): ranks close up, empty walls go
         this.updateArmies(dt);   // Army Command Center: production orders, strength, squads
         this.tickPopPeak();
         // V11.7: Laser Turret burning (DoT + limited contact spread) and fading beams

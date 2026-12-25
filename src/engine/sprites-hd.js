@@ -130,6 +130,29 @@ function initSpritesHD() {
                             r(ctx, 7, 6, 2, 1, '#f2cc60'); r(ctx, 7, 17, 2, 1, '#f2cc60');           // gold shoulder boards
                             r(ctx, 12, 11, 2, 2, '#f2cc60'); r(ctx, 12, 11, 1, 1, '#fff1a8');        // beret badge
                             r(ctx, 14, 11, 1, 2, '#c99a6e');                                         // face under the beret
+                        } },
+        // owner request (V15): Riot Shield Trooper — black riot gear, face shield, a clear ballistic shield as wide as his
+        // shoulders (`riot` = SHIELD ONLY: both hands on a shield as tall as the frame allows, so a wall looks solid; `riot_baton` =
+        // SHIELD & BATON: a small shield on the left arm, orange markings; the baton is drawn by riot-shield.js, it swings)
+        riot:         { uniform: '#27323f', vest: '#151b22', helmet: '#1b222b', gun: null, weapon: 'none', pack: null, patch: '#f2cc60', visor: false, goggles: false,
+                        extra: (ctx) => {
+                            r(ctx, 7, 5, 3, 2, '#46525f'); r(ctx, 7, 17, 3, 2, '#46525f');            // shoulder guards
+                            r(ctx, 13, 9, 2, 6, '#9fd0ea'); r(ctx, 14, 10, 1, 2, '#e8f7ff');         // face shield
+                            r(ctx, 4, 15, 6, 2, '#14181d'); r(ctx, 4, 15, 2, 2, '#6b4a2b');           // the baton on his back
+                            r(ctx, 14, 7, 4, 2, '#0f1318'); r(ctx, 14, 15, 4, 2, '#0f1318');         // both forearms on the grips
+                            r(ctx, 18, 2, 4, 20, '#7fb0c8');                                         // the shield
+                            r(ctx, 18, 2, 1, 20, '#4c6b7c'); r(ctx, 21, 3, 1, 18, '#e2f4fd');
+                            r(ctx, 19, 2, 2, 1, '#c9e6f5'); r(ctx, 19, 21, 2, 1, '#8fb4c8');
+                            r(ctx, 19, 8, 2, 8, '#1b222b'); r(ctx, 20, 9, 1, 6, '#f0f6fc');           // POLICE plate
+                        } },
+        riot_baton:   { uniform: '#27323f', vest: '#151b22', helmet: '#1b222b', gun: null, weapon: 'none', pack: null, patch: '#f2cc60', visor: false, goggles: false,
+                        extra: (ctx) => {
+                            r(ctx, 7, 5, 3, 2, '#46525f'); r(ctx, 7, 17, 3, 2, '#f0883e');            // orange right shoulder
+                            r(ctx, 7, 11, 5, 2, '#f0883e');                                          // helmet stripe
+                            r(ctx, 13, 9, 2, 6, '#9fd0ea'); r(ctx, 14, 10, 1, 2, '#e8f7ff');         // face shield
+                            r(ctx, 14, 7, 4, 2, '#0f1318');                                          // left forearm in the strap
+                            r(ctx, 17, 3, 3, 9, '#7fb0c8'); r(ctx, 17, 3, 1, 9, '#4c6b7c'); r(ctx, 19, 4, 1, 7, '#e2f4fd');   // small shield
+                            r(ctx, 18, 6, 1, 3, '#1b222b');
                         } }
     };
     for (const [type, cfg] of Object.entries(soldierCfgs)) {
@@ -840,7 +863,7 @@ function initSpritesHD() {
         });
     };
     SpriteBank.corpses = {};
-    const corpseKeys = ['unit_engineer', 'unit_rifleman', 'unit_shotgunner', 'unit_sniper', 'unit_heavy', 'unit_medic', 'unit_mechanic', 'unit_fooddelivery', 'unit_commander',
+    const corpseKeys = ['unit_engineer', 'unit_rifleman', 'unit_shotgunner', 'unit_sniper', 'unit_heavy', 'unit_medic', 'unit_mechanic', 'unit_fooddelivery', 'unit_commander', 'unit_riot', 'unit_riot_baton',
         'unit_hz_engineer', 'unit_hz_rifleman', 'unit_hz_shotgunner', 'unit_hz_sniper', 'unit_hz_heavy',   // Fabrication update: Hazmat Squad
         'surv_civilian0', 'surv_civilian1', 'surv_civilian2', 'surv_medic', 'surv_mechanic', 'surv_militia', 'merc_raider', 'merc_gunner', 'merc_marksman',
         'zombie_walker', 'zombie_runner', 'zombie_spitter', 'zombie_brute', 'zombie_bloater', 'zombie_stalker', 'zombie_screamer', 'zombie_abomination',

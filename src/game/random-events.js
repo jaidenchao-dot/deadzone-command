@@ -704,7 +704,7 @@ defineGameMethods({
     },
 
     // ================================================================== III: EMP BURST ==========================
-    empTargets() { return this.entities.filter(e => e.faction === 'player' && e.category === 'building' && (e.type === 'turret' || e.type === 'artillery') && !e.underConstruction && !e.ruined && !e._removed && e.hp > 0); },
+    empTargets() { return this.entities.filter(e => e.faction === 'player' && ((e.category === 'building' && (e.type === 'turret' || e.type === 'artillery')) || e.category === 'droid') && !e.underConstruction && !e.ruined && !e._removed && e.hp > 0); },
     empDisabled(b) { return !!b && b.empUntil !== undefined && b.empUntil > this.elapsedTime; },
     evElig_emp(forced) { return this.empTargets().length >= (forced ? 1 : EMP_BURST.min); },
     evStart_emp(ev) {
@@ -722,14 +722,14 @@ defineGameMethods({
         this.addShake(0.8, hq.x, hq.y);
         this.lastGridSig = null;
         this.notifyImportant({ key: 'ev' + ev.id, level: 3, title: 'EMP BURST', x: hq.x, y: hq.y, until: ev.until,
-            text: `An electromagnetic pulse has knocked out ${n} of your ${n + pool.length} turrets and howitzers for ${EMP_BURST.dur} seconds. They cannot fire until their systems restart: cover the gaps with troops and vehicles.` });
+            text: `An electromagnetic pulse has knocked out ${n} of your ${n + pool.length} turrets, howitzers and patrol droids for ${EMP_BURST.dur} seconds. They are dead until their systems restart: cover the gaps with troops and vehicles.` });
         return true;
     },
     empRestore(ev) { for (const id of ev.data.ids || []) { const b = this.getEntityById(id); if (b) delete b.empUntil; } this.lastGridSig = null; },
     evTick_emp(ev) {
         if (this.elapsedTime < ev.until) return;
         this.empRestore(ev);
-        this.endRandomEvent(ev, 'ALL TURRETS AND HOWITZERS ARE BACK ONLINE.');
+        this.endRandomEvent(ev, 'ALL TURRETS, HOWITZERS AND DROIDS ARE BACK ONLINE.');
     },
     empStatusParts(ent) { return this.empDisabled(ent) ? [`<span style="color:#79c0ff">⚡ DISABLED BY EMP — BACK ONLINE IN ${Math.ceil(ent.empUntil - this.elapsedTime)}s</span>`] : []; },
     // blue arcs + a timer over every dead gun, and the pulse itself (render only, no Math.random)

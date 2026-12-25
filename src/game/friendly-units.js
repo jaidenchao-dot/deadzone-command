@@ -485,7 +485,7 @@ defineGameMethods({
                 if (ent.roof && !ent.atEdge) {
                     // V14 (world update): only a soldier at the roof's edge can fire — walk to the edge facing the target
                     if (!this.roofSeekEdge(ent, target, dt)) this.coastEntity(ent, dt);
-                } else if (dist <= this.effectiveRange(ent)) {
+                } else if (dist <= this.effectiveRange(ent) + (ent.type === 'riot' ? Math.max(0, (target.radius || 0) - 8) : 0)) {   // (a baton reaches the edge of a big target)
                     // Update 10: aim (turret / body) and fire only when aligned and the line of fire is clear
                     if (ent.roof) ent._edgeNote = false;
                     this.engageTarget(ent, target, dt);
@@ -512,12 +512,16 @@ defineGameMethods({
                 ent.state = 'idle';
                 ent.targetPos = null;
                 if (nextMove) this.advanceOrderQueue(ent);
-                else if (ent.formMove) this.formationArrive(ent, tp);   // Formation System Revamp: the slot's stance / facing
+                else {
+                    if (ent.formMove) this.formationArrive(ent, tp);   // Formation System Revamp: the slot's stance / facing
+                    if (ent.formTight > 0 && ent.category === 'unit' && !ent.onWall && !ent.roof) ent.formSlot = { x: tp.x, y: tp.y };   // owner request (V15): the last steps into a close formation
+                }
             } else {
                 if (nextMove) ent._goalExtra = Math.hypot(nextMove.x - ent.targetPos.x, nextMove.y - ent.targetPos.y);
                 ent._paceCap = ent.formMove && ent.formMove.pace > 0 ? ent.formMove.pace : 0;   // custom formation: STAY TOGETHER
                 this.moveEntityToward(ent, ent.targetPos.x, ent.targetPos.y, dt);
                 ent._goalExtra = 0; ent._paceCap = 0;
+                if (ent.sw && dist < 70 && ent.formMove && typeof ent.formMove.face === 'number') ent.angle = ent.formMove.face;   // owner request (V15): shields up front while the wall closes
                 // fire on the move at whatever is in range (hip fire / turret tracking)
                 if (!ent.unarmed) this.autoEngage(ent, dt, false);
                 return;
@@ -530,6 +534,7 @@ defineGameMethods({
             return;
         }
 
+        if (ent.formSlot && ent.category === 'unit') this.settleInFormation(ent, dt);   // owner request (V15): close formation
         if (ent.unarmed) return; // civilians don't fire or advance toward threats on their own
         // Update 10: priority 1-3 — strict target, then the nearest valid enemy in range (cached, never every frame)
         const enemy = this.autoEngage(ent, dt, true);

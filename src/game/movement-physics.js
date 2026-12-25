@@ -9,7 +9,7 @@ defineGameMethods({
         const p = MOVE_PROFILES[ent.type];
         if (p) return p;
         if (ent.category === 'vehicle') return DEFAULT_VEHICLE_PROFILE;
-        if (ent.category === 'unit' || ent.category === 'merc' || ent.category === 'survivor') return DEFAULT_INFANTRY_PROFILE;
+        if (ent.category === 'unit' || ent.category === 'merc' || ent.category === 'survivor' || ent.category === 'droid') return DEFAULT_INFANTRY_PROFILE;
         return null;
     },
 
@@ -123,9 +123,13 @@ defineGameMethods({
                 if (ent.faction === 'player' && other.category === 'building' && other.type === 'gate' && other.isOpen) return;
                 const odx = ent.x - other.x, ody = ent.y - other.y;
                 const odist = Math.hypot(odx, ody);
-                const minSep = ent.radius + other.radius;
+                let minSep = ent.radius + other.radius, sh = shove;
+                if (ent.category === 'unit' && other.category === 'unit' && (ent.formTight > 0 || other.formTight > 0) && other.faction === 'player') {   // owner request (V15): close formation
+                    minSep = Math.min(ent.formTight || 99, other.formTight || 99, minSep) * 0.9; sh = 25;
+                } else if (ent.category === 'droid' && other.faction === 'player' && other.category !== 'building') sh = 35;   // owner request (V15): droids squeeze through parked troops (they cannot be ordered around them)
+                else if (ent.type === 'riot' && other.category === 'zombie') sh = 30;   // the shield does the pushing (riotPush)
                 if (odist > 0 && odist < minSep) {
-                    const push = ((minSep - odist) / minSep) * shove;
+                    const push = ((minSep - odist) / minSep) * sh;
                     px += (odx / odist) * push;
                     py += (ody / odist) * push;
                 }
@@ -149,6 +153,7 @@ defineGameMethods({
         ent.x = nextX;
         ent.y = nextY;
         ent.vx = vx; ent.vy = vy;
+        if (ent.type === 'riot' && ent.category === 'unit') this.riotPush(ent);   // owner request (V15)
         this.burnDriveFuel(ent, Math.hypot(ent.x - startX, ent.y - startY));
     },
 
@@ -205,7 +210,9 @@ defineGameMethods({
 
         // Soft separation & entity collision avoidance (Update 4: neighbours from the spatial grid)
         const ex = ent.x, ey = ent.y, er = ent.radius;
+        let riots = null;   // owner request (V15): shield-bearers nobody infected walks through
         this.forEachInRadius(ent.x, ent.y, ent.radius + MAX_ENTITY_RADIUS, (other) => {
+            if (other.type === 'riot' && other.category === 'unit' && !other.onWall && !other.roof && !ent.topWall && !ent.roof) (riots || (riots = [])).push(other);
             const sep = er + other.radius;   // Optimization pass: exact box pre-check — |dx| or |dy| ≥ the separation can never push
             if (!(Math.abs(ex - other.x) < sep && Math.abs(ey - other.y) < sep)) return;
             if (other.id === ent.id || other.category === 'item' || other.railFlat) return;   // V11 (V14: track)
@@ -224,8 +231,9 @@ defineGameMethods({
             }
         });
 
-        const nextX = Math.max(20, Math.min(MAP_WIDTH - 20, ent.x + vx * dt));
-        const nextY = Math.max(20, Math.min(MAP_HEIGHT - 20, ent.y + vy * dt));
+        let nextX = Math.max(20, Math.min(MAP_WIDTH - 20, ent.x + vx * dt));
+        let nextY = Math.max(20, Math.min(MAP_HEIGHT - 20, ent.y + vy * dt));
+        if (riots && ent.category === 'zombie') { const s = this.riotStopZombie(ent, nextX, nextY, riots); nextX = s.x; nextY = s.y; }
 
         // Ground units collide with NYC buildings, river water, and rubble (with smooth wall-sliding!)
         if (!ent.isAir) {

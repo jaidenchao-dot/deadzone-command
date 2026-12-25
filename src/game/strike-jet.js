@@ -33,7 +33,7 @@ const STRIKE_JET = {
     rippleGap: 0.09,     // s between rockets
     timeout: 240         // s — an attack that cannot be lined up is abandoned
 };
-const ARMS_OWN_PREVIEW = new Set(['rocket_salvo', 'mortar_loop', 'mortar_once', 'hitch', 'jet_gunrun', 'jet_rockets', 'army_rally']);   // render.js: these draw their own previews
+const ARMS_OWN_PREVIEW = new Set(['rocket_salvo', 'mortar_loop', 'mortar_once', 'hitch', 'jet_gunrun', 'jet_rockets', 'army_rally', 'wall_add', 'wall_remove']);   // render.js: these draw their own previews
 
 defineGameMethods({
     isStrikeJet(e) { return !!e && e.type === 'strikejet' && e.category === 'vehicle' && e.faction === 'player' && !e._removed; },

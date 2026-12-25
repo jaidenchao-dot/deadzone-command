@@ -79,7 +79,9 @@ defineGameMethods({
         }
         if (hit) {
             // DIRECT HIT: heavy damage to that one target, no puddle
+            this._shieldSrc = { x: p.sx, y: p.sy };   // owner request (V15): a riot shield catches acid from the front
             this.damageEntity(hit, p.damage, p.faction);
+            this._shieldSrc = null;
             this.spawnImpactParticles(p.x, p.y, '#7ee787', 14);
             this.particles.push({ x: p.x, y: p.y, radius: 6, expandRate: 70, color: '#a6e22e', life: 0.3, maxLife: 0.3 });
             return;
@@ -88,7 +90,8 @@ defineGameMethods({
         this.spawnImpactParticles(p.x, p.y, '#7ee787', 7);
         const tc = Math.floor(p.x / TILE_SIZE), tr = Math.floor(p.y / TILE_SIZE);
         if (!this.isTileOpen(tc, tr)) return;
-        this.addAcidPuddle(p.x, p.y);
+        const pd = this.addAcidPuddle(p.x, p.y);
+        if (pd) { pd.sx = p.sx; pd.sy = p.sy; }
     },
 
     addAcidPuddle(x, y) {
@@ -121,12 +124,14 @@ defineGameMethods({
             const victims = [];
             this.forEachInRadius(pd.x, pd.y, pd.r + MAX_ENTITY_RADIUS, (e) => {
                 if (e.isAir || e.hoistTimer > 0 || e.roof || e.roofClimb || !this.areHostile('zombie', e.faction)) return;   // V14 (world update): + rooftops
-                if (e.category !== 'unit' && e.category !== 'vehicle' && e.category !== 'merc' && e.category !== 'survivor') return;
+                if (e.category !== 'unit' && e.category !== 'vehicle' && e.category !== 'merc' && e.category !== 'survivor' && e.category !== 'droid') return;
                 if (Math.hypot(e.x - pd.x, e.y - pd.y) > pd.r + (e.radius || 8) * 0.5) return;
                 victims.push(e);
             });
             for (const e of victims) {
+                this._shieldSrc = pd.sx === undefined ? pd : { x: pd.sx, y: pd.sy };
                 this.damageEntity(e, e.category === 'vehicle' ? P.vehicleDmg : P.dmg, 'zombie');
+                this._shieldSrc = null;
                 if (Math.random() < 0.35) this.particles.push({ x: e.x + (Math.random() - 0.5) * 8, y: e.y - 4, vy: -14, radius: 1.5, expandRate: 3, color: '#a6e22e', life: 0.4, maxLife: 0.4 });
             }
         }

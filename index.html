@@ -98,6 +98,12 @@
                         <button id="btn-form-custom" class="form-btn form-custom" data-px-icon="form_custom" title="Your own formations"><span class="px-txt">CUSTOM ▾</span><i>F3</i></button>
                         <button id="btn-form-edit" class="form-btn form-edit" data-px-icon="form_edit" title="Formation Editor — draw your own formations: where each troop type stands and how it behaves"><span class="px-txt">EDIT</span></button>
                     </div>
+                    <!-- owner request (V15): how close together the troops stand -->
+                    <div id="form-spacing" class="form-spacing">
+                        <button id="btn-form-closer" title="Closer together">−</button>
+                        <span class="fs-mid"><span class="fs-cap">SPACING</span> <b id="form-spacing-val">NORMAL</b><span id="form-spacing-bar"><i></i><i></i><i></i><i></i><i></i><i></i></span></span>
+                        <button id="btn-form-wider" title="Further apart">+</button>
+                    </div>
                     <div id="form-menu" style="display:none;"></div>
                 </div>
                 <!-- V15: unlimited squads in a dropdown (keys 1–9 select, Ctrl+1–9 assign; 10+ from the list) -->
@@ -456,6 +462,14 @@
         </div>
     </div>
 </div>
+<!-- owner request (V15): DROID CONTROL — numbers, area and behaviour of a Droid Patrol Station (droid-patrol.js) -->
+<div id="droid-modal" style="display:none;">
+    <div id="dr-frame">
+        <div id="dr-top"><span class="dr-title" data-px-icon="droid_ctrl">DROID CONTROL</span><span id="dr-state"></span><span class="logs-spacer"></span><span id="dr-res"></span>
+            <button class="tactical-btn" data-act="close" data-px-icon="close" title="Close [Q / Esc]"><span class="px-txt">CLOSE [Q]</span></button></div>
+        <div id="dr-body"><div id="dr-left"></div><div id="dr-right"></div></div>
+    </div>
+</div>
 <!-- Formation System Additions: ARMY COMMAND — raise, restock and manage armies from the Formation Editor's blueprints (army-command.js) -->
 <div id="army-modal" style="display:none;">
     <div id="am-frame">
@@ -613,6 +627,7 @@
 <script src="src/engine/sprites-training.js"></script>
 <script src="src/engine/sprites-supply.js"></script>
     <script src="src/engine/sprites-para.js"></script>
+    <script src="src/engine/sprites-droid.js"></script>
     <script src="src/engine/sprites-polish.js"></script>
     <script src="src/game/game.js"></script>
     <!-- Update 10 systems -->
@@ -720,6 +735,9 @@
     <script src="src/game/tutorial.js"></script>
     <script src="src/game/uranium-core.js"></script>
     <script src="src/game/paratroopers.js"></script>
+    <script src="src/game/formation-spacing.js"></script>
+    <script src="src/game/riot-shield.js"></script>
+    <script src="src/game/droid-patrol.js"></script>
     <script src="src/game/supply-economy.js"></script>
     <script src="src/game/barracks-rest.js"></script>
     <script src="src/game/atmosphere.js"></script>

@@ -193,6 +193,7 @@ defineGameMethods({
             if (e.type === 'mortar' || e.type === 'rockettruck' || (e.type === 'humvee' && this.humveeGunUnmanned(e))) return null;
             return [e.range, (e.radius || 0) >= 22 ? ALPHA_FEAR.armor : ALPHA_FEAR.vehicle];
         }
+        if (e.category === 'droid') return [e.range, ALPHA_FEAR.unit * e.lvl];
         if (e.category === 'unit') return [this.effectiveRange(e), e.havoc ? ALPHA_FEAR.vehicle : ALPHA_FEAR.unit];
         return null;
     },

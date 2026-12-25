@@ -68,7 +68,7 @@ defineGameMethods({
     statLoss(ent) {
         if (!ent || ent.faction !== 'player') return;
         if (ent.category === 'building') { if (!ent.underConstruction) this.statAdd('buildingsLost', 1); }
-        else if (ent.category === 'unit' || ent.category === 'vehicle') this.statAdd('unitsLost', 1);
+        else if (ent.category === 'unit' || ent.category === 'vehicle' || ent.category === 'droid') this.statAdd('unitsLost', 1);
     },
     tickPopPeak() {
         if (!this.stats) return;

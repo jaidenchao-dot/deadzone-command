@@ -24,6 +24,7 @@ defineGameMethods({
         if (!this.groupForms) this.groupForms = {};
         if (!this.armyOfUnits(mobile)) this.groupForms[slot] = this.activeFormation;
         else delete this.groupForms[slot];
+        if (this.groupSpc) delete this.groupSpc[slot];   // owner request (V15): formation spacing of the squad that had this number
         this.renderControlGroupsBar();
         this.syncFormationButtons();
         if (announce) {
@@ -62,6 +63,7 @@ defineGameMethods({
         // V15: a cleared squad leaves the list (1–9 stay available as keyboard slots)
         delete this.controlGroups[slot];
         if (this.groupForms) delete this.groupForms[slot];
+        if (this.groupSpc) delete this.groupSpc[slot];
         const army = this.armyOfGroup(slot); if (army) army.group = null;   // Army Command Center: the squad slot is released, the army stays
         this.renderControlGroupsBar();
     },
@@ -113,6 +115,7 @@ defineGameMethods({
         // Army Command Center: with exactly one army selected only THAT army changes formation ('army:<id>' = its own one)
         const army = this.armyOfUnits(this.getSelectedMobileForces());
         if (isArmyFormKey(formName) && !army) return false;
+        this.dissolveShieldWall(this.getSelectedMobileForces());   // owner request (V15): choosing another formation breaks up a shield wall
         if (army) {
             const own = isArmyFormKey(formName);
             if (!own && isCustomFormKey(formName) && !this.customFormDef(formName)) { sfx.playRadioAck('alert'); this.showRadio('THAT CUSTOM FORMATION NO LONGER EXISTS.'); return false; }
@@ -143,6 +146,9 @@ defineGameMethods({
     // V11.2: `facing` (radians) overrides the default heading (units' centre -> destination) — set by the rotated preview
     // Formation System Revamp: `meta` (optional object) receives the heading, the custom formation and each unit's slot
     computeFormationPositions(units, destX, destY, facing = null, meta = null) {
+        // owner request (V15): troops of a shield wall keep their tight block, everybody else lines up behind it
+        const swu = this.shieldWallUnits(units);
+        if (swu.length) return this.formationWithShieldWall(units, swu, destX, destY, facing, meta);
         const n = units.length;
         // (V11: a single unit goes through the same passability snap as a formation — no more parking next to a
         //  building it was ordered into)
@@ -165,18 +171,31 @@ defineGameMethods({
         const rightX = -fwdY;
         const rightY = fwdX;
 
-        const spacing = 28;
+        const spacing = this.formSpacingPx(units);   // owner request (V15): formation bar − SPACING + (28 = NORMAL, the distance it always was)
+        const dense = spacing < 28, room = (u) => dense && u.category === 'vehicle' ? 28 : spacing;   // hulls never close up further than that
         const posMap = new Map();
         const fkey = this.formationKeyFor(units);   // Army Command Center: an army moves in its own formation
         const cdef = this.customFormDef(fkey);
-        if (meta) { meta.heading = heading; meta.def = cdef; meta.info = null; }
+        if (meta) { meta.heading = heading; meta.def = cdef; meta.info = null; meta.sp = spacing; }
 
         if (cdef) {
             this.layoutCustomFormation(cdef, sorted, destX, destY, heading, posMap, meta);
         // V11.3: 'column' no longer exists as a formation of its own (older saves may still carry it): it is a LINE
         } else if (fkey === 'line' || fkey === 'column') {
             const cols = Math.min(n, Math.max(3, Math.ceil(Math.sqrt(n * 2.2))));
-            sorted.forEach((u, i) => {
+            const hulls = dense ? sorted.filter(u => u.category === 'vehicle').length : 0;
+            if (hulls && hulls < n) {   // closer than normal: vehicles in rows of their own in front, the troops close behind them
+                let depth = 0;
+                for (const part of [sorted.slice(0, hulls), sorted.slice(hulls)]) {
+                    const gap = room(part[0]), per = Math.min(part.length, Math.max(3, Math.ceil(Math.sqrt(part.length * 2.2))));
+                    for (let i = 0; i < part.length; i += per) {
+                        const row = part.slice(i, i + per);
+                        row.forEach((u, k) => { const lateral = (k - (row.length - 1) / 2) * gap; posMap.set(u.id, { x: destX + rightX * lateral + fwdX * depth, y: destY + rightY * lateral + fwdY * depth }); });
+                        depth -= i + per < part.length ? gap : 28;
+                    }
+                }
+            } else sorted.forEach((u, i) => {
+                const spacing = room(u);
                 const row = Math.floor(i / cols);
                 const col = i % cols;
                 const rowCount = Math.min(cols, n - row * cols);
@@ -188,14 +207,16 @@ defineGameMethods({
                 });
             });
         } else if (fkey === 'wedge') {
+            const hulls = dense ? sorted.filter(u => u.category === 'vehicle').length : 0;
+            const reach = (rank) => { const hr = Math.min(rank, Math.ceil(hulls / 2)); return hr * 28 + (rank - hr) * spacing; };   // = rank * spacing without vehicles
             sorted.forEach((u, i) => {
                 if (i === 0) {
                     posMap.set(u.id, { x: destX, y: destY });
                 } else {
                     const rank = Math.ceil(i / 2);
                     const side = (i % 2 === 1) ? -1 : 1;
-                    const lateral = side * rank * (spacing * 0.85);
-                    const depth = -rank * (spacing * 0.85);
+                    const lateral = side * (reach(rank) * 0.85);
+                    const depth = -(reach(rank) * 0.85);
                     posMap.set(u.id, {
                         x: destX + rightX * lateral + fwdX * depth,
                         y: destY + rightY * lateral + fwdY * depth
@@ -205,11 +226,15 @@ defineGameMethods({
         } else {
             const innerCount = Math.max(1, Math.floor(n / 4));
             const outerCount = n - innerCount;
-            const outerRadius = Math.max(36, (outerCount * spacing) / (2 * Math.PI));
+            const ringLen = sorted.slice(0, outerCount).reduce((s, u) => s + room(u), 0);
+            const innerR = innerCount === 1 ? 0 : (spacing === 28 ? 18 : Math.max(spacing * 0.6, innerCount * spacing / (2 * Math.PI)));
+            const outerRadius = Math.max(dense ? innerR + spacing : 36, ringLen / (2 * Math.PI));
+            let along = 0;
 
             sorted.forEach((u, i) => {
                 if (i < outerCount) {
-                    const ang = heading + (i / outerCount) * Math.PI * 2;
+                    const ang = heading + (dense ? along / ringLen : i / outerCount) * Math.PI * 2;
+                    along += room(u);
                     posMap.set(u.id, {
                         x: destX + Math.cos(ang) * outerRadius,
                         y: destY + Math.sin(ang) * outerRadius
@@ -217,7 +242,7 @@ defineGameMethods({
                 } else {
                     const innerIdx = i - outerCount;
                     const ang = (innerIdx / innerCount) * Math.PI * 2;
-                    const r = innerCount === 1 ? 0 : 18;
+                    const r = innerR;
                     posMap.set(u.id, {
                         x: destX + Math.cos(ang) * r,
                         y: destY + Math.sin(ang) * r
@@ -240,9 +265,10 @@ defineGameMethods({
                     const i = this.navNearestPassable(c, r, u, big, 6);
                     if (i >= 0) { x = (i % MAP_COLS) * TILE_SIZE + 16; y = Math.floor(i / MAP_COLS) * TILE_SIZE + 16; }
                 }
-                const minGap = (u.radius || 9) + 8;
+                const tight = dense && u.category === 'unit';
+                const minGap = tight ? Math.min((u.radius || 9) + 8, spacing * 0.9) : (u.radius || 9) + 8;
                 for (let k = 0; k < 10 && used.some(q => Math.hypot(q.x - x, q.y - y) < Math.max(minGap, q.gap)); k++) {
-                    const a = k * 2.39996, rr = 12 + 6 * k;
+                    const a = k * 2.39996, rr = tight ? 7 + 4 * k : 12 + 6 * k;
                     const nx = x + Math.cos(a) * rr, ny = y + Math.sin(a) * rr;
                     if (this.navPassable(Math.floor(ny / TILE_SIZE) * MAP_COLS + Math.floor(nx / TILE_SIZE), u, big)) { x = nx; y = ny; }
                 }
@@ -341,6 +367,7 @@ defineGameMethods({
         if (this.getSelectedMobileForces().length) this._tutRc = (this._tutRc || 0) + 1;   // tutorial: "give an order"
         if (this.labRightClick(wx, wy, queue)) return;   // Story (lab): ground forces walk to the laboratory doors — the overlay opens on arrival
         if (this.convoyRightClick(wx, wy)) return;   // owner request (contracts update 2): a convoy follows one of the player's units
+        if (this.shieldWallRightClick(wx, wy, queue)) return;   // owner request (V15): join a shield wall / advance with it
         if (this.railRightClick(wx, wy, queue)) return;   // V14: send a train to a station / board a train
         if (this.armsRightClick(wx, wy, queue)) return;   // towed mortar (barrage / hitch) and Strike Aircraft (gun run)
         // Army Command Center selected (no troops): the army being raised gathers here
@@ -715,16 +742,22 @@ defineGameMethods({
     // V11.2: the formation move itself (shared by the right-click order and the formation preview's click)
     issueFormationMove(mobile, wx, wy, queue, facing = null) {
         const meta = {};
+        if (this.shieldWallUnits(mobile).length === 1) this.dissolveShieldWall(mobile);   // owner request (V15): one man alone is no shield wall
         const slots = this.computeFormationPositions(mobile, wx, wy, facing, meta);
+        const wall = meta.sw ? this.shieldWallForMove(meta.sw, mobile, meta.heading) : null;
+        const wallPace = wall ? Math.min(...mobile.filter(u => meta.sw.pos.has(u.id)).map(u => u.speed || 80)) : 0;
         // Formation System Revamp: a custom formation's behaviour travels with each unit's move order (stance, facing, pace)
         const pace = this.formationPace(meta.def, mobile);
         this.issueOrders(mobile, (u, idx) => {
+            if (wall && meta.sw.pos.has(u.id)) return this.shieldWallOrder(wall, u, slots[idx], wallPace);
             const o = { kind: 'move', x: slots[idx].x, y: slots[idx].y };
+            if (meta.sp < FORM_SPACING_RULES.tightBelow && u.category === 'unit') o.sp = meta.sp;   // owner request (V15): close formation → exact footwork
             const form = this.formationOrderInfo(meta, u, pace);
             if (form) o.form = form;
             return o;
         }, queue);
         this.noteArmyMove(mobile, wx, wy, meta.heading);   // Army Command Center: replacements follow the army
+        this.noteFormMove(mobile, wx, wy, meta.heading, queue, slots);   // owner request (V15): − SPACING + re-forms troops that stand there
         this.pings.push({ x: wx, y: wy, color: queue ? '#56d4dd' : '#3fb950', life: 0.55 });
         if (mobile.some(u => u.category === 'vehicle' && !u.canFly)) sfx.playEngine();
         sfx.playRadioAck('confirm');
@@ -847,6 +880,7 @@ defineGameMethods({
         u.strictTargetId = null;
         u.state = 'idle';
         u.holdPosition = false;
+        { const w = this.shieldWallOf(u); if (w) w.halt = true; }   // owner request (V15): a stopped shield wall closes up where it stands
         this.clearFormationBehaviour(u);   // Formation System Revamp: STOP also ends a custom formation's slot behaviour
         u.targetPos = null;
         u.targetId = null;
@@ -859,6 +893,7 @@ defineGameMethods({
         mobile.forEach(u => {
             if (this.isQueueModifier(null) && (u.state !== 'idle' || (u.orders && u.orders.length))) { u.orders.push({ kind: 'hold' }); return; }
             this.clearOrders(u);
+            { const w = this.shieldWallOf(u); if (w && u.state === 'move') w.halt = true; }   // owner request (V15): the shield wall holds where it is
             u.state = 'idle';
             u.holdPosition = true;
             u.targetPos = null;
@@ -907,6 +942,8 @@ defineGameMethods({
         if (this.targetingMode === 'army_rally') { this.confirmArmyPlacement(wx, wy); return; }   // Army Command Center
         if (this.targetingMode === 'convoy_follow') { this.confirmConvoyFollow(wx, wy); return; }   // owner request (contracts update 2)
         if (this.targetingMode === 'protect') { this.confirmProtectClick(wx, wy, queue); return; }   // V15: PROTECT UNIT
+        if (this.targetingMode === 'wall_add') { this.confirmWallAdd(wx, wy); return; }   // owner request (V15): shield wall ADD TROOPS
+        if (this.targetingMode === 'wall_remove') { this.confirmWallRemove(wx, wy); return; }   // owner request (V15): shield wall REMOVE TROOPS
         if (this.targetingMode === 'railsend') { this.executeRailSendClick(wx, wy); return; }   // V14
         if (this.targetingMode === 'raillay' || this.targetingMode === 'heliraillay') { this.executeTrackLayClick(wx, wy); return; }   // V14 (track layer)
         // V11: HQ Special Items Storage -> DEPLOY ITEM on open ground near the Command Center

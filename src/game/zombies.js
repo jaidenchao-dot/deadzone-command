@@ -189,15 +189,16 @@ defineGameMethods({
                                 if (this.isElevatedTurret(o)) return;   // V11.4: a ground smash does not reach a gun on top of a wall
                                 if (Math.hypot(o.x - target.x, o.y - target.y) <= zdef.splash + (o.radius || 0)) smashed.push(o);
                             });
-                            this._hitFrom = target;
+                            this._hitFrom = target; this._shieldSrc = z;   // (owner request, V15: a riot shield looks at the monster itself)
                             smashed.forEach(o => this.meleeDamage(o, Math.round(z.damage * 0.5), 'zombie'));
-                            this._hitFrom = null;
+                            this._hitFrom = null; this._shieldSrc = null;
                             this.particles.push({ x: target.x, y: target.y, radius: 8, expandRate: zdef.splash * 3, color: '#8a3b5e', life: 0.3, maxLife: 0.3 });
                         }
                         // Update 3: scratches may infect humans
-                        if (target.hp > 0) {
+                        const thru = this.riotBlocks(target, z) ? this.riotLeak(target) : 1;   // owner request (V15): claws that hit a riot shield infect nobody, unless they get through
+                        if (target.hp > 0 && thru > 0) {
                             const chance = INFECTION_CHANCE[z.type] !== undefined ? INFECTION_CHANCE[z.type] : 0.07;
-                            this.tryInfect(target, chance);
+                            this.tryInfect(target, chance * thru);
                         }
                     }
                 }

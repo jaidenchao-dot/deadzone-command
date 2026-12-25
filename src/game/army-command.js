@@ -58,6 +58,7 @@ defineGameMethods({
     // the formation these units move in: their army's own one, otherwise the formation bar's
     formationKeyFor(units) {
         const a = this.armyOfUnits(units);
+        if (this.shieldWalls && this.shieldWalls.length && units.length && units[0].sw && units.every(u => u.sw === units[0].sw) && this.shieldWallOf(units[0])) return 'shieldwall';   // owner request (V15)
         if (!a) return this.squadFormationKey(units) || this.activeFormation;   // V15: a squad moves in the formation it last used
         if (isCustomFormKey(a.formKey) && !this.customFormDef(a.formKey)) a.formKey = null;   // that custom formation was deleted
         return a.formKey || 'army:' + a.id;
@@ -228,7 +229,7 @@ defineGameMethods({
         return { slotOf, extra: units.filter(u => !slotOf.has(u.id)) };
     },
     armySlotWorld(def, i, x, y, facing) {
-        const s = def.slots[i], sp = CUSTOM_FORM.worldSpacing * def.spacing, fx = Math.cos(facing), fy = Math.sin(facing);
+        const s = def.slots[i], own = this.armyById(def.armyId), st = own && FORM_SPACING[own.spc], sp = st ? Math.max(FORM_SPACING_RULES.minPx, st.px * def.spacing) : CUSTOM_FORM.worldSpacing * def.spacing, fx = Math.cos(facing), fy = Math.sin(facing);
         const lat = s.c * sp, dep = -s.r * sp;
         return { x: x - fy * lat + fx * dep, y: y + fx * lat + fy * dep };
     },

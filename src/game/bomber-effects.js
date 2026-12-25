@@ -82,7 +82,7 @@ defineGameMethods({
                     if (hit.has(e.id) || e._removed || typeof e.hp !== 'number' || e.hp <= 0 || e.isAir) return;
                     if (!this.inNapalm(z, e.x, e.y)) return;
                     const key = e.category === 'zombie' ? 'zombie' : (e.category === 'merc' || e.category === 'mercstruct' ? 'merc'
-                        : (e.faction === 'survivor' ? 'survivor' : (e.category === 'unit' ? 'unit' : (e.category === 'vehicle' ? 'vehicle' : (e.category === 'building' || e.category === 'hive' || e.category === 'fort' ? 'building' : null)))));
+                        : (e.faction === 'survivor' ? 'survivor' : (e.category === 'unit' ? 'unit' : (e.category === 'vehicle' || e.category === 'droid' ? 'vehicle' : (e.category === 'building' || e.category === 'hive' || e.category === 'fort' ? 'building' : null)))));
                     if (!key || e.faction === 'neutral') return;
                     hit.add(e.id);   // once per tick, whatever the number of overlapping fires
                     let dmg = NAPALM.dps[key] * NAPALM.tick * (0.5 + 0.5 * k);

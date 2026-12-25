@@ -90,6 +90,15 @@ const UNIT_DEFS = {
     // Owner request (V15 small additions): FIELD COMMANDER — a Barracks officer with a command aura (soldiers near him
     // hit harder / truer / react faster and their morale climbs steadily) and RALLY (every soldier in range to 90
     // morale, panics broken; 3-minute cooldown). Behaviour: src/game/field-commander.js (COMMANDER tuning).
+    // owner request (V15): Riot Shield Trooper — melee only; untouchable from the front (riot-shield.js)
+    riot: {
+        name: 'Riot Shield Trooper',
+        hotkey: 'T',
+        scrap: 125, fuel: 10, pop: 1, buildTime: 7.0,
+        hp: 230, speed: 82, range: 36, damage: 26, fireRate: 0.75,
+        vision: 240, weapon: 'baton', frontRank: true, requiresArmory: true,
+        desc: 'Riot shield and spiked baton, no ammunition. MODE [M]: SHIELD ONLY (the infected cannot hurt him from the front, he does not attack) or SHIELD & BATON (he strikes, but 30% of every blow gets through). Blocking tires him: once exhausted he takes damage and loses heart until he rests. His sides and back are open. Several of them lock shields in a SHIELD WALL [G].'
+    },
     commander: {
         name: 'Field Commander', shortLabel: 'CMDR',
         hotkey: 'C',
@@ -439,7 +448,7 @@ const SURGE = {
 };
 // Owner request (V15 small additions): the infected attack live targets before buildings / walls when they can reach
 // them (zombies.js findZombieTarget)
-const ZOMBIE_LIVE_CATS = new Set(['unit', 'vehicle', 'survivor', 'merc']);
+const ZOMBIE_LIVE_CATS = new Set(['unit', 'vehicle', 'survivor', 'merc', 'droid']);
 const ZOMBIE_TARGETING = {
     maxChecks: 8,           // nearest live targets checked for a way to them per scan
     reachPad: 4             // px — a live target this close beyond the attack reach counts as "can hit now"

@@ -156,6 +156,7 @@ defineGameMethods({
         };
         if (type === 'airbase') { bld.storedHelis = []; bld.storedPlanes = []; }
         if (type === 'trainingcenter') { bld.passengers = []; bld.trnGoal = 6; bld.trnAuto = true; bld.trnPaused = false; }   // owner request (V15 additions): trainees inside
+        if (type === 'droidstation') this.initDroidStation(bld);                       // owner request (V15): droid patrol settings
         if (type === 'medictent') { bld.healRadius = def.healRadius; bld.healRate = def.healRate; bld.healTargetId = null; bld.healTargetIds = []; bld.tier = 0;
             bld.treatCharges = MEDIC_TENT_TREATMENTS; bld.treatMax = MEDIC_TENT_TREATMENTS; bld.treatCooldown = 0; }   // V13: infection cures (Medic rules)   // V11.3: several patients, upgrade tier
         // Update 10: fortifications & observation posts

@@ -39,6 +39,10 @@ const TECH_TREE = [
       effects: ['Unlocks the ARMY COMMAND CENTER (Combat Engineer build menu [9])',
                 'Raises whole armies from the blueprints you draw in the Formation Editor, at 10% off every unit\'s normal price',
                 'Armies become a squad by themselves, keep their own formation and can be restocked after losses'] },
+    { key: 'droids', kind: 'upgrade', branch: 'command', icon: 't_droids', requires: ['armory'],
+      effects: ['Unlocks the DROID PATROL STATION (Combat Engineer build menu [`])',
+                'Each station keeps 1–10 droids of three levels patrolling an area you draw — they use no Command Pop',
+                'Destroyed droids are rebuilt for Scrap and Oil and walk back to their group'] },
     // V13: Project HAVOC — unlocks the HAVOC Marine Battalion (Battalion HQ) and starts the infestation's escalation clock
     { key: 'havoc', kind: 'upgrade', branch: 'experimental', icon: 't_havoc', requires: ['armory'],
       effects: ['Unlocks the HAVOC Marine Battalion at the Battalion HQ: 10 elite mechanized Marines, 20 Command Pop (2 each)',

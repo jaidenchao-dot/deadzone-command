@@ -12,6 +12,7 @@ const OVERLAY_DEFS = [
     { key: 'morale',  label: 'MORALE WARNINGS',      desc: 'Red "!" over panicking soldiers (and the yellow one over a selected shaken soldier).' },
     { key: 'health',  label: 'UNIT HEALTH BARS',     desc: 'Health bars over soldiers and vehicles (selected or damaged).' },
     { key: 'reload',  label: 'RELOAD BARS',          desc: 'Reload progress under units, vehicles and turrets.' },
+    { key: 'fatigue', label: 'RIOT SHIELD FATIGUE',  desc: 'Fatigue meter over riot shield troopers (selected or tired); the notch marks where they are exhausted.' },
     { key: 'cmdaura', label: 'COMMANDER AURA',       desc: 'Range ring around a selected Field Commander.' }
 ];
 

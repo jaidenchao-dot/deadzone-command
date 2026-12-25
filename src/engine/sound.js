@@ -307,6 +307,20 @@ class TacticalSoundEngine {
         try { this.noiseBurst(0.14, 'lowpass', 520, 120, 0.12 * att); this.tone('sine', 110, 55, 0.12, 0.05 * att); } catch (e) { /* audio unavailable */ }
     }
 
+    // owner request (V15): claws on a ballistic shield, a baton landing
+    playShieldHit() {
+        if (!this.canPlay('shieldhit', 0.09)) { this.takeAtt(); return; }
+        const att = this.takeAtt();
+        if (att <= 0.02) return;
+        try { this.noiseBurst(0.07, 'bandpass', 1500, 500, 0.07 * att); this.tone('triangle', 240, 130, 0.08, 0.045 * att); } catch (e) { /* audio unavailable */ }
+    }
+    playBaton() {
+        if (!this.canPlay('baton', 0.07)) { this.takeAtt(); return; }
+        const att = this.takeAtt();
+        if (att <= 0.02) return;
+        try { this.noiseBurst(0.09, 'lowpass', 900, 180, 0.1 * att); this.tone('sine', 150, 70, 0.08, 0.05 * att); } catch (e) { /* audio unavailable */ }
+    }
+
     // V14 fix: the air brakes release when a train comes to a standstill — a soft falling hiss
     playTrainHiss() {
         if (!this.canPlay('trainhiss', 1.2)) { this.takeAtt(); return; }

@@ -499,7 +499,7 @@ defineGameMethods({
             const hx = Math.cos(car.angle), hy = Math.sin(car.angle);
             this.forEachInRadius(car.x, car.y, 24, (e) => {
                 if (e === car || e._removed || e.category === 'traincar' || e.isAir) return;
-                if (e.category !== 'unit' && e.category !== 'vehicle' && e.category !== 'zombie' && e.category !== 'survivor' && e.category !== 'merc') return;
+                if (e.category !== 'unit' && e.category !== 'vehicle' && e.category !== 'zombie' && e.category !== 'survivor' && e.category !== 'merc' && e.category !== 'droid') return;
                 if (e.onWall || e.hoistTimer > 0) return;
                 const dx = e.x - car.x, dy = e.y - car.y;
                 const lat = dx * -hy + dy * hx, need = 14 + (e.radius || 8) - Math.abs(lat);

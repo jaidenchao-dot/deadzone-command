@@ -696,7 +696,7 @@ defineGameMethods({
                     ctx.fillStyle = e.underConstruction ? 'rgba(88, 196, 255, 0.35)' : col; ctx.fillRect(x - s / 2, y - s / 2, s, s);
                     ctx.strokeStyle = '#0b1711'; ctx.lineWidth = 1; ctx.strokeRect(x - s / 2 + 0.5, y - s / 2 + 0.5, s - 1, s - 1);
                     if (big || e.type === 'hq' || e.type === 'artillery' || e.type === 'silo') {
-                        const letter = { hq: 'HQ', barracks: 'B', battalionhq: 'BN', motorpool: 'M', armory: 'A', artillery: '●', silo: '▲', turret: 't', airbase: 'AB', medictent: '+', watchtower: 'W', collector: '$', armycmd: 'AC', trainingcenter: 'TC' }[e.type] || '■';
+                        const letter = { hq: 'HQ', barracks: 'B', battalionhq: 'BN', motorpool: 'M', armory: 'A', artillery: '●', silo: '▲', turret: 't', airbase: 'AB', medictent: '+', watchtower: 'W', collector: '$', armycmd: 'AC', trainingcenter: 'TC', droidstation: 'DR' }[e.type] || '■';
                         ctx.fillStyle = '#07110c'; ctx.font = `bold ${e.type === 'hq' ? 11 : 9}px VT323, monospace`; ctx.fillText(letter, x - letter.length * 2.4, y + 3.5);
                     }
                     if (e.type === 'artillery' && big) { ctx.strokeStyle = TAC_STYLE.fire; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(e.angle || 0) * 10, y + Math.sin(e.angle || 0) * 10); ctx.stroke(); }

@@ -233,6 +233,17 @@ const UI_ICON_DEFS = {
     u_medic: { cat: 'train', draw: P => { P.g(UIP.troop, 0, 4, { O: UI_PAL.W, o: UI_PAL.w }); P.r(3, 4, 2, 3, 'r'); P.r(2, 5, 4, 1, 'r'); P.badge('medic', 9, 0); } },
     u_mechanic: { cat: 'train', draw: P => { P.g(UIP.troop, 0, 4, { O: UI_PAL.B, o: UI_PAL.b }); P.g(UIP.wrench, 7, 0); } },
     u_fooddelivery: { cat: 'train', draw: P => { P.g(UIP.troop, 0, 4, { O: UI_PAL.N, o: UI_PAL.n }); P.g(['..nn..', '.n..n.', 'tttttt', 'tTyyTt', 'tTyyTt', 'tttttt'], 10, 7); } },
+    // owner request (V15): riot shield troops & the shield wall
+    u_riot: { cat: 'train', draw: P => { P.g(UIP.troop, 0, 4); P.r(9, 3, 5, 11, 'c'); P.r(10, 4, 3, 4, 'w'); P.r(10, 9, 3, 2, 'k'); } },
+    riot_battalion: { cat: 'train', draw: P => { for (const y of [2, 9]) for (const x of [1, 6, 11]) { P.r(x, y, 4, 5, 'c'); P.r(x + 1, y + 1, 2, 2, 'w'); } } },
+    shield_wall: { cat: 'control', draw: P => { for (const x of [1, 6, 11]) { P.r(x, 3, 4, 9, 'c'); P.r(x + 1, 4, 2, 3, 'w'); P.r(x + 1, 12, 2, 1, 'c'); } } },
+    riot_shield: { cat: 'control', draw: P => { P.r(4, 1, 8, 14, 'c'); P.r(5, 2, 6, 4, 'w'); P.r(5, 8, 6, 2, 'k'); } },   // SHIELD ONLY
+    riot_baton: { cat: 'combat', draw: P => { P.r(1, 2, 5, 9, 'c'); P.r(2, 3, 3, 3, 'w'); P.line(8, 14, 14, 3, 'S'); P.line(9, 14, 15, 3, 'x'); P.r(7, 13, 3, 2, 'n'); P.p(11, 5, 'w'); P.p(14, 8, 'w'); P.p(10, 8, 'w'); } },   // SHIELD & BATON
+    wall_join: { cat: 'control', draw: P => { P.r(9, 2, 5, 11, 'c'); P.r(10, 3, 3, 4, 'w'); P.r(1, 7, 5, 2, 'G'); P.r(5, 5, 1, 6, 'G'); P.r(6, 6, 1, 4, 'G'); P.r(7, 7, 1, 2, 'G'); } },
+    wall_add: { cat: 'control', draw: P => { P.r(1, 2, 5, 11, 'c'); P.r(2, 3, 3, 4, 'w'); P.r(10, 5, 2, 6, 'G'); P.r(8, 7, 6, 2, 'G'); } },
+    wall_remove: { cat: 'control', draw: P => { P.r(1, 2, 5, 11, 'c'); P.r(2, 3, 3, 4, 'w'); P.r(8, 7, 6, 2, 'r'); } },
+    wall_ranks: { cat: 'control', draw: P => { for (const y of [2, 6, 10]) P.r(2, y, 12, 3, y === 2 ? 'c' : 'w'); } },
+    wall_auto: { cat: 'control', draw: P => { P.r(6, 2, 5, 11, 'c'); P.r(7, 3, 3, 4, 'w'); P.r(1, 4, 3, 2, 'G'); P.r(1, 8, 3, 2, 'G'); P.r(13, 4, 2, 2, 'G'); P.r(13, 8, 2, 2, 'G'); } },
     u_commander: { cat: 'train', draw: P => { P.g(UIP.troop, 0, 4); P.r(1, 12, 2, 1, 'Y'); P.r(7, 12, 2, 1, 'Y'); P.g(UIP.star, 7, 0, { A: UI_PAL.y }); } },   // owner request (V15 small additions): Field Commander
     cmd_rally: { cat: 'combat', draw: P => { P.r(2, 1, 1, 15, 'S'); P.r(3, 1, 9, 6, 'r'); P.r(3, 6, 9, 1, 'R'); P.g(['.y.', 'yyy', '.y.'], 6, 2); P.waves(10, 9, 'y'); } },   // RALLY (flag, star, voice)
     ov_toggle: { cat: 'control', draw: P => { for (let i = 0; i < 3; i++) { const y = 2 + i * 5; P.r(1, y, 4, 4, 'S'); P.r(2, y + 1, 2, 2, i === 1 ? 'x' : 'g'); P.r(7, y + 1, 8, 2, 'w'); } } },   // overlay checklist

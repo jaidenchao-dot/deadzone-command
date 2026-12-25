@@ -149,7 +149,7 @@ defineGameMethods({
         // swallowed: vehicles first (their passengers die with them), then everyone left inside the radius
         let lost = 0;
         const inside = (e) => Math.hypot(e.x - cx, e.y - cy) <= LAB.swallowR + (e.radius || 0);
-        for (const pass of ['vehicle', 'unit']) {
+        for (const pass of ['vehicle', 'unit', 'droid']) {
             for (const e of this.entities.slice()) {
                 if (e.faction !== 'player' || e.category !== pass || e._removed || !(e.hp > 0) || !inside(e)) continue;
                 if (e.isAir && !e.landed) continue;   // aircraft aloft are above it
@@ -455,7 +455,7 @@ defineGameMethods({
             if (c < 0 || r < 0 || c >= MAP_COLS || r >= MAP_ROWS || cells[r * MAP_COLS + c] !== 1) continue;
             if (e.category === 'zombie') { if (e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * BIOMASS.zHeal * tk); continue; }
             if (e.faction !== 'player') continue;
-            if (e.category === 'unit' || e.category === 'vehicle') {
+            if (e.category === 'unit' || e.category === 'vehicle' || e.category === 'droid') {
                 if (e.isAir && !e.landed) continue;
                 this.damageEntity(e, (e.maxHp || 100) * (e.category === 'vehicle' ? BIOMASS.vehFrac : BIOMASS.unitFrac) * tk, 'biomass');
                 e.bioHitAt = now; hurt++;

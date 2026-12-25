@@ -369,6 +369,7 @@ defineGameMethods({
         this.renderBomberTargeting(ctx); // V13: Bomber missions, TARGET LOCATION marker / carpet strip preview
         this.renderArmyOverlay(ctx);     // Army Command Center: gathering place & open slots
         this.renderProtectOverlay(ctx);  // V15: PROTECT UNIT ring / tethers (selected protectors or guarded units)
+        this.renderShieldWallOverlay(ctx);   // owner request (V15): a selected shield wall's front, ADD TROOPS circle
         this.renderArmsOverlay(ctx);     // rocket truck FIRE SALVO / towed mortar ranges & barrage / Strike Aircraft strips & zones
 
         // 10. Tactical Order Waypoint Lines (Update 10: + queued orders, strict targets, delivery zones)
@@ -436,8 +437,9 @@ defineGameMethods({
                     ctx.fillText('STRICT', t.x - 14, t.y - r - 4);
                 }
             }
-            if (ent.zone && this.hasZoneDuty(ent)) this.renderDeliveryZone(ctx, ent.zone, false, ent.type === 'mechanic');
+            if (ent.zone && this.hasZoneDuty(ent) && ent.type !== 'droidstation') this.renderDeliveryZone(ctx, ent.zone, false, ent.type === 'mechanic');
         }
+        this.renderDroidOverlay(ctx);   // owner request (V15): patrol area & route
         if (this.zoneDrag) this.renderZoneDrag(ctx);
 
         // 10b. Update 3: RETURN TO HQ range ring when rescued survivors are selected
@@ -896,7 +898,7 @@ defineGameMethods({
             ctx.fillRect(x1, y1, x2 - x1, y2 - y1); ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
             ctx.setLineDash([]);
             ctx.font = 'bold 13px VT323, monospace'; ctx.fillStyle = 'rgba(165, 214, 255, 0.9)';
-            ctx.fillText('🔧 REPAIR ZONE', x1 + 6, y1 + 14);
+            ctx.fillText(repair === 'droid' ? '🤖 PATROL AREA' : '🔧 REPAIR ZONE', x1 + 6, y1 + 14);
             ctx.restore();
             return;
         }
@@ -909,7 +911,7 @@ defineGameMethods({
         ctx.setLineDash([]);
         ctx.font = 'bold 13px VT323, monospace';
         ctx.fillStyle = 'rgba(255, 209, 102, 0.9)';
-        ctx.fillText(editing ? '🍖 DELIVERY ZONE (RELEASE TO SET)' : '🍖 DELIVERY ZONE', x1 + 6, y1 + 14);
+        ctx.fillText(editing ? `${{ droidstation: '🤖 PATROL AREA', mechanic: '🔧 REPAIR ZONE' }[(this.zoneWorkers()[0] || {}).type] || '🍖 DELIVERY ZONE'} (RELEASE TO SET)` : '🍖 DELIVERY ZONE', x1 + 6, y1 + 14);
         ctx.restore();
     }
 });

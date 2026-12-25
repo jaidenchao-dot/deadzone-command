@@ -216,7 +216,7 @@ defineGameMethods({
         for (const e of list) {
             const cat = e.category;
             if (e.railFlat || cat === 'traincar' || cat === 'item' || cat === 'depot' || cat === 'resdrop' || cat === 'fort') continue;
-            if (cat === 'unit' || cat === 'merc' || cat === 'survivor' || cat === 'zombie') {
+            if (cat === 'unit' || cat === 'droid' || cat === 'merc' || cat === 'survivor' || cat === 'zombie') {
                 if (!blobs || e.onWall || e.roof || e.roofClimb || e.climb || e.topWall || e.dig || e.hoistTimer > 0 || e.rappelTimer > 0 || e._pileLift) continue;
                 const r = cat === 'zombie' ? (e.radius || 8) + 2 : (e.havoc ? 12 : 8.5);
                 const s = blobShadow(r);
@@ -402,7 +402,7 @@ defineGameMethods({
                 if (e.burnT > 0) add(e.x, e.y, 46, 0.8, 'warm');
                 continue;
             }
-            if (e.category === 'unit') add(e.x, e.y, ATM_LIGHT.unit, 0.75);
+            if (e.category === 'unit' || e.category === 'droid') add(e.x, e.y, ATM_LIGHT.unit, 0.75);
             else if (e.category === 'vehicle') {
                 const fly = e.canFly && (e.altitude === undefined ? 1 : e.altitude) > 0.02;
                 add(e.x, e.y, fly ? 70 : ATM_LIGHT.vehicle * 0.75, 0.7);

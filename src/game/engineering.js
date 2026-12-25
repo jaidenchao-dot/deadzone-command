@@ -199,7 +199,7 @@ defineGameMethods({
         const ext = this.bldHalfExt(bld), hx = ext.hx - 2, hy = ext.hy - 2;
         const list = [];
         this.forEachInRadius(bld.x, bld.y, Math.max(hx, hy) + MAX_ENTITY_RADIUS, (e) => {
-            if (e.isAir || e.onWall || (e.category !== 'unit' && e.category !== 'vehicle' && e.category !== 'zombie' && e.category !== 'merc' && e.category !== 'survivor')) return;
+            if (e.isAir || e.onWall || (e.category !== 'unit' && e.category !== 'vehicle' && e.category !== 'zombie' && e.category !== 'merc' && e.category !== 'survivor' && e.category !== 'droid')) return;
             if (Math.abs(e.x - bld.x) <= hx && Math.abs(e.y - bld.y) <= hy) list.push(e);
         });
         for (const e of list) {

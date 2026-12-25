@@ -73,7 +73,7 @@ const GUIDE_ARTICLES = [
             'Left column: minimap, formations (LINE / WEDGE / BOX + your CUSTOM formations and the EDIT button), the SQUADS ▾ dropdown, intel buttons, OVERLAYS ▾, save / load, and the selection card.',
             'Right: the action panel with every command of the selection in two columns (it scrolls when there are many).'
         ] },
-        'OVERLAYS ▾ (left column, beside INTEL) opens a checklist of the markers drawn on the battlefield: rank badges, item & radio markers, panic / shaken markers, health bars, reload bars and the Field Commander\'s aura ring. Untick what you do not want to see — ALL ON / ALL OFF switch them together. The choice is remembered on this computer, not in a save.',
+        'OVERLAYS ▾ (left column, beside INTEL) opens a checklist of the markers drawn on the battlefield: rank badges, item & radio markers, panic / shaken markers, health bars, reload bars, riot shield fatigue and the Field Commander\'s aura ring. Untick what you do not want to see — ALL ON / ALL OFF switch them together. The choice is remembered on this computer, not in a save.',
         { h: 'Messages (bottom right)' },
         'Important news arrives as an ENVELOPE that pops up at the bottom right with a chime. Its colour and its word tell you what it is about: green NEW INFECTED (a type of infected you have not met before has been spotted), orange EVENT (a random event), gold QUEST. Click an envelope to open the message — LOCATE takes the camera to what it is about, CLOSE (or Q / Esc) puts it away. Right-click an envelope to throw it away unread. Unread envelopes stay until you read them.',
         { tip: 'Panels fold with their arrow buttons; the game remembers which ones you folded.' }
@@ -204,6 +204,8 @@ const GUIDE_ARTICLES = [
             'MOVEMENT: STAY TOGETHER = every ground unit moves at the slowest member\'s speed so they arrive together; OWN SPEED = everyone at full speed. Aircraft always fly free.',
             'ON ARRIVAL: FACE THE FRONT turns soldiers toward the formation\'s front (idle turrets rest that way too); KEEP HEADING leaves them as they arrived.'
         ] },
+        { h: 'How close they stand' },
+        'SPACING − / + under the formation buttons sets how close the soldiers stand, for every formation: TOUCHING (shoulder to shoulder), TIGHT, CLOSE, NORMAL, LOOSE or WIDE. Troops already standing in formation close up at once. Each squad and army remembers its own spacing; vehicles always keep the room they need.',
         { tip: 'Any new order (or STOP) takes a unit out of its slot behaviour. The selection card shows FORMING UP while the troops move and the stance once they are there.' }
       ] },
 
@@ -261,6 +263,54 @@ const GUIDE_ARTICLES = [
         'COMMAND RESOLVE: a commander himself rarely breaks. His morale stays much higher, hits and fallen comrades shake him far less, and he only panics when his morale is almost gone (below 6 instead of 15).',
         'The HAVOC Commander (the leader of a HAVOC Marine Battalion) has the same aura and the same resolve — everything above except RALLY ([G] is his stimulant). A Field Commander and a HAVOC Commander together still do not add up.',
         { tip: 'A panicking commander inspires nobody, and RALLY needs Settings → TROOP MORALE on. Keep him behind the front line, inside the walls or next to a medic.' }
+      ] },
+    // owner request (V15): Riot Shield Battalion & shield walls, Droid Patrol Station
+    { id: 'def_shieldwall', cat: 'def', title: 'Riot Shield Battalion', summary: 'A wall of shields the infected cannot get through.',
+      body: [
+        'The Battalion HQ trains the RIOT SHIELD BATTALION [G] (2,300 Scrap / 180 Oil / 20 Pop, needs the Armory): 20 troopers with riot shields and spiked batons. The Barracks trains single ones [T]. The battalion lines up 10 in front and 10 behind, shoulder to shoulder.',
+        { list: [
+            'Infected in front of a trooper cannot squeeze between the shields, and with SHIELD ONLY they cannot hurt him until he is exhausted. From the side and from behind he is as vulnerable as anyone: guard the flanks, or close them with walls and buildings.',
+            'The wall moves and turns as one block. Right-click to advance; hold R while choosing the place to turn its front.',
+            'After losses the ranks close up by themselves.'
+        ] },
+        { h: 'Two modes: MODE [M]' },
+        { list: [
+            'SHIELD ONLY (how they arrive): both hands on a tall shield. The strongest cover, but they do not attack. Put riflemen behind them.',
+            'SHIELD & BATON: a small shield on one arm, orange markings and a spiked baton. They strike while they block, but 30% of every blow gets through, they cover less of their sides, stop less gunfire (25% instead of 50%) and tire 60% faster.',
+            'New troops joining a wall take over the mode of its shield-bearers.'
+        ] },
+        { h: 'Fatigue' },
+        { list: [
+            'Every blow a trooper blocks tires him; heavy infected tire him faster. The meter is over his head, the notch marks his limit (60 of 100 for a Recruit).',
+            'Above the limit he is EXHAUSTED: 30% to 80% of each blow gets through his shield and his morale falls quickly, until he breaks and runs.',
+            'After 10 seconds out of combat the fatigue slowly goes down (2.5 per second). Pull tired troopers back and send fresh ones.',
+            'Blocking earns experience just like striking. Every rank raises the limit, slows the fatigue, shortens the rest and lets less damage through.'
+        ] },
+        { h: 'Adding troops' },
+        { list: [
+            'Select the new troops and right-click the wall, or press JOIN WALL [N].',
+            'Or select the wall, press ADD TROOPS [T] and click the soldiers on the map (Q when done).',
+            'AUTO JOIN [K]: every newly trained trooper walks to the wall by himself.',
+            'Taking troops out: select them and press LEAVE WALL [L], or select the whole wall, press REMOVE TROOPS [L] and click them one by one. They fall back behind the wall and the others close the ranks.',
+            'Shields go to the front, riflemen and other infantry line up tightly behind them and shoot over the wall.'
+        ] },
+        { tip: 'RANKS [F] changes how deep the wall is. SHIELD WALL [G] forms a new wall from the selected troopers. Choosing LINE, WEDGE or BOX breaks it up.' }
+      ] },
+    { id: 'def_droids', cat: 'def', title: 'Droid Patrol Station', summary: 'Up to 10 droids that patrol an area on their own.',
+      body: [
+        'Research the DROID PATROL PROGRAM in the Technology Tree (1,500 Scrap / 600 Oil), then let an engineer build the DROID PATROL STATION (key `, 700 Scrap / 260 Oil).',
+        { steps: [
+            'Select the station and press DROID CONTROL [G]. Use − and + to choose how many droids of each level you want, 10 in total.',
+            'Press DRAW THE AREA and drag a rectangle anywhere on the map. ADD TO AREA adds more rectangles for any shape. The droids walk there by themselves.',
+            'Choose how they behave: together, in pairs or individually; which route they take; and whether they stop, keep walking or give chase when they see an enemy.'
+        ] },
+        { list: [
+            'LEVEL 1 SENTRY: one rifle, a little tougher than a soldier (90 Scrap / 30 Oil). LEVEL 2 ENFORCER: stronger in everything (200 / 80). LEVEL 3 JUGGERNAUT: two guns and the most health (420 / 190).',
+            'Droids are built one at a time and paid when they are started. They need no Command Pop and no food, and radiation does not affect them.',
+            'REPLACE LOSSES rebuilds destroyed droids for the same price; the new one walks out and rejoins the group. Switch it off to decide yourself with REBUILD LOSSES [B].',
+            'RETREAT TO REPAIR sends badly damaged droids home, where they are repaired for Scrap. Lowering a number calls droids back for half their price.'
+        ] },
+        { tip: 'You cannot give a droid orders. An EMP burst shuts droids down for a minute, and they all stop if their station is destroyed.' }
       ] },
     // owner request (V15 additions): the Training Center
     { id: 'build_training', cat: 'build', title: 'Training Center', summary: 'Drill soldiers, armoured vehicles and aircraft up through the ranks.',
@@ -400,7 +450,7 @@ const GUIDE_ARTICLES = [
         { h: 'II — Tunnel Assault' },
         'A pack of Burrowers has already dug under your defences: walls and turrets do not stop them, they come up INSIDE the base, scattered between your buildings. The ground trembles for about three seconds where one is about to break out (also a ping on the minimap). The longer the operation has lasted, the more of them there are — 3 to 4 early on, up to 24 very late. Keep some troops or turrets inside the walls.',
         { h: 'III — EMP Burst' },
-        'An electromagnetic pulse knocks out half of your turrets and howitzers (chosen at random) for 60 seconds. Dead guns spark blue and show the seconds left; they neither fire nor take fire missions until then. Troops, vehicles and towed mortars are not affected — use them to cover the gaps.',
+        'An electromagnetic pulse knocks out half of your turrets, howitzers and patrol droids (chosen at random) for 60 seconds. They spark blue and show the seconds left; they neither move nor fire nor take fire missions until then. Troops, vehicles and towed mortars are not affected — use them to cover the gaps.',
         { h: 'III — Train Robbery' },
         'Mercenaries ambush a train carrying a good load of Scrap and Oil on a long run far from your buildings and troops. They damage it (it is never wrecked), load the cargo onto their getaway truck and drive to the nearest mercenary camp, or simply away. Destroy the truck and the cargo falls on the ground as salvage; loot that reaches a camp ends up in its stronghold\'s stockpile.',
         'The robbed train will not move again until every car is repaired to full health (engineers or mechanics, REPAIR). Because it stands far from your depots, those repairs are paid from the HQ\'s storage network.',

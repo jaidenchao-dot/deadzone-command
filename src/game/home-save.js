@@ -345,6 +345,7 @@ defineGameMethods({
             '_radioOps', '_radioOpsFrame', '_selItemId', '_deployItemId', '_itemSweepT', '_installItemId', '_installMechId', '_useItemId', '_useUnitId',
             'layout', '_tacPattern', '_miniCache', '_miniCacheAt',
             // V11.2: rotation controls, formation preview, tactical-map keys & line angle, airstrike heading
+            '_lastFormMove', 'droidOpen', '_droidUi', '_droidSig', '_drF', '_drN', '_drBy', '_swT', '_swAddId', '_swTiredAt', '_shieldSrc',   // owner request (V15): formation spacing / shield wall (formSpc, groupSpc, shieldWalls ARE saved)
             'armyOpen', '_armyUi', '_armyPlace', '_armyAngle', '_armyT', '_feBack',   // Army Command Center: screen / targeting (armies & nextArmyId ARE saved)
             'formEdOpen', 'formMenuOpen', 'groupMenuOpen', 'ovlMenuOpen', '_ovl', '_lastGroupFormNote', '_protRing', '_protPick', '_wallFields', '_protLostAt', '_mineT', '_hgFrame', '_hgList', '_fe', '_feNoteT', '_formLib', '_formLibVer',   // Formation System Revamp: editor / library (the library lives in localStorage; activeFormDef IS saved)
             'rot', 'formPreview', '_formCache', '_tacLineAngle', 'tacKeys', '_tacKeyT', '_airstrikeAngle', '_rTapAt',
@@ -548,6 +549,7 @@ defineGameMethods({
         this.closeArmyScreen(true); this.armies = []; this.nextArmyId = 1;   // Army Command Center: a save without armies has none
         this.railReset();   // V14: a save without railway state has no trains (older saves never spawn railway pieces)
         // V15: a save without them has no squads' formations (older saves keep their squads 1–6) and no minefields
+        this.resetDroids(); this.resetShieldWalls(); this.formSpc = FORM_SPACING_RULES.normal; this.groupSpc = {}; this._lastFormMove = null;   // owner request (V15): older saves have none
         this.controlGroups = {}; this.groupForms = {}; this.closeGroupMenu(); this.mines = []; this.nextMineId = 1;
         this.burrows = []; this.burrowHoles = []; this.resetAlpha();   // V15 (new infected): older saves have no tunnels
         // scalar & array state

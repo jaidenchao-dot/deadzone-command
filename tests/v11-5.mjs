@@ -157,7 +157,7 @@ await run('Section 3: action panel — two columns, scrolling, dynamic updates, 
     const eng = g.entities.find(e => e.type === 'engineer'); select(eng);
     const n = grid.querySelectorAll('.cmd-btn').length;
     $('action-panel').style.maxHeight = '200px';
-    o['a long list scrolls inside the panel (both columns kept)'] = n === 27 &&   // V15 balance: + SUPPLY DEPOT / SUPPLY FACTORY
+    o['a long list scrolls inside the panel (both columns kept)'] = n === 28 &&   // V15 balance: + SUPPLY DEPOT / SUPPLY FACTORY
         grid.scrollHeight > grid.clientHeight + 10 && nCols(grid) === 2;
     grid.scrollTop = 60; const st = grid.scrollTop; g.updateCommandGrid();
     o['rebuilding for the same selection keeps the scroll position'] = st > 0 && Math.abs(grid.scrollTop - st) <= 1;

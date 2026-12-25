@@ -125,7 +125,7 @@ defineGameMethods({
         this.forEachInRadius(x, y, R + MAX_ENTITY_RADIUS, (e) => {
             if (hit || e.hp <= 0 || e._removed || !(e.faction === 'player' || e.faction === 'survivor')) return;
             if (e.canFly && !e.landed) return;
-            if (e.category !== 'building' && e.category !== 'unit' && e.category !== 'vehicle' && e.category !== 'survivor' && e.category !== 'traincar') return;
+            if (e.category !== 'building' && e.category !== 'unit' && e.category !== 'vehicle' && e.category !== 'survivor' && e.category !== 'traincar' && e.category !== 'droid') return;
             if (e.railFlat) return;   // track / platforms are inert
             if (Math.hypot(e.x - x, e.y - y) <= R + (e.radius || 10)) hit = true;
         });
@@ -149,7 +149,7 @@ defineGameMethods({
             if (!(e.faction === 'player' || e.faction === 'survivor')) return;
             if (Math.hypot(e.x - x, e.y - y) > R + (e.radius || 10)) return;
             if (e.category === 'building') out.buildings++;
-            else if (e.category === 'unit' || e.category === 'vehicle' || e.category === 'survivor') out.units++;
+            else if (e.category === 'unit' || e.category === 'vehicle' || e.category === 'survivor' || e.category === 'droid') out.units++;
         });
         return out;
     },
@@ -509,6 +509,6 @@ defineGameMethods({
     blastHitsFriendly(weapon, srcFaction, ent) {
         if (!FIRE_SUPPORT.friendlyFireWeapons.has(weapon) || srcFaction !== 'player') return false;
         if (ent.faction !== 'player' && ent.faction !== 'survivor') return false;
-        return ent.category === 'unit' || ent.category === 'vehicle' || ent.category === 'building' || ent.category === 'survivor' || ent.category === 'fort' || ent.category === 'traincar';   // V14 (train damage): + train cars
+        return ent.category === 'unit' || ent.category === 'vehicle' || ent.category === 'building' || ent.category === 'survivor' || ent.category === 'fort' || ent.category === 'traincar' || ent.category === 'droid';   // V14 (train damage): + train cars
     }
 });

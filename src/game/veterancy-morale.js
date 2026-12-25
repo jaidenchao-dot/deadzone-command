@@ -356,6 +356,9 @@ defineGameMethods({
         if (u.havoc) eq += add(MOR.havoc, 'HAVOC SUIT');
         if (medic) eq += add(MOR.medic, 'MEDIC NEAR');
         if (fieldCmd) eq += add(COMMANDER.morEq, 'COMMANDER');
+        if (u.sw && this.shieldWallOf(u)) eq += add(RIOT.morale, 'SHIELD WALL');   // owner request (V15)
+        const spent = this.riotExhausted(u, threat);   // owner request (V15): an exhausted shield-bearer loses heart quickly
+        if (spent) eq += add(-(RIOT.fat.morale + (RIOT.fat.moraleFull - RIOT.fat.morale) * spent), 'EXHAUSTED');
         const resolve = this.cmdResolve(u);   // owner request (V15 additions): the commander himself rarely breaks
         if (resolve) eq += add(resolve.eq, 'COMMAND RESOLVE');
         eq += add(-MOR.threatMax * (1 - Math.exp(-threat / MOR.threatScale)), 'ENEMIES CLOSE');
@@ -384,7 +387,7 @@ defineGameMethods({
         u._morEq = Math.round(eq);
 
         if (typeof u.mor !== 'number') u.mor = Math.min(100, Math.max(eq, 60));
-        if (u.mor > eq) u.mor = Math.max(eq, u.mor - MOR.fall * (u.havoc ? 0.5 : 1) * (resolve ? resolve.fall : 1) * dt);
+        if (u.mor > eq) u.mor = Math.max(eq, u.mor - MOR.fall * (u.havoc ? 0.5 : 1) * (resolve ? resolve.fall : 1) * (spent ? RIOT.fat.moraleFall : 1) * dt);
         else u.mor = Math.min(eq, u.mor + (threat > 0 ? MOR.rise : MOR.riseSafe) * dt);
         if (fieldCmd) u.mor = Math.min(100, u.mor + COMMANDER.morRate * dt);   // the commander's steady encouragement
         u.mor = Math.round(u.mor * 100) / 100;

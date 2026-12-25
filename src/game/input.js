@@ -356,7 +356,7 @@ defineGameMethods({
             if (this.groupMenuOpen && (e.code === 'Escape' || e.code === 'KeyQ')) { e.preventDefault(); this.closeGroupMenu(); return; }   // V15: SQUADS ▾ list
             if (this.ovlMenuOpen && (e.code === 'Escape' || e.code === 'KeyQ')) { e.preventDefault(); this.closeOverlayMenu(); return; }   // OVERLAYS ▾ checklist
             if (this._noticeOpen && this.running && (e.code === 'Escape' || e.code === 'KeyQ')) { e.preventDefault(); this.closeNotice(); return; }   // Notifications: the open letter
-            if (this.logsOpen || this.statsOpen || this.railOpen || this.guideOpen || this.armyOpen || this.contractsOpen || this.labOpen) {   // (+ Story: the laboratory overlay)   // (+ Contracts)   // V14: + the railway screen (+ the Guidebook)
+            if (this.logsOpen || this.statsOpen || this.railOpen || this.guideOpen || this.armyOpen || this.droidOpen || this.contractsOpen || this.labOpen) {   // (+ Story: the laboratory overlay)   // (+ Contracts)   // V14: + the railway screen (+ the Guidebook)
                 if (e.code === 'Escape' || e.code === 'KeyQ') { e.preventDefault(); this.cancelActiveAction(); }
                 else if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
                 return;

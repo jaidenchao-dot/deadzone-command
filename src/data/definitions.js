@@ -287,6 +287,13 @@ const BUILDING_DEFS = {
         scrap: 650, fuel: 180, size: 3, hp: 1400, vision: 300, buildTime: 32,
         desc: 'Drill ground, firing range and vehicle / helicopter pads. Right-click it with soldiers, armed armoured vehicles or armed aircraft selected to send them in (room for 50 troops, 3 vehicles and 3 aircraft). Inside, each of them trains one veterancy rank at a time up to Elite — every rank is paid from the storage network when it starts, and higher ranks cost much more and take much longer (vehicles and aircraft more than troops). PROGRAM [K] picks the pace: FIELD DRILL (cheap, slow), STANDARD, INTENSIVE (fast, expensive). The last rank, Hero, can only be earned in battle.'
     },
+    // owner request (V15): keeps 1–10 combat droids patrolling an area (droid-patrol.js); Technology Tree "Droid Patrol Program"
+    droidstation: {
+        name: 'Droid Patrol Station', hotkey: '`',
+        requiresTech: 'droids',
+        scrap: 700, fuel: 260, size: 2, hp: 1300, vision: 300, buildTime: 30,
+        desc: 'Builds up to 10 combat droids of three levels that patrol an area you draw anywhere on the map. You choose how many, where and how they behave; they do the rest, take no orders and use no Command Pop. Destroyed droids are rebuilt from the station\'s storage network and walk back to their group.'
+    },
     // Fabrication update: workshop that crafts special items from Scrap & Oil (fabrication.js — recipes in FAB_RECIPES)
     fabrication: {
         name: 'Center of Fabrication', hotkey: 'K',
@@ -313,6 +320,16 @@ const HOIST_TIME = 1.3;          // Update 6: seconds on the rope when a helicop
 const ACID_PUDDLE = { radius: 20, maxRadius: 30, life: 7, tick: 0.5, dmg: 2, vehicleDmg: 1, maxCount: 48 };
 
 const BATTALION_DEFS = {
+    // owner request (V15): comes out already formed — 10 in front, 10 behind, shoulder to shoulder (riot-shield.js)
+    riot_battalion: {
+        name: 'Riot Shield Battalion (20x)',
+        shortLabel: 'RIOT BN',
+        hotkey: 'G',
+        scrap: 2300, fuel: 180, pop: 20, buildTime: 34.0,
+        requiresArmory: true, shieldWall: true,
+        composition: [{ type: 'riot', count: 20 }],
+        desc: 'Composition: 20x Riot Shield Troopers with ballistic shields and spiked batons. They deploy as a SHIELD WALL — 10 in front, 10 behind, shoulder to shoulder, so no infected gets through — and take no damage from infected in front of them until they are exhausted. They arrive with shields only; MODE [M] gets the batons out. Add more troops at any time: right-click the wall with them. Flanks and back are open. (Requires Armory)'
+    },
     platoon_rifle: {
         name: 'Rifle Platoon (6x)',
         shortLabel: 'RIFLE PLT',
@@ -424,6 +441,13 @@ const UPGRADE_DEFS = {
         hotkey: 'O',
         scrap: 1200, fuel: 450,
         desc: 'Unlocks the ARMY COMMAND CENTER: raises whole armies in your own custom formations, 10% cheaper than training the troops one by one, and restocks them after a battle.'
+    },
+    // owner request (V15): unlocks the Droid Patrol Station (droid-patrol.js)
+    droids: {
+        name: 'Droid Patrol Program',
+        hotkey: 'N',
+        scrap: 1500, fuel: 600,
+        desc: 'Unlocks the DROID PATROL STATION: up to 10 armed droids of three levels that patrol an area of your choice on their own.'
     }
 };
 

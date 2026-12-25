@@ -257,6 +257,7 @@ defineGameMethods({
         if (ent.storyVip && (ent.downed || ent.hp - amount <= 0)) { if (ent.category === 'unit') { if (!ent.downed) this.storyVipDowned(ent); } else ent.hp = Math.max(1, ent.hp); return; }   // Story: Dr. Voss goes down, she is not killed
         if ((ent.ctHold || ent.ctSafeUntil) && this.ctProtected(ent)) return;   // owner request (contracts fixes): contract survivors / convoy hold out until you arrive (+ a short grace)
         if (ent.category === 'traincar') { amount = this.trainDamageTaken(ent, amount); if (!(amount > 0)) return; }   // V14 (train damage): armour; wrecks take no more
+        if (ent.type === 'riot' && ent.category === 'unit') { amount = this.riotAbsorb(ent, amount, srcFaction); if (!(amount > 0)) return; }   // owner request (V15): riot shield
         if (ent.havoc) amount = this.havocAbsorb(ent, amount);
         else if (ent.category === 'zombie' && ent.radUntil > this.elapsedTime) amount *= RADIATION.taken;   // V13: irradiated infected shrug off some damage   // V13: stimulant / Bulwark shield / 200 HP belt shield first, the excess carries over
         const hp0 = ent.hp;
@@ -307,7 +308,7 @@ defineGameMethods({
         } else if (ent.category === 'vehicle') {
             this.spawnWreck(ent, blast);
             if (!(ent.isAir && !ent.landed)) this.spawnExplosion(ent.x, ent.y, (ent.radius || 20) * 1.7, 'vehicle');
-        } else if (ent.category === 'unit' || ent.category === 'merc' || ent.category === 'survivor' || ent.category === 'zombie') {
+        } else if (ent.category === 'unit' || ent.category === 'merc' || ent.category === 'survivor' || ent.category === 'zombie' || ent.category === 'droid') {
             if (!rises) this.spawnCorpse(ent, blast, this.isSevereDeath(ent, blast));   // a soldier who rises leaves no body
         } else if (ent.category === 'building' || ent.category === 'mercstruct' || ent.category === 'fort') {
             const light = ent.type === 'wall' || ent.type === 'gate' || ent.category === 'fort' || ent.solidWall;
@@ -377,6 +378,8 @@ defineGameMethods({
             if (ent.onWall) { const w = this.getEntityById(ent.onWall); if (w && w.occupants) { const k = w.occupants.indexOf(ent.id); if (k !== -1) w.occupants.splice(k, 1); } }
             if (ent.supply && ent.jobs) ent.jobs.forEach(j => { const t = this.getEntityById(j.id); if (t && t._svJob === ent.id) t._svJob = null; });
             if (ent.category === 'building' && ent.type === 'trainingcenter') this.onTrainingCenterLost(ent);
+            if (ent.category === 'building' && ent.type === 'droidstation') this.onDroidStationLost(ent, false);   // owner request (V15)
+            if (ent.category === 'droid') this.onDroidLost(ent);
             if (ent.category === 'building' && ent.type === 'housing') this.onRestHouseLost(ent);   // owner request (V15): resting troops evacuate
             if (ent.category === 'building' && (ent.type === 'supplydepot' || ent.type === 'supplyfactory')) this.onSupplyHolderLost(ent, 'destroyed');   // owner request (V15 additions): trainees evacuate
             if (ent.category === 'building' && ent.type === 'airbase') {

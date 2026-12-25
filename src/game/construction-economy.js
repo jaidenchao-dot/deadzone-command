@@ -326,6 +326,7 @@ defineGameMethods({
             if (r.scrap > 0 || r.fuel > 0) refunds.push([bld.x, bld.y, r.scrap, r.fuel]);
             if (bld.type === 'wall') this.onWallDestroyed(bld);
             if (bld.type === 'trainingcenter') this.onTrainingCenterLost(bld);   // owner request (V15 additions): trainees step out first
+            if (bld.type === 'droidstation') { bld._removed = true; this.onDroidStationLost(bld, true); }   // owner request (V15): droids scrapped with it
             if (bld.type === 'housing') this.onRestHouseLost(bld);               // owner request (V15): resting troops step out first
             if (bld.type === 'supplydepot' || bld.type === 'supplyfactory') this.onSupplyHolderLost(bld, 'dismantle');
             if (bld.railFlat || bld.railGate || (BUILDING_DEFS[bld.type] && BUILDING_DEFS[bld.type].rail)) this._railRemoved = (this._railRemoved || []).concat([bld]);   // V14
@@ -534,6 +535,7 @@ defineGameMethods({
             this.spawnHavocBattalion(bld, item, k);   // V13: ten HAVOC Marines, each with its own equipment box record
         } else if (item.isBattalion) {
             const batDef = BATTALION_DEFS[item.unitType];
+            if (batDef.shieldWall) { this.spawnRiotBattalion(bld, batDef); sfx.playRadioAck('confirm'); return; }   // owner request (V15): already formed up
             const spawnedTroops = [];
             let idx = 0;
             batDef.composition.forEach(group => {
@@ -563,7 +565,8 @@ defineGameMethods({
             this.showRadio(`VEHICLE DEPLOYED: ${VEHICLE_DEFS[item.unitType].name.toUpperCase()}`);
         } else {
             const u = this.createUnit(item.unitType, spawnX, spawnY);
-            if (bld.rallyPoint) {
+            if (item.unitType === 'riot' && this.riotTrained(u)) { /* AUTO JOIN: on his way to the shield wall */ }
+            else if (bld.rallyPoint) {
                 u.state = 'move';
                 u.targetPos = { x: bld.rallyPoint.x, y: bld.rallyPoint.y };
             }
@@ -691,7 +694,7 @@ defineGameMethods({
             } else {
                 let friendlyNear = this.entities.some(e =>
                     e.faction === 'player' &&
-                    (e.category === 'unit' || e.category === 'vehicle') &&
+                    (e.category === 'unit' || e.category === 'vehicle' || e.category === 'droid') &&   // owner request (V15 fix): + patrol droids
                     !e.isAir &&
                     Math.hypot(e.x - bld.x, e.y - bld.y) < 56
                 );
